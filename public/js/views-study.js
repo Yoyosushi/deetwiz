@@ -130,7 +130,8 @@ const Creator = {
   html(folderId) {
     this.reset(folderId);
     const s = Store.s, locked = folderId ? folderById(folderId) : null;
-    return `<div class="card creator" id="creator">
+    return `<div class="card creator hero-magic" id="creator">
+      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="card-head">
         <div><h3>Create Study Pack</h3><p class="muted small">Drop notes, slides, a PDF, or a YouTube video — get a concept map, flashcards, and a quiz that explains every choice.</p></div>
         <span class="est-badge" id="estBadge">Est. ${this.estRange()}</span>
@@ -231,11 +232,11 @@ const Creator = {
       id: U.uid(), folderId: folder.id, title: pack.title || 'Study Pack',
       summary: pack.summary || '', keyPoints: pack.keyPoints || [],
       conceptMap: pack.conceptMap || null,
-      source, created: Date.now(),
+      source, created: Date.now(), updatedAt: Date.now(),
       cards: pack.cards.map(c => ({ id: U.uid(), front: c.front, back: c.back })),
       questions: pack.questions || [],
     };
-    s.packs.push(p); s.game.stats.packs++; Game.markActive(); SFX.ring(); Store.save();
+    s.packs.push(p); s.game.stats.packs++; Game.markActive(); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
     UI.toast(`Saved “${U.esc(p.title)}” in ${U.esc(folder.name)}.`, 'success');
     location.hash = `#/study/pack/${p.id}`;
   },
@@ -269,18 +270,23 @@ Views.study = {
         const name = await UI.prompt({ title: 'New Subject Folder', placeholder: 'e.g. AP Biology, Band, Debate', confirmText: 'Create Folder' });
         if (!name) return;
         Store.s.folders.push({ id: U.uid(), key: 'custom-' + U.uid(), name, color: App.COLORS[Store.s.folders.length % App.COLORS.length] });
-        SFX.good(); Store.save(); App.refresh();
+        SFX.good(); Store.saveNow(); App.refresh();
       },
       renameFolder: async t => {
         const f = folderById(t.dataset.id); if (!f) return;
         const name = await UI.prompt({ title: 'Rename Folder', value: f.name, confirmText: 'Save Name' });
-        if (name) { f.name = name; SFX.tap(); Store.save(); App.refresh(); }
+        if (name) { f.name = name; SFX.tap(); Store.saveNow(); App.refresh(); }
       },
       delFolder: async t => {
         const f = folderById(t.dataset.id); if (!f) return;
         const n = packsIn(f.id).length;
         const ok = await UI.confirm({ title: `Delete “${f.name}”?`, message: n ? `This also removes its ${n} study pack${n === 1 ? '' : 's'}.` : 'This empty folder will be removed.', confirmText: 'Delete Folder', danger: true });
-        if (ok) { Store.s.packs = Store.s.packs.filter(x => x.folderId !== f.id); Store.s.folders = Store.s.folders.filter(x => x.id !== f.id); SFX.tap(); Store.save(); location.hash = '#/study'; }
+        if (ok) {
+          for (const pk of packsIn(f.id)) Store.markDeleted('packs', pk.id);
+          Store.markDeleted('folders', f.id);
+          Store.s.packs = Store.s.packs.filter(x => x.folderId !== f.id); Store.s.folders = Store.s.folders.filter(x => x.id !== f.id);
+          SFX.tap(); Store.saveNow(); location.hash = '#/study';
+        }
       },
     } });
   },
@@ -343,13 +349,13 @@ Views.study = {
   },
   bindPack(root, id) {
     const p = packById(id); if (!p) return;
-    const save = () => { Store.save(); App.refresh(); };
+    const save = () => { p.updatedAt = Date.now(); Store.saveNow(); App.refresh(); };
     UI.delegate(root, {
       click: {
         delCard: t => { p.cards = p.cards.filter(c => c.id !== t.dataset.id); save(); },
         delPack: async () => {
           const ok = await UI.confirm({ title: `Delete “${p.title}”?`, message: 'This study pack and its flashcards will be removed.', confirmText: 'Delete Pack', danger: true });
-          if (ok) { Store.s.packs = Store.s.packs.filter(x => x.id !== p.id); SFX.tap(); Store.save(); location.hash = `#/study/folder/${p.folderId}`; }
+          if (ok) { Store.markDeleted('packs', p.id); Store.s.packs = Store.s.packs.filter(x => x.id !== p.id); SFX.tap(); Store.saveNow(); location.hash = `#/study/folder/${p.folderId}`; }
         },
         resetP: async () => {
           const ok = await UI.confirm({ title: 'Reset Study Progress?', message: 'All card intervals in this pack will restart from scratch.', confirmText: 'Reset Progress', danger: true });
@@ -357,10 +363,10 @@ Views.study = {
         },
       },
       change: {
-        rename: t => { p.title = t.value.trim() || p.title; Store.save(); },
+        rename: t => { p.title = t.value.trim() || p.title; p.updatedAt = Date.now(); Store.saveNow(); },
         move: t => { p.folderId = t.value; UI.toast('Moved.', 'success'); save(); },
-        reverse: t => { p.reverse = t.checked; Store.save(); },
-        edit: t => { const c = p.cards.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.value; Store.save(); },
+        reverse: t => { p.reverse = t.checked; p.updatedAt = Date.now(); Store.saveNow(); },
+        edit: t => { const c = p.cards.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.value; p.updatedAt = Date.now(); Store.save(); },
       },
       submit: { addCard: f => { const v = Object.fromEntries(new FormData(f)); p.cards.push({ id: U.uid(), front: v.front.trim(), back: v.back.trim() }); save(); } },
     });
@@ -530,7 +536,7 @@ const Quiz = {
         <div class="card session-card"><div class="prompt sm">${fmt(q.q)}</div><div class="mc-grid one">${q.choices.map((o, j) => `<button class="mc-opt" data-j="${j}"><span class="mc-k">${'ABCDE'[j]}</span><span>${fmt(o)}</span></button>`).join('')}</div></div>`;
       el.querySelectorAll('.mc-opt').forEach(b => b.onclick = () => {
         const j = Number(b.dataset.j), ok = j === q.answer;
-        if (ok) { score++; SFX.good(); } else { wrong.push({ q, picked: j }); SFX.bad(); }
+        if (ok) { score++; SFX.good(); window.LiquidGlass?.sparkle(b); } else { wrong.push({ q, picked: j }); SFX.bad(); }
         el.querySelectorAll('.mc-opt').forEach((x, k) => { x.disabled = true; if (k === q.answer) x.classList.add('right'); else if (k === j) x.classList.add('wrong'); });
         const card = el.querySelector('.session-card');
         card.insertAdjacentHTML('beforeend', `${renderAnswerBreakdown(q, j)}<button class="btn btn-primary btn-block" id="nx">${i + 1 < qs.length ? 'Next Question' : 'Finish Quiz'}</button>`);
@@ -777,7 +783,7 @@ Views.calendar = {
       Store.s.reportedAbsences ||= {};
       Store.s.reportedAbsences[dateStr] = { at: Date.now(), reason: String(f.get('reason') || ''), note: String(f.get('note') || '') };
       (Store.s.notifications || []).filter(n => n.kind === 'absence' && n.date === dateStr).forEach(n => n.read = true);
-      SFX.ring(); Store.save(); UI.close();
+      SFX.ring(); Store.saveNow(); UI.close();
       UI.toast('Absence marked as reported.', 'success');
       if (location.hash.includes('/absence/')) location.hash = '#/calendar'; else App.refresh();
     });
@@ -792,8 +798,8 @@ Views.calendar = {
       <button class="btn btn-primary btn-block">Add to Calendar</button></form>`);
     m.querySelector('#ef').onsubmit = e => {
       e.preventDefault(); const f = new FormData(e.target);
-      Store.s.events.push({ id: U.uid(), title: f.get('title').trim(), date: f.get('date'), classId: f.get('classId'), done: false });
-      SFX.good(); Store.save(); UI.close(); App.refresh();
+      Store.s.events.push({ id: U.uid(), title: f.get('title').trim(), date: f.get('date'), classId: f.get('classId'), done: false, updatedAt: Date.now() });
+      SFX.good(); Store.saveNow(); UI.close(); App.refresh();
     };
   },
   bind(root, params) {
@@ -817,11 +823,11 @@ Views.calendar = {
         prev: () => { SFX.tap(); this.shiftMonth(-1); App.refresh(); },
         next: () => { SFX.tap(); this.shiftMonth(1); App.refresh(); },
         add: () => this.addModal(this.selected || U.dateKey()),
-        toggle: t => { const e = s.events.find(x => x.id === t.dataset.id); if (e) { e.done = !e.done; if (e.done) { SFX.good(); Game.logCheck(); } else SFX.tap(); Store.save(); App.refresh(); } },
-        del: t => { s.events = s.events.filter(x => x.id !== t.dataset.id); SFX.tap(); Store.save(); App.refresh(); },
+        toggle: t => { const e = s.events.find(x => x.id === t.dataset.id); if (e) { e.done = !e.done; e.updatedAt = Date.now(); if (e.done) { SFX.good(); Game.logCheck(); window.LiquidGlass?.sparkle(t); } else SFX.tap(); Store.saveNow(); App.refresh(); } },
+        del: t => { Store.markDeleted('events', t.dataset.id); s.events = s.events.filter(x => x.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); },
       },
       submit: {
-        quick: f => { const title = new FormData(f).get('title').trim(); if (!title) return; s.events.push({ id: U.uid(), title, date: this.selected || U.dateKey(), done: false }); SFX.good(); Store.save(); App.refresh(); },
+        quick: f => { const title = new FormData(f).get('title').trim(); if (!title) return; s.events.push({ id: U.uid(), title, date: this.selected || U.dateKey(), done: false, updatedAt: Date.now() }); SFX.good(); Store.saveNow(); App.refresh(); },
       },
     });
   },

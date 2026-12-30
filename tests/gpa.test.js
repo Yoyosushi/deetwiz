@@ -7,7 +7,7 @@ const ctx = { window: {}, localStorage: { getItem: k => store[k] ?? null, setIte
 ctx.window = ctx; vm.createContext(ctx);
 for (const f of ['data.js', 'core.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), ctx);
 const { GPA, Book, Notif, SRS, Store, U } = ctx; Store.load();
-let n = 0; const t = (name, fn) => { fn(); n++; console.log('  ✓', name); };
+let n = 0; const tests = []; const t = (name, fn) => tests.push([name, fn]);
 
 t('Tier III chart: 100→6.0, 90→5.0, 70→3.0', () => { assert.equal(GPA.weightedPoints(100, 3), 6.0); assert.equal(GPA.weightedPoints(90, 3), 5.0); assert.equal(GPA.weightedPoints(70, 3), 3.0); });
 t('Tier II chart: 100→5.5, 85→4.0, 70→2.5', () => { assert.equal(GPA.weightedPoints(100, 2), 5.5); assert.equal(GPA.weightedPoints(85, 2), 4.0); assert.equal(GPA.weightedPoints(70, 2), 2.5); });
@@ -70,9 +70,11 @@ t('Server token sealing round-trip & tamper rejection', () => {
   assert.deepEqual(srv.unseal(tok), { u: '123456', p: 'secret' });
   assert.equal(srv.unseal(tok.slice(0, -2) + 'XX'), null);
 });
-t('Name formatting handles Last, First', () => {
+t('Name formatting handles Last, First & 2-letter App Store monograms', () => {
   assert.equal(U.fullName('RIVERA, JORDAN'), 'Jordan Rivera');
   assert.equal(U.firstName('RIVERA, JORDAN'), 'Jordan');
+  assert.equal(U.initials('Tejas Chowdary Veldi'), 'TV');
+  assert.equal(U.initials('RIVERA, JORDAN'), 'JR');
 });
 t('FISD.guessCourse detects HAC AP/Adv/DC tiers accurately', () => {
   assert.equal(ctx.FISD.guessCourse('AP World History').tier, 3);
@@ -104,12 +106,12 @@ t('HAC TestScores & Attendance parsers extract EOCs, PSAT & counts', () => {
   assert.equal(att.records.find(r => r.date === '2026-12-15').excused, false);
   assert.equal(att.records.find(r => r.date === '2026-12-10').excused, true);
 });
-t('Encrypted DeetWiz cloud account save & reload round-trip', () => {
+t('Encrypted DeetWiz cloud account save & reload round-trip', async () => {
   const testUser = '__unit_test_acct__';
   const id = srv.acctId(testUser);
   const payload = { profile: { firstName: 'Jordan', onboarded: true }, goals: { gpa: 5.2 }, service: [{ id: 's1', org: 'Library', hours: 4 }] };
-  srv.saveAccount(id, payload);
-  const loaded = srv.loadAccount(id);
+  await srv.saveAccount(id, payload);
+  const loaded = await srv.loadAccount(id);
   assert.equal(loaded.profile.firstName, 'Jordan');
   assert.equal(loaded.goals.gpa, 5.2);
   assert.equal(loaded.service[0].hours, 4);
@@ -299,9 +301,9 @@ t('Game.dailyLine adapts warmly for breaks vs school days & UI.isLocked blocks e
   assert.ok(ctx.Game.dailyLine('2027-01-12', null).length > 10);
   assert.equal(ctx.UI.isLocked(), false);
 });
-t('Admin User Database lists accounts without exposing tokens & deletes safely', () => {
+t('Admin User Database lists accounts without exposing tokens & deletes safely', async () => {
   const id = srv.acctId('__admin_db_test__');
-  srv.saveAccount(id, {
+  await srv.saveAccount(id, {
     createdAt: Date.now() - 3600000,
     canvasToken: 'secret-canvas-tok-never-leak',
     meta: { username: '999888', name: 'Test Maverick', schoolName: 'Emerson High School', grade: 10 },
@@ -316,17 +318,58 @@ t('Admin User Database lists accounts without exposing tokens & deletes safely',
   });
   assert.ok(srv.safeEqual('my-key', 'my-key'));
   assert.ok(!srv.safeEqual('my-key', 'other-key'));
-  const listed = srv.listAccounts();
+  const listed = await srv.listAccounts();
   const row = listed.users.find(u => u.id === id);
   assert.ok(row, 'Expected test user in listAccounts()');
   assert.equal(row.name, 'Test Maverick');
+  assert.equal(row.username, '999888');
   assert.equal(row.schoolName, 'Emerson High School');
   assert.equal(row.packCount, 1);
   assert.equal(row.serviceHours, 5.5);
   assert.equal(row.canvasConnected, true);
   assert.equal(row.canvasToken, undefined, 'Must never expose canvasToken in admin listing');
-  assert.equal(srv.deleteAccount('../escape'), false);
-  assert.equal(srv.deleteAccount(id), true);
-  assert.equal(srv.loadAccount(id), null);
+  assert.equal(await srv.deleteAccount('../escape'), false);
+  assert.equal(await srv.deleteAccount(id), true);
+  assert.equal(await srv.loadAccount(id), null);
 });
-console.log(`\n  ${n} tests passed\n`);
+t('Cross-device Store.mergeFromCloud syncs packs, folders, SRS progress, service & deletes across devices', () => {
+  Store.startFreshForAccount('cross-dev-1', '123456', 'tok-1');
+  Store.s.folders = [{ id: 'f-local-sci', key: 'science', name: 'Science', color: '#30d158' }];
+  Store.s.packs = [{ id: 'p-laptop', folderId: 'f-local-sci', title: 'Laptop Pack', created: 1000, cards: [{ id: 'c1', front: 'A', back: 'B', srs: { stage: 1, last: 2000 } }] }];
+  Store.s.service = [{ id: 'sv-1', org: 'Food Bank', hours: 3, xello: false }];
+  // Phone device has its own folder ID for Science, a brand-new phone pack, newer SRS on c1, and submitted sv-1 to Xello
+  const phoneCloud = {
+    folders: [{ id: 'f-phone-sci', key: 'science', name: 'Science', color: '#30d158' }, { id: 'f-phone-custom', key: 'custom-band', name: 'Band', color: '#ff9f0a' }],
+    packs: [
+      { id: 'p-phone', folderId: 'f-phone-sci', title: 'Phone Pack', created: 3000, cards: [{ id: 'c2', front: 'Cell', back: 'Unit of life' }] },
+      { id: 'p-laptop', folderId: 'f-phone-sci', title: 'Laptop Pack', created: 1000, lastStudied: 5000, cards: [{ id: 'c1', front: 'A', back: 'B', srs: { stage: 2, last: 5000, interval: 1 } }] },
+    ],
+    service: [{ id: 'sv-1', org: 'Food Bank', hours: 3, xello: true, xelloAt: 6000 }, { id: 'sv-2', org: 'Library', hours: 2.5, xello: false }],
+    events: [{ id: 'ev-phone', title: 'Chemistry Quiz', date: '2027-01-10', done: false }],
+  };
+  const changed = Store.mergeFromCloud(phoneCloud);
+  assert.equal(changed, true);
+  // Science folder was deduplicated (NOT 2 Science folders!), custom Band folder added
+  assert.equal(Store.s.folders.filter(f => f.key === 'science').length, 1);
+  assert.equal(Store.s.folders.length, 2);
+  // Both Phone Pack and Laptop Pack exist, Phone Pack remapped cleanly to f-local-sci, and c1 got newer SRS stage 2!
+  assert.equal(Store.s.packs.length, 2);
+  const phonePack = Store.s.packs.find(p => p.id === 'p-phone');
+  assert.equal(phonePack.folderId, 'f-local-sci');
+  const laptopPack = Store.s.packs.find(p => p.id === 'p-laptop');
+  assert.equal(laptopPack.cards[0].srs.stage, 2);
+  // Service hours merged & Xello submission carried over
+  assert.equal(Store.s.service.length, 2);
+  assert.equal(Store.s.service.find(x => x.id === 'sv-1').xello, true);
+  assert.equal(Store.s.events.length, 1);
+  // Deletions sync via tombstone and stay deleted even if old cloud copy still had it
+  Store.markDeleted('packs', 'p-phone');
+  Store.s.packs = Store.s.packs.filter(p => p.id !== 'p-phone');
+  Store.mergeFromCloud(phoneCloud);
+  assert.equal(Store.s.packs.find(p => p.id === 'p-phone'), undefined);
+  Store.removeAccount('cross-dev-1');
+});
+(async () => {
+  for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }
+  console.log(`\n  ${n} tests passed\n`);
+})().catch(err => { console.error(err); process.exit(1); });

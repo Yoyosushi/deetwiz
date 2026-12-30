@@ -62,9 +62,10 @@ Views.home = {
     const campusTitle = campus ? `${campus.name.replace(' High School', '')} ${campus.mascot}` : (s.profile.schoolName || 'Frisco ISD');
 
     return `
-    <div class="card hero-apple">
+    <div class="card hero-apple hero-magic">
+      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="hero-copy">
-        <p class="subhead">${U.esc(campusTitle)}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</p>
+        <p class="subhead wiz-eyebrow"><span class="wiz-glyph" aria-hidden="true">✦</span> ${U.esc(campusTitle)}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</p>
         <h2>${greet}, ${U.esc(s.profile.firstName || 'there')}.</h2>
         <p class="muted">${U.esc(Game.dailyLine(today, activeBreak))}</p>
         <div class="ring-legend">
@@ -131,7 +132,7 @@ Views.home = {
     </div>`;
   },
   bind(root) {
-    UI.delegate(root, { click: { checkEv: t => { const e = Store.s.events.find(x => x.id === t.dataset.id); if (e) { e.done = true; SFX.good(); Game.logCheck(); Store.save(); App.refresh(); } } } });
+    UI.delegate(root, { click: { checkEv: t => { const e = Store.s.events.find(x => x.id === t.dataset.id); if (e) { e.done = true; e.updatedAt = Date.now(); SFX.good(); Game.logCheck(); window.LiquidGlass?.sparkle(t); Store.saveNow(); App.refresh(); } } } });
   },
 };
 
@@ -506,7 +507,7 @@ Views.gpa = {
         ref: () => this.tierChart(),
         addCourse: () => this.courseModal(),
         editCourse: t => this.courseModal(s.transcript.find(c => c.id === t.dataset.id)),
-        del: t => { s.transcript = s.transcript.filter(c => c.id !== t.dataset.id); SFX.tap(); save(); },
+        del: t => { Store.markDeleted('transcript', t.dataset.id); s.transcript = s.transcript.filter(c => c.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); },
       },
       change: {
         t: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = Number(t.value); c.tierSet = true; save(); },
@@ -598,7 +599,7 @@ Views.gpa = {
       const lvl = Number($('#c-lvl').value), guess = FISD.guessCourse(name);
       const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: Number($('#c-tier').value), tierSet: true, dual: $('#c-dual').checked, subject: $('#c-sub').value, optOutEligible: guess.optOutEligible || $('#c-sub').value === 'finearts' || $('#c-sub').value === 'pe', credits: Number($('#c-cr').value), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, passfail: $('#c-pf').checked, optOut: $('#c-opt').checked, status: 'completed' };
       if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
-      SFX.good(); Store.save(); UI.close(); location.hash = '#/gpa/courses'; UI.toast(`${U.esc(name)} saved to your GPA.`, 'success');
+      SFX.good(); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses'; UI.toast(`${U.esc(name)} saved to your GPA.`, 'success');
     };
   },
 

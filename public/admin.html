@@ -215,7 +215,19 @@
           </div>
         </div>
 
-        ${db.storage.isRender ? `<div class="adm-note"><b>Render Free-Tier Storage Note:</b> Render’s free web service resets local files in <code>data/accounts</code> on redeploys or restarts. Export CSV/JSON backups regularly, or attach a persistent disk / external database when you’re ready for permanent cloud storage.</div>` : ''}
+        ${db.storage.permanent
+          ? `<div class="card" style="padding:13px 18px;border-color:rgba(48,209,88,0.32)"><div class="row-between wrap-row"><span class="good small"><b>✓ Permanent Cloud Database Active</b> — ${esc(db.storage.dir)}</span><span class="tag tag-good">Survives Deploys & Restarts</span></div></div>`
+          : `<div class="adm-note">
+              <b>Why is this empty after a deploy?</b> Render’s free plan resets local container files (<code>data/accounts</code>) on every redeploy or 15-min sleep. Returning users automatically re-sync here the next time they open DeetWiz — OR connect a <b>100% Free Permanent Cloud Database</b> in 60 seconds so accounts & study packs never reset:
+              <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">2-Minute Free Permanent Cloud DB Setup (Upstash Redis — No Credit Card)</summary>
+                <ol style="margin:8px 0 0;padding-left:20px;line-height:1.55">
+                  <li>Create a free Redis database at <b>console.upstash.com</b> (Free tier: 500k requests/mo, no card required).</li>
+                  <li>Copy <b>UPSTASH_REDIS_REST_URL</b> and <b>UPSTASH_REDIS_REST_TOKEN</b> from Upstash’s REST API section.</li>
+                  <li>Paste both into <b>Render Dashboard → deetwiz → Environment</b> and click <b>Save Changes</b>.</li>
+                </ol>
+                <p style="margin:6px 0 0;opacity:0.9">Prefer Supabase? Create table <code>create table deetwiz_accounts (id text primary key, payload text not null, updated_at timestamptz default now());</code> and set <code>SUPABASE_URL</code> + <code>SUPABASE_SERVICE_KEY</code> in Render.</p>
+              </details>
+            </div>`}
 
         <div class="metrics-4">
           <div class="metric card"><span class="m-label">Total Students</span><b class="m-val">${st.totalUsers}</b><span class="m-sub">${st.active24h} active today · ${st.active7d} this week</span></div>

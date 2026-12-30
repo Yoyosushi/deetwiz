@@ -92,6 +92,12 @@ window.U = (() => {
   };
   const firstName = full => { const s = String(full || '').trim(); const f = s.includes(',') ? s.split(',')[1].trim().split(/\s+/)[0] : (s.split(/\s+/)[0] || ''); return f ? titleCase(f) : ''; };
   const fullName = raw => { const s = String(raw || '').trim(); if (s.includes(',')) { const [l, f] = s.split(',').map(x => x.trim()); return titleCase(`${f} ${l}`.trim()); } return titleCase(s); };
+  const initials = raw => {
+    const parts = fullName(raw).split(/\s+/).filter(Boolean);
+    if (!parts.length) return 'DW';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
   const schoolYear = (d = new Date()) => { const y = d.getFullYear(); return d.getMonth() >= 6 ? `${y}-${y + 1}` : `${y - 1}-${y}`; };
   /** Count weekdays (Mon-Fri) elapsed between past ISO date and today */
   function schoolDaysSince(iso) {
@@ -102,7 +108,7 @@ window.U = (() => {
     while (cur < today) { cur.setDate(cur.getDate() + 1); const d = cur.getDay(); if (d !== 0 && d !== 6) n++; }
     return n;
   }
-  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, schoolYear, schoolDaysSince };
+  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince };
 })();
 
 window.SESSION_ID = U.uid();
@@ -121,6 +127,8 @@ window.Store = (() => {
     hac: { currentQuarter: null, gpa: {}, eocs: {}, testScores: [], ipr: [], attendance: { absences: 0, excused: 0, unexcused: 0, tardies: 0, records: [] }, fetchedAt: null },
     canvas: { connected: false, method: null, message: '', courses: [], items: [], announcements: [], missing: [], fetchedAt: null },
     classes: [], transcript: [], folders: [], packs: [], events: [], service: [],
+    deletedIds: { packs: {}, folders: {}, service: {}, events: {}, transcript: {} },
+    meta: { updatedAt: 0 },
     reportedAbsences: {},
     notifications: [],
     rankCutoffs: {},
@@ -190,6 +198,13 @@ window.Store = (() => {
     return state;
   }
 
+  function markDeleted(bucket, id) {
+    if (!id) return;
+    state.deletedIds ||= { packs: {}, folders: {}, service: {}, events: {}, transcript: {} };
+    state.deletedIds[bucket] ||= {};
+    state.deletedIds[bucket][id] = Date.now();
+    state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
+  }
   function cloudPayload() {
     const c = structuredClone(state);
     delete c.auth;
@@ -198,31 +213,196 @@ window.Store = (() => {
   let localT, cloudT;
   function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); }
   function save() {
-    clearTimeout(localT); localT = setTimeout(saveLocal, 120);
+    state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
+    clearTimeout(localT); localT = setTimeout(saveLocal, 100);
     if (state.auth?.token && state.profile?.onboarded) {
-      clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 1400);
+      clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 900);
     }
   }
   function saveLocal() {
     if (!state?.auth?.accountId) return;
     try { localStorage.setItem(acctKey(state.auth.accountId), JSON.stringify(state)); upsertRegistry(state); } catch { }
   }
-  function saveNow() { cancelTimers(); saveLocal(); if (state.auth?.token && state.profile?.onboarded) pushCloud(); }
+  function saveNow() {
+    state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
+    cancelTimers(); saveLocal();
+    if (state.auth?.token && state.profile?.onboarded) pushCloud();
+  }
   async function pushCloud() {
-    if (!state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return;
+    if (!state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
     const snapId = state.auth.accountId, snapTok = state.auth.token, snapPayload = cloudPayload();
     try {
       const r = await fetch('/api/account/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: snapTok, state: snapPayload }) });
-      if (r.ok && state?.auth?.accountId === snapId) { const d = await r.json(); state.auth.cloudSavedAt = d.savedAt; saveLocal(); }
+      if (r.ok && state?.auth?.accountId === snapId) { const d = await r.json(); state.auth.cloudSavedAt = d.savedAt; saveLocal(); return true; }
     } catch { }
+    return false;
+  }
+  function mergeCardSrs(localCards = [], cloudCards = []) {
+    const byId = new Map();
+    for (const c of localCards) if (c?.id) byId.set(c.id, structuredClone(c));
+    for (const cc of cloudCards) {
+      if (!cc?.id) continue;
+      const lc = byId.get(cc.id);
+      if (!lc) { byId.set(cc.id, structuredClone(cc)); continue; }
+      const lLast = lc.srs?.last || 0, cLast = cc.srs?.last || 0;
+      if (cLast > lLast) lc.srs = structuredClone(cc.srs);
+    }
+    return [...byId.values()];
+  }
+  function mergeFromCloud(cloudState) {
+    if (!cloudState || typeof cloudState !== 'object') return false;
+    const beforeSig = JSON.stringify({
+      packs: (state.packs || []).map(p => [p.id, p.title, p.folderId, p.cards?.length, p.lastStudied, p.updatedAt]),
+      folders: (state.folders || []).map(f => [f.id, f.key, f.name]),
+      service: (state.service || []).map(x => [x.id, x.hours, x.xello]),
+      events: (state.events || []).map(e => [e.id, e.done, e.title]),
+      manualTx: (state.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2]),
+    });
+
+    // 1. Merge deletion tombstones so deletes sync across phone <-> computer
+    const buckets = ['packs', 'folders', 'service', 'events', 'transcript'];
+    state.deletedIds ||= { packs: {}, folders: {}, service: {}, events: {}, transcript: {} };
+    for (const b of buckets) {
+      state.deletedIds[b] = { ...(state.deletedIds[b] || {}), ...(cloudState.deletedIds?.[b] || {}) };
+    }
+    const del = state.deletedIds;
+
+    // 2. Merge Folders (deduplicate built-in subject folders by key & remap incoming pack folderIds)
+    const folderIdMap = new Map();
+    const mergedFolders = [];
+    const byFId = new Map(), byFKey = new Map();
+    const addFolder = (f, fromCloud) => {
+      if (!f?.id || del.folders[f.id]) return;
+      if (byFId.has(f.id)) return;
+      if (f.key && !String(f.key).startsWith('custom-') && byFKey.has(f.key)) {
+        const keep = byFKey.get(f.key);
+        if (fromCloud) folderIdMap.set(f.id, keep.id);
+        return;
+      }
+      const copy = structuredClone(f);
+      mergedFolders.push(copy);
+      byFId.set(copy.id, copy);
+      if (copy.key) byFKey.set(copy.key, copy);
+    };
+    for (const f of state.folders || []) addFolder(f, false);
+    for (const f of cloudState.folders || []) addFolder(f, true);
+    state.folders = mergedFolders;
+
+    // 3. Merge Study Packs (union by id + card SRS merge + folder remap!)
+    const packById = new Map();
+    for (const p of state.packs || []) if (p?.id && !del.packs[p.id]) packById.set(p.id, structuredClone(p));
+    for (const cp of cloudState.packs || []) {
+      if (!cp?.id || del.packs[cp.id]) continue;
+      const mappedFolder = folderIdMap.get(cp.folderId) || cp.folderId;
+      const lp = packById.get(cp.id);
+      if (!lp) {
+        packById.set(cp.id, { ...structuredClone(cp), folderId: mappedFolder });
+      } else {
+        const lTime = lp.updatedAt || lp.lastStudied || lp.created || 0;
+        const cTime = cp.updatedAt || cp.lastStudied || cp.created || 0;
+        const winner = cTime > lTime ? structuredClone(cp) : lp;
+        const other = cTime > lTime ? lp : cp;
+        winner.folderId = folderIdMap.get(winner.folderId) || winner.folderId;
+        winner.cards = mergeCardSrs(winner.cards, other.cards);
+        winner.lastStudied = Math.max(lp.lastStudied || 0, cp.lastStudied || 0) || undefined;
+        winner.matchBest = (lp.matchBest && cp.matchBest) ? Math.min(lp.matchBest, cp.matchBest) : (lp.matchBest || cp.matchBest);
+        packById.set(cp.id, winner);
+      }
+    }
+    state.packs = [...packById.values()];
+
+    // 4. Merge Service Hours, Calendar Reminders, Manual Courses, Reported Absences
+    const mergeById = (loc = [], cld = [], delMap = {}) => {
+      const m = new Map();
+      for (const x of loc) if (x?.id && !delMap[x.id]) m.set(x.id, structuredClone(x));
+      for (const x of cld) {
+        if (!x?.id || delMap[x.id]) continue;
+        const cur = m.get(x.id);
+        if (!cur) m.set(x.id, structuredClone(x));
+        else if ((x.updatedAt || x.xelloAt || 0) > (cur.updatedAt || cur.xelloAt || 0) || (x.xello && !cur.xello)) m.set(x.id, structuredClone(x));
+      }
+      return [...m.values()];
+    };
+    state.service = mergeById(state.service, cloudState.service, del.service);
+    state.events = mergeById(state.events, cloudState.events, del.events);
+    const localHacTx = (state.transcript || []).filter(t => t.source !== 'manual');
+    const cloudHacTx = (cloudState.transcript || []).filter(t => t.source !== 'manual');
+    const mergedManual = mergeById((state.transcript || []).filter(t => t.source === 'manual'), (cloudState.transcript || []).filter(t => t.source === 'manual'), del.transcript);
+    state.transcript = [...(localHacTx.length ? localHacTx : cloudHacTx), ...mergedManual];
+
+    state.reportedAbsences = { ...(cloudState.reportedAbsences || {}), ...(state.reportedAbsences || {}) };
+    for (const [k, v] of Object.entries(cloudState.reportedAbsences || {})) {
+      if ((v?.at || 0) > (state.reportedAbsences[k]?.at || 0)) state.reportedAbsences[k] = v;
+    }
+
+    // 5. Merge Activity Rings & Streak/Stats (keep highest progress)
+    if (cloudState.ring?.date) {
+      if (!state.ring?.date || cloudState.ring.date > state.ring.date) state.ring = structuredClone(cloudState.ring);
+      else if (cloudState.ring.date === state.ring.date) {
+        state.ring.cardsToday = Math.max(state.ring.cardsToday || 0, cloudState.ring.cardsToday || 0);
+        state.ring.checksToday = Math.max(state.ring.checksToday || 0, cloudState.ring.checksToday || 0);
+        state.ring.closed = !!(state.ring.closed || cloudState.ring.closed);
+      }
+    }
+    if (cloudState.game) {
+      state.game.streak = Math.max(state.game.streak || 0, cloudState.game.streak || 0);
+      state.game.bestStreak = Math.max(state.game.bestStreak || 0, cloudState.game.bestStreak || 0);
+      if (cloudState.game.lastActive && (!state.game.lastActive || cloudState.game.lastActive > state.game.lastActive)) state.game.lastActive = cloudState.game.lastActive;
+      state.game.activity = { ...(cloudState.game.activity || {}), ...(state.game.activity || {}) };
+      for (const [d, n] of Object.entries(cloudState.game.activity || {})) state.game.activity[d] = Math.max(state.game.activity[d] || 0, n || 0);
+      for (const k of ['cards', 'correct', 'sessions', 'packs', 'ringsClosed']) {
+        state.game.stats[k] = Math.max(state.game.stats?.[k] || 0, cloudState.game.stats?.[k] || 0);
+      }
+    }
+
+    // 6. Adopt cloud profile/classes/settings if local is fresh or cloud is newer
+    if (!state.classes?.length && cloudState.classes?.length) state.classes = structuredClone(cloudState.classes);
+    if (!state.profile?.name && cloudState.profile?.name) state.profile = deepMerge(structuredClone(state.profile), cloudState.profile);
+    const localUp = state.meta?.updatedAt || 0, cloudUp = cloudState.meta?.updatedAt || 0;
+    if (cloudUp > localUp) {
+      if (cloudState.profile?.appearance) state.profile.appearance = cloudState.profile.appearance;
+      if (cloudState.profile?.schoolEmail) state.profile.schoolEmail = cloudState.profile.schoolEmail;
+      if (cloudState.settings) state.settings = deepMerge(structuredClone(state.settings), cloudState.settings);
+      state.meta = { ...(state.meta || {}), updatedAt: cloudUp };
+    }
+    saveLocal();
+    const afterSig = JSON.stringify({
+      packs: (state.packs || []).map(p => [p.id, p.title, p.folderId, p.cards?.length, p.lastStudied, p.updatedAt]),
+      folders: (state.folders || []).map(f => [f.id, f.key, f.name]),
+      service: (state.service || []).map(x => [x.id, x.hours, x.xello]),
+      events: (state.events || []).map(e => [e.id, e.done, e.title]),
+      manualTx: (state.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2]),
+    });
+    return beforeSig !== afterSig;
   }
   function hydrateFromCloud(cloudState) {
     if (!cloudState || typeof cloudState !== 'object') return;
     cancelTimers();
-    const keepAuth = structuredClone(state.auth);
-    state = deepMerge(defaults(), cloudState);
-    state.auth = keepAuth;
-    saveLocal();
+    mergeFromCloud(cloudState);
+  }
+  let pulling = false;
+  async function pullCloud() {
+    if (pulling || !state?.auth?.token || !state?.profile?.onboarded || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
+    const snapId = state.auth.accountId, snapTok = state.auth.token;
+    pulling = true;
+    try {
+      const r = await fetch('/api/account/pull', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: snapTok }) });
+      if (!r.ok || state?.auth?.accountId !== snapId) return false;
+      const d = await r.json();
+      if (!d.exists || !d.account) {
+        // Server has no copy yet (e.g. fresh container restart) — immediately re-sync local account up to cloud!
+        await pushCloud();
+        return false;
+      }
+      const changed = mergeFromCloud(d.account);
+      // If local device also has items cloud didn't have, push the unified merge back cleanly
+      const cloudPackCount = (d.account.packs || []).length, cloudSvcCount = (d.account.service || []).length;
+      if ((state.packs?.length || 0) > cloudPackCount || (state.service?.length || 0) > cloudSvcCount || (state.meta?.updatedAt || 0) > (d.account.meta?.updatedAt || 0)) {
+        pushCloud();
+      }
+      return changed;
+    } catch { return false; }
+    finally { pulling = false; }
   }
   function startFreshForAccount(accountId, user, token) {
     cancelTimers();
@@ -270,7 +450,7 @@ window.Store = (() => {
   }
   function exportJSON() { return JSON.stringify(cloudPayload(), null, 2); }
   function importJSON(txt) { const keepAuth = state.auth; state = deepMerge(defaults(), JSON.parse(txt)); state.auth = keepAuth; saveNow(); }
-  return { load, save, saveLocal, saveNow, pushCloud, hydrateFromCloud, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, exportJSON, importJSON, get s() { return state; }, defaults };
+  return { load, save, saveLocal, saveNow, pushCloud, pullCloud, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, exportJSON, importJSON, get s() { return state; }, defaults };
 })();
 
 /* --------------------------- FISD GPA engine --------------------------- */
@@ -651,7 +831,15 @@ window.UI = (() => {
   function close(force = false) {
     if (modalLocked && !force) return false;
     modalLocked = false;
-    document.getElementById('modal')?.remove();
+    const wrap = document.getElementById('modal');
+    if (wrap) {
+      if (force) wrap.remove();
+      else {
+        wrap.id = 'modal-closing';
+        wrap.classList.remove('show');
+        setTimeout(() => wrap.remove(), 210);
+      }
+    }
     document.body.classList.remove('modal-open');
     return true;
   }
@@ -771,20 +959,66 @@ window.Game = (() => {
   return { rings, markActive, logCard, logCheck, addXP, LINES, dailyLine };
 })();
 
-/* ------------------- iOS 26 / Apple TV Liquid Glass Optical Engine ------------------- */
+/* ------------------- Silky 120fps GPU Liquid Glass Engine -------------------
+   - Desktop Mouse: Pure GPU translate3d() inertial glint + gentle Apple TV tilt
+     (ZERO radial-gradient repaint, ZERO lag!)
+   - Mobile Touch: Crisp self-cleaning 420ms Liquid Glass ripple on tap
+     (NEVER sticks after tapping!)
+   - Sliding Elastic Glass Lens (.lg-lens) on #tabbar & .segmented controls
+   --------------------------------------------------------------------------- */
 window.LiquidGlass = (() => {
-  const TARGETS = '.card, .btn, .icon-btn, .pill-btn, .avatar-btn, .tabbar, .sidebar, .modal, .mc-opt, .tile';
-  let initialized = false, raf = 0, lastEv = null;
+  const MOUSE_TARGETS = '.card, .btn, .icon-btn, .pill-btn, .avatar-btn, .mc-opt, .tile';
+  const TILT_TARGETS = 'a.metric, .class-tile, .folder-card';
+  const TOUCH_TARGETS = '.card, .btn, .icon-btn, .pill-btn, .avatar-btn, .list-row, .mc-opt, .tile, .c-day';
+  let initialized = false;
+  let activeEl = null, activeOrb = null, tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
 
-  function applyGlint(e) {
-    const el = e.target?.closest?.(TARGETS);
-    if (!el) return;
+  function ensureOrb(el) {
+    let orb = el.querySelector(':scope > .lg-glint');
+    if (!orb) {
+      orb = document.createElement('span');
+      orb.className = 'lg-glint';
+      orb.setAttribute('aria-hidden', 'true');
+      el.prepend(orb);
+    }
+    return orb;
+  }
+
+  function tick() {
+    if (!activeEl || !activeOrb) { raf = 0; return; }
+    cx += (tx - cx) * 0.24;
+    cy += (ty - cy) * 0.24;
+    activeOrb.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
+    if (Math.abs(tx - cx) > 0.35 || Math.abs(ty - cy) > 0.35) {
+      raf = requestAnimationFrame(tick);
+    } else {
+      raf = 0;
+    }
+  }
+
+  function clearMouseGlint() {
+    if (activeOrb) activeOrb.style.opacity = '0';
+    if (activeEl && activeEl.matches?.(TILT_TARGETS)) {
+      activeEl.style.transform = '';
+    }
+    activeEl = null; activeOrb = null;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  }
+
+  function spawnTouchRipple(el, clientX, clientY) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const x = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
-    const y = Math.max(0, Math.min(100, ((e.clientY - r.top) / r.height) * 100));
-    el.style.setProperty('--gx', `${x.toFixed(1)}%`);
-    el.style.setProperty('--gy', `${y.toFixed(1)}%`);
+    const x = clientX - r.left, y = clientY - r.top;
+    const size = Math.min(260, Math.max(r.width, r.height) * 1.15);
+    const rip = document.createElement('span');
+    rip.className = 'lg-ripple';
+    rip.setAttribute('aria-hidden', 'true');
+    rip.style.width = `${size}px`;
+    rip.style.height = `${size}px`;
+    rip.style.left = `${x - size / 2}px`;
+    rip.style.top = `${y - size / 2}px`;
+    el.appendChild(rip);
+    setTimeout(() => rip.remove(), 460);
   }
 
   function positionLens(container, instant = false) {
@@ -828,23 +1062,70 @@ window.LiquidGlass = (() => {
   function init() {
     if (initialized || typeof document === 'undefined') return;
     initialized = true;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    // Desktop fine-pointer GPU specular glint + subtle Apple TV 3D micro-tilt
     document.addEventListener('pointermove', e => {
-      lastEv = e;
-      if (raf) return;
-      raf = requestAnimationFrame(() => { raf = 0; if (lastEv) applyGlint(lastEv); });
-    }, { passive: true });
-    document.addEventListener('pointerdown', e => {
-      applyGlint(e);
-      const el = e.target?.closest?.(TARGETS);
-      if (el) {
-        el.classList.add('lg-touch');
-        const clear = () => el.classList.remove('lg-touch');
-        addEventListener('pointerup', clear, { once: true, passive: true });
-        addEventListener('pointercancel', clear, { once: true, passive: true });
+      if (e.pointerType !== 'mouse') return;
+      const el = e.target?.closest?.(MOUSE_TARGETS);
+      if (!el) { if (activeEl) clearMouseGlint(); return; }
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      if (el !== activeEl) {
+        if (activeEl) clearMouseGlint();
+        activeEl = el;
+        activeOrb = ensureOrb(el);
+        cx = e.clientX - r.left - 130;
+        cy = e.clientY - r.top - 130;
+        activeOrb.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
+        activeOrb.style.opacity = '1';
+      }
+      tx = e.clientX - r.left - 130;
+      ty = e.clientY - r.top - 130;
+      if (!raf) raf = requestAnimationFrame(tick);
+      if (el.matches(TILT_TARGETS)) {
+        const nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+        const ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
+        el.style.transform = `perspective(700px) rotateX(${(-ny * 2.2).toFixed(2)}deg) rotateY(${(nx * 2.2).toFixed(2)}deg) translateY(-2px)`;
       }
     }, { passive: true });
+
+    document.addEventListener('pointerleave', clearMouseGlint, { passive: true });
+    addEventListener('scroll', () => { if (activeEl) clearMouseGlint(); }, { passive: true });
+
+    // Mobile & Desktop tactile press ripple (self-cleans in 460ms — NEVER sticks!)
+    document.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        clearMouseGlint();
+        const el = e.target?.closest?.(TOUCH_TARGETS);
+        if (el) spawnTouchRipple(el, e.clientX, e.clientY);
+      } else if (e.pointerType === 'mouse') {
+        const el = e.target?.closest?.('.btn, .icon-btn, .pill-btn, .mc-opt, .tile');
+        if (el) spawnTouchRipple(el, e.clientX, e.clientY);
+      }
+    }, { passive: true });
+
     addEventListener('resize', () => syncLenses(true), { passive: true });
   }
 
-  return { init, syncLenses, positionLens };
+  function sparkle(target) {
+    if (typeof document === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let cx = innerWidth / 2, cy = innerHeight / 3;
+    if (target && typeof target.getBoundingClientRect === 'function') {
+      const r = target.getBoundingClientRect();
+      if (r.width || r.height) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+    }
+    const host = document.createElement('div');
+    host.className = 'wiz-burst';
+    host.setAttribute('aria-hidden', 'true');
+    host.style.left = `${cx}px`;
+    host.style.top = `${cy}px`;
+    const dirs = [[-26, -24], [24, -26], [-32, 6], [30, 8], [-14, 28], [18, 26]];
+    host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;animation-delay:${i * 22}ms">✦</i>`).join('');
+    document.body.appendChild(host);
+    setTimeout(() => host.remove(), 650);
+  }
+
+  return { init, syncLenses, positionLens, sparkle };
 })();

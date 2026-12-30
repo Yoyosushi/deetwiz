@@ -29,6 +29,11 @@ const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const AI_MOCK = process.env.AI_MOCK === '1';
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
+const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
+const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
+const STORAGE_MODE = (UPSTASH_URL && UPSTASH_TOKEN) ? 'upstash' : (SUPABASE_URL && SUPABASE_KEY) ? 'supabase' : 'local';
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -66,79 +71,179 @@ function unseal(tok) {
 }
 const acctId = username => crypto.createHmac('sha256', SECRET).update(String(username).trim().toLowerCase()).digest('hex').slice(0, 32);
 function accountPath(id) { fs.mkdirSync(DATA_DIR, { recursive: true }); return path.join(DATA_DIR, `${id}.enc`); }
-function loadAccount(id) {
+
+/* Optional Free Permanent Cloud Storage Backends (Upstash Redis REST / Supabase REST)
+   Zero npm dependencies — falls back transparently to local encrypted files. */
+const UPSTASH_HASH = 'deetwiz:accounts';
+async function upstashCmd(args) {
+  const r = await fetch(UPSTASH_URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(args),
+  });
+  if (!r.ok) throw new Error(`Upstash HTTP ${r.status}`);
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return d.result;
+}
+async function supaReq(ep, opts = {}) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${ep}`, {
+    ...opts,
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      'Content-Type': 'application/json',
+      ...(opts.headers || {}),
+    },
+  });
+  if (!r.ok) throw new Error(`Supabase HTTP ${r.status}`);
+  if (r.status === 204) return null;
+  const txt = await r.text();
+  return txt ? JSON.parse(txt) : null;
+}
+
+function loadAccountLocal(id) {
   try { return unseal(fs.readFileSync(accountPath(id), 'utf8')); } catch { return null; }
 }
-function saveAccount(id, payload) {
+function saveAccountLocal(id, sealedStr) {
   try {
     const p = accountPath(id), tmp = `${p}.tmp`;
-    fs.writeFileSync(tmp, seal({ ...payload, updatedAt: Date.now() }), 'utf8');
+    fs.writeFileSync(tmp, sealedStr, 'utf8');
     fs.renameSync(tmp, p);
     return true;
-  } catch (e) { console.error('Account save failed:', e.message); return false; }
+  } catch (e) { console.error('Local account save failed:', e.message); return false; }
+}
+
+async function loadAccount(id) {
+  if (STORAGE_MODE === 'upstash') {
+    try {
+      const sealed = await upstashCmd(['HGET', UPSTASH_HASH, id]);
+      if (sealed) return unseal(sealed);
+    } catch (e) { console.error('Upstash read fallback:', e.message); }
+  } else if (STORAGE_MODE === 'supabase') {
+    try {
+      const rows = await supaReq(`deetwiz_accounts?id=eq.${encodeURIComponent(id)}&select=payload`);
+      if (Array.isArray(rows) && rows[0]?.payload) return unseal(rows[0].payload);
+    } catch (e) { console.error('Supabase read fallback:', e.message); }
+  }
+  return loadAccountLocal(id);
+}
+async function saveAccount(id, payload) {
+  const obj = { ...payload, updatedAt: Date.now() };
+  const sealed = seal(obj);
+  saveAccountLocal(id, sealed);
+  if (STORAGE_MODE === 'upstash') {
+    try { await upstashCmd(['HSET', UPSTASH_HASH, id, sealed]); return true; }
+    catch (e) { console.error('Upstash save failed:', e.message); }
+  } else if (STORAGE_MODE === 'supabase') {
+    try {
+      await supaReq('deetwiz_accounts', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify({ id, payload: sealed, updated_at: new Date().toISOString() }),
+      });
+      return true;
+    } catch (e) { console.error('Supabase save failed:', e.message); }
+  }
+  return true;
 }
 function safeEqual(a, b) {
   const ha = crypto.createHash('sha256').update(String(a || '')).digest();
   const hb = crypto.createHash('sha256').update(String(b || '')).digest();
   return crypto.timingSafeEqual(ha, hb);
 }
-function deleteAccount(id) {
+async function deleteAccount(id) {
   if (!/^[a-f0-9]{16,64}$/i.test(String(id || ''))) return false;
+  let removed = false;
+  if (STORAGE_MODE === 'upstash') {
+    try { const n = await upstashCmd(['HDEL', UPSTASH_HASH, id]); if (n > 0) removed = true; }
+    catch (e) { console.error('Upstash delete failed:', e.message); }
+  } else if (STORAGE_MODE === 'supabase') {
+    try {
+      await supaReq(`deetwiz_accounts?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' });
+      removed = true;
+    } catch (e) { console.error('Supabase delete failed:', e.message); }
+  }
   try {
     const p = accountPath(id);
-    if (!fs.existsSync(p)) return false;
-    fs.unlinkSync(p);
-    return true;
-  } catch { return false; }
+    if (fs.existsSync(p)) { fs.unlinkSync(p); removed = true; }
+  } catch { }
+  return removed;
 }
-function listAccounts() {
+function summarizeAccount(id, raw, sizeBytes = 0, fallbackTime = Date.now()) {
+  const st = raw.state || {};
+  const prof = st.profile || {};
+  const meta = raw.meta || {};
+  const classes = Array.isArray(st.classes) ? st.classes : [];
+  const packs = Array.isArray(st.packs) ? st.packs : [];
+  const service = Array.isArray(st.service) ? st.service : [];
+  const serviceHours = Math.round(service.reduce((a, x) => a + (Number(x.hours) || 0), 0) * 10) / 10;
+  const cardCount = packs.reduce((a, p) => a + (Array.isArray(p.cards) ? p.cards.length : 0), 0);
+  return {
+    id,
+    username: st.auth?.user || meta.username || '—',
+    name: prof.name || meta.name || 'Unnamed Student',
+    firstName: prof.firstName || (meta.name ? String(meta.name).split(/\s+/)[0] : ''),
+    schoolName: prof.schoolName || meta.schoolName || 'Frisco ISD',
+    grade: prof.grade || meta.grade || null,
+    gradYear: prof.gradYear || null,
+    schoolEmail: prof.schoolEmail || '',
+    classCount: classes.length,
+    classes: classes.slice(0, 12).map(c => ({ name: c.name || c.title || '', code: c.code || '', tier: c.tier || 1 })),
+    transcriptCount: Array.isArray(st.transcript) ? st.transcript.length : 0,
+    packCount: packs.length,
+    packs: packs.slice(0, 20).map(p => ({ title: p.title || 'Untitled Pack', cards: Array.isArray(p.cards) ? p.cards.length : 0 })),
+    cardCount,
+    serviceCount: service.length,
+    serviceHours,
+    canvasConnected: !!(st.canvas?.connected || raw.canvasToken),
+    attendanceAbsences: st.hac?.attendance?.absences ?? 0,
+    attendanceTardies: st.hac?.attendance?.tardies ?? 0,
+    streak: st.game?.streak || 0,
+    appearance: prof.appearance || 'auto',
+    createdAt: raw.createdAt || fallbackTime,
+    updatedAt: raw.updatedAt || meta.lastLoginAt || fallbackTime,
+    lastSync: st.auth?.lastSync || meta.lastLoginAt || null,
+    sizeBytes,
+  };
+}
+async function listAccounts() {
+  const byId = new Map();
+  if (STORAGE_MODE === 'upstash') {
+    try {
+      const all = await upstashCmd(['HGETALL', UPSTASH_HASH]);
+      if (Array.isArray(all)) {
+        for (let i = 0; i < all.length; i += 2) {
+          const id = all[i], sealed = all[i + 1], raw = unseal(sealed);
+          if (raw) byId.set(id, summarizeAccount(id, raw, Buffer.byteLength(String(sealed), 'utf8')));
+        }
+      } else if (all && typeof all === 'object') {
+        for (const [id, sealed] of Object.entries(all)) {
+          const raw = unseal(sealed);
+          if (raw) byId.set(id, summarizeAccount(id, raw, Buffer.byteLength(String(sealed), 'utf8')));
+        }
+      }
+    } catch (e) { console.error('Upstash list failed:', e.message); }
+  } else if (STORAGE_MODE === 'supabase') {
+    try {
+      const rows = await supaReq('deetwiz_accounts?select=id,payload');
+      for (const r of Array.isArray(rows) ? rows : []) {
+        const raw = unseal(r.payload);
+        if (raw) byId.set(r.id, summarizeAccount(r.id, raw, Buffer.byteLength(String(r.payload), 'utf8')));
+      }
+    } catch (e) { console.error('Supabase list failed:', e.message); }
+  }
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  const files = fs.readdirSync(DATA_DIR).filter(f => f.endsWith('.enc'));
-  const users = [];
-  for (const f of files) {
+  for (const f of fs.readdirSync(DATA_DIR).filter(x => x.endsWith('.enc'))) {
     const id = f.slice(0, -4);
+    if (byId.has(id)) continue;
     const full = path.join(DATA_DIR, f);
     let stat = null;
     try { stat = fs.statSync(full); } catch { continue; }
-    const raw = loadAccount(id);
-    if (!raw) continue;
-    const st = raw.state || {};
-    const prof = st.profile || {};
-    const meta = raw.meta || {};
-    const classes = Array.isArray(st.classes) ? st.classes : [];
-    const packs = Array.isArray(st.packs) ? st.packs : [];
-    const service = Array.isArray(st.service) ? st.service : [];
-    const serviceHours = Math.round(service.reduce((a, x) => a + (Number(x.hours) || 0), 0) * 10) / 10;
-    const cardCount = packs.reduce((a, p) => a + (Array.isArray(p.cards) ? p.cards.length : 0), 0);
-    users.push({
-      id,
-      username: st.auth?.user || meta.username || '—',
-      name: prof.name || meta.name || 'Unnamed Student',
-      firstName: prof.firstName || (meta.name ? String(meta.name).split(/\s+/)[0] : ''),
-      schoolName: prof.schoolName || meta.schoolName || 'Frisco ISD',
-      grade: prof.grade || meta.grade || null,
-      gradYear: prof.gradYear || null,
-      schoolEmail: prof.schoolEmail || '',
-      classCount: classes.length,
-      classes: classes.slice(0, 12).map(c => ({ name: c.name || c.title || '', code: c.code || '', tier: c.tier || 1 })),
-      transcriptCount: Array.isArray(st.transcript) ? st.transcript.length : 0,
-      packCount: packs.length,
-      packs: packs.slice(0, 20).map(p => ({ title: p.title || 'Untitled Pack', cards: Array.isArray(p.cards) ? p.cards.length : 0 })),
-      cardCount,
-      serviceCount: service.length,
-      serviceHours,
-      canvasConnected: !!(st.canvas?.connected || raw.canvasToken),
-      attendanceAbsences: st.hac?.attendance?.absences ?? 0,
-      attendanceTardies: st.hac?.attendance?.tardies ?? 0,
-      streak: st.game?.streak || 0,
-      appearance: prof.appearance || 'auto',
-      createdAt: raw.createdAt || stat.birthtimeMs || stat.mtimeMs,
-      updatedAt: raw.updatedAt || meta.lastLoginAt || stat.mtimeMs,
-      lastSync: st.auth?.lastSync || meta.lastLoginAt || null,
-      sizeBytes: stat.size,
-    });
+    const raw = loadAccountLocal(id);
+    if (raw) byId.set(id, summarizeAccount(id, raw, stat.size, stat.birthtimeMs || stat.mtimeMs));
   }
-  users.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const users = [...byId.values()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   const now = Date.now(), day = 864e5;
   const schools = {};
   for (const u of users) { const sc = u.schoolName || 'Frisco ISD'; schools[sc] = (schools[sc] || 0) + 1; }
@@ -155,7 +260,9 @@ function listAccounts() {
       schools,
     },
     storage: {
-      dir: DATA_DIR,
+      mode: STORAGE_MODE,
+      permanent: STORAGE_MODE !== 'local',
+      dir: STORAGE_MODE === 'upstash' ? 'Upstash Redis Cloud (Encrypted)' : STORAGE_MODE === 'supabase' ? 'Supabase Postgres Cloud (Encrypted)' : DATA_DIR,
       isRender: !!process.env.RENDER,
     },
   };
@@ -1481,7 +1588,7 @@ const server = http.createServer(async (req, res) => {
         if (!username || !password) return json(res, 400, { error: 'Enter your FISD student ID and password.' });
         const u = String(username).trim(), p = String(password);
         const id = acctId(u);
-        const existing = loadAccount(id);
+        const existing = await loadAccount(id);
         const [hac, canvas] = await Promise.all([hacSync(u, p), canvasSync(u, p, existing?.canvasToken)]);
         const isNew = !existing;
         const nextRec = existing || { createdAt: Date.now(), state: null };
@@ -1492,7 +1599,7 @@ const server = http.createServer(async (req, res) => {
           grade: hac.student?.grade || nextRec.meta?.grade || null,
           lastLoginAt: Date.now(),
         };
-        saveAccount(id, nextRec);
+        await saveAccount(id, nextRec);
         const token = seal({ id, u, p, t: Date.now() });
         return json(res, 200, { token, accountId: id, isNew, account: existing?.state || null, data: hac, canvas });
       }
@@ -1503,10 +1610,20 @@ const server = http.createServer(async (req, res) => {
         const { token } = await readBody(req, 4000); const c = unseal(token);
         if (!c) return json(res, 401, { error: 'Session expired. Please sign in again.', relogin: true });
         try {
-          const existing = loadAccount(c.id || acctId(c.u));
+          const id = c.id || acctId(c.u);
+          const existing = await loadAccount(id);
           const [hac, canvas] = await Promise.all([hacSync(c.u, c.p), canvasSync(c.u, c.p, existing?.canvasToken)]);
-          return json(res, 200, { data: hac, canvas, account: existing?.state || null });
+          return json(res, 200, { data: hac, canvas, account: existing?.state || null, updatedAt: existing?.updatedAt || null });
         } catch (e) { if (e.status === 401) return json(res, 401, { error: e.message, relogin: true }); throw e; }
+      }
+
+      // Fast cross-device cloud pull (zero HAC roundtrip — syncs packs, folders, service & reminders across phone <-> computer!)
+      if (url.pathname === '/api/account/pull') {
+        const { token } = await readBody(req, 4000);
+        const c = unseal(token); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
+        const id = c.id || acctId(c.u);
+        const cur = await loadAccount(id);
+        return json(res, 200, { exists: !!cur?.state, account: cur?.state || null, updatedAt: cur?.updatedAt || null });
       }
 
       // Save DeetWiz account data to server cloud storage (synced across devices!)
@@ -1514,11 +1631,18 @@ const server = http.createServer(async (req, res) => {
         const { token, state, canvasToken } = await readBody(req, 5 * 1024 * 1024);
         const c = unseal(token); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
         const id = c.id || acctId(c.u);
-        const cur = loadAccount(id) || { createdAt: Date.now() };
-        cur.meta = { ...(cur.meta || {}), username: c.u, lastSavedAt: Date.now() };
+        const cur = (await loadAccount(id)) || { createdAt: Date.now() };
+        cur.meta = {
+          ...(cur.meta || {}),
+          username: c.u,
+          name: state?.profile?.name || cur.meta?.name || '',
+          schoolName: state?.profile?.schoolName || cur.meta?.schoolName || '',
+          grade: state?.profile?.grade || cur.meta?.grade || null,
+          lastSavedAt: Date.now(),
+        };
         if (state) cur.state = state;
         if (canvasToken !== undefined) cur.canvasToken = canvasToken ? String(canvasToken).trim() : null;
-        saveAccount(id, cur);
+        await saveAccount(id, cur);
         return json(res, 200, { ok: true, savedAt: Date.now() });
       }
 
@@ -1528,8 +1652,9 @@ const server = http.createServer(async (req, res) => {
         const c = unseal(token); if (!c) return json(res, 401, { error: 'Sign in first.', relogin: true });
         const cv = await canvasSync(c.u, c.p, String(canvasToken || '').trim());
         if (!cv.connected) return json(res, 401, { error: 'Canvas didn’t accept that token. Generate one in Canvas → Account → Settings → New Access Token.' });
-        const id = c.id || acctId(c.u), cur = loadAccount(id) || { createdAt: Date.now() };
-        cur.canvasToken = String(canvasToken).trim(); saveAccount(id, cur);
+        const id = c.id || acctId(c.u), cur = (await loadAccount(id)) || { createdAt: Date.now() };
+        cur.meta = { ...(cur.meta || {}), username: c.u };
+        cur.canvasToken = String(canvasToken).trim(); await saveAccount(id, cur);
         return json(res, 200, { canvas: cv });
       }
 
@@ -1551,13 +1676,13 @@ const server = http.createServer(async (req, res) => {
         const { adminToken } = await readBody(req, 4000);
         const tok = unseal(adminToken);
         if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired. Sign in again.' });
-        return json(res, 200, listAccounts());
+        return json(res, 200, await listAccounts());
       }
       if (url.pathname === '/api/admin/user/delete') {
         const { adminToken, id } = await readBody(req, 4000);
         const tok = unseal(adminToken);
         if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired.' });
-        if (!deleteAccount(id)) return json(res, 404, { error: 'Account not found.' });
+        if (!(await deleteAccount(id))) return json(res, 404, { error: 'Account not found.' });
         return json(res, 200, { ok: true });
       }
       return json(res, 404, { error: 'Not found' });
@@ -1586,5 +1711,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-if (require.main === module) server.listen(PORT, () => console.log(`\n  DeetWiz running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}\n`));
+if (require.main === module) server.listen(PORT, () => console.log(`\n  DeetWiz running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}   DB: ${STORAGE_MODE}\n`));
 module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, safeEqual, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, MIME };

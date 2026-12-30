@@ -7,7 +7,7 @@ window.Views = window.Views || {};
 
 window.App = (() => {
   const TABS = [
-    { id: 'home', icon: 'home', label: 'Home' },
+    { id: 'home', icon: 'home', label: 'Today' },
     { id: 'grades', icon: 'grades', label: 'Grades' },
     { id: 'gpa', icon: 'gpa', label: 'GPA' },
     { id: 'study', icon: 'study', label: 'Study' },
@@ -70,6 +70,17 @@ window.App = (() => {
     const view = document.getElementById('view'), r = ALL.find(x => x.id === current);
     view.onclick = view.onchange = view.oninput = view.onsubmit = view.ondragover = view.ondragleave = view.ondrop = null;
     view.classList.remove('page-drop');
+    const subMap = {
+      home: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase(),
+      grades: `${Book.currentQuarter().toUpperCase()} · ${U.schoolYear()}`,
+      gpa: 'FRISCO ISD · 6.0 SCALE',
+      study: 'SMART STUDY STUDIO',
+      calendar: new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' }).toUpperCase(),
+      service: 'GRADUATION CORD · 100H',
+      account: 'PROFILE & SYNC',
+    };
+    const subEl = document.getElementById('pageSub');
+    if (subEl) subEl.textContent = subMap[current] || '';
     document.getElementById('pageTitle').textContent = r.label;
     document.title = `${r.label} — DeetWiz`;
     document.querySelectorAll('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === current));
@@ -90,10 +101,10 @@ window.App = (() => {
   }
 
   function updateChrome() {
-    const s = Store.s, initial = (s.profile.firstName || '?')[0].toUpperCase();
+    const s = Store.s, mono = U.initials(s.profile.name || s.profile.firstName || 'DW');
     const accts = Store.listAccounts();
-    document.getElementById('acctBtn').textContent = initial;
-    document.getElementById('sidebarAcct').innerHTML = `<span class="avatar-sm">${U.esc(initial)}</span><div class="grow"><b class="ellipsis block">${U.esc(s.profile.name || 'Account')}</b><small class="muted block">${accts.length > 1 ? `${accts.length} accounts · Switch` : U.esc(s.profile.schoolName || 'Frisco ISD')}</small></div>${Ico.chev()}`;
+    document.getElementById('acctBtn').textContent = mono;
+    document.getElementById('sidebarAcct').innerHTML = `<span class="avatar-sm">${U.esc(mono)}</span><div class="grow"><b class="ellipsis block">${U.esc(s.profile.name || 'Account')}</b><small class="muted block">${accts.length > 1 ? `${accts.length} accounts · Switch` : U.esc(s.profile.schoolName || 'Frisco ISD')}</small></div>${Ico.chev()}`;
     const dark = isDark();
     document.getElementById('themeBtn').innerHTML = dark ? Ico.sun() : Ico.moon();
     document.getElementById('searchBtn').innerHTML = Ico.search();
@@ -315,6 +326,7 @@ window.App = (() => {
     try {
       const r = await api('/api/sync', { token: Store.s.auth.token });
       if (myEpoch !== syncEpoch || Store.s.auth.accountId !== targetAcct) { syncing = false; updateChrome(); return; }
+      if (r.account) { Store.mergeFromCloud(r.account); applyTheme(); }
       const notes = applySyncedData(r.data, r.canvas);
       notes.forEach(n => UI.toast(U.esc(n), 'success', 4000));
       if (!quiet) { SFX.good(); UI.toast(r.canvas?.connected ? 'Synced HAC, Canvas & Cloud.' : 'Synced HAC & Cloud.', 'success'); }
@@ -370,20 +382,31 @@ window.App = (() => {
   }
   function accountSwitcher() {
     const accts = Store.listAccounts(), activeId = Store.s.auth.accountId;
+    const appear = Store.s.profile.appearance || 'auto';
     const m = UI.modal(`<h2>Accounts</h2>
       <div class="inset-list" style="margin:10px 0 14px">${accts.map(a => `
         <div class="list-row ${a.accountId === activeId ? 'acct-active' : ''}" data-sw="${a.accountId}" style="cursor:pointer">
-          <span class="avatar-sm">${U.esc((a.firstName || '?')[0].toUpperCase())}</span>
+          <span class="avatar-sm">${U.esc(U.initials(a.name || a.firstName || 'DW'))}</span>
           <div class="grow"><b class="block ellipsis">${U.esc(a.name)}</b><small class="muted block">${U.esc(a.schoolName || 'Frisco ISD')}${a.grade ? ` · Grade ${a.grade}` : ''}</small></div>
-          ${a.accountId === activeId ? `<span class="tag tag-blue">Active</span>` : `<span class="text-link small">Switch</span>`}
+          ${a.accountId === activeId ? '<span class="tag tag-blue">Active</span>' : '<span class="text-link small">Switch</span>'}
         </div>`).join('')}</div>
+      <div class="segmented full sm" style="margin-bottom:14px">
+        ${[['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-sw-app="${k}" class="${appear === k ? 'active' : ''}">${l}</button>`).join('')}
+      </div>
       <div class="sheet-actions">
         <button type="button" class="btn btn-primary btn-block" id="swAdd">${Ico.plus()} Add Student</button>
         <a class="btn btn-secondary btn-block" href="#/account" id="swSettings">Account Settings</a>
       </div>`);
     m.querySelectorAll('[data-sw]').forEach(el => el.onclick = () => switchUser(el.dataset.sw));
+    m.querySelectorAll('[data-sw-app]').forEach(b => b.onclick = () => {
+      Store.s.profile.appearance = b.dataset.swApp;
+      SFX.tap(); Store.save(); applyTheme(); updateChrome();
+      m.querySelectorAll('[data-sw-app]').forEach(x => x.classList.toggle('active', x === b));
+      window.LiquidGlass?.syncLenses(false);
+    });
     m.querySelector('#swAdd').onclick = () => addAccountModal();
     m.querySelector('#swSettings').onclick = () => UI.close();
+    window.LiquidGlass?.syncLenses(true);
   }
   function reloginModal(msg) {
     const m = UI.modal(`<h2>Sign in to HAC</h2><p class="muted">${U.esc(msg || 'Confirm your Frisco ISD credentials to continue syncing.')}</p>
@@ -813,6 +836,42 @@ window.App = (() => {
     Store.reset(); location.hash = '#/home'; location.reload();
   }
 
+  function autoEnableStandaloneNotifications() {
+    if (!isStandalone() || typeof Notification === 'undefined') return;
+    Store.s.settings.notifications = true;
+    if (Notification.permission !== 'default') return;
+    try { if (localStorage.getItem('deetwiz-notif-auto-asked') === '1') return; } catch { }
+    const trigger = async () => {
+      try { localStorage.setItem('deetwiz-notif-auto-asked', '1'); } catch { }
+      try {
+        const res = await Notification.requestPermission();
+        if (res === 'granted') {
+          Store.s.settings.notifications = true;
+          Store.save();
+          Notif.evaluate();
+          updateChrome();
+          UI.toast('Notifications active for grades & absences.', 'success');
+        }
+      } catch { }
+    };
+    // Attempt immediate auto-prompt where supported; on iOS Safari PWA, iOS requires first tap gesture
+    try {
+      const p = Notification.requestPermission();
+      if (p && typeof p.then === 'function') {
+        p.then(res => {
+          if (res === 'granted') {
+            try { localStorage.setItem('deetwiz-notif-auto-asked', '1'); } catch { }
+            Store.s.settings.notifications = true; Store.save(); Notif.evaluate(); updateChrome();
+          } else if (res === 'default') {
+            document.addEventListener('pointerdown', trigger, { once: true, capture: true });
+          }
+        }).catch(() => document.addEventListener('pointerdown', trigger, { once: true, capture: true }));
+      }
+    } catch {
+      document.addEventListener('pointerdown', trigger, { once: true, capture: true });
+    }
+  }
+
   function init() {
     Store.load(); applyTheme(); buildNav(); setupMobileAppGuards(); window.LiquidGlass?.init();
     const syncScroll = () => document.body.classList.toggle('scrolled', scrollY > 10);
@@ -848,7 +907,13 @@ window.App = (() => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && Store.s.auth.token && !UI.isLocked()) { e.preventDefault(); openSpotlight(); }
     });
     addEventListener('beforeunload', () => Store.saveLocal());
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Store.s.auth.token && Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true }); });
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'visible' && Store.s.auth.token && Store.s.profile.onboarded) {
+        const changed = await Store.pullCloud();
+        if (changed) { applyTheme(); refresh(); }
+        if (Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true });
+      }
+    });
     route();
 
     // User #1: Detect mobile browser immediately off rip with a 5-second unskippable install guide
@@ -861,6 +926,9 @@ window.App = (() => {
 
     if (Store.s.auth.token && Store.s.profile.onboarded) {
       Notif.evaluate(); updateChrome();
+      autoEnableStandaloneNotifications();
+      // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
+      Store.pullCloud().then(changed => { if (changed) { applyTheme(); refresh(); } });
       if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);
     }
   }

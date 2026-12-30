@@ -88,8 +88,8 @@ Views.service = {
 
     m.querySelector('#sf').onsubmit = e => {
       e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
-      const entry = { id: U.uid(), org: d.org.trim(), activity: d.activity.trim(), hours: Number(d.hours), date: d.date, supervisor: d.supervisor.trim(), contact: d.contact.trim(), desc: d.desc.trim(), xello: false };
-      Store.s.service.push(entry); Game.markActive(); SFX.good(); Store.save(); UI.close(); App.refresh();
+      const entry = { id: U.uid(), org: d.org.trim(), activity: d.activity.trim(), hours: Number(d.hours), date: d.date, supervisor: d.supervisor.trim(), contact: d.contact.trim(), desc: d.desc.trim(), xello: false, updatedAt: Date.now() };
+      Store.s.service.push(entry); Game.markActive(); SFX.good(); Store.saveNow(); UI.close(); App.refresh();
       this.xelloSheet(entry);
     };
   },
@@ -144,7 +144,7 @@ Views.service = {
     m.querySelector('#copyAll').onclick = () => { navigator.clipboard?.writeText(summary); SFX.tap(); UI.toast('All fields copied.', 'success'); };
     m.querySelector('#markDone').onclick = () => {
       const target = Store.s.service.find(e => e.id === x.id);
-      if (target) { target.xello = true; target.xelloAt = Date.now(); SFX.ring(); Store.save(); UI.close(); UI.toast('Marked as submitted in Xello.', 'success'); App.refresh(); }
+      if (target) { target.xello = true; target.xelloAt = Date.now(); target.updatedAt = Date.now(); SFX.ring(); Store.saveNow(); UI.close(); UI.toast('Marked as submitted in Xello.', 'success'); App.refresh(); }
     };
   },
 
@@ -173,7 +173,7 @@ Views.service = {
         xello: t => { const x = Store.s.service.find(e => e.id === t.dataset.id); if (x) this.xelloSheet(x); },
         del: async t => {
           const ok = await UI.confirm({ title: 'Remove Service Entry?', message: 'This entry will be removed from your personal service log.', confirmText: 'Remove', danger: true });
-          if (ok) { Store.s.service = Store.s.service.filter(e => e.id !== t.dataset.id); SFX.tap(); Store.save(); App.refresh(); }
+          if (ok) { Store.markDeleted('service', t.dataset.id); Store.s.service = Store.s.service.filter(e => e.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); }
         },
         print: () => this.exportSheet(),
       },
@@ -188,7 +188,7 @@ Views.account = {
     const app = s.profile.appearance || 'auto', nPerm = Notif.permission();
     return `
     <div class="card acct-hero">
-      <div class="avatar-lg">${U.esc((s.profile.firstName || '?')[0].toUpperCase())}</div>
+      <div class="avatar-lg">${U.esc(U.initials(s.profile.name || s.profile.firstName || 'DW'))}</div>
       <div class="grow">
         <h2>${U.esc(s.profile.name || 'Student')}</h2>
         <p class="muted">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''}</p>
@@ -199,7 +199,7 @@ Views.account = {
     <div class="card">
       <div class="card-head"><h3>${Ico.users()} Switch Student Account</h3><button class="btn btn-sm btn-primary" data-a="addAcct">${Ico.plus()} Add Student</button></div>
       <div class="inset-list">${accts.map(a => `<div class="list-row">
-        <span class="avatar-sm">${U.esc((a.firstName || '?')[0].toUpperCase())}</span>
+        <span class="avatar-sm">${U.esc(U.initials(a.name || a.firstName || 'DW'))}</span>
         <div class="grow"><b class="block ellipsis">${U.esc(a.name)}</b><small class="muted block">${U.esc(a.schoolName || 'Frisco ISD')}${a.grade ? ` · Grade ${a.grade}` : ''}</small></div>
         ${a.accountId === activeId
           ? '<span class="tag tag-blue">Active</span>'
