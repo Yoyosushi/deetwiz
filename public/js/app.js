@@ -808,7 +808,7 @@ window.App = (() => {
     return true;
   }
 
-  /* ---------------- Social In-App Browser Breakout (Snapchat · Instagram · TikTok) ---------------- */
+  /* ---------------- Social In-App Browser Breakout (Ultra-Simple Apple Flow) ---------------- */
   function inAppBrowserGate(iab, onContinue, isPreview = false) {
     const cleanUrl = (() => {
       try { const u = new URL(location.href); u.searchParams.delete('iab'); return u.toString(); } catch { return location.href; }
@@ -817,15 +817,12 @@ window.App = (() => {
       try { return new URL(cleanUrl).host; } catch { return 'deetwiz.onrender.com'; }
     })();
     const android = isAndroid();
-    const ios = isIOS();
     const browserName = android ? 'Chrome' : 'Safari';
     const menuAction = android ? iab.androidLabel : iab.menuLabel;
+    const cornerTxt = iab.corner === 'bottom-right' ? 'bottom-right' : 'top-right';
     const intentUrl = U.externalBrowserUrl(cleanUrl, 'Android');
-    const safariSchemeUrl = U.externalBrowserUrl(cleanUrl, 'iPhone');
-    const chromeSchemeUrl = U.chromeIOSUrl(cleanUrl);
-    const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
-    // On Android, automatically fire intent:// breakout straight into Chrome / default browser once per session
+    // On Android, automatically jump straight into Chrome / default browser once per session
     if (android && !isPreview) {
       let tried = false;
       try { tried = sessionStorage.getItem('deetwiz-iab-tried') === '1'; } catch { }
@@ -843,16 +840,9 @@ window.App = (() => {
     wrap.setAttribute('aria-modal', 'true');
     wrap.setAttribute('aria-label', `Open DeetWiz in ${browserName}`);
 
-    const actionsHtml = android
-      ? `<a class="btn btn-primary btn-lg btn-block" id="iabAndroidBtn" href="${U.esc(intentUrl)}" target="_top">Open in Browser ${Ico.ext()}</a>
-         <button type="button" class="btn btn-secondary btn-block" id="iabCopyBtn">${Ico.copy()} Copy Link</button>`
-      : `<button type="button" class="btn btn-primary btn-lg btn-block" id="iabCopyBtn">${Ico.copy()} Copy Link for ${browserName}</button>
-         <div class="sheet-actions-2">
-           <a class="btn btn-secondary btn-block" id="iabSafariLink" href="${U.esc(ios ? safariSchemeUrl : cleanUrl)}" ${ios ? 'target="_top"' : 'target="_blank" rel="noopener"'}>Try Safari ${Ico.ext()}</a>
-           <a class="btn btn-secondary btn-block" id="iabChromeLink" href="${U.esc(ios ? chromeSchemeUrl : cleanUrl)}" ${ios ? 'target="_top"' : 'target="_blank" rel="noopener"'}>Open Chrome ${Ico.ext()}</a>
-         </div>
-         ${canShare ? `<button type="button" class="btn btn-secondary btn-block" id="iabShareBtn">Share Sheet</button>` : ''}
-         <p class="tiny muted center" style="margin:2px 0 0">${U.esc(iab.name)} blocks auto-redirect on iPhone — use <b>${U.esc(iab.menuIcon)}</b> above or paste the copied link in ${browserName}.</p>`;
+    const primaryAction = android
+      ? `<a class="btn btn-primary btn-lg btn-block" id="iabAndroidBtn" href="${U.esc(intentUrl)}" target="_top">Open in Browser ${Ico.ext()}</a>`
+      : `<button type="button" class="btn btn-primary btn-lg btn-block" id="iabCopyBtn">${Ico.copy()} Copy Link</button>`;
 
     wrap.innerHTML = `
       <div class="iab-pointer ${iab.corner === 'bottom-right' ? 'bottom' : ''}" aria-hidden="true">
@@ -862,46 +852,30 @@ window.App = (() => {
         </svg>
       </div>
       <div class="iab-shell">
-        <div class="iab-card card">
-          <div class="install-head" style="padding-right:0">
-            <img src="logo.jpg" alt="DeetWiz" class="install-logo iab-logo" />
-            <div class="grow">
-              <p class="eyebrow" style="margin:0 0 2px">Opened in ${U.esc(iab.name)}</p>
-              <h2>Open in ${browserName}</h2>
-            </div>
-          </div>
-          <p class="muted small" style="margin:8px 0 12px">${U.esc(iab.name)}’s built-in browser can’t add apps to your Home Screen. Open DeetWiz in <b>${browserName}</b> in 2 seconds:</p>
+        <div class="iab-card card center">
+          <img src="logo.jpg" alt="DeetWiz" class="iab-logo-lg" />
+          <h2 style="margin-top:12px">Open in ${browserName}</h2>
+          <p class="muted small" style="margin:6px auto 16px;max-width:290px">Tap <b>${U.esc(iab.menuIcon)}</b> in the ${cornerTxt}, then tap <b>“${U.esc(menuAction)}”</b> to install DeetWiz.</p>
 
-          <div class="install-steps iab-steps" id="iabSteps">
-            <div class="install-step">
-              <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap “${U.esc(iab.menuIcon)}” in the ${iab.corner === 'bottom-right' ? 'bottom-right' : 'top-right'}</b><small class="muted block">In ${U.esc(iab.name)}’s bar</small></div></div>
-              <div class="mock-frame" aria-hidden="true">
-                <svg viewBox="0 0 320 44" class="mock-svg">
-                  <rect x="4" y="4" width="312" height="36" rx="11" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-                  <text x="18" y="26" fill="var(--muted)" font-size="11" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">✕</text>
-                  <text x="160" y="26" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(displayHost)}</text>
-                  <rect x="272" y="8" width="38" height="28" rx="9" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
-                  <circle cx="284" cy="22" r="2.1" fill="var(--blue)"/><circle cx="291" cy="22" r="2.1" fill="var(--blue)"/><circle cx="298" cy="22" r="2.1" fill="var(--blue)"/>
-                </svg>
-              </div>
-            </div>
-            <div class="install-step">
-              <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “${U.esc(menuAction)}”</b><small class="muted block">Then follow the quick Add to Home Screen steps</small></div></div>
-              <div class="mock-frame" aria-hidden="true">
-                <svg viewBox="0 0 320 44" class="mock-svg">
-                  <rect x="4" y="4" width="312" height="36" rx="11" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.6"/>
-                  <text x="18" y="26.5" fill="var(--text)" font-size="13" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(menuAction)}</text>
-                  <g transform="translate(280 13)" stroke="var(--blue)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M10 2h6v6"/><path d="M7 11 16 2"/><path d="M14 10v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>
-                  </g>
-                </svg>
-              </div>
-            </div>
+          <div class="iab-visual" aria-hidden="true">
+            <svg viewBox="0 0 320 102" class="mock-svg">
+              <rect x="4" y="4" width="312" height="38" rx="12" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <text x="18" y="27" fill="var(--muted)" font-size="11" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">✕</text>
+              <text x="160" y="27" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(displayHost)}</text>
+              <rect x="272" y="9" width="38" height="28" rx="9" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+              <circle cx="284" cy="23" r="2.1" fill="var(--blue)"/><circle cx="291" cy="23" r="2.1" fill="var(--blue)"/><circle cx="298" cy="23" r="2.1" fill="var(--blue)"/>
+              <path d="M291 41 V54" stroke="var(--blue)" stroke-width="1.8" stroke-dasharray="3 3"/>
+              <rect x="4" y="56" width="312" height="42" rx="13" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.8"/>
+              <text x="20" y="81.5" fill="var(--text)" font-size="13.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(menuAction)}</text>
+              <g transform="translate(280 68)" stroke="var(--blue)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 2h6v6"/><path d="M7 11 16 2"/><path d="M14 10v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>
+              </g>
+            </svg>
           </div>
 
-          <div class="sheet-actions" style="margin-top:12px">
-            ${actionsHtml}
-            <button type="button" class="btn btn-text btn-block" id="iabSkipBtn" style="color:var(--muted);font-size:13px;min-height:32px">Continue in ${U.esc(iab.name)} anyway</button>
+          <div class="sheet-actions" style="margin-top:16px">
+            ${primaryAction}
+            <button type="button" class="btn btn-text btn-block" id="iabSkipBtn" style="color:var(--muted);font-size:13px;min-height:34px">Continue anyway</button>
           </div>
         </div>
       </div>`;
@@ -915,32 +889,7 @@ window.App = (() => {
       setTimeout(() => { wrap.remove(); document.body.classList.remove('modal-open'); onContinue?.(); }, 220);
     };
 
-    const pulseGuide = msg => {
-      const steps = wrap.querySelector('#iabSteps');
-      steps?.classList.remove('iab-pulse');
-      void steps?.offsetWidth;
-      steps?.classList.add('iab-pulse');
-      UI.toast(msg, 'info', 4200);
-    };
-
-    // Real <a> links let iOS process navigationType === .linkActivated natively!
-    // Only show a gentle fallback hint if the host social app blocked the scheme after 800ms.
-    const watchLaunch = (el, label) => {
-      if (!el) return;
-      el.addEventListener('click', () => {
-        if (!ios) return;
-        const startVis = document.visibilityState;
-        setTimeout(() => {
-          if (document.visibilityState === startVis && !document.hidden && wrap.isConnected) {
-            pulseGuide(`${iab.name} blocked direct ${label} launch — tap ${iab.menuIcon} above → “${menuAction}” or Copy Link.`);
-          }
-        }, 800);
-      });
-    };
-    watchLaunch(wrap.querySelector('#iabSafariLink'), 'Safari');
-    watchLaunch(wrap.querySelector('#iabChromeLink'), 'Chrome');
-
-    wrap.querySelector('#iabCopyBtn').onclick = async () => {
+    wrap.querySelector('#iabCopyBtn')?.addEventListener('click', async () => {
       SFX.good();
       let copied = false;
       try { await navigator.clipboard.writeText(cleanUrl); copied = true; }
@@ -953,14 +902,10 @@ window.App = (() => {
         ta.remove();
       }
       const b = wrap.querySelector('#iabCopyBtn');
-      b.classList.remove('btn-primary', 'btn-secondary');
+      b.classList.remove('btn-primary');
       b.classList.add('btn-good');
-      b.innerHTML = `${Ico.check()} Copied! Open ${browserName} & Paste`;
-      UI.toast(copied ? `Copied ${displayHost} — open ${browserName} and paste.` : `Open ${browserName} and go to ${displayHost}`, 'success', 4000);
-    };
-
-    wrap.querySelector('#iabShareBtn')?.addEventListener('click', async () => {
-      try { await navigator.share({ title: 'DeetWiz — For Frisco ISD', url: cleanUrl }); } catch { }
+      b.innerHTML = `${Ico.check()} Copied — Paste in ${browserName}`;
+      UI.toast(copied ? `Copied! Open ${browserName} and paste.` : `Open ${browserName} and go to ${displayHost}`, 'success', 3800);
     });
 
     wrap.querySelector('#iabSkipBtn').onclick = () => {

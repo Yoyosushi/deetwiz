@@ -2063,12 +2063,23 @@ details.card summary::-webkit-details-marker { display: none; }
   0%, 100% { transform: translate(0, 0); }
   50% { transform: translate(3px, -5px); }
 }
-.iab-shell { width: 100%; max-width: 420px; margin: auto; }
-.iab-card { padding: 16px 16px 12px; border-radius: 24px; }
-.iab-logo { width: 44px; height: 44px; border-radius: 11px; }
-.iab-card .install-steps { gap: 8px; }
-.iab-card .install-step { padding: 9px 11px; gap: 6px; border-radius: 14px; }
-.iab-steps.iab-pulse { animation: iabPulse 0.55s var(--spring); }
+.iab-shell { width: 100%; max-width: 390px; margin: auto; }
+.iab-card { padding: 24px 20px 16px; border-radius: 26px; }
+.iab-logo-lg {
+  width: 60px;
+  height: 60px;
+  border-radius: 15px;
+  object-fit: cover;
+  display: block;
+  margin: 0 auto;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.iab-visual {
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--sep);
+}
 @keyframes iabPulse {
   0% { transform: scale(1); }
   45% { transform: scale(1.025); }
