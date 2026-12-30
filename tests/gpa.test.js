@@ -202,4 +202,16 @@ t('MIME types cover all PWA icons and images', () => {
     assert.ok(srv.MIME[ext], `Missing MIME type for ${ext}`);
   }
 });
+t('HAC Attendance legend color matching + U.gradeColor grade-matched bars', () => {
+  const html = `<table id="plnMain_cldAttendance"><tr><td>November 2026</td></tr><tr><td style="background-color:#ff9999">14</td></tr></table>
+    <table id="plnMain_tblLegend"><tr><td style="background-color:#ff9999">&nbsp;</td><td>Unexcused Absence</td></tr></table>`;
+  const att = srv.parseAttendance(html);
+  assert.equal(att.absences, 1);
+  assert.equal(att.unexcused, 1);
+  assert.equal(att.records[0].date, '2026-11-14');
+  assert.equal(U.gradeColor(100), 'var(--green)');
+  assert.equal(U.gradeColor(88.2), 'var(--blue)');
+  assert.equal(U.gradeColor(75), 'var(--orange)');
+  assert.equal(U.gradeColor(69.4), 'var(--red)');
+});
 console.log(`\n  ${n} tests passed\n`);

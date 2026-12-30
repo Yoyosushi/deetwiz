@@ -1,11 +1,12 @@
 /* DeetWiz PWA Service Worker — static shell caching + mobile notification bar routing */
-const CACHE = 'deetwiz-v5';
+const CACHE = 'deetwiz-v6';
 const ASSETS = [
   '/',
   '/index.html',
   '/css/styles.css',
   '/js/data.js',
   '/js/core.js',
+  '/js/intro.js',
   '/js/app.js',
   '/js/views-grades.js',
   '/js/views-study.js',

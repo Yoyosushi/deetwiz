@@ -119,10 +119,13 @@ window.App = (() => {
         const sc = FISD.schoolByName(hac.student.building);
         if (sc) s.profile.school = sc.code;
       }
+      if (hac.student?.homeroom) s.profile.homeroom = hac.student.homeroom;
+      if (hac.student?.locker) s.profile.locker = hac.student.locker;
       s.hac.currentQuarter = hac.currentQuarter || s.hac.currentQuarter;
       s.hac.gpa = hac.transcript?.gpa || s.hac.gpa || {};
       s.hac.eocs = hac.testScores?.eocs || s.hac.eocs || {};
       s.hac.testScores = hac.testScores?.scores || s.hac.testScores || [];
+      if (Array.isArray(hac.ipr)) s.hac.ipr = hac.ipr;
       if (hac.attendance) {
         s.hac.attendance = {
           absences: hac.attendance.absences || 0,
@@ -174,7 +177,8 @@ window.App = (() => {
         }
       }
       if (seen.size) s.classes = s.classes.filter(c => seen.has(c.key));
-      for (const sc of hac.schedule || []) { const c = byKey.get(codeOf(sc.code)); if (c) { c.period = sc.period ?? c.period; c.teacher = sc.teacher ? U.fullName(sc.teacher) : c.teacher; c.room = sc.room; } }
+      for (const sc of hac.schedule || []) { const c = byKey.get(codeOf(sc.code)); if (c) { c.period = sc.period ?? c.period; c.teacher = sc.teacher ? U.fullName(sc.teacher) : c.teacher; if (sc.teacherEmail) c.teacherEmail = sc.teacherEmail; c.room = sc.room; } }
+      for (const ip of hac.ipr || []) { const c = byKey.get(codeOf(ip.code)) || s.classes.find(x => U.similarity(x.name, ip.title) >= 0.7); if (c) { c.ipr = { mark: ip.mark, comment: ip.comment }; } }
       for (const r of hac.reportCard || []) { const c = byKey.get(codeOf(r.code)); if (!c) continue; c.rc = {}; for (const k of ['q1', 'q2', 'q3', 'q4', 's1', 's2', 'ex1', 'ex2']) if (r[k] != null) c.rc[k] = r[k]; if (!c.period && r.period) c.period = r.period; if (r.credit >= 2) c.credits = 1; }
       s.classes.sort((a, b) => (a.period ?? 99) - (b.period ?? 99));
 
@@ -386,7 +390,8 @@ window.App = (() => {
         <div class="gate-head">
           <div class="app-icon"><img src="logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
           <h1>DeetWiz</h1>
-          <p class="muted">Grades, Canvas, FISD GPA, Attendance & Smart Study — built for Frisco ISD.</p>
+          <p class="eyebrow" style="margin:4px 0 6px">For Frisco ISD</p>
+          <p class="muted">Grades, Canvas, FISD GPA, Attendance & Smart Study — all in one place.</p>
         </div>
         <form class="card gate-card" id="hacForm">
           <div class="inset-fields">
@@ -476,7 +481,22 @@ window.App = (() => {
           </div>
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “Add to Home Screen”</b><small class="muted block">Scroll down the share sheet to find it</small></div></div>
+          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “More” (⋯)</b><small class="muted block">Reveals the full list of Safari actions</small></div></div>
+          <div class="mock-frame" aria-hidden="true">
+            <svg viewBox="0 0 320 62" class="mock-svg">
+              <rect x="6" y="6" width="308" height="50" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <rect x="18" y="15" width="76" height="32" rx="10" fill="var(--surface-2)"/>
+              <text x="41" y="35" fill="var(--muted)" font-size="11.5" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Copy</text>
+              <rect x="104" y="15" width="90" height="32" rx="10" fill="var(--surface-2)"/>
+              <text x="122" y="35" fill="var(--muted)" font-size="11.5" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Bookmark</text>
+              <rect x="204" y="13" width="98" height="36" rx="11" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+              <circle cx="224" cy="31" r="2.3" fill="var(--blue)"/><circle cx="233" cy="31" r="2.3" fill="var(--blue)"/><circle cx="242" cy="31" r="2.3" fill="var(--blue)"/>
+              <text x="254" y="35" fill="var(--blue)" font-size="12.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">More</text>
+            </svg>
+          </div>
+        </div>
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">3</span><div class="grow"><b>Tap “Add to Home Screen”</b><small class="muted block">Scroll down in the action list to find it</small></div></div>
           <div class="mock-frame" aria-hidden="true">
             <svg viewBox="0 0 320 56" class="mock-svg">
               <rect x="6" y="6" width="308" height="44" rx="13" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.6"/>
@@ -487,7 +507,7 @@ window.App = (() => {
           </div>
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">3</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">Enables full-screen app mode & iPhone notifications</small></div></div>
+          <div class="step-meta"><span class="step-num">4</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">Enables full-screen app mode & iPhone notifications</small></div></div>
           <div class="mock-frame mock-confirm">
             <div class="mock-app-preview">
               <img src="logo.jpg" alt="" class="mock-app-icon" />
@@ -635,7 +655,11 @@ window.App = (() => {
     addEventListener('beforeunload', () => Store.saveLocal());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Store.s.auth.token && Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true }); });
     route();
-    maybeShowInstallGuide();
+    if (window.Intro?.shouldPlay()) {
+      setTimeout(() => Intro.play({ onDone: () => maybeShowInstallGuide() }), 120);
+    } else {
+      maybeShowInstallGuide();
+    }
     if (Store.s.auth.token && Store.s.profile.onboarded) {
       Notif.evaluate(); updateChrome();
       if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);

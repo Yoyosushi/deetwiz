@@ -15,7 +15,7 @@ UI.delegate = function (root, map) {
   }
 };
 const tierTag = (t, dual) => `<span class="tag tag-t${t}">${FISD.TIERS[t].name}${dual ? ' · DC' : ''}</span>`;
-const gradePill = g => `<span class="grade-num ${U.gradeClass(g)}">${g == null ? '—' : U.fix(g, 1)}</span>`;
+const gradePill = g => `<span class="g-bubble ${U.gradeClass(g)}">${g == null ? '—' : U.fix(g, 1)}</span>`;
 function deltaPill(delta, title = '') {
   if (delta == null || isNaN(delta) || Math.abs(delta) < 0.05) return '';
   const up = delta > 0, txt = `${up ? '+' : ''}${U.fix(delta, 1)}`;
@@ -84,7 +84,7 @@ Views.home = {
       <div class="card">
         <div class="card-head"><h3>Classes <span class="muted small">${cq.toUpperCase()}</span></h3><a href="#/grades" class="text-link">See All</a></div>
         ${s.classes.length ? `<div class="inset-list">${s.classes.map(c => { const a = Book.quarterGrade(c, cq), d = Book.visibleDelta(c, cq), cname = U.cleanClassName(c.name); return `<a class="list-row" href="#/grades/${c.id}">
-          <span class="dot" style="background:var(--blue)"></span><div class="grow"><b class="ellipsis block">${U.esc(cname)}</b><small class="muted ellipsis block">${U.esc(c.teacher || `Period ${c.period ?? '—'}`)}</small></div>
+          <span class="dot" style="background:${U.gradeColor(a)}"></span><div class="grow"><b class="ellipsis block">${U.esc(cname)}</b><small class="muted ellipsis block">${U.esc(c.teacher || `Period ${c.period ?? '—'}`)}</small></div>
           <div class="row-grade">${deltaPill(d?.delta, d?.label || '')}${gradePill(a)}</div>${Ico.chev()}</a>`; }).join('')}</div>`
         : UI.empty('', 'No classes synced', 'Tap Sync to pull your schedule from HAC.')}
       </div>
@@ -123,7 +123,7 @@ Views.grades = {
     </div>
     ${s.classes.length ? `<div class="class-grid">${s.classes.map(c => {
       const g = Book.quarterGrade(c, q), n = Book.qData(c, q)?.assignments?.length || 0;
-      const d = Book.visibleDelta(c, q);
+      const d = Book.visibleDelta(c, q), barCol = U.gradeColor(g);
       const cname = U.cleanClassName(c.name);
       return `<a class="class-tile card" href="#/grades/${c.id}/${q}">
         <div class="row-between tile-meta"><span class="period-lbl">Period ${c.period ?? '—'}</span>${tierTag(c.tier, c.dual)}</div>
@@ -134,12 +134,11 @@ Views.grades = {
           </div>
           <small class="muted ellipsis block tile-teacher">${U.esc(c.teacher || '')}</small>
           <div class="tile-grade">
-            <b class="${U.gradeClass(g)}">${U.fix(g, 1)}</b>
-            <span class="tile-ltr">${U.letter(g)}</span>
             ${deltaPill(d?.delta, d?.label || '')}
+            <span class="g-bubble lg ${U.gradeClass(g)}">${U.fix(g, 1)}</span>
           </div>
         </div>
-        ${UI.bar(g ?? 0, 'var(--blue)')}
+        ${UI.bar(g ?? 0, barCol)}
         <div class="tile-foot">
           <small class="muted ellipsis">${c.teacher ? `<span class="mob-only">${U.esc(c.teacher)} · </span>` : ''}${n} assignment${n === 1 ? '' : 's'}</small>
         </div>
@@ -162,16 +161,17 @@ Views.grades = {
     const cname = U.cleanClassName(c.name);
 
     return `
-    <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} Grades</a>${c.canvasUrl ? `<a class="text-link" href="${U.esc(c.canvasUrl)}" target="_blank" rel="noopener">Open in Canvas ${Ico.ext()}</a>` : ''}</div>
+    <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} Grades</a><div class="btn-row">${c.teacherEmail ? `<a class="text-link" href="mailto:${U.esc(c.teacherEmail)}">${Ico.mail()} Email</a>` : ''}${c.canvasUrl ? `<a class="text-link" href="${U.esc(c.canvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}</div></div>
     <div class="card class-banner">
       <div class="grow">
-        <div class="row gap">${tierTag(c.tier, c.dual)}${c.credits >= 1 ? '<span class="tag">2-Credit</span>' : ''}${c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : ''}</div>
+        <div class="row gap">${tierTag(c.tier, c.dual)}${c.credits >= 1 ? '<span class="tag">2-Credit</span>' : ''}${c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : ''}${c.ipr?.mark != null ? `<span class="tag">IPR ${c.ipr.mark}</span>` : ''}</div>
         <h2>${U.esc(cname)}</h2>
         <p class="muted small">${[c.teacher, c.period ? `Period ${c.period}` : '', c.room ? `Room ${c.room}` : ''].filter(Boolean).map(U.esc).join(' · ')}</p>
+        ${c.ipr?.comment ? `<p class="tiny muted">Teacher note: ${U.esc(c.ipr.comment)}</p>` : ''}
         <div class="segmented sm">${Book.QUARTERS.map(x => `<a href="#/grades/${c.id}/${x.key}" class="${x.key === q ? 'active' : ''} ${Book.quarterGrade(c, x.key) == null && x.key !== cq ? 'disabled' : ''}">${x.name}</a>`).join('')}</div>
       </div>
       <div class="banner-grade">
-        ${UI.ring(shown ?? 0, 114, 9, 'var(--blue)', `<b class="${U.gradeClass(shown)}">${U.fix(shown, 1)}</b><small>${q.toUpperCase()}</small>`)}
+        ${UI.ring(shown ?? 0, 114, 9, U.gradeColor(shown), `<b class="${U.gradeClass(shown)}">${U.fix(shown, 1)}</b><small>${q.toUpperCase()}</small>`)}
         ${Book.hasOverlay(ov) && shown != null && real != null ? `<small class="warn">Actual ${U.fix(real, 1)} (${shown - real >= 0 ? '+' : ''}${U.fix(shown - real, 1)})</small>`
         : clsDelta ? `<div class="banner-delta">${deltaPill(clsDelta.delta)}<small class="muted ellipsis">${U.esc(clsDelta.label)}</small></div>` : ''}
       </div>
@@ -203,7 +203,7 @@ Views.grades = {
           </div>`; }).join('') : '<p class="muted center small" style="padding:16px">No assignments posted yet.</p>'}</div>
       </div>
       <div class="card"><h3>Categories</h3>
-        ${breakdown.length ? breakdown.map(b => `<div class="cat-block"><div class="row-between"><span>${U.esc(b.name)}</span><b class="${U.gradeClass(b.pct)}">${U.fix(b.pct, 1)}</b></div>${UI.bar(b.pct, 'var(--blue)')}<small class="muted">${b.weight ? `${b.weight}% weight · ` : ''}${b.n} graded</small></div>`).join('') : '<p class="muted small">No category breakdown.</p>'}
+        ${breakdown.length ? breakdown.map(b => `<div class="cat-block"><div class="row-between"><span>${U.esc(b.name)}</span><span class="g-bubble sm ${U.gradeClass(b.pct)}">${U.fix(b.pct, 1)}</span></div>${UI.bar(b.pct, U.gradeColor(b.pct))}<small class="muted">${b.weight ? `${b.weight}% weight · ` : ''}${b.n} graded</small></div>`).join('') : '<p class="muted small">No category breakdown.</p>'}
       </div>
     </div>` : ''}
     ${tab === 'cfg' ? `
@@ -316,13 +316,23 @@ Views.gpa = {
 
     ${this.tab === 'overview' ? `
     ${curCourses.length ? `<div class="card">
-      <div class="card-head"><h3>Quarter to Semester Calculation</h3><span class="tag">${sem === 's1' ? '(Q1 + Q2) ÷ 2 → Sem 1' : '(Q3 + Q4) ÷ 2 → Sem 2'}</span></div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>Class</th><th class="center">${sem === 's1' ? 'Q1' : 'Q3'}</th><th class="center">${sem === 's1' ? 'Q2' : 'Q4'}</th><th class="center">Sem Avg</th><th>Tier</th><th class="center">GPA Pts</th></tr></thead><tbody>
-      ${curCourses.map(c => { const b = sem === 's1' ? c.b1 : c.b2, t = GPA.effectiveTier(c, yr); return `<tr><td><a class="text-link" href="#/grades/${c.id}">${U.esc(U.cleanClassName(c.name))}</a></td>
-        <td class="center ${U.gradeClass(b.qa)}">${b.qa ?? '—'}</td><td class="center ${U.gradeClass(b.qb)}">${b.qb ?? '—'}</td>
-        <td class="center"><b class="${U.gradeClass(b.grade)}">${b.grade ?? '—'}</b></td><td>${tierTag(t, c.dual)}</td>
-        <td class="center"><b>${b.grade != null ? GPA.weightedPoints(b.grade, t) : '—'}</b></td></tr>`; }).join('')}
-      </tbody></table></div>
+      <div class="card-head"><div><h3>Semester Averages</h3><p class="muted small">${sem === 's1' ? '(Q1 + Q2) ÷ 2 → Semester 1' : '(Q3 + Q4) ÷ 2 → Semester 2'}</p></div></div>
+      <div class="inset-list">${curCourses.map(c => {
+        const b = sem === 's1' ? c.b1 : c.b2, t = GPA.effectiveTier(c, yr), pts = b.grade != null ? GPA.weightedPoints(b.grade, t) : null;
+        const qaLbl = sem === 's1' ? 'Q1' : 'Q3', qbLbl = sem === 's1' ? 'Q2' : 'Q4';
+        return `<a class="list-row sem-row" href="#/grades/${c.id}">
+          <div class="grow">
+            <div class="sem-top"><b class="ellipsis">${U.esc(U.cleanClassName(c.name))}</b>${tierTag(t, c.dual)}</div>
+            <div class="sem-meta">
+              <span>${qaLbl} <b class="${U.gradeClass(b.qa)}">${b.qa ?? '—'}</b></span>
+              <span class="muted">·</span>
+              <span>${qbLbl} <b class="${U.gradeClass(b.qb)}">${b.qb ?? '—'}</b></span>
+              ${pts != null ? `<span class="muted">·</span><span class="sem-pts"><b>${pts}</b> pts</span>` : ''}
+            </div>
+          </div>
+          <span class="g-bubble ${U.gradeClass(b.grade)}">${b.grade ?? '—'}</span>
+        </a>`;
+      }).join('')}</div>
     </div>` : `<div class="card">${UI.empty('', 'No active classes synced', 'Tap Sync to calculate your semester grades toward FISD GPA.')}</div>`}` : ''}
 
     ${this.tab === 'courses' ? `

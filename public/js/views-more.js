@@ -187,7 +187,7 @@ Views.account = {
       <div class="grow">
         <h2>${U.esc(s.profile.name || 'Student')}</h2>
         <p class="muted">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''}</p>
-        <small class="muted">Student ID ${U.esc(s.auth.user || '—')}</small>
+        <small class="muted">Student ID ${U.esc(s.auth.user || '—')}${s.profile.homeroom ? ` · Homeroom ${U.esc(s.profile.homeroom)}` : ''}${s.profile.locker ? ` · Locker ${U.esc(s.profile.locker)}` : ''}</small>
       </div>
     </div>
 
@@ -224,16 +224,14 @@ Views.account = {
           <label class="list-row"><span class="grow">Alerts Active</span><span class="switch"><input type="checkbox" data-a="notifOn" ${s.settings.notifications ? 'checked' : ''}/><span></span></span></label>
           <label class="list-row"><span class="grow">Subtle Sound Feedback</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
           <div class="list-row"><div class="grow"><b>Install App on Phone</b><small class="muted block">Add DeetWiz to Home Screen for full-screen + alerts</small></div><button class="btn btn-sm btn-secondary" data-a="install">Guide</button></div>
+          <div class="list-row"><div class="grow"><b>Welcome Intro</b><small class="muted block">15-second Apple-style walkthrough with voiceover</small></div><button class="btn btn-sm btn-secondary" data-a="replayIntro">Watch</button></div>
         </div>
         <label>Appearance
           <div class="segmented full" style="margin-top:6px">
             ${[['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-a="appear" data-v="${k}" class="${app === k ? 'active' : ''}">${l}</button>`).join('')}
           </div>
         </label>
-        <div class="grid2" style="margin-top:10px">
-          <label>Class Year<select data-a="p" data-k="gradYear">${[2027, 2028, 2029, 2030, 2031, 2032].map(y => `<option ${s.profile.gradYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
-          <label>FISD School Email (for Xello)<input type="email" data-a="pStr" data-k="schoolEmail" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="name@k12.friscoisd.org"/></label>
-        </div>
+        <label style="margin-top:10px">FISD School Email (for Xello)<input type="email" data-a="pStr" data-k="schoolEmail" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="name@k12.friscoisd.org"/></label>
       </div>
     </div>
 
@@ -325,6 +323,7 @@ Views.account = {
           UI.toast(ok ? 'Test notification sent.' : 'Enable notification permission in settings first.', ok ? 'success' : 'error');
         },
         install: () => App.installGuide({ manual: true }),
+        replayIntro: () => window.Intro?.play(),
         faq: () => this.faqModal(),
         signout: () => App.signOut(),
         appear: t => { s.profile.appearance = t.dataset.v; SFX.tap(); Store.save(); App.applyTheme(); App.refresh(); },

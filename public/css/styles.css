@@ -24,20 +24,20 @@
   --blue-soft: var(--accent-soft);
 
   --green: #34c759;
-  --green-text: #1f7a37;
-  --green-soft: rgba(52, 199, 89, 0.13);
+  --green-text: #167a32;
+  --green-soft: rgba(52, 199, 89, 0.16);
   --orange: #ff9500;
-  --orange-text: #b85d00;
-  --orange-soft: rgba(255, 149, 0, 0.14);
+  --orange-text: #bd5d00;
+  --orange-soft: rgba(255, 149, 0, 0.16);
   --red: #ff3b30;
   --red-text: #d70015;
-  --red-soft: rgba(255, 59, 48, 0.12);
+  --red-soft: rgba(255, 59, 48, 0.15);
   --cyan: #32ade6;
   --cyan-text: #0071a4;
-  --cyan-soft: rgba(50, 173, 230, 0.13);
+  --cyan-soft: rgba(50, 173, 230, 0.15);
   --purple: #af52de;
   --purple-text: #8944ab;
-  --purple-soft: rgba(175, 82, 222, 0.13);
+  --purple-soft: rgba(175, 82, 222, 0.15);
 
   --ring-study: #fa114f;
   --ring-study-bg: rgba(250, 17, 79, 0.15);
@@ -81,20 +81,20 @@
   --blue-soft: var(--accent-soft);
 
   --green: #30d158;
-  --green-text: #32d74b;
-  --green-soft: rgba(48, 209, 88, 0.18);
+  --green-text: #34df61;
+  --green-soft: rgba(48, 209, 88, 0.21);
   --orange: #ff9f0a;
-  --orange-text: #ffb340;
-  --orange-soft: rgba(255, 159, 10, 0.18);
+  --orange-text: #ffb838;
+  --orange-soft: rgba(255, 159, 10, 0.21);
   --red: #ff453a;
   --red-text: #ff6961;
-  --red-soft: rgba(255, 69, 58, 0.18);
+  --red-soft: rgba(255, 69, 58, 0.22);
   --cyan: #64d2ff;
-  --cyan-text: #64d2ff;
-  --cyan-soft: rgba(100, 210, 255, 0.18);
+  --cyan-text: #70d7ff;
+  --cyan-soft: rgba(100, 210, 255, 0.20);
   --purple: #bf5af2;
-  --purple-text: #da8fff;
-  --purple-soft: rgba(191, 90, 242, 0.18);
+  --purple-text: #df96ff;
+  --purple-soft: rgba(191, 90, 242, 0.21);
 
   --ring-study: #ff2d55;
   --ring-study-bg: rgba(255, 45, 85, 0.22);
@@ -1472,14 +1472,16 @@ details.card summary::-webkit-details-marker { display: none; }
 .install-head { display: flex; align-items: center; gap: 14px; padding-right: 28px; }
 .install-head h2 { padding-right: 0; margin-bottom: 2px; font-size: 19px; }
 .install-head p { margin: 0; }
-.install-icon {
+.install-head { display: flex; align-items: center; gap: 14px; }
+.install-icon, .install-logo {
   width: 52px;
   height: 52px;
   border-radius: 13px;
   background: #000000;
+  object-fit: cover;
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: 0 6px 18px rgba(124, 92, 255, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 18px rgba(0, 122, 255, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 .install-steps { display: flex; flex-direction: column; gap: 10px; }
 .install-step {
@@ -1527,42 +1529,198 @@ details.card summary::-webkit-details-marker { display: none; }
   font-size: 11.5px;
   font-weight: 700;
 }
-.mock-confirm-row {
+.mock-confirm-row, .mock-app-preview {
   display: flex;
   align-items: center;
   gap: 11px;
   padding: 10px 12px;
 }
-.mock-app-ico {
+.mock-app-ico, .mock-app-icon {
   width: 38px;
   height: 38px;
   border-radius: 10px;
   background: #000000;
+  object-fit: cover;
   overflow: hidden;
   flex-shrink: 0;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
 }
 .install-actions { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; }
 
+/* ------------------------------ Luminous Apple Grade Bubbles & Semester Rows ------------------------------ */
+.g-bubble {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+  padding: 4px 10px;
+  border-radius: 11px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  border: 1px solid transparent;
+  transition: transform 0.16s var(--ease);
+}
+.g-bubble.lg { min-width: 60px; padding: 5px 12px; font-size: 18px; border-radius: 12px; }
+.g-bubble.sm { min-width: 46px; padding: 3px 8px; font-size: 13px; border-radius: 9px; }
+.g-bubble.g-a { background: var(--green-soft); color: var(--green-text); border-color: rgba(52, 199, 89, 0.28); }
+.g-bubble.g-b { background: var(--blue-soft); color: var(--blue); border-color: rgba(0, 122, 255, 0.28); }
+.g-bubble.g-c { background: var(--orange-soft); color: var(--orange-text); border-color: rgba(255, 149, 0, 0.30); }
+.g-bubble.g-f { background: var(--red-soft); color: var(--red-text); border-color: rgba(255, 59, 48, 0.32); }
+.g-bubble.g-none { background: var(--surface-2); color: var(--muted); border-color: var(--sep); }
+
+.sem-row { align-items: center; gap: 12px; }
+.sem-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sem-top b { font-size: 15px; min-width: 0; }
+.sem-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 3px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sem-pts { color: var(--text-2); }
+
+/* Subtle Apple staggered entrance animation */
+.view.enter > .card, .view.enter > .metrics-4, .view.enter > .class-grid {
+  animation: cardLift 0.34s var(--ease) both;
+}
+.view.enter > :nth-child(2) { animation-delay: 0.035s; }
+.view.enter > :nth-child(3) { animation-delay: 0.07s; }
+.view.enter > :nth-child(4) { animation-delay: 0.105s; }
+@keyframes cardLift { from { opacity: 0; transform: translateY(10px) scale(0.99); } to { opacity: 1; transform: none; } }
+
+/* ------------------------------ 15-Second Apple Keynote Intro ------------------------------ */
+.intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) calc(env(safe-area-inset-right, 0px) + 20px) calc(env(safe-area-inset-bottom, 0px) + 24px) calc(env(safe-area-inset-left, 0px) + 20px);
+  opacity: 0;
+  transition: opacity 0.32s var(--ease);
+}
+.intro-overlay.show { opacity: 1; }
+.intro-shell {
+  width: 100%;
+  max-width: 440px;
+  height: 100%;
+  max-height: 760px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.intro-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.intro-bar { height: 3px; border-radius: 99px; background: var(--sep-strong); overflow: hidden; }
+.intro-bar i { display: block; height: 100%; width: 0%; background: var(--blue); border-radius: 99px; }
+.intro-top { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+.intro-pill {
+  padding: 6px 13px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  border: 1px solid var(--sep);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.intro-stage { flex: 1; display: grid; place-items: center; text-align: center; cursor: pointer; }
+.intro-scene { display: flex; flex-direction: column; align-items: center; gap: 10px; animation: introPop 0.45s var(--ease) both; }
+@keyframes introPop { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
+.intro-vis { margin-bottom: 14px; display: grid; place-items: center; min-height: 152px; }
+.intro-eyebrow { margin: 0; }
+.intro-title { font-size: clamp(28px, 7vw, 38px); font-weight: 700; letter-spacing: -0.035em; }
+.intro-sub { max-width: 320px; font-size: 16px; color: var(--muted); line-height: 1.45; margin: 0; }
+.intro-foot { min-height: 54px; display: flex; justify-content: center; align-items: center; }
+
+.in-logo-stage { position: relative; display: grid; place-items: center; }
+.in-glow {
+  position: absolute;
+  width: 156px;
+  height: 156px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(10, 132, 255, 0.42) 0%, rgba(48, 209, 88, 0.16) 48%, transparent 72%);
+  filter: blur(18px);
+  animation: pulseGlow 2.4s ease-in-out infinite alternate;
+}
+@keyframes pulseGlow { from { transform: scale(0.92); opacity: 0.75; } to { transform: scale(1.1); opacity: 1; } }
+.in-logo { position: relative; width: 104px; height: 104px; border-radius: 26px; object-fit: cover; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+.in-card {
+  width: min(296px, 84vw);
+  padding: 20px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--sep);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.in-grades { align-items: stretch; }
+.in-g-row { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 14px; }
+.in-bar { height: 6px; border-radius: 99px; background: var(--ring-track); overflow: hidden; }
+.in-bar i { display: block; height: 100%; border-radius: 99px; animation: growBar 0.7s var(--ease) both; }
+@keyframes growBar { from { transform: scaleX(0); transform-origin: left; } to { transform: scaleX(1); transform-origin: left; } }
+.in-big { font-size: 46px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; color: var(--green-text); font-variant-numeric: tabular-nums; }
+.in-study { padding: 14px; background: transparent; border: 0; box-shadow: none; }
+.in-flip { width: 260px; height: 126px; perspective: 900px; }
+.in-flip-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; animation: autoFlip 2.1s var(--ease) forwards; }
+@keyframes autoFlip { 0%, 35% { transform: rotateY(0deg); } 65%, 100% { transform: rotateY(180deg); } }
+.in-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 20px; display: grid; place-items: center; padding: 16px; font-weight: 600; font-size: 17px; box-shadow: var(--shadow-lg); border: 1px solid var(--sep); }
+.in-face.f1 { background: var(--surface); }
+.in-face.f2 { background: var(--blue); color: #ffffff; transform: rotateY(180deg); font-size: 15px; }
+.in-cal { align-items: stretch; gap: 10px; }
+.in-cal-head { display: flex; justify-content: space-between; align-items: center; }
+.in-cal-row { display: flex; align-items: center; gap: 9px; font-size: 13.5px; text-align: left; }
+.in-cal-row i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
 /* ------------------------------ iOS Tab Bar ------------------------------ */
 .tabbar { display: none; }
 
-/* ------------------------------ Responsive: Tablet & Mobile iOS ------------------------------ */
+/* ------------------------------ Responsive: All Screen Shapes ------------------------------ */
+@media (min-width: 1440px) {
+  .view { max-width: 1160px; }
+}
+
 @media (max-width: 980px) {
   .metrics-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-home, .grid-2, .grid-2-1, .coach-grid, .cal-split { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 860px) {
+  /* Hide browser scrollbars for true native app feel on mobile */
+  html, body, .main, .view, .modal { scrollbar-width: none; -ms-overflow-style: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar, .main::-webkit-scrollbar, .view::-webkit-scrollbar, .modal::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
   .sidebar { display: none; }
   .avatar-btn { display: inline-grid; }
   .topbar {
-    padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 10px;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) calc(env(safe-area-inset-right, 0px) + 16px) 10px calc(env(safe-area-inset-left, 0px) + 16px);
     min-height: calc(56px + env(safe-area-inset-top, 0px));
     height: auto;
   }
+  /* Identical crisp 36x36 circular icon buttons across the entire mobile topbar */
+  .topbar-right { gap: 8px; }
+  .topbar .icon-btn,
+  .topbar .sync-btn,
+  .topbar .avatar-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    gap: 0;
+  }
+  .topbar .sync-btn .hide-sm { display: none; }
+  .topbar .ico { width: 17px; height: 17px; }
+  .topbar .avatar-btn { font-size: 14px; }
+
   .view {
-    padding: 14px 16px calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom, 0px));
+    padding: 14px calc(env(safe-area-inset-right, 0px) + 16px) calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom, 0px)) calc(env(safe-area-inset-left, 0px) + 16px);
     gap: 14px;
   }
   .card { padding: 18px; border-radius: 18px; }
@@ -1578,7 +1736,7 @@ details.card summary::-webkit-details-marker { display: none; }
     z-index: 50;
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    padding: 6px 2px calc(6px + env(safe-area-inset-bottom, 0px));
+    padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
     background: var(--glass);
     backdrop-filter: saturate(180%) blur(24px);
     -webkit-backdrop-filter: saturate(180%) blur(24px);
@@ -1619,7 +1777,7 @@ details.card summary::-webkit-details-marker { display: none; }
 
   /* Compact Single-Screen Mobile Grades Tab (6–8 classes visible at once!) */
   .class-grid { grid-template-columns: 1fr; gap: 8px; }
-  .class-tile { padding: 11px 14px; gap: 6px; border-radius: 15px; }
+  .class-tile { padding: 11px 14px; gap: 7px; border-radius: 16px; }
   .tile-meta, .tile-teacher, .tile-ltr, .tile-grade .goal-tag { display: none; }
   .mob-only { display: inline; }
   .tile-foot .goal-tag.mob-only { display: inline-flex; font-size: 11px; padding: 1px 7px; }
@@ -1642,8 +1800,8 @@ details.card summary::-webkit-details-marker { display: none; }
   .tile-head { flex: 1; min-width: 0; }
   .class-tile h3 { font-size: 15px; }
   .tile-grade { margin: 0; gap: 6px; flex-shrink: 0; }
-  .tile-grade b { font-size: 20px; letter-spacing: -0.025em; }
-  .class-tile .bar { height: 4px; }
+  .g-bubble.lg { min-width: 54px; padding: 4px 10px; font-size: 16px; border-radius: 10px; }
+  .class-tile .bar { height: 5px; }
   .tile-foot small { font-size: 12px; line-height: 1.25; }
   .saving-row { flex-direction: column; align-items: stretch; gap: 10px; }
   .saving-pill { align-self: flex-start; height: 34px; }
@@ -1691,8 +1849,17 @@ details.card summary::-webkit-details-marker { display: none; }
   .modal-x { top: 18px; right: 18px; }
 }
 
-/* Native Standalone PWA Safe-Area Handling (Zero Top Overshadowing!) */
+/* Adapt cleanly to Landscape Mobile screens (notched/Dynamic Island sides) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .topbar { padding-top: 8px; padding-bottom: 8px; min-height: 48px; }
+  .tabbar { padding-top: 4px; padding-bottom: max(4px, env(safe-area-inset-bottom, 0px)); }
+  .tabbar small { display: none; }
+}
+
+/* Native Standalone PWA Safe-Area Handling (Zero Top Overshadowing & Zero Scrollbars!) */
 @media (display-mode: standalone) {
+  html, body, .main, .view { scrollbar-width: none; -ms-overflow-style: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar, .main::-webkit-scrollbar, .view::-webkit-scrollbar { display: none; width: 0; height: 0; }
   .topbar {
     padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
     padding-bottom: 10px;
@@ -1721,7 +1888,8 @@ details.card summary::-webkit-details-marker { display: none; }
 }
 
 @media (pointer: coarse) {
-  .btn:not(.btn-sm), .icon-btn:not(.sm), .stepper button { min-height: 44px; min-width: 44px; }
+  .btn:not(.btn-sm), .stepper button { min-height: 44px; min-width: 44px; }
+  .view .icon-btn:not(.sm) { min-height: 44px; min-width: 44px; }
   .list-row { min-height: 50px; }
   .c-day { min-height: 42px; }
 }

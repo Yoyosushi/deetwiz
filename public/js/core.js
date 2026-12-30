@@ -63,6 +63,7 @@ window.U = (() => {
   const sum = a => a.reduce((x, y) => x + y, 0);
   const letter = g => g == null ? '—' : g >= 90 ? 'A' : g >= 80 ? 'B' : g >= 70 ? 'C' : 'F';
   const gradeClass = g => g == null ? 'g-none' : g >= 90 ? 'g-a' : g >= 80 ? 'g-b' : g >= 70 ? 'g-c' : 'g-f';
+  const gradeColor = g => g == null ? 'var(--sep-strong)' : g >= 90 ? 'var(--green)' : g >= 80 ? 'var(--blue)' : g >= 70 ? 'var(--orange)' : 'var(--red)';
   const hashStr = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
   const normalize = s => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\b(the|a|an)\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   function similarity(a, b) {
@@ -96,7 +97,7 @@ window.U = (() => {
     while (cur < today) { cur.setDate(cur.getDate() + 1); const d = cur.getDay(); if (d !== 0 && d !== 6) n++; }
     return n;
   }
-  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, schoolYear, schoolDaysSince };
+  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, schoolYear, schoolDaysSince };
 })();
 
 window.SESSION_ID = U.uid();
@@ -110,9 +111,9 @@ window.Store = (() => {
 
   const defaults = () => ({
     version: 5,
-    profile: { name: '', firstName: '', school: '', schoolName: '', schoolEmail: '', gradYear: null, grade: null, onboarded: false, appearance: 'auto' },
+    profile: { name: '', firstName: '', school: '', schoolName: '', schoolEmail: '', homeroom: '', locker: '', gradYear: null, grade: null, onboarded: false, appearance: 'auto' },
     auth: { token: null, accountId: null, user: '', lastSync: 0, cloudSavedAt: 0 },
-    hac: { currentQuarter: null, gpa: {}, eocs: {}, testScores: [], attendance: { absences: 0, excused: 0, unexcused: 0, tardies: 0, records: [] }, fetchedAt: null },
+    hac: { currentQuarter: null, gpa: {}, eocs: {}, testScores: [], ipr: [], attendance: { absences: 0, excused: 0, unexcused: 0, tardies: 0, records: [] }, fetchedAt: null },
     canvas: { connected: false, method: null, message: '', courses: [], items: [], announcements: [], missing: [], fetchedAt: null },
     classes: [], transcript: [], folders: [], packs: [], events: [], service: [],
     reportedAbsences: {},

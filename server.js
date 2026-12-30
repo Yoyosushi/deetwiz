@@ -26,7 +26,7 @@ const DATA_DIR = path.join(process.env.DATA_DIR || path.join(__dirname, 'data'),
 const HAC = (process.env.HAC_BASE || 'https://hac.friscoisd.org').replace(/\/$/, '');
 const CANVAS = (process.env.CANVAS_BASE || 'https://fisd.instructure.com').replace(/\/$/, '');
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const AI_MOCK = process.env.AI_MOCK === '1';
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -215,7 +215,19 @@ function parseReportCard(html) {
 function parseSchedule(html) {
   const t = tables(html, /Schedule/i).find(x => x.headers.length); if (!t) return [];
   const H = t.headers; const iC = col(H, /^course$/i), iD = col(H, /description/i), iP = col(H, /period/i), iT = col(H, /teacher/i), iR = col(H, /room/i), iS = col(H, /status/i);
-  return t.rows.map(r => ({ code: text(r[iC]), title: text(r[iD]), period: num(text(r[iP])), teacher: iT >= 0 ? text(r[iT]) : '', room: iR >= 0 ? text(r[iR]) : '', status: iS >= 0 ? text(r[iS]) : '' })).filter(r => r.code && !/dropped|withdrawn/i.test(r.status));
+  return t.rows.map(r => {
+    const tCell = iT >= 0 ? String(r[iT] || '') : '';
+    const mail = tCell.match(/mailto:([^"'\s>?]+)/i)?.[1] || '';
+    return { code: text(r[iC]), title: text(r[iD]), period: num(text(r[iP])), teacher: text(tCell), teacherEmail: decode(mail), room: iR >= 0 ? text(r[iR]) : '', status: iS >= 0 ? text(r[iS]) : '' };
+  }).filter(r => r.code && !/dropped|withdrawn/i.test(r.status));
+}
+
+function parseIPR(html) {
+  const t = tables(html, /InterimProgress/i).find(x => x.headers.length) || tables(html).find(x => x.headers.some(h => /^course$/i.test(h)) && x.headers.some(h => /mark|grade|avg/i.test(h)));
+  if (!t) return [];
+  const H = t.headers;
+  const iC = col(H, /^course$/i), iD = col(H, /description/i), iM = col(H, /mark|grade|avg/i), iCm = col(H, /comment/i);
+  return t.rows.map(r => ({ code: iC >= 0 ? text(r[iC]) : '', title: iD >= 0 ? text(r[iD]) : '', mark: iM >= 0 ? num(text(r[iM])) : null, comment: iCm >= 0 ? text(r[iCm]) : '' })).filter(r => (r.code || r.title) && (r.mark != null || r.comment));
 }
 
 function parseTranscript(html) {
@@ -271,83 +283,209 @@ function parseTestScores(html) {
   return out;
 }
 
-/** Parse HAC MonthlyView.aspx attendance summary + dated absence/tardy records */
+/** Normalize CSS color strings (hex / rgb / named) so HAC legend swatches match calendar cells */
+function normColor(c) {
+  const s = String(c || '').trim().toLowerCase();
+  if (!s) return '';
+  const m = s.match(/rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/);
+  if (m) return '#' + [m[1], m[2], m[3]].map(v => Number(v).toString(16).padStart(2, '0')).join('');
+  if (/^#[0-9a-f]{3}$/.test(s)) return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+  return s;
+}
+function bgOf(tagHtml) {
+  const m = String(tagHtml || '').match(/background(?:-color)?\s*:\s*([^;"']+)/i);
+  if (m) return normColor(m[1]);
+  const bg = attr(tagHtml, 'bgcolor');
+  return bg ? normColor(bg) : '';
+}
+
+/** Parse one HAC MonthlyView.aspx page → dated absence/tardy records + legend mapping + visible month/year */
 function parseAttendance(html) {
   const raw = String(html || '');
   const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-  // Detect visible calendar month/year header (e.g. "December 2026")
   let viewYear = new Date().getFullYear(), viewMonth = new Date().getMonth() + 1;
   const mh = raw.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})\b/i);
   if (mh) { viewMonth = MONTHS[mh[1].slice(0, 3).toLowerCase()] || viewMonth; viewYear = Number(mh[2]); }
   const pad = n => String(n).padStart(2, '0');
-  const seen = new Map();
-  let absences = 0, excused = 0, unexcused = 0, tardies = 0;
 
-  // Scan table cells with title="..." (HAC eSchoolPlus attendance calendar cells)
-  const cellRe = /<td\b([^>]*\btitle="([^"]+)"[^>]*)>([\s\S]*?)<\/td>/gi;
-  let matchedCells = false;
-  for (const m of raw.matchAll(cellRe)) {
-    matchedCells = true;
-    const title = decode(m[2]).trim();
-    const innerTxt = text(m[3]);
-    const isAbs = /(absent|unexcused|excused|truant|medical|illness|parent\s*note|college\s*visit)/i.test(title) && !/\bpresent\b/i.test(title);
-    const isTardy = /\btardy\b/i.test(title);
-    if (!isAbs && !isTardy) continue;
-
-    // Extract date from title MM/DD/YYYY or from day number inside cell + visible month/year
-    let iso = toISO(title);
-    if (!iso) {
-      const dm = innerTxt.match(/\b([1-9]|[12]\d|3[01])\b/);
-      if (dm) iso = `${viewYear}-${pad(viewMonth)}-${pad(Number(dm[1]))}`;
-    }
-
-    if (isAbs) {
-      const isExc = /\b(excused|medical|doctor|dr\.?\s*note|college|school\s*related|field\s*trip|parent\s*note|verified|approved)\b/i.test(title) && !/\bunexcused\b/i.test(title);
-      const key = iso ? `${iso}:absence` : `abs-${absences}`;
-      if (!seen.has(key)) {
-        absences++;
-        if (isExc) excused++; else unexcused++;
-        const cleanLabel = title.replace(/^\d{1,2}\/\d{1,2}\/\d{4}\s*[-–:]\s*/, '').trim() || (isExc ? 'Excused Absence' : 'Unexcused Absence');
-        seen.set(key, { date: iso, kind: 'absence', excused: isExc, code: isExc ? 'E' : 'U', label: cleanLabel });
-      }
-    } else if (isTardy) {
-      const key = iso ? `${iso}:tardy` : `tardy-${tardies}`;
-      if (!seen.has(key)) {
-        tardies++;
-        const cleanLabel = title.replace(/^\d{1,2}\/\d{1,2}\/\d{4}\s*[-–:]\s*/, '').trim() || 'Tardy';
-        seen.set(key, { date: iso, kind: 'tardy', excused: false, code: 'T', label: cleanLabel });
+  // 1) Parse HAC Attendance Legend (color swatch -> attendance meaning, e.g. "#ff9999" -> "Unexcused Absence")
+  const colorLegend = new Map();
+  for (const tr of raw.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const tds = [...tr[1].matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/gi)];
+    if (tds.length >= 2 && tds.length <= 6) {
+      for (let i = 0; i < tds.length - 1; i++) {
+        const bg = bgOf(`<td${tds[i][1]}>`) || bgOf(tds[i][2]);
+        const lbl = text(tds[i + 1][2]);
+        if (bg && lbl && lbl.length > 2 && lbl.length < 80 && /(absent|absence|tardy|excused|unexcused|medical|parent|school|truant|illness|late)/i.test(lbl)) {
+          colorLegend.set(bg, lbl);
+        }
       }
     }
   }
-  // Fallback if bare elements with title="..." exist outside <td>
-  if (!matchedCells) {
+
+  const seen = new Map();
+  const addRec = (iso, kind, isExc, label) => {
+    const cleanLabel = String(label || '').replace(/^\d{1,2}\/\d{1,2}\/\d{4}\s*[-–:]\s*/, '').replace(/\s+/g, ' ').trim()
+      || (kind === 'tardy' ? 'Tardy' : isExc ? 'Excused Absence' : 'Unexcused Absence');
+    const key = iso ? `${iso}:${kind}` : `${kind}-${seen.size}`;
+    const prev = seen.get(key);
+    if (!prev) {
+      seen.set(key, { date: iso, kind, excused: kind === 'absence' ? !!isExc : false, code: kind === 'tardy' ? 'T' : isExc ? 'E' : 'U', label: cleanLabel });
+    } else if (kind === 'absence' && !isExc) {
+      // If any period on that date is unexcused, keep it flagged unexcused so the student gets notified to report it!
+      prev.excused = false; prev.code = 'U'; prev.label = cleanLabel;
+    }
+  };
+
+  // 2) Scan calendar <td> cells (checking title on <td>, title on inner <span>/<a>, AND legend background color!)
+  const cellRe = /<td\b([^>]*)>([\s\S]*?)<\/td>/gi;
+  let foundAnyCell = false;
+  for (const m of raw.matchAll(cellRe)) {
+    const openTag = `<td${m[1]}>`, inner = m[2];
+    const outerTitle = attr(openTag, 'title') || '';
+    const innerTitle = inner.match(/\btitle="([^"]+)"/i)?.[1] ? decode(inner.match(/\btitle="([^"]+)"/i)[1]) : '';
+    const bg = bgOf(openTag) || bgOf(inner);
+    const legendLabel = bg ? (colorLegend.get(bg) || '') : '';
+    const info = [outerTitle, innerTitle, legendLabel].filter(Boolean).join(' · ').trim();
+    if (!info) continue;
+
+    // Ignore calendar navigation/header tooltips like "Go to the previous month" or weekend/other-month blank cells
+    if (/go to the (previous|next) month/i.test(info)) continue;
+    const innerTxt = text(inner);
+    const lines = info.split(/[\r\n]+/).map(x => x.trim()).filter(Boolean);
+    const full = lines.join(' ');
+    const hasAbs = /(absent|absence|unexcused|excused|truant|medical|illness|parent\s*note|college\s*visit|not\s*present|out\s*of\s*class)/i.test(full) && !/^\s*present\s*$/i.test(full);
+    const hasTardy = /\b(tardy|tardies|late\s*arrival)\b/i.test(full);
+    if (!hasAbs && !hasTardy) continue;
+    foundAnyCell = true;
+
+    let iso = toISO(full);
+    if (!iso) {
+      // Skip cells belonging to adjacent months or legend color swatches without a day number
+      if (/other-?month|sg-asp-calendar-othermonth/i.test(openTag)) continue;
+      const dm = innerTxt.match(/^([1-9]|[12]\d|3[01])\b/) || innerTxt.match(/\b([1-9]|[12]\d|3[01])\b/);
+      if (dm) iso = `${viewYear}-${pad(viewMonth)}-${pad(Number(dm[1]))}`;
+      else if (!outerTitle && !innerTitle) continue;
+    }
+
+    if (hasAbs) {
+      const hasUnexc = /\b(unexcused|unverified|truant|pending|absent\s*-\s*u)\b/i.test(full) || (!/\b(excused|medical|doctor|dr\.?\s*note|college|school\s*related|field\s*trip|parent\s*note|verified|approved|religious|testing)\b/i.test(full));
+      const absLine = lines.find(l => /(absent|absence|unexcused|excused|medical|illness|parent|college|truant)/i.test(l)) || full;
+      addRec(iso, 'absence', !hasUnexc, absLine);
+    }
+    if (hasTardy) {
+      const tLine = lines.find(l => /tardy|late/i.test(l)) || 'Tardy';
+      addRec(iso, 'tardy', false, tLine);
+    }
+  }
+
+  // Fallback for non-table markup
+  if (!foundAnyCell) {
     for (const m of raw.matchAll(/title="([^"]+)"/gi)) {
       const t = decode(m[1]).trim();
-      if (/absent|unexcused|excused/i.test(t) && !/present/i.test(t)) {
+      if (/absent|absence|unexcused|excused/i.test(t) && !/\bpresent\b/i.test(t)) {
         const isExc = /\bexcused\b/i.test(t) && !/\bunexcused\b/i.test(t);
-        absences++; if (isExc) excused++; else unexcused++;
-        seen.set(`f-a-${absences}`, { date: toISO(t), kind: 'absence', excused: isExc, code: isExc ? 'E' : 'U', label: t });
+        addRec(toISO(t), 'absence', isExc, t);
       }
-      if (/tardy/i.test(t)) { tardies++; seen.set(`f-t-${tardies}`, { date: toISO(t), kind: 'tardy', excused: false, code: 'T', label: t }); }
+      if (/\btardy\b/i.test(t)) addRec(toISO(t), 'tardy', false, t);
     }
   }
+
   const records = [...seen.values()].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  return { absences, excused, unexcused, tardies, records };
+  const absRecs = records.filter(r => r.kind === 'absence');
+  const tardyRecs = records.filter(r => r.kind === 'tardy');
+  return {
+    absences: absRecs.length,
+    excused: absRecs.filter(r => r.excused).length,
+    unexcused: absRecs.filter(r => !r.excused).length,
+    tardies: tardyRecs.length,
+    records,
+    viewMonth,
+    viewYear,
+  };
+}
+
+/** Walk backward across the current school year on HAC Attendance/MonthlyView.aspx (Aug → today) */
+async function fetchAllAttendance(s) {
+  const urls = [`${HAC}/HomeAccess/Content/Attendance/MonthlyView.aspx`, `${HAC}/HomeAccess/Content/Student/MonthlyView.aspx`];
+  let attUrl = '', pageHtml = '';
+  for (const u of urls) {
+    try {
+      const r = await s.go(u);
+      if (r.status < 400 && r.html && !/LogOnDetails|404|not found/i.test(r.html.slice(0, 2000))) { attUrl = u; pageHtml = r.html; break; }
+    } catch { }
+  }
+  if (!pageHtml) return { absences: 0, excused: 0, unexcused: 0, tardies: 0, records: [] };
+
+  const merged = new Map();
+  const absorb = parsed => {
+    for (const rec of parsed.records || []) {
+      const k = rec.date ? `${rec.date}:${rec.kind}` : `${rec.kind}-${merged.size}`;
+      const prev = merged.get(k);
+      if (!prev) merged.set(k, rec);
+      else if (rec.kind === 'absence' && !rec.excused) { prev.excused = false; prev.code = 'U'; prev.label = rec.label; }
+    }
+  };
+
+  let curHtml = pageHtml;
+  let curParsed = parseAttendance(curHtml);
+  absorb(curParsed);
+
+  // Determine the August start of the current school year so we gather ALL absences this year
+  const now = new Date(), schoolStartYr = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  const visitedMonths = new Set([`${curParsed.viewYear}-${curParsed.viewMonth}`]);
+
+  for (let hop = 0; hop < 9; hop++) {
+    if (curParsed.viewYear < schoolStartYr || (curParsed.viewYear === schoolStartYr && curParsed.viewMonth <= 8)) break;
+    // Find ASP.NET Calendar previous-month __doPostBack link
+    const prevLink = curHtml.match(/<a\b[^>]*title="Go to the previous month"[^>]*href="javascript:__doPostBack\('([^']+)','([^']+)'\)"/i)
+      || curHtml.match(/href="javascript:__doPostBack\('([^']*cld[^']*|[^']*Attendance[^']*)','(V\d+)'\)"[^>]*>(?:&lt;|<|&#60;)/i);
+    if (!prevLink) break;
+    const form = serializeForm(curHtml);
+    form.set('__EVENTTARGET', decode(prevLink[1]));
+    form.set('__EVENTARGUMENT', decode(prevLink[2]));
+    try {
+      const r = await s.post(attUrl, form);
+      if (r.status >= 400 || !r.html || /LogOnDetails/i.test(r.html)) break;
+      const p = parseAttendance(r.html);
+      const mk = `${p.viewYear}-${p.viewMonth}`;
+      if (visitedMonths.has(mk)) break;
+      visitedMonths.add(mk);
+      absorb(p);
+      curHtml = r.html;
+      curParsed = p;
+    } catch { break; }
+  }
+
+  const records = [...merged.values()].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const absRecs = records.filter(r => r.kind === 'absence');
+  const tardyRecs = records.filter(r => r.kind === 'tardy');
+  return {
+    absences: absRecs.length,
+    excused: absRecs.filter(r => r.excused).length,
+    unexcused: absRecs.filter(r => !r.excused).length,
+    tardies: tardyRecs.length,
+    records,
+  };
 }
 
 async function hacSync(username, password) {
   const s = await hacLogin(username, password);
   const base = `${HAC}/HomeAccess/Content/Student`;
   const get = async p => { try { const r = await s.go(`${base}/${p}`); return r.status < 400 ? r.html : ''; } catch { return ''; } };
-  const [reg, sched, report, transcript, asg, tests, att] = await Promise.all([
-    get('Registration.aspx'), get('Classes.aspx'), get('ReportCards.aspx'), get('Transcript.aspx'),
-    get('Assignments.aspx'), get('TestScores.aspx'), get('MonthlyView.aspx'),
+  const [reg, sched, report, ipr, transcript, asg, tests, attendance] = await Promise.all([
+    get('Registration.aspx'), get('Classes.aspx'), get('ReportCards.aspx'), get('InterimProgress.aspx'),
+    get('Transcript.aspx'), get('Assignments.aspx'), get('TestScores.aspx'), fetchAllAttendance(s),
   ]);
   if (!asg || /LogOnDetails/i.test(asg)) throw httpErr(401, 'HAC signed you out — please sign in again.');
 
   const student = {
     name: byId(reg, 'lblRegStudentName') || byId(reg, 'StudentName') || text(asg.match(/class="sg-banner-chooser"[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ''),
-    grade: num(byId(reg, 'lblGrade')), building: byId(reg, 'lblBuildingName') || byId(reg, 'Building'), counselor: byId(reg, 'lblCounselor'),
+    grade: num(byId(reg, 'lblGrade')),
+    building: byId(reg, 'lblBuildingName') || byId(reg, 'Building'),
+    homeroom: byId(reg, 'lblHomeroom') || '',
+    locker: byId(reg, 'lblLocker') || '',
+    language: byId(reg, 'lblLanguage') || '',
   };
 
   const runs = selectOptions(asg, /ReportCardRuns/i);
@@ -367,8 +505,8 @@ async function hacSync(username, password) {
   }
   return {
     student, currentQuarter: curKey, quarters,
-    schedule: parseSchedule(sched), reportCard: parseReportCard(report), transcript: parseTranscript(transcript),
-    testScores: parseTestScores(tests), attendance: parseAttendance(att),
+    schedule: parseSchedule(sched), reportCard: parseReportCard(report), ipr: parseIPR(ipr),
+    transcript: parseTranscript(transcript), testScores: parseTestScores(tests), attendance,
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -981,52 +1119,94 @@ function localPackFromText(rawText, label, subjects, forcedSubject) {
   return { title, subject, summary, keyPoints, cards: finalCards, questions };
 }
 
-const RETRY_STATUSES = new Set([400, 404, 429, 500, 502, 503]);
+const RETRY_STATUSES = new Set([400, 403, 404, 429, 500, 502, 503]);
+let _discoveredModels = { at: 0, list: [] };
+
+async function discoverFlashModels() {
+  if (_discoveredModels.list.length && Date.now() - _discoveredModels.at < 3600000) return _discoveredModels.list;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+      headers: { 'x-goog-api-key': GEMINI_KEY },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return [];
+    const j = await r.json().catch(() => ({}));
+    const list = (j.models || [])
+      .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => String(m.name || '').replace(/^models\//, ''))
+      .filter(n => /^gemini/i.test(n) && /flash/i.test(n) && !/(tts|image|audio|live|embedding|vision|exp-0)/i.test(n))
+      .sort((a, b) => {
+        const ver = s => { const m = s.match(/gemini-(\d+(?:\.\d+)?)/i); return m ? parseFloat(m[1]) : 0; };
+        const diff = ver(b) - ver(a);
+        if (diff !== 0) return diff;
+        return (/lite/i.test(a) ? 0 : 1) - (/lite/i.test(b) ? 0 : 1);
+      });
+    _discoveredModels = { at: Date.now(), list };
+    return list;
+  } catch { return []; }
+}
+
+async function callGeminiModel(model, parts, allowThinkingOff = true) {
+  const generationConfig = { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 4096 };
+  if (allowThinkingOff && /^gemini-(2\.5|3)/i.test(model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
+    signal: AbortSignal.timeout(25000),
+  });
+  const data = await res.json().catch(() => ({}));
+  // If a newer model rejects thinkingConfig with 400, immediately retry the same model without it
+  if (res.status === 400 && allowThinkingOff && /thinking/i.test(data?.error?.message || '')) {
+    return callGeminiModel(model, parts, false);
+  }
+  return { res, data };
+}
 
 async function gemini(parts) {
-  const models = [...new Set([GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'].filter(Boolean))];
-  let lastErr = null;
-  let sawQuota = false;
+  const baseModels = [...new Set([GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean))];
+  const tried = new Set();
+  let lastErr = null, sawQuota = false;
 
-  for (const model of models) {
-    const is25 = /^gemini-2\.5/i.test(model);
-    const generationConfig = { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 4096 };
-    if (is25) generationConfig.thinkingConfig = { thinkingBudget: 0 };
-
-    let res, data;
-    try {
-      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
-        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
-        signal: AbortSignal.timeout(25000),
-      });
-      data = await res.json().catch(() => ({}));
-    } catch (e) {
-      const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
-      lastErr = httpErr(504, timedOut ? 'AI request timed out. Please try again.' : `AI network error: ${e.message}`);
-      continue;
+  const tryList = async list => {
+    for (const model of list) {
+      if (!model || tried.has(model)) continue;
+      tried.add(model);
+      let res, data;
+      try { ({ res, data } = await callGeminiModel(model, parts)); }
+      catch (e) {
+        const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
+        lastErr = httpErr(504, timedOut ? 'AI request timed out. Please try again.' : `AI network error: ${e.message}`);
+        continue;
+      }
+      if (!res.ok) {
+        const msg = data?.error?.message || `HTTP ${res.status}`;
+        const isQuota = res.status === 429 || /quota|rate.?limit|resource.?exhausted/i.test(msg);
+        if (isQuota) sawQuota = true;
+        // If Google's error message explicitly recommends a newer model (e.g. models/gemini-3.5-flash-lite), try it next!
+        const rec = msg.match(/models\/(gemini-[\w.-]+)/i)?.[1];
+        if (rec && !tried.has(rec)) list.push(rec);
+        lastErr = Object.assign(httpErr(502, `AI error: ${msg}`), { upstreamStatus: res.status, quota: isQuota });
+        if (RETRY_STATUSES.has(res.status)) continue;
+        throw lastErr;
+      }
+      const txt = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+      const parsed = extractJson(txt);
+      if (parsed) return parsed;
+      lastErr = httpErr(502, 'The AI returned something unexpected. Please try again.');
     }
+    return null;
+  };
 
-    if (!res.ok) {
-      const msg = data?.error?.message || `HTTP ${res.status}`;
-      const isQuota = res.status === 429 || /quota|rate.?limit|resource.?exhausted/i.test(msg);
-      if (isQuota) sawQuota = true;
-      lastErr = Object.assign(httpErr(502, `AI error: ${msg}`), { upstreamStatus: res.status, quota: isQuota });
-      if (RETRY_STATUSES.has(res.status)) continue;
-      throw lastErr;
-    }
-
-    const txt = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-    const parsed = extractJson(txt);
-    if (parsed) return parsed;
-    lastErr = httpErr(502, 'The AI returned something unexpected. Please try again.');
+  let out = await tryList([...baseModels]);
+  if (out) return out;
+  // Auto-discover active Gemini Flash models on this API key so model deprecations never break Study!
+  const discovered = await discoverFlashModels();
+  if (discovered.length) {
+    out = await tryList([...discovered]);
+    if (out) return out;
   }
-
-  if (lastErr) {
-    if (sawQuota) lastErr.quota = true;
-    throw lastErr;
-  }
+  if (lastErr) { if (sawQuota) lastErr.quota = true; throw lastErr; }
   throw httpErr(502, 'The AI could not generate a study pack. Please try again.');
 }
 
@@ -1100,7 +1280,7 @@ async function generatePack(body) {
   try {
     out = await gemini(parts);
   } catch (e) {
-    if (extractedText && extractedText.trim().length >= 20 && (e.quota || e.upstreamStatus === 429 || /quota|rate.?limit|resource.?exhausted/i.test(e.message || ''))) {
+    if (extractedText && extractedText.trim().length >= 20) {
       return { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
     }
     throw e;

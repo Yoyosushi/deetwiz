@@ -52,7 +52,7 @@ function assignmentsPage(run) {
 const reportCard = () => page('Report Card', `<table class="sg-asp-table" id="plnMain_dgReportCard"><tr class="sg-asp-table-header-row"><td>Course</td><td>Description</td><td>Period</td><td>Teacher</td><td>Room</td><td>Att. Credit</td><td>Ern. Credit</td><td>1st</td><td>2nd</td><td>Exam1</td><td>Sem1</td><td>3rd</td><td>4th</td><td>Exam2</td><td>Sem2</td></tr>
   ${CLASSES.map(c => `<tr class="sg-asp-table-data-row"><td>${c.code} - ${c.sec}</td><td>${c.title}</td><td>${c.sec}</td><td>${c.teacher}</td><td>${c.room}</td><td>1.000</td><td></td><td>${Math.round(avg(c, 1))}</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`).join('')}</table>`);
 const schedule = () => page('Classes', `<table class="sg-asp-table" id="plnMain_dgSchedule"><tr class="sg-asp-table-header-row"><td>Course</td><td>Description</td><td>Periods</td><td>Teacher</td><td>Room</td><td>Days</td><td>Marking Periods</td><td>Building</td><td>Status</td></tr>
-  ${CLASSES.map(c => `<tr class="sg-asp-table-data-row"><td>${c.code} - ${c.sec}</td><td><a href="#">${c.title}</a></td><td>${c.sec}</td><td><a href="#">${c.teacher}</a></td><td>${c.room}</td><td>A</td><td>Q1, Q2, Q3, Q4</td><td>Wakeland High School</td><td>Active</td></tr>`).join('')}</table>`);
+  ${CLASSES.map(c => `<tr class="sg-asp-table-data-row"><td>${c.code} - ${c.sec}</td><td><a href="#">${c.title}</a></td><td>${c.sec}</td><td><a href="mailto:${c.teacher.split(',')[0].toLowerCase()}@friscoisd.org">${c.teacher}</a></td><td>${c.room}</td><td>A</td><td>Q1, Q2, Q3, Q4</td><td>Wakeland High School</td><td>Active</td></tr>`).join('')}</table>`);
 const registration = u => page('Registration', `<span id="plnMain_lblRegStudentName">${u.name}</span><span id="plnMain_lblGrade">${u.grade}</span><span id="plnMain_lblBuildingName">${u.building}</span>`);
 const transcript = () => page('Transcript', `<table><tr><td class="sg-transcript-group"><table id="plnMain_rpTranscriptGroup_tblYear_0"><tr><td><span id="plnMain_rpTranscriptGroup_lblYearValue_0">2025-2026</span></td><td><span id="plnMain_rpTranscriptGroup_lblGradeValue_0">09</span></td><td><span id="plnMain_rpTranscriptGroup_lblBuildingValue_0">Wakeland High School</span></td></tr></table>
   <table class="sg-asp-table" id="plnMain_rpTranscriptGroup_dgCourses_0"><tr class="sg-asp-table-header-row"><td>Course</td><td>Description</td><td>Sem1</td><td>Sem2</td><td>Credit</td></tr>
@@ -66,11 +66,17 @@ const testScores = () => page('Test Scores', `<table class="sg-asp-table" id="pl
   <tr class="sg-asp-table-data-row"><td>STAAR EOC Biology</td><td>04/28/2026</td><td>4290</td><td>Meets Grade Level</td></tr>
   <tr class="sg-asp-table-data-row"><td>PSAT/NMSQT</td><td>10/16/2026</td><td>1340</td><td>Math 680 / EBRW 660</td></tr></table>`);
 const fmtUS = d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
-const attendance = () => {
+const attendance = (prevMonth = false) => {
   const recentUnexc = new Date(Date.now() - 2 * 864e5);
   const earlierExc = new Date(Date.now() - 12 * 864e5);
   const tardyDay = new Date(Date.now() - 5 * 864e5);
-  return page('Attendance', `<table class="sg-asp-calendar"><tr><td title="${fmtUS(recentUnexc)} - Unexcused Absence">${recentUnexc.getDate()}</td><td title="${fmtUS(earlierExc)} - Excused Absence">${earlierExc.getDate()}</td><td title="${fmtUS(tardyDay)} - Tardy">${tardyDay.getDate()}</td></tr></table>`);
+  if (prevMonth) {
+    return page('Attendance', `<table id="plnMain_cldAttendance"><tr><td align="center">November 2026</td></tr><tr><td style="background-color:#ff9999">14</td></tr></table>
+      <table id="plnMain_tblLegend"><tr><td style="background-color:#ff9999">&nbsp;</td><td>Unexcused Absence</td></tr></table>`);
+  }
+  return page('Attendance', `<input type="hidden" name="__VIEWSTATE" value="attvs"/>
+    <table id="plnMain_cldAttendance"><tr><td><a title="Go to the previous month" href="javascript:__doPostBack('ctl00$plnMain$cldAttendance','V9770')">&lt;</a></td><td align="center">December 2026</td></tr>
+    <tr><td title="${fmtUS(recentUnexc)} - Unexcused Absence">${recentUnexc.getDate()}</td><td title="${fmtUS(earlierExc)} - Excused Absence">${earlierExc.getDate()}</td><td title="${fmtUS(tardyDay)} - Tardy">${tardyDay.getDate()}</td></tr></table>`);
 };
 
 http.createServer((req, res) => {
@@ -98,7 +104,11 @@ http.createServer((req, res) => {
     if (p.endsWith('registration.aspx')) return send(registration(user));
     if (p.endsWith('transcript.aspx')) return send(transcript());
     if (p.endsWith('testscores.aspx')) return send(testScores());
-    if (p.endsWith('monthlyview.aspx')) return send(attendance());
+    if (p.endsWith('interimprogress.aspx')) return send(page('IPR', '<table></table>'));
+    if (p.endsWith('/content/attendance/monthlyview.aspx') || p.endsWith('monthlyview.aspx')) {
+      const prev = req.method === 'POST' && /V9770/.test(body);
+      return send(attendance(prev));
+    }
     send('Not found', 404);
   });
 }).listen(PORT, () => console.log(`Mock HAC on http://localhost:${PORT}  (logins: 123456/test, 654321/test)`));
