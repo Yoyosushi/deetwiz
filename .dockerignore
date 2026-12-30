@@ -1,0 +1,6 @@
+.git
+.deetwiz-secret
+.env
+data
+tests
+*.md

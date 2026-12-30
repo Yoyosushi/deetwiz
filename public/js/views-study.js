@@ -1,0 +1,499 @@
+/* =========================================================================
+   DeetWiz v3 — Study (Subject Folders → AI Packs → Smart Study / Flashcards
+   / Quiz / Match) & Unified Apple Calendar (Canvas + HAC + FISD + Personal)
+   ========================================================================= */
+window.Views = window.Views || {};
+
+const packById = id => Store.s.packs.find(p => p.id === id);
+const folderById = id => Store.s.folders.find(f => f.id === id);
+const packsIn = fid => Store.s.packs.filter(p => p.folderId === fid).sort((a, b) => (b.created || 0) - (a.created || 0));
+function cardsFor(scope) {
+  const tag = p => p.cards.map(c => Object.defineProperty(c, '_pack', { value: p.id, enumerable: false, configurable: true }));
+  if (scope === 'all') return Store.s.packs.flatMap(tag);
+  if (String(scope).startsWith('f:')) return packsIn(scope.slice(2)).flatMap(tag);
+  const p = packById(scope); return p ? tag(p) : [];
+}
+const scopeName = scope => scope === 'all' ? 'Study' : String(scope).startsWith('f:') ? (folderById(scope.slice(2))?.name || 'Subject') : (packById(scope)?.title || 'Pack');
+const scopeBack = scope => scope === 'all' ? '#/study' : String(scope).startsWith('f:') ? `#/study/folder/${scope.slice(2)}` : `#/study/pack/${scope}`;
+const fmt = t => U.esc(t).replace(/\n/g, '<br>');
+let AI_ON = null;
+fetch('/api/config').then(r => r.json()).then(c => AI_ON = !!c.ai).catch(() => AI_ON = false);
+
+function parseLines(text) {
+  const out = [];
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trim(); if (!line) continue;
+    let parts = line.split('\t'); if (parts.length < 2) parts = line.split(/\s+[-–—]\s+|\s*:\s+|\s*=\s+/);
+    if (parts.length >= 2 && parts[0].trim() && parts.slice(1).join(' - ').trim()) out.push({ id: U.uid(), front: parts[0].trim(), back: parts.slice(1).join(' - ').trim() });
+  }
+  return out;
+}
+
+/* ---------- Study Pack Creator (YouTube · File Drop · Notes) ---------- */
+const Creator = {
+  tab: 'youtube', file: null,
+  html(folderId) {
+    const s = Store.s;
+    return `<div class="card creator" id="creator">
+      <div class="card-head"><div><h3>Create Study Pack</h3><p class="muted small">Drop a file, paste a YouTube link, or paste notes — DeetWiz builds your summary, flashcards, and quiz.</p></div></div>
+      <div class="segmented full" role="tablist">
+        <button role="tab" class="${this.tab === 'youtube' ? 'active' : ''}" data-tab="youtube">${Ico.video()} YouTube</button>
+        <button role="tab" class="${this.tab === 'file' ? 'active' : ''}" data-tab="file">${Ico.file()} File Drop</button>
+        <button role="tab" class="${this.tab === 'text' ? 'active' : ''}" data-tab="text">${Ico.note()} Notes</button>
+      </div>
+      <div class="src-body">
+        <div data-pane="youtube" ${this.tab !== 'youtube' ? 'hidden' : ''}><input id="ytUrl" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" /></div>
+        <div data-pane="file" ${this.tab !== 'file' ? 'hidden' : ''}>
+          <label class="dropzone" id="dropzone"><input type="file" id="fileIn" accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,.heic,.mp3,.m4a,.wav" hidden/>
+            ${Ico.file()}<b id="dzLabel">${this.file ? U.esc(this.file.name) : 'Drop a file or tap to browse'}</b><small class="muted">PDF, Word, PowerPoint, photos of notes, audio, or text (max 15 MB)</small></label>
+        </div>
+        <div data-pane="text" ${this.tab !== 'text' ? 'hidden' : ''}><textarea id="srcText" rows="5" placeholder="Paste lecture notes, study guides, or term – definition lines…"></textarea></div>
+        <div class="grid2">
+          <label>Subject<select id="srcClass"><option value="">Auto-detect subject</option>${s.classes.map(c => `<option value="${c.id}">${U.esc(c.name)}</option>`).join('')}${s.folders.filter(f => !s.classes.some(c => App.folderKey(c.subject) === f.key)).map(f => `<option value="folder:${f.id}">${U.esc(f.name)}</option>`).join('')}</select></label>
+          <label>Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label>
+        </div>
+        <button class="btn btn-primary btn-block" id="makePack" data-folder="${folderId || ''}">${Ico.spark()} Generate Study Pack</button>
+        <div id="makeStatus"></div>
+      </div></div>`;
+  },
+  bind(root) {
+    const el = root.querySelector('#creator'); if (!el) return;
+    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); this.tab = b.dataset.tab; el.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b)); el.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== this.tab); });
+    const fileIn = el.querySelector('#fileIn'), dz = el.querySelector('#dropzone');
+    const setFile = f => { if (!f) return; if (f.size > 15 * 1024 * 1024) return UI.toast('File exceeds 15 MB.', 'error'); this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has'); };
+    fileIn.onchange = () => setFile(fileIn.files[0]);
+    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
+    dz.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
+    root.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); root.classList.add('page-drop'); } };
+    root.ondragleave = e => { if (e.target === root || !root.contains(e.relatedTarget)) root.classList.remove('page-drop'); };
+    root.ondrop = e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); root.classList.remove('page-drop'); el.querySelector('[data-tab="file"]').click(); setFile(e.dataTransfer.files[0]); };
+    el.querySelector('#makePack').onclick = () => this.make(el);
+  },
+  async make(el) {
+    const s = Store.s, btn = el.querySelector('#makePack'), status = el.querySelector('#makeStatus');
+    const clsVal = el.querySelector('#srcClass').value, hint = el.querySelector('#srcHint').value.trim();
+    let body;
+    if (this.tab === 'youtube') { const url = el.querySelector('#ytUrl').value.trim(); if (!url) return UI.toast('Paste a YouTube link first.', 'error'); body = { kind: 'youtube', url }; }
+    else if (this.tab === 'file') {
+      if (!this.file) return UI.toast('Choose a file first.', 'error');
+      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(this.file); });
+      body = { kind: 'file', name: this.file.name, mime: this.file.type, data };
+    } else { const text = el.querySelector('#srcText').value.trim(); if (text.length < 20) return UI.toast('Paste a bit more text.', 'error'); body = { kind: 'text', text }; }
+    let folder = null, cls = null;
+    if (clsVal.startsWith('folder:')) folder = folderById(clsVal.slice(7));
+    else if (clsVal) { cls = s.classes.find(c => c.id === clsVal); folder = App.ensureFolder(App.folderKey(cls.subject)); }
+    else if (btn.dataset.folder) folder = folderById(btn.dataset.folder);
+    body.subjects = s.folders.map(f => f.name);
+    body.classes = s.classes.map(c => c.name).join(', ');
+    body.hint = [hint, cls ? `Class: ${cls.name}.` : '', folder ? `Subject: ${folder.name}.` : ''].filter(Boolean).join(' ');
+
+    if (AI_ON === false && body.kind === 'text') {
+      const cards = parseLines(body.text);
+      if (cards.length >= 3) return this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards, questions: [], subject: folder?.name || 'Other' }, folder, { type: 'text', label: 'Notes' });
+    }
+    btn.disabled = true;
+    const steps = ['Reading your source…', 'Extracting key ideas…', 'Building flashcards…', 'Creating practice quiz…'];
+    let i = 0; const tick = () => { status.innerHTML = `<div class="making"><div class="grow"><b>${steps[Math.min(i, steps.length - 1)]}</b>${UI.bar(Math.min(92, (i + 1) * 23))}</div></div>`; i++; };
+    tick(); const iv = setInterval(tick, 5500);
+    try {
+      const { pack } = await App.api('/api/study/generate', body);
+      clearInterval(iv);
+      const src = body.kind === 'youtube' ? { type: 'youtube', label: 'YouTube', url: body.url } : body.kind === 'file' ? { type: 'file', label: body.name } : { type: 'text', label: 'Notes' };
+      this.file = null; this.save(pack, folder, src);
+    } catch (e) {
+      clearInterval(iv); btn.disabled = false;
+      const fallback = body.kind === 'text' && parseLines(body.text).length >= 3;
+      status.innerHTML = `<div class="err-box">${U.esc(e.message)}${fallback ? '<br><button class="btn btn-sm btn-secondary" id="localMake" style="margin-top:8px">Build from “term – definition” lines instead</button>' : ''}</div>`;
+      status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || 'Other' }, folder, { type: 'text', label: 'Notes' }));
+    }
+  },
+  save(pack, folder, source) {
+    const s = Store.s;
+    if (!folder) folder = s.folders.find(f => f.name.toLowerCase() === String(pack.subject || '').toLowerCase()) || App.ensureFolder(Object.entries(App.SUBJECT_META).find(([, m]) => m.name === pack.subject)?.[0] || 'other');
+    const p = { id: U.uid(), folderId: folder.id, title: pack.title || 'Study Pack', summary: pack.summary || '', keyPoints: pack.keyPoints || [], source, created: Date.now(), cards: pack.cards.map(c => ({ id: U.uid(), front: c.front, back: c.back })), questions: pack.questions || [] };
+    s.packs.push(p); s.game.stats.packs++; Game.markActive(); SFX.ring(); Store.save();
+    UI.toast(`Saved “${U.esc(p.title)}” in ${U.esc(folder.name)}.`, 'success');
+    location.hash = `#/study/pack/${p.id}`;
+  },
+};
+
+/* ================================ STUDY ================================ */
+Views.study = {
+  render(p) {
+    const [mode, id] = p;
+    if (mode === 'folder') return this.folderView(id);
+    if (mode === 'pack') return this.packView(id);
+    if (['smart', 'cards', 'quiz', 'match'].includes(mode)) return `<a class="back-link" href="${scopeBack(id)}">${Ico.back()} ${U.esc(scopeName(id))}</a><div id="session" class="session"></div>`;
+    return this.hub();
+  },
+  bind(root, p) {
+    const [mode, id] = p, sess = root.querySelector('#session');
+    if (mode === 'smart') return Smart.start(sess, id);
+    if (mode === 'cards') return Flash.start(sess, id);
+    if (mode === 'quiz') return Quiz.start(sess, id);
+    if (mode === 'match') return Match.start(sess, id);
+    if (mode === 'pack') return this.bindPack(root, id);
+    Creator.bind(root);
+    UI.delegate(root, { click: {
+      newFolder: () => { const name = prompt('Subject folder name:'); if (!name?.trim()) return; Store.s.folders.push({ id: U.uid(), key: 'custom-' + U.uid(), name: name.trim(), color: App.COLORS[Store.s.folders.length % App.COLORS.length] }); Store.save(); App.refresh(); },
+      renameFolder: t => { const f = folderById(t.dataset.id), name = prompt('Rename folder:', f.name); if (name?.trim()) { f.name = name.trim(); Store.save(); App.refresh(); } },
+      delFolder: t => { const f = folderById(t.dataset.id), n = packsIn(f.id).length; if (confirm(n ? `Delete “${f.name}” and its ${n} study packs?` : `Delete “${f.name}”?`)) { Store.s.packs = Store.s.packs.filter(x => x.folderId !== f.id); Store.s.folders = Store.s.folders.filter(x => x.id !== f.id); Store.save(); location.hash = '#/study'; } },
+    } });
+  },
+  hub() {
+    const s = Store.s, due = SRS.dueCount(), fresh = SRS.newCount();
+    const recent = [...s.packs].sort((a, b) => (b.lastStudied || b.created) - (a.lastStudied || a.created)).slice(0, 4);
+    return `
+    ${due || fresh ? `<a class="card review-bar" href="#/study/smart/all"><div class="grow"><b class="block">${due ? `${due} card${due > 1 ? 's' : ''} ready for review` : `${fresh} new card${fresh > 1 ? 's' : ''} to learn`}</b><small class="muted block">Smart Study across all subjects</small></div><span class="btn btn-primary btn-sm">Start</span></a>` : ''}
+    ${Creator.html()}
+    <div class="section-hdr"><h3>Subjects</h3><button class="text-link" data-a="newFolder">New Folder</button></div>
+    <div class="folder-grid">${s.folders.map(f => { const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f); return `
+      <a class="folder-card card" href="#/study/folder/${f.id}">
+        <div class="row-between"><span class="folder-badge" style="color:${f.color}">${Ico.folder()}</span>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : ps.length ? '<span class="tag tag-good">Done</span>' : ''}</div>
+        <h3 class="ellipsis">${U.esc(f.name)}</h3>
+        <small class="muted ellipsis block">${cls.length ? U.esc(cls.join(', ')) : 'Custom folder'}</small>
+        <small class="muted">${ps.length} pack${ps.length === 1 ? '' : 's'}${st.total ? ` · ${st.pct}% mastered` : ''}</small>
+        ${st.total ? UI.bar(st.pct, f.color) : ''}
+      </a>`; }).join('')}</div>
+    ${recent.length ? `<div class="card"><div class="card-head"><h3>Recent Packs</h3></div><div class="inset-list">${recent.map(packRow).join('')}</div></div>` : ''}`;
+  },
+  folderView(id) {
+    const f = folderById(id); if (!f) return UI.empty('', 'Folder not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
+    const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f);
+    return `<a class="back-link" href="#/study">${Ico.back()} Study</a>
+    <div class="card folder-banner">
+      <div class="grow"><h2>${U.esc(f.name)}</h2><p class="muted small">${cls.length ? U.esc(cls.join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards</p></div>
+      <div class="btn-row">${st.due || st.new ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">Smart Study</a>` : ''}<button class="btn btn-secondary btn-sm" data-a="renameFolder" data-id="${f.id}">Rename</button><button class="btn btn-danger btn-sm" data-a="delFolder" data-id="${f.id}">Delete</button></div>
+    </div>
+    ${ps.length ? `<div class="card"><div class="inset-list">${ps.map(packRow).join('')}</div></div>` : `<div class="card">${UI.empty('', `No ${U.esc(f.name)} packs yet`, 'Create your first study pack below — it saves right into this folder.')}</div>`}
+    ${Creator.html(f.id)}`;
+  },
+  packView(id) {
+    const p = packById(id); if (!p) return UI.empty('', 'Pack not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
+    const f = folderById(p.folderId), st = SRS.stats(p.cards);
+    return `<a class="back-link" href="#/study/folder/${p.folderId}">${Ico.back()} ${f ? U.esc(f.name) : 'Study'}</a>
+    <div class="card pack-banner">
+      ${UI.ring(st.pct, 96, 8, f?.color || 'var(--blue)', `<b>${st.pct}%</b><small>Mastery</small>`)}
+      <div class="grow">
+        <input class="title-in" value="${U.esc(p.title)}" data-a="rename" aria-label="Pack name"/>
+        <p class="muted small">${p.source?.url ? `<a class="text-link" href="${U.esc(p.source.url)}" target="_blank" rel="noopener">${U.esc(p.source.label)} ${Ico.ext()}</a>` : U.esc(p.source?.label || '')} · ${st.total} cards · ${p.questions?.length || 0} quiz questions</p>
+        <div class="mode-row">
+          <a class="btn btn-primary" href="#/study/smart/${p.id}">Smart Study</a>
+          <a class="btn btn-secondary" href="#/study/cards/${p.id}">Flashcards</a>
+          <a class="btn btn-secondary" href="#/study/quiz/${p.id}">Quiz</a>
+          <a class="btn btn-secondary" href="#/study/match/${p.id}">Match</a>
+        </div>
+      </div>
+    </div>
+    ${p.summary || p.keyPoints?.length ? `<div class="card"><h3>Summary</h3>${p.summary ? `<p>${fmt(p.summary)}</p>` : ''}${p.keyPoints?.length ? `<h4>Key Points</h4><ul class="bullet-list">${p.keyPoints.map(k => `<li>${fmt(k)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+    <details class="card"><summary class="row-between"><b>Cards (${p.cards.length})</b><span class="muted small">Edit or add</span></summary>
+      <form class="add-card" data-a="addCard"><textarea name="front" placeholder="Term or question" rows="2" required></textarea><textarea name="back" placeholder="Answer or definition" rows="2" required></textarea><button class="btn btn-primary">Add</button></form>
+      <div class="card-list">${p.cards.map(c => `<div class="card-ed"><textarea data-a="edit" data-k="front" data-id="${c.id}" rows="1">${U.esc(c.front)}</textarea><textarea data-a="edit" data-k="back" data-id="${c.id}" rows="1">${U.esc(c.back)}</textarea><button class="icon-btn sm" data-a="delCard" data-id="${c.id}">${Ico.trash()}</button></div>`).join('')}</div>
+    </details>
+    <div class="card row gap wrap-row">
+      <label class="inline-lbl">Folder<select data-a="move">${Store.s.folders.map(x => `<option value="${x.id}" ${x.id === p.folderId ? 'selected' : ''}>${U.esc(x.name)}</option>`).join('')}</select></label>
+      <label class="switch"><input type="checkbox" data-a="reverse" ${p.reverse ? 'checked' : ''}/><span></span> Answer with term</label>
+      <span class="grow"></span><button class="btn btn-sm btn-secondary" data-a="resetP">Reset Progress</button><button class="btn btn-sm btn-danger" data-a="delPack">Delete</button>
+    </div>`;
+  },
+  bindPack(root, id) {
+    const p = packById(id); if (!p) return;
+    const save = () => { Store.save(); App.refresh(); };
+    UI.delegate(root, {
+      click: {
+        delCard: t => { p.cards = p.cards.filter(c => c.id !== t.dataset.id); save(); },
+        delPack: () => { if (confirm(`Delete “${p.title}”?`)) { Store.s.packs = Store.s.packs.filter(x => x.id !== p.id); Store.save(); location.hash = `#/study/folder/${p.folderId}`; } },
+        resetP: () => { if (confirm('Reset progress for this pack?')) { p.cards.forEach(c => delete c.srs); save(); } },
+      },
+      change: {
+        rename: t => { p.title = t.value.trim() || p.title; Store.save(); },
+        move: t => { p.folderId = t.value; UI.toast('Moved.', 'success'); save(); },
+        reverse: t => { p.reverse = t.checked; Store.save(); },
+        edit: t => { const c = p.cards.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.value; Store.save(); },
+      },
+      submit: { addCard: f => { const v = Object.fromEntries(new FormData(f)); p.cards.push({ id: U.uid(), front: v.front.trim(), back: v.back.trim() }); save(); } },
+    });
+  },
+};
+function packRow(p) {
+  const st = SRS.stats(p.cards), f = folderById(p.folderId);
+  return `<a class="list-row" href="#/study/pack/${p.id}"><span class="dot" style="background:${f?.color || 'var(--blue)'}"></span><div class="grow"><b class="ellipsis block">${U.esc(p.title)}</b><small class="muted">${f ? `${U.esc(f.name)} · ` : ''}${st.total} cards · ${st.pct}% mastered</small></div>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : '<span class="tag tag-good">Done</span>'}${Ico.chev()}</a>`;
+}
+
+/* ---------- Smart Study · Flashcards · Quiz · Match ---------- */
+let _keyHandler = null;
+function keys(fn) {
+  if (_keyHandler) removeEventListener('keydown', _keyHandler);
+  _keyHandler = fn ? e => { if (!document.getElementById('session')) return keys(null); if (e.target.tagName === 'INPUT' && e.key !== 'Enter') return; if (e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return; if (document.getElementById('modal')) return; fn(e); } : null;
+  if (_keyHandler) addEventListener('keydown', _keyHandler);
+}
+const Smart = {
+  start(el, scope) {
+    const all = cardsFor(scope), now = Date.now(), rev = c => packById(c._pack)?.reverse, ask = c => rev(c) ? c.back : c.front, ans = c => rev(c) ? c.front : c.back;
+    const pool = [...U.shuffle(all.filter(c => SRS.isDue(c, now))).slice(0, 60), ...all.filter(SRS.isLearning), ...all.filter(SRS.isNew).slice(0, Store.s.settings.newPerDay)];
+    if (!pool.length) {
+      el.innerHTML = `<div class="card center session-card">${UI.empty('', 'All caught up', all.length ? 'Your review queue is clear. Return tomorrow to keep your streak.' : 'Create a study pack first.', all.length ? '<button class="btn btn-primary" id="ahead">Study Ahead</button>' : '<a class="btn btn-primary" href="#/study">New Study Pack</a>')}</div>`;
+      el.querySelector('#ahead')?.addEventListener('click', () => { all.forEach(c => { if (SRS.ensure(c).stage >= 2) c.srs.due = 0; }); this.start(el, scope); });
+      return;
+    }
+    const st = { queue: pool.map(c => ({ c })), total: pool.length, done: 0, answers: 0, correct: 0, streak: 0, best: 0 }, touched = new Set();
+    const next = () => {
+      keys(null); if (!st.queue.length) return finish();
+      const item = st.queue[0], stage = SRS.ensure(item.c).stage;
+      const head = `<div class="session-top"><div class="grow">${UI.bar(st.done / st.total * 100, 'var(--blue)')}</div><small class="muted">${st.done}/${st.total}</small>${st.streak >= 3 ? `<span class="tag tag-warn">${st.streak} in a row</span>` : ''}</div>`;
+      const label = stage === 0 ? '<span class="tag">Recognize</span>' : stage === 1 ? '<span class="tag tag-warn">Recall</span>' : '<span class="tag tag-good">Spaced Review</span>';
+      const sibs = all.filter(x => x._pack === item.c._pack);
+      if (stage === 0 && (sibs.length >= 4 || all.length >= 4)) return mc(head, label, item, sibs.length >= 4 ? sibs : all);
+      if (stage === 1) return typed(head, label, item);
+      return flip(head, label, item);
+    };
+    const result = (item, ok, grade) => {
+      st.answers++; Store.s.game.stats.cards++; Game.logCard(1); touched.add(item.c._pack);
+      if (ok) { st.correct++; st.streak++; st.best = Math.max(st.best, st.streak); Store.s.game.stats.correct++; SFX.good(); } else { st.streak = 0; SFX.bad(); }
+      st.queue.shift();
+      if (grade != null) { SRS.rate(item.c, grade); if (grade === 1) st.queue.splice(Math.min(3, st.queue.length), 0, item); else st.done++; }
+      else { SRS.step(item.c, ok); if (SRS.ensure(item.c).stage >= 2) st.done++; else st.queue.splice(Math.min(ok ? 4 : 2, st.queue.length), 0, item); }
+      Store.save();
+    };
+    const mc = (head, label, item, src) => {
+      const c = item.c, opts = U.shuffle([ans(c), ...U.shuffle([...new Set(src.filter(x => ans(x) !== ans(c)).map(ans))]).slice(0, 3)]);
+      el.innerHTML = `${head}<div class="card session-card"><div class="row gap">${label}<small class="muted">Select the match</small></div><div class="prompt">${fmt(ask(c))}</div>
+        <div class="mc-grid">${opts.map((o, i) => `<button class="mc-opt" data-i="${i}"><span class="mc-k">${i + 1}</span><span>${fmt(o)}</span></button>`).join('')}</div><button class="btn btn-text dunno">Skip</button></div>`;
+      const pick = i => { const ok = i != null && opts[i] === ans(c); el.querySelectorAll('.mc-opt').forEach((b, j) => { b.disabled = true; if (opts[j] === ans(c)) b.classList.add('right'); else if (j === i) b.classList.add('wrong'); }); result(item, ok); feedback(ok); };
+      el.querySelectorAll('.mc-opt').forEach(b => b.onclick = () => pick(Number(b.dataset.i))); el.querySelector('.dunno').onclick = () => pick(null);
+      keys(e => { const n = Number(e.key); if (n >= 1 && n <= opts.length && !el.querySelector('.mc-opt:disabled')) pick(n - 1); });
+    };
+    const typed = (head, label, item) => {
+      const c = item.c;
+      el.innerHTML = `${head}<div class="card session-card"><div class="row gap">${label}<small class="muted">Type from memory</small></div><div class="prompt">${fmt(ask(c))}</div>
+        <form class="typed"><input id="ty" autocomplete="off" autocapitalize="off" placeholder="Type your answer"/><button class="btn btn-primary">Check</button></form><button class="btn btn-text dunno">Show Answer</button></div>`;
+      const inp = el.querySelector('#ty'); inp.focus();
+      const check = given => {
+        const sim = given == null ? 0 : U.similarity(given, ans(c)), ok = sim >= 0.85 || (U.normalize(ans(c)).length > 20 && sim >= 0.7);
+        el.querySelector('.typed').innerHTML = `<div class="typed-res ${ok ? 'right' : 'wrong'}">${given ? `<div class="muted small">You typed: ${U.esc(given)}</div>` : ''}<div><b>${fmt(ans(c))}</b></div></div>`;
+        el.querySelector('.dunno')?.remove();
+        if (!ok && given) { const o = document.createElement('button'); o.className = 'btn btn-text'; o.textContent = 'Override — I was correct'; el.querySelector('.session-card').appendChild(o); o.onclick = () => { st.queue = st.queue.filter(x => x !== item); st.answers--; Store.s.game.stats.cards--; c.srs.stage = 1; st.queue.unshift(item); result(item, true); next(); }; }
+        result(item, ok); feedback(ok);
+      };
+      el.querySelector('.typed').onsubmit = e => { e.preventDefault(); if (inp.value.trim()) check(inp.value.trim()); }; el.querySelector('.dunno').onclick = () => check(null);
+    };
+    const flip = (head, label, item) => {
+      const c = item.c;
+      el.innerHTML = `${head}<div class="card session-card"><div class="row gap">${label}</div>
+        <div class="flipper" tabindex="0" role="button"><div class="flip-inner"><div class="face front">${fmt(ask(c))}</div><div class="face back">${fmt(ans(c))}</div></div></div>
+        <div class="rate-row" hidden>${[[1, 'Again', 'danger'], [2, 'Hard', 'warn'], [3, 'Good', 'good'], [4, 'Easy', 'blue']].map(([q, l, k]) => `<button class="rate rate-${k}" data-q="${q}"><b>${l}</b><small>${SRS.preview(c, q)}</small></button>`).join('')}</div>
+        <button class="btn btn-primary btn-block show">Reveal Answer</button></div>`;
+      const show = () => { el.querySelector('.flipper').classList.add('flipped'); el.querySelector('.rate-row').hidden = false; el.querySelector('.show')?.remove(); };
+      el.querySelector('.flipper').onclick = show; el.querySelector('.show').onclick = show;
+      const rate = q => { result(item, q >= 2, q); next(); };
+      el.querySelectorAll('.rate').forEach(b => b.onclick = () => rate(Number(b.dataset.q)));
+      keys(e => { if (e.key === ' ') { e.preventDefault(); if (el.querySelector('.show')) show(); } const n = Number(e.key); if (n >= 1 && n <= 4 && el.querySelector('.rate-row:not([hidden])')) rate(n); });
+    };
+    const feedback = ok => {
+      const card = el.querySelector('.session-card');
+      const b = document.createElement('button'); b.className = 'btn btn-primary btn-block'; b.textContent = ok ? 'Continue' : 'Got It — Continue'; b.onclick = next;
+      card.append(b); b.focus({ preventScroll: true }); keys(e => { if (e.key === 'Enter') { e.preventDefault(); next(); } });
+    };
+    const finish = () => {
+      keys(null); const acc = st.answers ? Math.round(st.correct / st.answers * 100) : 0;
+      Store.s.game.stats.sessions++; touched.forEach(id => { const p = packById(id); if (p) p.lastStudied = Date.now(); });
+      SFX.ring(); Store.save();
+      el.innerHTML = `<div class="card center session-card"><h2>Session Complete</h2>
+        <div class="metrics-3"><div><b>${st.total}</b><small>Cards</small></div><div><b>${acc}%</b><small>Accuracy</small></div><div><b>${st.best}</b><small>Best Run</small></div></div>
+        <p class="muted small">Intervals updated for optimal recall.</p>
+        <div class="btn-row center"><a class="btn btn-primary" href="${scopeBack(scope)}">Done</a><button class="btn btn-secondary" id="again">Continue Studying</button></div></div>`;
+      el.querySelector('#again').onclick = () => this.start(el, scope);
+    };
+    next();
+  },
+};
+const Flash = {
+  start(el, scope, subset) {
+    const base = subset || cardsFor(scope); let cards = [...base], i = 0; const know = new Set(), learn = new Set();
+    const rev = c => packById(c._pack)?.reverse, ask = c => rev(c) ? c.back : c.front, ans = c => rev(c) ? c.front : c.back;
+    if (!cards.length) { el.innerHTML = `<div class="card">${UI.empty('', 'No cards', '')}</div>`; return; }
+    let sx = null;
+    const draw = () => {
+      if (i >= cards.length) return end();
+      const c = cards[i];
+      el.innerHTML = `<div class="session-top"><div class="grow">${UI.bar(i / cards.length * 100, 'var(--blue)')}</div><small class="muted">${i + 1} of ${cards.length}</small><button class="btn btn-sm btn-secondary" id="shuf">Shuffle</button></div>
+      <div class="card session-card"><div class="flipper big" tabindex="0"><div class="flip-inner"><div class="face front">${fmt(ask(c))}</div><div class="face back">${fmt(ans(c))}</div></div></div>
+      <p class="tiny muted center">Tap to flip · swipe left to review again, right if known</p>
+      <div class="flash-btns"><button class="btn btn-secondary sl">Still Learning</button><button class="btn btn-primary kn">Know It</button></div></div>`;
+      const fl = el.querySelector('.flipper'); fl.onclick = () => { SFX.tap(); fl.classList.toggle('flipped'); };
+      fl.addEventListener('touchstart', e => sx = e.touches[0].clientX, { passive: true });
+      fl.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 60) mark(dx > 0); });
+      const mark = k => { (k ? know : learn).add(c.id); (k ? learn : know).delete(c.id); Game.logCard(1); k ? SFX.good() : SFX.tap(); i++; draw(); };
+      el.querySelector('.kn').onclick = () => mark(true); el.querySelector('.sl').onclick = () => mark(false);
+      el.querySelector('#shuf').onclick = () => { cards = U.shuffle(cards); i = 0; draw(); };
+      keys(e => { if (e.key === ' ') { e.preventDefault(); fl.classList.toggle('flipped'); } if (e.key === 'ArrowRight') mark(true); if (e.key === 'ArrowLeft') mark(false); });
+    };
+    const end = () => {
+      keys(null); const rest = base.filter(c => learn.has(c.id)); SFX.ring();
+      el.innerHTML = `<div class="card center session-card"><h2>Round Complete</h2><div class="metrics-3"><div><b class="good">${know.size}</b><small>Known</small></div><div><b class="warn">${learn.size}</b><small>Review Again</small></div></div>
+      <div class="btn-row center">${rest.length ? `<button class="btn btn-primary" id="redo">Review ${rest.length} Remaining</button>` : ''}<a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>`;
+      el.querySelector('#redo')?.addEventListener('click', () => this.start(el, scope, rest));
+    };
+    draw();
+  },
+};
+const Quiz = {
+  start(el, scope) {
+    const p = packById(scope), cards = cardsFor(scope);
+    let qs = (p?.questions || []).map(q => ({ ...q }));
+    if (qs.length < 4 && cards.length >= 4) qs = qs.concat(U.shuffle(cards).slice(0, 10).map(c => { const opts = U.shuffle([c.back, ...U.shuffle(cards.filter(x => x !== c)).slice(0, 3).map(x => x.back)]); return { q: c.front, choices: opts, answer: opts.indexOf(c.back), explain: '' }; }));
+    if (!qs.length) { el.innerHTML = `<div class="card">${UI.empty('', 'Need at least 4 cards', '')}</div>`; return; }
+    qs = U.shuffle(qs).slice(0, 15); let i = 0, score = 0; const wrong = [];
+    const draw = () => {
+      if (i >= qs.length) return end();
+      const q = qs[i];
+      el.innerHTML = `<div class="session-top"><div class="grow">${UI.bar(i / qs.length * 100, 'var(--blue)')}</div><small class="muted">${i + 1} / ${qs.length}</small></div>
+        <div class="card session-card"><div class="prompt sm">${fmt(q.q)}</div><div class="mc-grid one">${q.choices.map((o, j) => `<button class="mc-opt" data-j="${j}"><span class="mc-k">${'ABCDE'[j]}</span><span>${fmt(o)}</span></button>`).join('')}</div></div>`;
+      el.querySelectorAll('.mc-opt').forEach(b => b.onclick = () => {
+        const j = Number(b.dataset.j), ok = j === q.answer; if (ok) { score++; SFX.good(); } else { wrong.push(q); SFX.bad(); }
+        el.querySelectorAll('.mc-opt').forEach((x, k) => { x.disabled = true; if (k === q.answer) x.classList.add('right'); else if (k === j) x.classList.add('wrong'); });
+        const card = el.querySelector('.session-card');
+        card.insertAdjacentHTML('beforeend', `${q.explain ? `<p class="explain">${fmt(q.explain)}</p>` : ''}<button class="btn btn-primary btn-block" id="nx">${i + 1 < qs.length ? 'Next' : 'Finish Quiz'}</button>`);
+        card.querySelector('#nx').onclick = () => { i++; draw(); }; Game.logCard(1);
+      });
+    };
+    const end = () => {
+      const pct = Math.round(score / qs.length * 100); SFX.ring();
+      el.innerHTML = `<div class="card center session-card"><h2>${pct}%</h2><p class="muted">${score} of ${qs.length} correct</p>
+        <div class="btn-row center"><button class="btn btn-primary" id="retake">Retake</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>
+        ${wrong.map(q => `<div class="card"><b>${fmt(q.q)}</b><p class="good small">${fmt(q.choices[q.answer])}</p>${q.explain ? `<p class="muted small">${fmt(q.explain)}</p>` : ''}</div>`).join('')}`;
+      el.querySelector('#retake').onclick = () => this.start(el, scope);
+    };
+    draw();
+  },
+};
+const Match = {
+  start(el, scope) {
+    const p = packById(scope), all = cardsFor(scope);
+    if (all.length < 3) { el.innerHTML = `<div class="card">${UI.empty('', 'Need at least 3 cards', '')}</div>`; return; }
+    const pick = U.shuffle(all).slice(0, innerWidth < 600 ? 4 : 6);
+    const tiles = U.shuffle(pick.flatMap(c => [{ id: c.id, txt: c.front }, { id: c.id, txt: c.back }]));
+    let sel = null, left = pick.length, t0 = performance.now(), pen = 0;
+    el.innerHTML = `<div class="session-top"><b id="mt" class="timer-sm">0.0s</b><small class="muted">Match each pair · wrong match adds 1s</small></div><div class="match-grid">${tiles.map((t, i) => `<button class="tile" data-i="${i}">${fmt(t.txt)}</button>`).join('')}</div>`;
+    const timer = setInterval(() => { const e = el.querySelector('#mt'); if (!e) return clearInterval(timer); e.textContent = ((performance.now() - t0) / 1000 + pen).toFixed(1) + 's'; }, 100);
+    el.querySelectorAll('.tile').forEach(b => b.onclick = () => {
+      const i = Number(b.dataset.i); if (b.classList.contains('gone')) return;
+      if (sel == null) { sel = i; b.classList.add('sel'); SFX.tap(); return; }
+      if (sel === i) { b.classList.remove('sel'); sel = null; return; }
+      const a = el.querySelector(`.tile[data-i="${sel}"]`);
+      if (tiles[sel].id === tiles[i].id) { a.classList.add('gone'); b.classList.add('gone'); left--; SFX.good(); }
+      else { pen += 1; SFX.bad(); a.classList.add('bad'); b.classList.add('bad'); setTimeout(() => { a.classList.remove('bad'); b.classList.remove('bad'); }, 350); }
+      a.classList.remove('sel'); sel = null;
+      if (!left) {
+        clearInterval(timer); const time = (performance.now() - t0) / 1000 + pen, best = p?.matchBest, isBest = !best || time < best;
+        if (p && isBest) p.matchBest = time; Game.markActive(); SFX.ring(); Store.save();
+        el.innerHTML = `<div class="card center session-card"><h2>${time.toFixed(1)}s</h2><p class="muted">${isBest ? 'New personal best.' : `Best ${best.toFixed(1)}s`}</p><div class="btn-row center"><button class="btn btn-primary" id="again">Play Again</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>`;
+        el.querySelector('#again').onclick = () => this.start(el, scope);
+      }
+    });
+  },
+};
+
+/* ================================ UNIFIED APPLE CALENDAR ================================ */
+Views.calendar = {
+  month: null, selected: null,
+  eventsFor(k) {
+    const s = Store.s, myAP = s.classes.filter(c => /\bAP\b/.test(c.name)).map(c => U.normalize(c.name.replace(/\bAP\b/, '')));
+    return [
+      ...FISD.CALENDAR.filter(e => k >= e.date && k <= (e.end || e.date)).map(e => ({ title: e.title, sub: 'Frisco ISD', kind: e.type, dot: e.type === 'holiday' ? 'var(--green)' : e.type === 'deadline' ? 'var(--orange)' : 'var(--muted)' })),
+      ...FISD.AP_EXAMS.filter(e => e.date === k).map(e => ({ title: `AP ${e.name}`, sub: e.session === 'AM' ? '8:00 AM' : '12:00 PM', kind: 'exam', mine: myAP.some(n => U.normalize(e.name).includes(n) || n.includes(U.normalize(e.name))), dot: 'var(--purple)' })),
+      ...(s.canvas.items || []).filter(i => i.due === k).map(i => ({ title: i.title, sub: `${i.courseName || 'Canvas'}${i.points ? ` · ${i.points} pts` : ''}`, kind: 'canvas', url: i.url, done: i.submitted, dot: 'var(--blue)' })),
+      ...s.classes.flatMap(c => (c.upcoming || []).filter(u => !u.done && u.source !== 'canvas' && u.date === k).map(u => ({ title: u.name, sub: `${c.name} · HAC`, kind: 'hac', href: `#/grades/${c.id}`, dot: c.color }))),
+      ...(s.events || []).filter(e => e.date === k).map(e => ({ id: e.id, title: e.title, sub: s.classes.find(c => c.id === e.classId)?.name || 'Personal', kind: 'personal', done: e.done, dot: s.classes.find(c => c.id === e.classId)?.color || 'var(--blue)' })),
+    ];
+  },
+  render() {
+    const today = U.dateKey();
+    const sel = this.selected || today; this.selected = sel;
+    const m = this.month || (() => { const d = U.parseDate(sel); return { y: d.getFullYear(), m: d.getMonth() }; })(); this.month = m;
+    const first = new Date(m.y, m.m, 1), startDow = first.getDay(), days = new Date(m.y, m.m + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < startDow; i++) cells.push('<div class="c-day empty"></div>');
+    for (let d = 1; d <= days; d++) {
+      const k = `${m.y}-${U.pad(m.m + 1)}-${U.pad(d)}`, ev = this.eventsFor(k);
+      cells.push(`<button type="button" class="c-day ${k === today ? 'today' : ''} ${k === sel ? 'sel' : ''} ${ev.some(e => e.kind === 'holiday') ? 'hol' : ''}" data-a="pick" data-k="${k}">
+        <span class="c-num">${d}</span>
+        <span class="c-dots">${ev.slice(0, 4).map(e => `<i style="background:${e.dot}"></i>`).join('')}</span>
+      </button>`);
+    }
+    const dayItems = this.eventsFor(sel);
+    // Upcoming 14-day agenda (non-FISD-holiday actionable items)
+    const soon = [];
+    for (let i = 0; i < 14; i++) {
+      const k = U.dateKey(new Date(Date.now() + i * 864e5));
+      for (const e of this.eventsFor(k)) if (['canvas', 'hac', 'personal', 'deadline'].includes(e.kind) || e.mine) soon.push({ ...e, date: k });
+    }
+
+    return `
+    <div class="cal-split">
+      <div class="card">
+        <div class="cal-top">
+          <h3>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
+          <div class="btn-row">
+            <button class="btn btn-sm btn-secondary" data-a="today">Today</button>
+            <button class="icon-btn sm" data-a="prev" aria-label="Previous">${Ico.back()}</button>
+            <button class="icon-btn sm" data-a="next" aria-label="Next">${Ico.chev()}</button>
+          </div>
+        </div>
+        <div class="c-grid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span class="c-dow">${x}</span>`).join('')}${cells.join('')}</div>
+        <div class="cal-legend"><span><i style="background:var(--blue)"></i>Canvas / Personal</span><span><i style="background:var(--green)"></i>No School</span><span><i style="background:var(--purple)"></i>AP Exam</span><span><i style="background:var(--orange)"></i>Deadline</span></div>
+      </div>
+
+      <div class="stack">
+        <div class="card">
+          <div class="card-head"><h3>${U.fmtDate(sel, { weekday: 'long', month: 'short', day: 'numeric' })}</h3><button class="btn btn-sm btn-primary" data-a="add">${Ico.plus()} Add</button></div>
+          <form class="inline-add" data-a="quick"><input name="title" placeholder="Add reminder for ${U.fmtDate(sel)}…" required/><button class="btn btn-sm btn-secondary">Add</button></form>
+          ${dayItems.length ? `<div class="inset-list">${dayItems.map(e => `<div class="list-row ${e.done ? 'is-done' : ''}">
+            ${e.kind === 'personal' ? `<button class="check-circle ${e.done ? 'checked' : ''}" data-a="toggle" data-id="${e.id}" aria-label="Toggle">${e.done ? Ico.check() : ''}</button>` : `<span class="dot" style="background:${e.dot}"></span>`}
+            <div class="grow"><b class="block">${U.esc(e.title)}</b><small class="muted">${U.esc(e.sub)}</small></div>
+            ${e.url ? `<a class="icon-btn sm" href="${U.esc(e.url)}" target="_blank" rel="noopener" aria-label="Open">${Ico.ext()}</a>` : e.href ? `<a class="icon-btn sm" href="${e.href}">${Ico.chev()}</a>` : ''}
+            ${e.kind === 'personal' ? `<button class="icon-btn sm" data-a="del" data-id="${e.id}" aria-label="Delete">${Ico.trash()}</button>` : ''}
+          </div>`).join('')}</div>` : '<p class="muted small">Nothing scheduled for this day.</p>'}
+        </div>
+
+        <div class="card">
+          <h3>Next 14 Days</h3>
+          ${soon.length ? `<div class="inset-list">${soon.slice(0, 8).map(e => `<div class="list-row ${e.done ? 'is-done' : ''}" data-a="pick" data-k="${e.date}" style="cursor:pointer">
+            <span class="dot" style="background:${e.dot}"></span><div class="grow"><b class="ellipsis block">${U.esc(e.title)}</b><small class="muted">${U.esc(e.sub)}</small></div><small class="muted nowrap">${U.relDay(e.date)}</small>
+          </div>`).join('')}</div>` : '<p class="muted small">Nothing due in the next two weeks.</p>'}
+        </div>
+      </div>
+    </div>`;
+  },
+  addModal(date) {
+    const s = Store.s;
+    const m = UI.modal(`<h2>New Calendar Item</h2><form id="ef">
+      <label>Title<input name="title" placeholder="Lab report, quiz review…" required/></label>
+      <div class="grid2"><label>Date<input type="date" name="date" value="${date}" required/></label>
+      <label>Class (optional)<select name="classId"><option value="">None</option>${s.classes.map(c => `<option value="${c.id}">${U.esc(c.name)}</option>`).join('')}</select></label></div>
+      <button class="btn btn-primary btn-block">Add to Calendar</button></form>`);
+    m.querySelector('#ef').onsubmit = e => {
+      e.preventDefault(); const f = new FormData(e.target);
+      Store.s.events.push({ id: U.uid(), title: f.get('title').trim(), date: f.get('date'), classId: f.get('classId'), done: false });
+      SFX.good(); Store.save(); UI.close(); App.refresh();
+    };
+  },
+  bind(root) {
+    const s = Store.s;
+    UI.delegate(root, {
+      click: {
+        pick: t => { SFX.tap(); this.selected = t.dataset.k; const d = U.parseDate(this.selected); this.month = { y: d.getFullYear(), m: d.getMonth() }; App.refresh(); },
+        today: () => { SFX.tap(); this.selected = U.dateKey(); this.month = null; App.refresh(); },
+        prev: () => { this.month.m--; if (this.month.m < 0) { this.month.m = 11; this.month.y--; } App.refresh(); },
+        next: () => { this.month.m++; if (this.month.m > 11) { this.month.m = 0; this.month.y++; } App.refresh(); },
+        add: () => this.addModal(this.selected || U.dateKey()),
+        toggle: t => { const e = s.events.find(x => x.id === t.dataset.id); if (e) { e.done = !e.done; if (e.done) { SFX.good(); Game.logCheck(); } else SFX.tap(); Store.save(); App.refresh(); } },
+        del: t => { s.events = s.events.filter(x => x.id !== t.dataset.id); SFX.tap(); Store.save(); App.refresh(); },
+      },
+      submit: {
+        quick: f => { const title = new FormData(f).get('title').trim(); if (!title) return; s.events.push({ id: U.uid(), title, date: this.selected || U.dateKey(), done: false }); SFX.good(); Store.save(); App.refresh(); },
+      },
+    });
+  },
+};

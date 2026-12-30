@@ -1,0 +1,111 @@
+/* Unit tests for DeetWiz: FISD GPA, Gradebook, Goal Coach, SRS, HAC parsers & token sealing.
+   Run: npm test */
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const srv = require('../server.js');
+const store = {};
+const ctx = { window: {}, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v, removeItem: k => delete store[k] }, structuredClone, console, setTimeout, clearTimeout, App: { completedCourses: () => ctx.Store.s.transcript.filter(c => c.status !== 'planned'), currentAsCourses: () => ctx.Store.s.classes.map(c => ({ id: c.id, name: c.name, tier: c.tier, dual: c.dual, credits: c.credits || 0.5, s1: ctx.Book.semesterGrade(c, 's1'), s2: null })) } };
+ctx.window = ctx; vm.createContext(ctx);
+for (const f of ['data.js', 'core.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), ctx);
+const { GPA, Book, Coach, SRS, Store, U } = ctx; Store.load();
+let n = 0; const t = (name, fn) => { fn(); n++; console.log('  ✓', name); };
+
+t('Tier III chart: 100→6.0, 90→5.0, 70→3.0', () => { assert.equal(GPA.weightedPoints(100, 3), 6.0); assert.equal(GPA.weightedPoints(90, 3), 5.0); assert.equal(GPA.weightedPoints(70, 3), 3.0); });
+t('Tier II chart: 100→5.5, 85→4.0, 70→2.5', () => { assert.equal(GPA.weightedPoints(100, 2), 5.5); assert.equal(GPA.weightedPoints(85, 2), 4.0); assert.equal(GPA.weightedPoints(70, 2), 2.5); });
+t('Tier I chart: 100→5.0, 77→2.7, 70→2.0', () => { assert.equal(GPA.weightedPoints(100, 1), 5.0); assert.equal(GPA.weightedPoints(77, 1), 2.7); assert.equal(GPA.weightedPoints(70, 1), 2.0); });
+t('Below 70 = 0 on every tier', () => { [1, 2, 3].forEach(x => assert.equal(GPA.weightedPoints(69, x), 0)); });
+t('Every row of the FISD chart matches (70–100)', () => { for (let g = 70; g <= 100; g++) { assert.equal(GPA.weightedPoints(g, 3), Math.round((6 - (100 - g) / 10) * 10) / 10); assert.equal(GPA.weightedPoints(g, 1), Math.round((5 - (100 - g) / 10) * 10) / 10); } });
+t('Grades above 100 cap at 100', () => assert.equal(GPA.weightedPoints(104, 3), 6.0));
+t('Unweighted scale 90/80/70', () => { assert.equal(GPA.unweightedPoints(90), 4); assert.equal(GPA.unweightedPoints(89), 3); assert.equal(GPA.unweightedPoints(70), 2); assert.equal(GPA.unweightedPoints(69), 0); });
+t('Semester averaging + 2-credit courses count twice', () => {
+  const r = GPA.calc([{ name: 'AP Bio', tier: 3, s1: 95, s2: 95, credits: 0.5 }, { name: 'Practicum', tier: 1, s1: 90, s2: null, credits: 1 }], 2029);
+  assert.equal(r.wN, 4); assert.equal(Math.round(r.weighted * 1000) / 1000, Math.round(((5.5 * 2) + (4.0 * 2)) / 4 * 1000) / 1000);
+});
+t('Dual credit: Tier II for 2029, Tier III for 2030+', () => {
+  const c = { name: 'DC Comp I', tier: 2, dual: true, s1: 100 };
+  assert.equal(GPA.calc([c], 2029).weighted, 5.5); assert.equal(GPA.calc([c], 2030).weighted, 6.0);
+});
+t('Pass/fail & CBE excluded; opt-out excluded from weighted only', () => {
+  const r = GPA.calc([{ tier: 1, s1: 100 }, { tier: 1, s1: 70, passfail: true }, { tier: 1, s1: 70, cbe: true }, { tier: 1, s1: 80, optOut: true }], 2028);
+  assert.equal(r.weighted, 5.0); assert.equal(r.unweighted, 3.5);
+});
+t('Average pass rule', () => { assert.ok(GPA.averagePass(65, 75)); assert.ok(!GPA.averagePass(60, 75)); });
+t('Gradebook category weighting & what-if overlay', () => {
+  const d = { categories: [{ name: 'A', weight: 60 }, { name: 'P', weight: 40 }], assignments: [{ category: 'A', score: 80, total: 100 }, { category: 'P', score: 10, total: 10 }] };
+  assert.equal(Book.average(d).avg, 88);
+  const ov = Book.withOverlay(d, { added: [{ category: 'A', score: 100, total: 100 }], edits: {}, dropped: {} });
+  assert.equal(Book.average(ov).avg, 94);
+});
+t('Class Goal Coach: next test + recovery ladder if messed up', () => {
+  Store.s.hac.currentQuarter = 'q2';
+  const cls = { q: { q2: { categories: [{ name: 'Major', weight: 100 }], assignments: [{ category: 'Major', score: 80, total: 100 }] } }, upcoming: [{ name: 'Test 2', category: 'Major', total: 100 }, { name: 'Test 3', category: 'Major', total: 100 }] };
+  const p = Coach.planClass(cls, 90);
+  assert.ok(Math.abs(p.need.pct - 95) < 0.01);
+  // If they mess up Test 2 with an 85, they need 105 on Test 3 (impossible > 100%)
+  const sc85 = p.scenarios.find(s => s.score === 85);
+  assert.ok(sc85 && !sc85.next.possible);
+  // If they ace Test 2 with a 100, they only need 90 on Test 3
+  const sc100 = p.scenarios.find(s => s.score === 100);
+  assert.ok(sc100 && Math.abs(sc100.next.pct - 90) < 0.01);
+});
+t('GPA Goal Coach: mixed tiers uniform grade + recovery ladder', () => {
+  Store.s.profile = { ...Store.s.profile, grade: 10, gradYear: 2029 };
+  Store.s.transcript = [{ name: 'Eng I Adv', tier: 2, s1: 90, s2: 90, credits: 0.5, status: 'completed' }]; // 4.5 avg over 2 entries
+  Store.s.classes = [
+    { id: '1', name: 'AP Chem', tier: 3, credits: 0.5, q: { q2: { avg: 90 } } },
+    { id: '2', name: 'Spanish II', tier: 1, credits: 0.5, q: { q2: { avg: 90 } } },
+  ];
+  const gp = Coach.gpaPlan(4.75); // needs avg 5.0 across AP (Tier III) + Spanish (Tier I) -> 95 in both gives (5.5+4.5)/2 = 5.0!
+  assert.equal(gp.uniformGrade, 95);
+  assert.ok(gp.ladder.length >= 3);
+});
+t('SRS succession: new → recognize → recall → graduated', () => {
+  const card = { front: 'a', back: 'b' }; assert.ok(SRS.isNew(card)); SRS.step(card, true); assert.equal(card.srs.stage, 1); SRS.step(card, true); assert.equal(card.srs.stage, 2); assert.equal(card.srs.interval, 1);
+  SRS.rate(card, 3); SRS.rate(card, 3); assert.ok(card.srs.interval >= 3);
+});
+t('Server token sealing round-trip & tamper rejection', () => {
+  const tok = srv.seal({ u: '123456', p: 'secret' });
+  assert.deepEqual(srv.unseal(tok), { u: '123456', p: 'secret' });
+  assert.equal(srv.unseal(tok.slice(0, -2) + 'XX'), null);
+});
+t('Name formatting handles Last, First', () => {
+  assert.equal(U.fullName('RIVERA, JORDAN'), 'Jordan Rivera');
+  assert.equal(U.firstName('RIVERA, JORDAN'), 'Jordan');
+});
+t('FISD.guessCourse detects HAC AP/Adv/DC tiers accurately', () => {
+  assert.equal(ctx.FISD.guessCourse('AP World History').tier, 3);
+  assert.equal(ctx.FISD.guessCourse('AP CHEMISTRY').tier, 3);
+  assert.equal(ctx.FISD.guessCourse('English II Advanced').tier, 2);
+  assert.equal(ctx.FISD.guessCourse('ALGEBRA II ADV').tier, 2);
+  assert.equal(ctx.FISD.guessCourse('DC US HISTORY I').dual, true);
+  assert.equal(ctx.FISD.guessCourse('PROF COMMUNICATIONS').subject, 'speech');
+});
+t('FISD quarter-to-semester averaging (Q1 + Q2 → S1)', () => {
+  assert.equal(GPA.avgQuarters(92, 85), 89); // (92+85)/2 = 88.5 -> 89
+  assert.equal(GPA.avgQuarters(92.4, 85.2), 89); // rounds quarters first (92+85)/2 -> 89
+  assert.equal(GPA.avgQuarters(94, null), 94);
+  const b = Book.semesterBreakdown({ rc: { q1: 92 }, q: { q2: { avg: 85.2 } } }, 's1');
+  assert.equal(b.qa, 92); assert.equal(b.qb, 85); assert.equal(b.grade, 89);
+});
+t('HAC TestScores & Attendance parsers extract EOCs, PSAT & counts', () => {
+  const ts = srv.parseTestScores(`<table><tr><th>Test</th><th>Date</th><th>Score</th><th>Level</th></tr>
+    <tr><td>STAAR EOC English I</td><td>04/12/2025</td><td>4380</td><td>Masters Grade Level</td></tr>
+    <tr><td>STAAR EOC Algebra I</td><td>05/06/2025</td><td>4520</td><td>Masters Grade Level</td></tr>
+    <tr><td>PSAT/NMSQT</td><td>10/16/2025</td><td>1340</td><td>98th Percentile</td></tr></table>`);
+  assert.equal(ts.eocs.eng1.status, 'masters');
+  assert.equal(ts.eocs.alg1.score, 4520);
+  assert.equal(ts.scores.length, 1);
+  assert.equal(ts.scores[0].score, 1340);
+  const att = srv.parseAttendance(`<td title="Unexcused Absence">A</td><td title="Tardy">T</td><td title="Excused Absence">E</td>`);
+  assert.equal(att.absences, 2); assert.equal(att.tardies, 1);
+});
+t('Encrypted DeetWiz cloud account save & reload round-trip', () => {
+  const testUser = '__unit_test_acct__';
+  const payload = { profile: { firstName: 'Jordan', onboarded: true }, goals: { gpa: 5.2 }, service: [{ id: 's1', org: 'Library', hours: 4 }] };
+  srv.saveAccount(testUser, payload);
+  const loaded = srv.loadAccount(testUser);
+  assert.equal(loaded.profile.firstName, 'Jordan');
+  assert.equal(loaded.goals.gpa, 5.2);
+  assert.equal(loaded.service[0].hours, 4);
+  fs.rmSync(path.join(__dirname, '..', 'data', 'accounts', `${srv.acctId(testUser)}.enc`), { force: true });
+});
+console.log(`\n  ${n} tests passed\n`);
