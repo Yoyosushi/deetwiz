@@ -16,8 +16,6 @@ function cardsFor(scope) {
 const scopeName = scope => scope === 'all' ? 'Study' : String(scope).startsWith('f:') ? (folderById(scope.slice(2))?.name || 'Subject') : (packById(scope)?.title || 'Pack');
 const scopeBack = scope => scope === 'all' ? '#/study' : String(scope).startsWith('f:') ? `#/study/folder/${scope.slice(2)}` : `#/study/pack/${scope}`;
 const fmt = t => U.esc(t).replace(/\n/g, '<br>');
-let AI_ON = null;
-fetch('/api/config').then(r => r.json()).then(c => AI_ON = !!c.ai).catch(() => AI_ON = false);
 
 function parseLines(text) {
   const out = [];
@@ -31,9 +29,16 @@ function parseLines(text) {
 
 /* ---------- Study Pack Creator (YouTube · File Drop · Notes) ---------- */
 const Creator = {
-  tab: 'youtube', file: null,
+  tab: 'youtube', file: null, _folderId: null, _ctrl: null, _iv: null, _slow: null,
+  cancel() {
+    clearInterval(this._iv); this._iv = null;
+    clearTimeout(this._slow); this._slow = null;
+    if (this._ctrl) { try { this._ctrl.abort(); } catch { } this._ctrl = null; }
+  },
   html(folderId) {
-    const s = Store.s;
+    const s = Store.s, fid = folderId || null;
+    if (this._folderId !== fid) { this.file = null; this._folderId = fid; }
+    const locked = fid ? folderById(fid) : null;
     return `<div class="card creator" id="creator">
       <div class="card-head"><div><h3>Create Study Pack</h3><p class="muted small">Drop a file, paste a YouTube link, or paste notes — DeetWiz builds your summary, flashcards, and quiz.</p></div></div>
       <div class="segmented full" role="tablist">
@@ -44,15 +49,20 @@ const Creator = {
       <div class="src-body">
         <div data-pane="youtube" ${this.tab !== 'youtube' ? 'hidden' : ''}><input id="ytUrl" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" /></div>
         <div data-pane="file" ${this.tab !== 'file' ? 'hidden' : ''}>
-          <label class="dropzone" id="dropzone"><input type="file" id="fileIn" accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,.heic,.mp3,.m4a,.wav" hidden/>
+          <label class="dropzone ${this.file ? 'has' : ''}" id="dropzone"><input type="file" id="fileIn" accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,.heic,.mp3,.m4a,.wav" hidden/>
             ${Ico.file()}<b id="dzLabel">${this.file ? U.esc(this.file.name) : 'Drop a file or tap to browse'}</b><small class="muted">PDF, Word, PowerPoint, photos of notes, audio, or text (max 15 MB)</small></label>
         </div>
         <div data-pane="text" ${this.tab !== 'text' ? 'hidden' : ''}><textarea id="srcText" rows="5" placeholder="Paste lecture notes, study guides, or term – definition lines…"></textarea></div>
+        ${locked ? `
+        <div class="saving-row">
+          <span class="saving-pill">${Ico.folder()}<span>Saving into <b>${U.esc(locked.name)}</b></span></span>
+          <label class="grow" style="margin-bottom:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label>
+        </div>` : `
         <div class="grid2">
-          <label>Subject<select id="srcClass"><option value="">Auto-detect subject</option>${s.classes.map(c => `<option value="${c.id}">${U.esc(c.name)}</option>`).join('')}${s.folders.filter(f => !s.classes.some(c => App.folderKey(c.subject) === f.key)).map(f => `<option value="folder:${f.id}">${U.esc(f.name)}</option>`).join('')}</select></label>
+          <label>Subject<select id="srcClass"><option value="">Auto-detect subject</option>${s.classes.map(c => `<option value="${c.id}">${U.esc(U.cleanClassName(c.name))}</option>`).join('')}${s.folders.filter(f => !s.classes.some(c => App.folderKey(c.subject) === f.key)).map(f => `<option value="folder:${f.id}">${U.esc(f.name)}</option>`).join('')}</select></label>
           <label>Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label>
-        </div>
-        <button class="btn btn-primary btn-block" id="makePack" data-folder="${folderId || ''}">${Ico.spark()} Generate Study Pack</button>
+        </div>`}
+        <button class="btn btn-primary btn-block" id="makePack" data-folder="${locked ? locked.id : ''}">${Ico.spark()} Generate Study Pack</button>
         <div id="makeStatus"></div>
       </div></div>`;
   },
@@ -60,19 +70,24 @@ const Creator = {
     const el = root.querySelector('#creator'); if (!el) return;
     el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); this.tab = b.dataset.tab; el.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b)); el.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== this.tab); });
     const fileIn = el.querySelector('#fileIn'), dz = el.querySelector('#dropzone');
-    const setFile = f => { if (!f) return; if (f.size > 15 * 1024 * 1024) return UI.toast('File exceeds 15 MB.', 'error'); this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has'); };
-    fileIn.onchange = () => setFile(fileIn.files[0]);
+    const setFile = f => {
+      if (!f) return;
+      if (f.size > 15 * 1024 * 1024) { fileIn.value = ''; return UI.toast('File exceeds 15 MB.', 'error'); }
+      this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has');
+    };
+    fileIn.onchange = () => { setFile(fileIn.files[0]); fileIn.value = ''; };
     ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
     dz.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
-    root.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); root.classList.add('page-drop'); } };
+    root.ondragover = e => { if (!el.isConnected) return; if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); root.classList.add('page-drop'); } };
     root.ondragleave = e => { if (e.target === root || !root.contains(e.relatedTarget)) root.classList.remove('page-drop'); };
-    root.ondrop = e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); root.classList.remove('page-drop'); el.querySelector('[data-tab="file"]').click(); setFile(e.dataTransfer.files[0]); };
+    root.ondrop = e => { if (!el.isConnected || !e.dataTransfer?.files?.length) return; e.preventDefault(); root.classList.remove('page-drop'); el.querySelector('[data-tab="file"]').click(); setFile(e.dataTransfer.files[0]); };
     el.querySelector('#makePack').onclick = () => this.make(el);
   },
   async make(el) {
+    this.cancel();
     const s = Store.s, btn = el.querySelector('#makePack'), status = el.querySelector('#makeStatus');
-    const clsVal = el.querySelector('#srcClass').value, hint = el.querySelector('#srcHint').value.trim();
+    const clsEl = el.querySelector('#srcClass'), clsVal = clsEl ? clsEl.value : '', hint = el.querySelector('#srcHint').value.trim();
     let body;
     if (this.tab === 'youtube') { const url = el.querySelector('#ytUrl').value.trim(); if (!url) return UI.toast('Paste a YouTube link first.', 'error'); body = { kind: 'youtube', url }; }
     else if (this.tab === 'file') {
@@ -80,46 +95,78 @@ const Creator = {
       const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(this.file); });
       body = { kind: 'file', name: this.file.name, mime: this.file.type, data };
     } else { const text = el.querySelector('#srcText').value.trim(); if (text.length < 20) return UI.toast('Paste a bit more text.', 'error'); body = { kind: 'text', text }; }
-    let folder = null, cls = null;
-    if (clsVal.startsWith('folder:')) folder = folderById(clsVal.slice(7));
-    else if (clsVal) { cls = s.classes.find(c => c.id === clsVal); folder = App.ensureFolder(App.folderKey(cls.subject)); }
-    else if (btn.dataset.folder) folder = folderById(btn.dataset.folder);
-    body.subjects = s.folders.map(f => f.name);
-    body.classes = s.classes.map(c => c.name).join(', ');
-    body.hint = [hint, cls ? `Class: ${cls.name}.` : '', folder ? `Subject: ${folder.name}.` : ''].filter(Boolean).join(' ');
 
-    if (AI_ON === false && body.kind === 'text') {
-      const cards = parseLines(body.text);
-      if (cards.length >= 3) return this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards, questions: [], subject: folder?.name || 'Other' }, folder, { type: 'text', label: 'Notes' });
+    let folder = null, cls = null;
+    if (btn.dataset.folder) {
+      folder = folderById(btn.dataset.folder);
+      if (folder) body.lockedSubject = folder.name;
+    } else if (clsVal.startsWith('folder:')) {
+      folder = folderById(clsVal.slice(7));
+      if (folder) body.lockedSubject = folder.name;
+    } else if (clsVal) {
+      cls = s.classes.find(c => c.id === clsVal);
+      if (cls) {
+        folder = App.ensureFolder(App.folderKey(cls.subject));
+        body.lockedSubject = folder.name;
+      }
     }
+    body.subjects = s.folders.map(f => f.name);
+    body.classes = s.classes.map(c => U.cleanClassName(c.name)).join(', ');
+    body.hint = [hint, cls ? `Class: ${U.cleanClassName(cls.name)}.` : '', folder ? `Subject: ${folder.name}.` : ''].filter(Boolean).join(' ');
+
+    const ctrl = new AbortController();
+    this._ctrl = ctrl;
     btn.disabled = true;
     const steps = ['Reading your source…', 'Extracting key ideas…', 'Building flashcards…', 'Creating practice quiz…'];
-    let i = 0; const tick = () => { status.innerHTML = `<div class="making"><div class="grow"><b>${steps[Math.min(i, steps.length - 1)]}</b>${UI.bar(Math.min(92, (i + 1) * 23))}</div></div>`; i++; };
-    tick(); const iv = setInterval(tick, 5500);
+    let i = 0, slow = false;
+    const drawProgress = () => {
+      if (!el.isConnected) return this.cancel();
+      status.innerHTML = `<div class="making"><div class="grow"><b>${slow ? 'Taking longer than usual…' : steps[Math.min(i, steps.length - 1)]}</b>${slow ? '<small class="muted block">You can wait, retry, or cancel.</small>' : ''}${UI.bar(Math.min(94, (i + 1) * 23), 'var(--accent)')}</div><div class="btn-row">${slow ? '<button type="button" class="btn btn-sm btn-primary" id="retryMake">Retry</button>' : ''}<button type="button" class="btn btn-sm btn-secondary" id="cancelMake">Cancel</button></div></div>`;
+      status.querySelector('#cancelMake')?.addEventListener('click', () => { this.cancel(); btn.disabled = false; status.innerHTML = ''; UI.toast('Generation cancelled.', 'info'); });
+      status.querySelector('#retryMake')?.addEventListener('click', () => this.make(el));
+    };
+    drawProgress();
+    this._iv = setInterval(() => { i++; drawProgress(); }, 4500);
+    this._slow = setTimeout(() => { slow = true; drawProgress(); }, 30000);
     try {
-      const { pack } = await App.api('/api/study/generate', body);
-      clearInterval(iv);
+      const res = await App.api('/api/study/generate', body, { signal: ctrl.signal });
+      clearInterval(this._iv); clearTimeout(this._slow); this._iv = null; this._slow = null; this._ctrl = null;
       const src = body.kind === 'youtube' ? { type: 'youtube', label: 'YouTube', url: body.url } : body.kind === 'file' ? { type: 'file', label: body.name } : { type: 'text', label: 'Notes' };
-      this.file = null; this.save(pack, folder, src);
+      this.file = null;
+      const fileIn = el.querySelector('#fileIn'), dz = el.querySelector('#dropzone'), dzLbl = el.querySelector('#dzLabel');
+      if (fileIn) fileIn.value = '';
+      if (dz) dz.classList.remove('has');
+      if (dzLbl) dzLbl.textContent = 'Drop a file or tap to browse';
+      this.save(res.pack, folder, src, { local: !!res.local });
     } catch (e) {
-      clearInterval(iv); btn.disabled = false;
+      clearInterval(this._iv); clearTimeout(this._slow); this._iv = null; this._slow = null; this._ctrl = null;
+      if (!el.isConnected) return;
+      btn.disabled = false;
+      if (e?.name === 'AbortError') return;
       const fallback = body.kind === 'text' && parseLines(body.text).length >= 3;
-      status.innerHTML = `<div class="err-box">${U.esc(e.message)}${fallback ? '<br><button class="btn btn-sm btn-secondary" id="localMake" style="margin-top:8px">Build from “term – definition” lines instead</button>' : ''}</div>`;
-      status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || 'Other' }, folder, { type: 'text', label: 'Notes' }));
+      status.innerHTML = `<div class="err-box">${U.esc(e.message || 'Could not generate study pack.')}<div class="btn-row" style="margin-top:8px"><button type="button" class="btn btn-sm btn-secondary" id="retryErr">Try Again</button>${fallback ? '<button type="button" class="btn btn-sm btn-secondary" id="localMake">Build from “term – definition” lines</button>' : ''}</div></div>`;
+      status.querySelector('#retryErr')?.addEventListener('click', () => this.make(el));
+      status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || 'Other' }, folder, { type: 'text', label: 'Notes' }, { local: true }));
     }
   },
-  save(pack, folder, source) {
+  save(pack, folder, source, { local = false } = {}) {
     const s = Store.s;
     if (!folder) folder = s.folders.find(f => f.name.toLowerCase() === String(pack.subject || '').toLowerCase()) || App.ensureFolder(Object.entries(App.SUBJECT_META).find(([, m]) => m.name === pack.subject)?.[0] || 'other');
-    const p = { id: U.uid(), folderId: folder.id, title: pack.title || 'Study Pack', summary: pack.summary || '', keyPoints: pack.keyPoints || [], source, created: Date.now(), cards: pack.cards.map(c => ({ id: U.uid(), front: c.front, back: c.back })), questions: pack.questions || [] };
+    const cards = Array.isArray(pack.cards) ? pack.cards : [];
+    const p = { id: U.uid(), folderId: folder.id, title: pack.title || 'Study Pack', summary: pack.summary || '', keyPoints: pack.keyPoints || [], source, created: Date.now(), cards: cards.map(c => ({ id: U.uid(), front: c.front, back: c.back })), questions: pack.questions || [] };
     s.packs.push(p); s.game.stats.packs++; Game.markActive(); SFX.ring(); Store.save();
-    UI.toast(`Saved “${U.esc(p.title)}” in ${U.esc(folder.name)}.`, 'success');
+    UI.toast(`Saved “${U.esc(p.title)}” in ${U.esc(folder.name)}${local ? ' (instant mode)' : ''}.`, 'success');
     location.hash = `#/study/pack/${p.id}`;
   },
 };
 
 /* ================================ STUDY ================================ */
 Views.study = {
+  cleanup() {
+    Match.stop();
+    Creator.cancel();
+    keys(null);
+  },
   render(p) {
     const [mode, id] = p;
     if (mode === 'folder') return this.folderView(id);
@@ -152,7 +199,7 @@ Views.study = {
       <a class="folder-card card" href="#/study/folder/${f.id}">
         <div class="row-between"><span class="folder-badge" style="color:${f.color}">${Ico.folder()}</span>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : ps.length ? '<span class="tag tag-good">Done</span>' : ''}</div>
         <h3 class="ellipsis">${U.esc(f.name)}</h3>
-        <small class="muted ellipsis block">${cls.length ? U.esc(cls.join(', ')) : 'Custom folder'}</small>
+        <small class="muted ellipsis block">${cls.length ? U.esc(cls.map(U.cleanClassName).join(', ')) : 'Custom folder'}</small>
         <small class="muted">${ps.length} pack${ps.length === 1 ? '' : 's'}${st.total ? ` · ${st.pct}% mastered` : ''}</small>
         ${st.total ? UI.bar(st.pct, f.color) : ''}
       </a>`; }).join('')}</div>
@@ -163,7 +210,7 @@ Views.study = {
     const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f);
     return `<a class="back-link" href="#/study">${Ico.back()} Study</a>
     <div class="card folder-banner">
-      <div class="grow"><h2>${U.esc(f.name)}</h2><p class="muted small">${cls.length ? U.esc(cls.join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards</p></div>
+      <div class="grow"><h2>${U.esc(f.name)}</h2><p class="muted small">${cls.length ? U.esc(cls.map(U.cleanClassName).join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards</p></div>
       <div class="btn-row">${st.due || st.new ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">Smart Study</a>` : ''}<button class="btn btn-secondary btn-sm" data-a="renameFolder" data-id="${f.id}">Rename</button><button class="btn btn-danger btn-sm" data-a="delFolder" data-id="${f.id}">Delete</button></div>
     </div>
     ${ps.length ? `<div class="card"><div class="inset-list">${ps.map(packRow).join('')}</div></div>` : `<div class="card">${UI.empty('', `No ${U.esc(f.name)} packs yet`, 'Create your first study pack below — it saves right into this folder.')}</div>`}
@@ -369,14 +416,22 @@ const Quiz = {
   },
 };
 const Match = {
+  _timer: null,
+  stop() { if (this._timer) { clearInterval(this._timer); this._timer = null; } },
   start(el, scope) {
+    this.stop();
     const p = packById(scope), all = cardsFor(scope);
     if (all.length < 3) { el.innerHTML = `<div class="card">${UI.empty('', 'Need at least 3 cards', '')}</div>`; return; }
     const pick = U.shuffle(all).slice(0, innerWidth < 600 ? 4 : 6);
     const tiles = U.shuffle(pick.flatMap(c => [{ id: c.id, txt: c.front }, { id: c.id, txt: c.back }]));
     let sel = null, left = pick.length, t0 = performance.now(), pen = 0;
     el.innerHTML = `<div class="session-top"><b id="mt" class="timer-sm">0.0s</b><small class="muted">Match each pair · wrong match adds 1s</small></div><div class="match-grid">${tiles.map((t, i) => `<button class="tile" data-i="${i}">${fmt(t.txt)}</button>`).join('')}</div>`;
-    const timer = setInterval(() => { const e = el.querySelector('#mt'); if (!e) return clearInterval(timer); e.textContent = ((performance.now() - t0) / 1000 + pen).toFixed(1) + 's'; }, 100);
+    this._timer = setInterval(() => {
+      if (!el.isConnected) return this.stop();
+      const e = el.querySelector('#mt');
+      if (!e) return this.stop();
+      e.textContent = ((performance.now() - t0) / 1000 + pen).toFixed(1) + 's';
+    }, 100);
     el.querySelectorAll('.tile').forEach(b => b.onclick = () => {
       const i = Number(b.dataset.i); if (b.classList.contains('gone')) return;
       if (sel == null) { sel = i; b.classList.add('sel'); SFX.tap(); return; }
@@ -386,7 +441,7 @@ const Match = {
       else { pen += 1; SFX.bad(); a.classList.add('bad'); b.classList.add('bad'); setTimeout(() => { a.classList.remove('bad'); b.classList.remove('bad'); }, 350); }
       a.classList.remove('sel'); sel = null;
       if (!left) {
-        clearInterval(timer); const time = (performance.now() - t0) / 1000 + pen, best = p?.matchBest, isBest = !best || time < best;
+        this.stop(); const time = (performance.now() - t0) / 1000 + pen, best = p?.matchBest, isBest = !best || time < best;
         if (p && isBest) p.matchBest = time; Game.markActive(); SFX.ring(); Store.save();
         el.innerHTML = `<div class="card center session-card"><h2>${time.toFixed(1)}s</h2><p class="muted">${isBest ? 'New personal best.' : `Best ${best.toFixed(1)}s`}</p><div class="btn-row center"><button class="btn btn-primary" id="again">Play Again</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>`;
         el.querySelector('#again').onclick = () => this.start(el, scope);
@@ -404,8 +459,8 @@ Views.calendar = {
       ...FISD.CALENDAR.filter(e => k >= e.date && k <= (e.end || e.date)).map(e => ({ title: e.title, sub: 'Frisco ISD', kind: e.type, dot: e.type === 'holiday' ? 'var(--green)' : e.type === 'deadline' ? 'var(--orange)' : 'var(--muted)' })),
       ...FISD.AP_EXAMS.filter(e => e.date === k).map(e => ({ title: `AP ${e.name}`, sub: e.session === 'AM' ? '8:00 AM' : '12:00 PM', kind: 'exam', mine: myAP.some(n => U.normalize(e.name).includes(n) || n.includes(U.normalize(e.name))), dot: 'var(--purple)' })),
       ...(s.canvas.items || []).filter(i => i.due === k).map(i => ({ title: i.title, sub: `${i.courseName || 'Canvas'}${i.points ? ` · ${i.points} pts` : ''}`, kind: 'canvas', url: i.url, done: i.submitted, dot: 'var(--blue)' })),
-      ...s.classes.flatMap(c => (c.upcoming || []).filter(u => !u.done && u.source !== 'canvas' && u.date === k).map(u => ({ title: u.name, sub: `${c.name} · HAC`, kind: 'hac', href: `#/grades/${c.id}`, dot: c.color }))),
-      ...(s.events || []).filter(e => e.date === k).map(e => ({ id: e.id, title: e.title, sub: s.classes.find(c => c.id === e.classId)?.name || 'Personal', kind: 'personal', done: e.done, dot: s.classes.find(c => c.id === e.classId)?.color || 'var(--blue)' })),
+      ...s.classes.flatMap(c => (c.upcoming || []).filter(u => !u.done && u.source !== 'canvas' && u.date === k).map(u => ({ title: u.name, sub: `${U.cleanClassName(c.name)} · HAC`, kind: 'hac', href: `#/grades/${c.id}`, dot: 'var(--accent)' }))),
+      ...(s.events || []).filter(e => e.date === k).map(e => ({ id: e.id, title: e.title, sub: U.cleanClassName(s.classes.find(c => c.id === e.classId)?.name) || 'Personal', kind: 'personal', done: e.done, dot: 'var(--accent)' })),
     ];
   },
   render() {
@@ -471,7 +526,7 @@ Views.calendar = {
     const m = UI.modal(`<h2>New Calendar Item</h2><form id="ef">
       <label>Title<input name="title" placeholder="Lab report, quiz review…" required/></label>
       <div class="grid2"><label>Date<input type="date" name="date" value="${date}" required/></label>
-      <label>Class (optional)<select name="classId"><option value="">None</option>${s.classes.map(c => `<option value="${c.id}">${U.esc(c.name)}</option>`).join('')}</select></label></div>
+      <label>Class (optional)<select name="classId"><option value="">None</option>${s.classes.map(c => `<option value="${c.id}">${U.esc(U.cleanClassName(c.name))}</option>`).join('')}</select></label></div>
       <button class="btn btn-primary btn-block">Add to Calendar</button></form>`);
     m.querySelector('#ef').onsubmit = e => {
       e.preventDefault(); const f = new FormData(e.target);

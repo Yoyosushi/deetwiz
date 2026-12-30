@@ -100,12 +100,100 @@ t('HAC TestScores & Attendance parsers extract EOCs, PSAT & counts', () => {
 });
 t('Encrypted DeetWiz cloud account save & reload round-trip', () => {
   const testUser = '__unit_test_acct__';
+  const id = srv.acctId(testUser);
   const payload = { profile: { firstName: 'Jordan', onboarded: true }, goals: { gpa: 5.2 }, service: [{ id: 's1', org: 'Library', hours: 4 }] };
-  srv.saveAccount(testUser, payload);
-  const loaded = srv.loadAccount(testUser);
+  srv.saveAccount(id, payload);
+  const loaded = srv.loadAccount(id);
   assert.equal(loaded.profile.firstName, 'Jordan');
   assert.equal(loaded.goals.gpa, 5.2);
   assert.equal(loaded.service[0].hours, 4);
-  fs.rmSync(path.join(__dirname, '..', 'data', 'accounts', `${srv.acctId(testUser)}.enc`), { force: true });
+  fs.rmSync(path.join(__dirname, '..', 'data', 'accounts', `${id}.enc`), { force: true });
+  fs.rmSync(path.join(__dirname, '..', 'data', 'accounts', `${testUser}.enc`), { force: true });
+});
+t('Book.assignmentImpact & latestImpact compute exact Gradeway deltas', () => {
+  const data = {
+    categories: [{ name: 'Major', weight: 60 }, { name: 'Minor', weight: 40 }],
+    assignments: [
+      { date: '2026-10-10', name: 'Unit 1 Test', category: 'Major', score: 80, total: 100 },
+      { date: '2026-10-20', name: 'Quiz 1', category: 'Minor', score: 100, total: 100 },
+      { date: '2026-11-01', name: 'Unit 2 Test', category: 'Major', score: 100, total: 100 },
+      { date: '2026-11-10', name: 'Upcoming', category: 'Major', score: null, total: 100 },
+    ],
+  };
+  // Without Unit 2 Test: 80*0.6 + 100*0.4 = 88. With Unit 2 Test: 90*0.6 + 100*0.4 = 94 -> +6.0
+  assert.equal(Book.assignmentImpact(data, 2), 6);
+  // Ungraded assignment has null impact
+  assert.equal(Book.assignmentImpact(data, 3), null);
+  const cls = { q: { q2: data } };
+  const latest = Book.latestImpact(cls, 'q2');
+  assert.ok(latest && latest.delta === 6 && latest.name === 'Unit 2 Test');
+});
+t('extractJson handles plain JSON, code fences, surrounding prose & trailing commas', () => {
+  assert.deepEqual(srv.extractJson('{"title":"Mitosis","cards":[]}'), { title: 'Mitosis', cards: [] });
+  assert.deepEqual(
+    srv.extractJson('Here is your study pack:\n```json\n{"title":"Cells","count":2,}\n```\nGood luck!'),
+    { title: 'Cells', count: 2 }
+  );
+  assert.deepEqual(
+    srv.extractJson('Sure! {"title":"Forces, } etc","items":["a","b",],} Let me know if you need more {info}!'),
+    { title: 'Forces, } etc', items: ['a', 'b'] }
+  );
+  assert.equal(srv.extractJson('not valid json at all'), null);
+  assert.equal(srv.extractJson(''), null);
+});
+t('youtubeId parses watch, youtu.be, shorts, live, embed & mobile URLs', () => {
+  assert.equal(srv.youtubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(srv.youtubeId('https://www.youtube.com/watch?list=PL123&v=abcDEF_1234&t=42s'), 'abcDEF_1234');
+  assert.equal(srv.youtubeId('https://youtu.be/dQw4w9WgXcQ?si=share123'), 'dQw4w9WgXcQ');
+  assert.equal(srv.youtubeId('https://www.youtube.com/shorts/short_ID999'), 'short_ID999');
+  assert.equal(srv.youtubeId('https://www.youtube.com/live/liveVid_888'), 'liveVid_888');
+  assert.equal(srv.youtubeId('https://m.youtube.com/watch?v=mobVid_7777'), 'mobVid_7777');
+  assert.equal(srv.youtubeId('https://www.youtube.com/embed/embVid_6666'), 'embVid_6666');
+  assert.equal(srv.youtubeId('https://vimeo.com/123456789'), null);
+  assert.equal(srv.youtubeId('not-a-url'), null);
+});
+t('localPackFromText builds summary, keyPoints, flashcards & 4-choice quiz from notes/bullets', () => {
+  const notes = `# Cellular Respiration
+- **Glycolysis:** Breaks down glucose into pyruvate in the cytoplasm, producing 2 ATP.
+- **Krebs Cycle** - Occurs in the mitochondrial matrix and releases carbon dioxide while generating NADH and FADH2.
+- Electron Transport Chain: Uses oxygen as the final electron acceptor to produce roughly 34 ATP in the inner membrane.
+- Fermentation - Anaerobic pathway that regenerates NAD+ so glycolysis can continue without oxygen.
+- ATP: Adenosine triphosphate, the main energy currency used by cells.
+- Mitochondria: Double-membraned organelle where aerobic respiration takes place.`;
+  const t0 = Date.now();
+  const pack = srv.localPackFromText(notes, 'bio_notes.txt', ['Science', 'Math', 'English', 'Other']);
+  const elapsed = Date.now() - t0;
+  assert.ok(elapsed < 100, `Expected <100ms, got ${elapsed}ms`);
+  assert.equal(pack.title, 'Cellular Respiration');
+  assert.equal(pack.subject, 'Science');
+  assert.ok(pack.summary.length > 20);
+  assert.ok(pack.keyPoints.length >= 4);
+  assert.ok(pack.cards.length >= 6);
+  assert.ok(pack.questions.length >= 4);
+  for (const q of pack.questions) {
+    assert.equal(q.choices.length, 4);
+    assert.ok(q.answer >= 0 && q.answer < 4);
+    assert.ok(q.explain.length > 0);
+  }
+  // Respects forcedSubject (lockedSubject) without overriding
+  const locked = srv.localPackFromText(notes, 'notes.txt', ['Science', 'AP Biology', 'Other'], 'AP Biology');
+  assert.equal(locked.subject, 'AP Biology');
+});
+t('localPackFromText handles plain prose paragraphs without bullets', () => {
+  const prose = `The Treaty of Versailles ended World War I in 1919 and imposed heavy reparations on Germany.
+The League of Nations was an international organization created to prevent future global conflicts.
+Industrialization transformed European economies by shifting labor from farms to urban factories.
+Imperialism refers to the expansion of a nation's power through diplomacy or military force across overseas territories.
+Nationalism is a strong sense of pride and devotion to one's nation that intensified European rivalries.`;
+  const pack = srv.localPackFromText(prose, 'Unit 6 History', ['Science', 'Social Studies', 'English', 'Other']);
+  assert.equal(pack.subject, 'Social Studies');
+  assert.ok(pack.cards.length >= 4);
+  assert.ok(pack.questions.length >= 4);
+  assert.ok(pack.questions.every(q => q.choices.length === 4));
+});
+t('MIME types cover all PWA icons and images', () => {
+  for (const ext of ['.jpg', '.jpeg', '.png', '.webp', '.ico', '.webmanifest', '.js', '.css', '.html']) {
+    assert.ok(srv.MIME[ext], `Missing MIME type for ${ext}`);
+  }
 });
 console.log(`\n  ${n} tests passed\n`);

@@ -15,6 +15,11 @@ UI.delegate = function (root, map) {
 };
 const tierTag = (t, dual) => `<span class="tag tag-t${t}">${FISD.TIERS[t].name}${dual ? ' · DC' : ''}</span>`;
 const gradePill = g => `<span class="grade-num ${U.gradeClass(g)}">${g == null ? '—' : U.fix(g, 1)}</span>`;
+const deltaPill = (delta, title = '') => {
+  if (delta == null || isNaN(delta) || Math.abs(delta) < 0.05) return '';
+  const up = delta > 0;
+  return `<span class="delta-pill ${up ? 'up' : 'down'}"${title ? ` title="${U.esc(title)}"` : ''}>${up ? '+' : ''}${U.fix(delta, 1)}</span>`;
+};
 const stepper = (attrs, value, step = 1, min = 50, max = 100) => `<div class="stepper"><button type="button" data-step="-${step}" aria-label="Decrease">−</button><input type="number" ${attrs} value="${value ?? ''}" step="${step}" min="${min}" max="${max}" inputmode="decimal"/><button type="button" data-step="${step}" aria-label="Increase">+</button></div>`;
 function bindSteppers(root) {
   root.querySelectorAll('.stepper button[data-step]').forEach(b => b.addEventListener('click', () => {
@@ -43,8 +48,8 @@ Views.home = {
     const today = U.dateKey(), week = U.dateKey(new Date(Date.now() + 7 * 864e5));
     const upcoming = [
       ...(s.canvas.items || []).filter(i => !i.submitted && i.due && i.due >= today && i.due <= week).map(i => ({ title: i.title, sub: i.courseName, due: i.due, kind: 'Canvas', url: i.url })),
-      ...s.classes.flatMap(c => (c.upcoming || []).filter(u => !u.done && u.source !== 'canvas' && u.date && u.date >= today && u.date <= week).map(u => ({ title: u.name, sub: c.name, due: u.date, kind: 'HAC', href: `#/grades/${c.id}` }))),
-      ...(s.events || []).filter(e => !e.done && e.date && e.date >= today && e.date <= week).map(e => ({ id: e.id, title: e.title, sub: s.classes.find(c => c.id === e.classId)?.name || 'Reminder', due: e.date, kind: 'Personal', checkable: true })),
+      ...s.classes.flatMap(c => (c.upcoming || []).filter(u => !u.done && u.source !== 'canvas' && u.date && u.date >= today && u.date <= week).map(u => ({ title: u.name, sub: U.cleanClassName(c.name), due: u.date, kind: 'HAC', href: `#/grades/${c.id}` }))),
+      ...(s.events || []).filter(e => !e.done && e.date && e.date >= today && e.date <= week).map(e => ({ id: e.id, title: e.title, sub: U.cleanClassName(s.classes.find(c => c.id === e.classId)?.name) || 'Reminder', due: e.date, kind: 'Personal', checkable: true })),
     ].sort((a, b) => a.due.localeCompare(b.due));
     const missing = s.canvas.missing || [];
     const anns = s.canvas.announcements || [];
@@ -84,9 +89,9 @@ Views.home = {
     <div class="grid-home">
       <div class="card">
         <div class="card-head"><h3>Classes <span class="muted small">${cq.toUpperCase()}</span></h3><a href="#/grades" class="text-link">See All</a></div>
-        ${s.classes.length ? `<div class="inset-list">${s.classes.map(c => { const a = Book.quarterGrade(c, cq), l = coachLine(c); return `<a class="list-row" href="#/grades/${c.id}">
-          <span class="dot" style="background:${c.color}"></span><div class="grow"><b class="ellipsis block">${U.esc(c.name)}</b><small class="${l?.cls || 'muted'} ellipsis block">${l ? l.text : U.esc(c.teacher || '')}</small></div>
-          ${gradePill(a)}${Ico.chev()}</a>`; }).join('')}</div>`
+        ${s.classes.length ? `<div class="inset-list">${s.classes.map(c => { const a = Book.quarterGrade(c, cq), l = coachLine(c), d = Book.gradeDelta(c, cq); return `<a class="list-row" href="#/grades/${c.id}">
+          <span class="dot" style="background:var(--accent)"></span><div class="grow"><b class="ellipsis block">${U.esc(U.cleanClassName(c.name))}</b><small class="${l?.cls || 'muted'} ellipsis block">${l ? l.text : U.esc(c.teacher || '')}</small></div>
+          <span class="row gap">${deltaPill(d?.delta, d ? (d.label || `Latest: ${d.name}`) : '')}${gradePill(a)}</span>${Ico.chev()}</a>`; }).join('')}</div>`
         : UI.empty('', 'No classes synced', 'Tap Sync to pull your schedule from HAC.')}
       </div>
 
@@ -124,14 +129,29 @@ Views.grades = {
     </div>
     ${s.classes.length ? `<div class="class-grid">${s.classes.map(c => {
       const g = Book.quarterGrade(c, q), l = q === cq ? coachLine(c) : null, n = Book.qData(c, q)?.assignments?.length || 0;
+      const d = Book.gradeDelta(c, q), cname = U.cleanClassName(c.name);
       const pctGoal = c.goal && g != null ? Math.min(100, g / c.goal * 100) : (g ?? 0);
+      const dTitle = d ? (d.label || `Latest: ${d.name}`) : '';
       return `<a class="class-tile card" href="#/grades/${c.id}/${q}">
-        <div class="row-between"><span class="period-lbl">Period ${c.period ?? '—'}</span>${tierTag(c.tier, c.dual)}</div>
-        <h3 class="ellipsis">${U.esc(c.name)}</h3>
-        <small class="muted ellipsis block">${U.esc(c.teacher || '')}</small>
-        <div class="tile-grade"><b class="${U.gradeClass(g)}">${U.fix(g, 1)}</b><span class="tile-ltr">${U.letter(g)}</span>${c.goal ? `<span class="goal-tag ${g >= c.goal ? 'hit' : ''}">Goal ${c.goal}</span>` : ''}</div>
-        ${UI.bar(pctGoal, c.goal && g >= c.goal ? 'var(--green)' : c.color)}
-        <small class="${l?.cls || 'muted'} ellipsis block">${l ? l.text : `${n} assignment${n === 1 ? '' : 's'}`}</small>
+        <div class="tile-meta"><span class="period-lbl">Period ${c.period ?? '—'}</span>${tierTag(c.tier, c.dual)}</div>
+        <div class="tile-main">
+          <div class="tile-head">
+            <span class="period-chip">P${c.period ?? '—'}</span>
+            <h3 class="ellipsis">${U.esc(cname)}</h3>
+          </div>
+          <small class="tile-teacher muted ellipsis block">${U.esc(c.teacher || '')}</small>
+          <div class="tile-grade">
+            <b class="${U.gradeClass(g)}">${U.fix(g, 1)}</b>
+            <span class="tile-ltr">${U.letter(g)}</span>
+            ${deltaPill(d?.delta, dTitle)}
+            ${c.goal ? `<span class="goal-tag ${g != null && g >= c.goal ? 'hit' : ''}">Goal ${c.goal}</span>` : ''}
+          </div>
+        </div>
+        ${UI.bar(pctGoal, 'var(--accent)')}
+        <div class="tile-foot">
+          <small class="${l?.cls || 'muted'} ellipsis">${l ? l.text : `${c.teacher ? `<span class="mob-only">${U.esc(c.teacher)} · </span>` : ''}${n} assignment${n === 1 ? '' : 's'}`}</small>
+          ${c.goal ? `<span class="goal-tag mob-only ${g != null && g >= c.goal ? 'hit' : ''}">Goal ${c.goal}</span>` : ''}
+        </div>
       </a>`; }).join('')}</div>`
     : `<div class="card">${UI.empty('', 'No classes found', 'Tap Sync to pull your current classes from HAC.', '<button class="btn btn-primary" data-a="sync">Sync Now</button>')}</div>`}`;
   },
@@ -147,19 +167,22 @@ Views.grades = {
     const tier = GPA.effectiveTier(c, s.profile.gradYear);
     const b1 = Book.semesterBreakdown(c, 's1'), b2 = Book.semesterBreakdown(c, 's2');
     const list = data.assignments.map((a, i) => ({ ...a, i })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const clsDelta = Book.gradeDelta(c, q);
+    const cname = U.cleanClassName(c.name);
 
     return `
     <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} Grades</a>${c.canvasUrl ? `<a class="text-link" href="${U.esc(c.canvasUrl)}" target="_blank" rel="noopener">Open in Canvas ${Ico.ext()}</a>` : ''}</div>
     <div class="card class-banner">
       <div class="grow">
         <div class="row gap">${tierTag(c.tier, c.dual)}${c.credits >= 1 ? '<span class="tag">2-Credit</span>' : ''}${c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : ''}</div>
-        <h2>${U.esc(c.name)}</h2>
+        <h2>${U.esc(cname)}</h2>
         <p class="muted small">${[c.teacher, c.period ? `Period ${c.period}` : '', c.room ? `Room ${c.room}` : ''].filter(Boolean).map(U.esc).join(' · ')}</p>
         <div class="segmented sm">${Book.QUARTERS.map(x => `<a href="#/grades/${c.id}/${x.key}" class="${x.key === q ? 'active' : ''} ${Book.quarterGrade(c, x.key) == null && x.key !== cq ? 'disabled' : ''}">${x.name}</a>`).join('')}</div>
       </div>
       <div class="banner-grade">
-        ${UI.ring(shown ?? 0, 114, 9, c.color, `<b class="${U.gradeClass(shown)}">${U.fix(shown, 1)}</b><small>${q.toUpperCase()}</small>`)}
-        ${Book.hasOverlay(ov) ? `<small class="warn">Actual ${U.fix(real, 1)} (${shown - real >= 0 ? '+' : ''}${U.fix(shown - real, 1)})</small>` : ''}
+        ${UI.ring(shown ?? 0, 114, 9, 'var(--accent)', `<b class="${U.gradeClass(shown)}">${U.fix(shown, 1)}</b><small>${q.toUpperCase()}</small>`)}
+        ${Book.hasOverlay(ov) && shown != null && real != null ? `<small class="warn">Actual ${U.fix(real, 1)} (${shown - real >= 0 ? '+' : ''}${U.fix(shown - real, 1)})</small>`
+        : clsDelta && Math.abs(clsDelta.delta) >= 0.05 ? `<div class="banner-delta">${deltaPill(clsDelta.delta)}<small class="muted ellipsis">${U.esc(clsDelta.label || clsDelta.name)}</small></div>` : ''}
       </div>
     </div>
 
@@ -176,20 +199,22 @@ Views.grades = {
         <div class="card-head"><h3>Assignments · ${q.toUpperCase()}</h3>
           <label class="switch"><input type="checkbox" data-a="whatif" ${this.whatIf ? 'checked' : ''}/><span></span> What-If</label></div>
         ${this.whatIf ? `<div class="whatif-bar"><span>Edit scores or add hypothetical assignments. Nothing real changes.</span>${Book.hasOverlay(ov) ? '<button class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}</div>
-        <form class="add-asg" data-a="addAsg"><input name="name" placeholder="Hypothetical assignment" required/>
+        <form class="add-asg" data-a="addAsg"><input name="name" placeholder="Assignment name" required/>
           <select name="category">${(data.categories.length ? data.categories : [{ name: 'Assessment of Learning' }, { name: 'Progress Check for Learning' }]).map(k => `<option>${U.esc(k.name)}</option>`).join('')}</select>
           <input name="score" type="number" step="any" placeholder="Score" required inputmode="decimal"/><input name="total" type="number" step="any" value="100" required inputmode="decimal"/><button class="btn btn-primary">Add</button></form>` : ''}
         <div class="inset-list">${list.length ? list.map(a => {
           const pct = a.score != null && a.total ? a.score / a.total * 100 : null;
+          const imp = Book.assignmentImpact(data, a.i);
           return `<div class="list-row ${a.hypo ? 'hypo' : ''} ${a.dropped ? 'dropped' : ''}">
             <div class="grow"><b class="block asg-title">${U.esc(a.name)}</b><small class="muted">${a.date ? U.fmtDate(a.date) + ' · ' : ''}${U.esc(a.category)}${a.status ? ` · ${U.esc(a.status)}` : ''}</small></div>
             <div class="asg-sc">${this.whatIf && !a.hypo ? `<input class="score-in" type="number" step="any" data-a="edit" data-i="${a.i}" value="${a.score ?? ''}" placeholder="—" inputmode="decimal"/>` : `<b>${a.score ?? '—'}</b>`}<small class="muted">/${a.total}</small></div>
             <span class="asg-pct ${U.gradeClass(pct)}">${pct == null ? '' : U.fix(pct, 0) + '%'}</span>
+            ${deltaPill(imp, 'Impact on quarter average')}
             ${this.whatIf ? (a.hypo ? `<button class="icon-btn sm" data-a="delHypo" data-i="${a.i}">✕</button>` : `<button class="icon-btn sm" data-a="drop" data-i="${a.i}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? '↩' : '⊘'}</button>`) : ''}
           </div>`; }).join('') : '<p class="muted center small" style="padding:16px">No assignments posted yet.</p>'}</div>
       </div>
       <div class="card"><h3>Categories</h3>
-        ${breakdown.length ? breakdown.map(b => `<div class="cat-block"><div class="row-between"><span>${U.esc(b.name)}</span><b class="${U.gradeClass(b.pct)}">${U.fix(b.pct, 1)}</b></div>${UI.bar(b.pct, c.color)}<small class="muted">${b.weight ? `${b.weight}% weight · ` : ''}${b.n} graded</small></div>`).join('') : '<p class="muted small">No category breakdown.</p>'}
+        ${breakdown.length ? breakdown.map(b => `<div class="cat-block"><div class="row-between"><span>${U.esc(b.name)}</span><b class="${U.gradeClass(b.pct)}">${U.fix(b.pct, 1)}</b></div>${UI.bar(b.pct, 'var(--accent)')}<small class="muted">${b.weight ? `${b.weight}% weight · ` : ''}${b.n} graded</small></div>`).join('') : '<p class="muted small">No category breakdown.</p>'}
       </div>
     </div>` : ''}
     ${tab === 'cfg' ? `
@@ -322,7 +347,7 @@ Views.gpa = {
     const byGroup = {};
     for (const t of doneAll) { const k = t.year || (t.gradeLevel === 8 ? 'Middle School (HS Credit)' : t.gradeLevel ? `${t.gradeLevel}th Grade` : 'Added Courses'); (byGroup[k] ||= []).push(t); }
     const txRow = c => { const tier = GPA.effectiveTier(c, yr), isManual = c.source === 'manual'; return `<tr>
-      <td><b>${U.esc(c.name)}</b>${isManual ? ' <span class="tag tag-blue">Added</span>' : ''}${c.passfail ? ' <span class="tag">P/F</span>' : ''}${c.credits >= 1 ? ' <span class="tag">×2</span>' : ''}</td>
+      <td><b>${U.esc(U.cleanClassName(c.name))}</b>${isManual ? ' <span class="tag tag-blue">Added</span>' : ''}${c.passfail ? ' <span class="tag">P/F</span>' : ''}${c.credits >= 1 ? ' <span class="tag">×2</span>' : ''}</td>
       <td class="center ${U.gradeClass(c.s1)}">${c.s1 ?? '—'}<small class="pts">${GPA.weightedPoints(c.s1, tier) ?? ''}</small></td>
       <td class="center ${U.gradeClass(c.s2)}">${c.s2 ?? '—'}<small class="pts">${GPA.weightedPoints(c.s2, tier) ?? ''}</small></td>
       <td><select class="mini-sel" data-a="t" data-k="tier" data-id="${c.id}">${[1, 2, 3].map(t => `<option value="${t}" ${c.tier == t ? 'selected' : ''}>Tier ${FISD.TIERS[t].short}</option>`).join('')}</select></td>
@@ -380,7 +405,7 @@ Views.gpa = {
         </div>
         ${plan.perClass.length && plan.needThis > 0 ? `<div class="subcard"><h4>Class Targets (${plan.sem === 's1' ? 'Sem 1' : 'Sem 2'})</h4>
           <table class="table"><thead><tr><th>Class</th><th>Tier</th><th>Target</th><th>Pace</th></tr></thead><tbody>
-          ${plan.perClass.map(r => `<tr><td><a class="text-link" href="#/grades/${r.id}">${U.esc(r.name)}</a></td><td>${FISD.TIERS[r.tier].short}</td><td><b>${r.need}</b> <small class="muted">(${r.ptsAtNeed})</small></td><td class="${r.proj != null ? (r.proj >= r.need ? 'good' : 'warn') : 'muted'}">${r.proj ?? '—'}</td></tr>`).join('')}
+          ${plan.perClass.map(r => `<tr><td><a class="text-link" href="#/grades/${r.id}">${U.esc(U.cleanClassName(r.name))}</a></td><td>${FISD.TIERS[r.tier].short}</td><td><b>${r.need}</b> <small class="muted">(${r.ptsAtNeed})</small></td><td class="${r.proj != null ? (r.proj >= r.need ? 'good' : 'warn') : 'muted'}">${r.proj ?? '—'}</td></tr>`).join('')}
           </tbody></table><button class="btn btn-sm btn-primary" style="margin-top:10px" data-a="applyGoals">Apply to Class Goals</button></div>` : ''}
       </div>
       ${plan.ladder.length ? `<div class="subcard" style="margin-top:14px"><h4>Semester Recovery Plan</h4>
@@ -393,7 +418,7 @@ Views.gpa = {
     ${curCourses.length ? `<div class="card">
       <div class="card-head"><h3>Quarter to Semester Calculation</h3><span class="tag">${sem === 's1' ? '(Q1 + Q2) ÷ 2 → Sem 1' : '(Q3 + Q4) ÷ 2 → Sem 2'}</span></div>
       <div class="table-wrap"><table class="table"><thead><tr><th>Class</th><th class="center">${sem === 's1' ? 'Q1' : 'Q3'}</th><th class="center">${sem === 's1' ? 'Q2' : 'Q4'}</th><th class="center">Sem Avg</th><th>Tier</th><th class="center">GPA Pts</th></tr></thead><tbody>
-      ${curCourses.map(c => { const b = sem === 's1' ? c.b1 : c.b2, t = GPA.effectiveTier(c, yr); return `<tr><td><a class="text-link" href="#/grades/${c.id}">${U.esc(c.name)}</a></td>
+      ${curCourses.map(c => { const b = sem === 's1' ? c.b1 : c.b2, t = GPA.effectiveTier(c, yr); return `<tr><td><a class="text-link" href="#/grades/${c.id}">${U.esc(U.cleanClassName(c.name))}</a></td>
         <td class="center ${U.gradeClass(b.qa)}">${b.qa ?? '—'}</td><td class="center ${U.gradeClass(b.qb)}">${b.qb ?? '—'}</td>
         <td class="center"><b class="${U.gradeClass(b.grade)}">${b.grade ?? '—'}</b></td><td>${tierTag(t, c.dual)}</td>
         <td class="center"><b>${b.grade != null ? GPA.weightedPoints(b.grade, t) : '—'}</b></td></tr>`; }).join('')}

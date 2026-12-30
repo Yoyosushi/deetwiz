@@ -120,16 +120,20 @@ Views.service = {
 
   exportSheet() {
     const s = Store.s, total = U.sum(s.service.map(x => Number(x.hours) || 0));
-    const win = window.open('', '_blank');
-    if (!win) return UI.toast('Allow pop-ups to print your service sheet.', 'error');
-    win.document.write(`<!DOCTYPE html><html><head><title>FISD Community Service Log — ${U.esc(s.profile.name)}</title>
-      <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:780px;margin:40px auto;color:#111}h1{margin:0}p{color:#555}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border-bottom:1px solid #ddd;padding:10px 8px;text-align:left;font-size:14px}th{font-size:12px;text-transform:uppercase;color:#666}@media print{button{display:none}}</style></head>
-      <body><h1>Community Service Verification Log</h1><p>${U.esc(s.profile.name)} · ${U.esc(s.profile.schoolName || 'Frisco ISD')} · Class of ${s.profile.gradYear || ''} · Total: <b>${U.fix(total, 1)} hours</b></p>
-      <button onclick="print()">Print / Save as PDF</button>
-      <table><thead><tr><th>Date</th><th>Organization</th><th>Activity</th><th>Hours</th><th>Supervisor</th><th>Xello</th></tr></thead><tbody>
-      ${s.service.map(x => `<tr><td>${U.esc(x.date || '')}</td><td>${U.esc(x.org)}</td><td>${U.esc(x.activity || x.desc || '')}</td><td><b>${x.hours}</b></td><td>${U.esc([x.supervisor, x.contact].filter(Boolean).join(' · '))}</td><td>${x.xello ? 'Submitted' : 'Pending'}</td></tr>`).join('')}
-      </tbody></table></body></html>`);
-    win.document.close();
+    const rowsHtml = s.service.map(x => `<tr><td>${U.esc(x.date || '')}</td><td>${U.esc(x.org)}</td><td>${U.esc(x.activity || x.desc || '')}</td><td><b>${x.hours}</b></td><td>${U.esc([x.supervisor, x.contact].filter(Boolean).join(' · '))}</td><td>${x.xello ? 'Submitted' : 'Pending'}</td></tr>`).join('');
+    const plain = `FISD Community Service Verification Log\n${s.profile.name} · ${s.profile.schoolName || 'Frisco ISD'} · Total: ${U.fix(total, 1)} hours\n\n` +
+      s.service.map(x => `${x.date || ''} | ${x.org} | ${x.activity || x.desc || ''} | ${x.hours}h | ${x.xello ? 'In Xello' : 'Pending'}`).join('\n');
+    const m = UI.modal(`<div class="print-sheet">
+      <h2>Community Service Log</h2>
+      <p class="muted small">${U.esc(s.profile.name)} · ${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''} · Total: <b>${U.fix(total, 1)} hours</b></p>
+      <div class="table-wrap tall"><table class="table"><thead><tr><th>Date</th><th>Organization</th><th>Activity</th><th>Hours</th><th>Supervisor</th><th>Xello</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+      <div class="btn-row no-print" style="margin-top:14px">
+        <button type="button" class="btn btn-primary grow" id="sheetPrint">Print / Save PDF</button>
+        <button type="button" class="btn btn-secondary" id="sheetCopy">${Ico.copy()} Copy</button>
+      </div>
+    </div>`, { wide: true });
+    m.querySelector('#sheetPrint').onclick = () => { SFX.tap(); window.print(); };
+    m.querySelector('#sheetCopy').onclick = () => { navigator.clipboard?.writeText(plain); SFX.good(); UI.toast('Service log copied.', 'success'); };
   },
 
   bind(root) {
@@ -166,6 +170,7 @@ Views.account = {
           <div class="list-row"><div class="grow"><b>Home Access Center</b><small class="muted block">Synced ${s.auth.lastSync ? U.ago(s.auth.lastSync) : '—'}</small></div><span class="tag tag-good">Connected</span></div>
           <div class="list-row"><div class="grow"><b>Canvas LMS</b><small class="muted block">${cv.connected ? `${cv.courses.length} courses · ${cv.items.length} planner items` : 'Uses ClassLink SSO — connect with token'}</small></div>${cv.connected ? '<span class="tag tag-good">Connected</span>' : '<button class="btn btn-sm btn-primary" data-a="canvasTok">Connect</button>'}</div>
           <div class="list-row"><div class="grow"><b>DeetWiz Cloud Account</b><small class="muted block">${s.auth.cloudSavedAt ? `Backed up ${U.ago(s.auth.cloudSavedAt)}` : 'Encrypted & synced automatically'}</small></div><span class="tag tag-good">Active</span></div>
+          <div class="list-row"><div class="grow"><b>Install App on Phone</b><small class="muted block">${App.isStandalone() ? 'Running as Home Screen app' : 'Add DeetWiz to your iPhone or Android Home Screen'}</small></div>${App.isStandalone() ? '<span class="tag tag-good">Installed ✓</span>' : ''}<button class="btn btn-sm btn-secondary" data-a="installGuide">${Ico.phone()} Guide</button></div>
         </div>
         <div class="btn-row" style="margin-top:14px">
           <button class="btn btn-primary btn-sm" data-a="sync">Sync All Now</button>
@@ -232,6 +237,7 @@ Views.account = {
         sync: () => App.sync(),
         reconnect: () => App.reloginModal(),
         canvasTok: () => this.canvasModal(),
+        installGuide: () => { SFX.tap(); App.installGuide({ manual: true }); },
         faq: () => this.faqModal(),
         signout: () => App.signOut(),
         appear: t => { s.profile.appearance = t.dataset.v; SFX.tap(); Store.save(); App.applyTheme(); App.refresh(); },

@@ -26,9 +26,23 @@ const DATA_DIR = path.join(process.env.DATA_DIR || path.join(__dirname, 'data'),
 const HAC = (process.env.HAC_BASE || 'https://hac.friscoisd.org').replace(/\/$/, '');
 const CANVAS = (process.env.CANVAS_BASE || 'https://friscoisd.instructure.com').replace(/\/$/, '');
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const AI_MOCK = process.env.AI_MOCK === '1';
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain', '.xml': 'application/xml' };
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
+  '.txt': 'text/plain',
+  '.xml': 'application/xml',
+};
 
 /* ---------------- Encryption & DeetWiz Cloud Accounts ---------------- */
 function loadSecret() {
@@ -418,64 +432,601 @@ function officeText(buf, ext) {
   return slides.map((k, i) => `Slide ${i + 1}:\n${xml2txt(z[k])}`).join('\n\n');
 }
 
-/* ---------------- AI study packs (Gemini) ---------------- */
-const PACK_PROMPT = subjects => `You are an expert high-school study coach for Frisco ISD (Texas). Build a study pack from the provided material.
-Return ONLY JSON with this exact shape:
+/* ---------------- AI study packs (Gemini + Fast YouTube + Local Fallback) ---------------- */
+const PACK_PROMPT = (subjects, lockedSubject) => `You are an expert high-school study coach for Frisco ISD (Texas). Build a crisp, high-yield study pack from the provided material.
+Return ONLY valid JSON with this exact shape:
 {"title": "short topic name, 2-6 words (e.g. 'Cellular Respiration')",
- "subject": "exactly one of: ${subjects.join(', ')}",
- "summary": "4-6 sentence plain-English summary a high schooler understands immediately",
- "keyPoints": ["8-12 concise must-know points"],
- "cards": [{"front": "term or question", "back": "concise definition/answer (max ~25 words)"}],
- "questions": [{"q": "exam-style multiple choice question", "choices": ["A","B","C","D"], "answer": 0, "explain": "1-2 sentence explanation"}]}
-Rules: 15-30 cards covering every important idea; 10-15 questions mixing recall and application (STAAR/AP style when relevant); 4 plausible choices each; "answer" is the 0-based index; vary the correct index.`;
+ "subject": ${lockedSubject ? JSON.stringify(lockedSubject) : `"exactly one of: ${subjects.join(', ')}"`},
+ "summary": "3-4 sentence plain-English summary a high schooler understands immediately",
+ "keyPoints": ["6-8 concise must-know points"],
+ "cards": [{"front": "term or question", "back": "concise definition/answer (max ~18 words)"}],
+ "questions": [{"q": "exam-style multiple choice question", "choices": ["A","B","C","D"], "answer": 0, "explain": "1 concise sentence explanation"}]}
+Rules: 12-18 high-yield cards covering every core concept; 6-10 questions mixing recall and application (STAAR/AP style when relevant); 4 concise plausible choices each; "answer" is the 0-based index; vary the correct index.`;
+
+function extractBalancedObject(str, startIdx) {
+  let depth = 0, inStr = false, esc = false;
+  for (let i = startIdx; i < str.length; i++) {
+    const ch = str[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) return str.slice(startIdx, i + 1);
+    }
+  }
+  return null;
+}
+
+function stripTrailingCommas(str) {
+  let out = '', inStr = false, esc = false;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (inStr) {
+      out += ch;
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') { inStr = true; out += ch; continue; }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < str.length && /\s/.test(str[j])) j++;
+      if (str[j] === '}' || str[j] === ']') continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function escapeControlCharsInStrings(str) {
+  let out = '', inStr = false, esc = false;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (inStr) {
+      if (esc) { out += ch; esc = false; continue; }
+      if (ch === '\\') { out += ch; esc = true; continue; }
+      if (ch === '"') { out += ch; inStr = false; continue; }
+      if (ch === '\n') { out += '\\n'; continue; }
+      if (ch === '\r') { out += '\\r'; continue; }
+      if (ch === '\t') { out += '\\t'; continue; }
+      out += ch;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    out += ch;
+  }
+  return out;
+}
+
+function extractJson(raw) {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/^\uFEFF/, '').trim();
+  if (!cleaned) return null;
+
+  const tryParse = s => {
+    if (!s) return null;
+    try { return JSON.parse(s); } catch { }
+    const noTrail = stripTrailingCommas(s);
+    try { return JSON.parse(noTrail); } catch { }
+    try { return JSON.parse(escapeControlCharsInStrings(noTrail)); } catch { }
+    return null;
+  };
+
+  let parsed = tryParse(cleaned);
+  if (parsed && typeof parsed === 'object') return parsed;
+
+  for (const m of cleaned.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
+    parsed = tryParse(m[1].trim());
+    if (parsed && typeof parsed === 'object') return parsed;
+  }
+
+  const unfenced = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  if (unfenced !== cleaned) {
+    parsed = tryParse(unfenced);
+    if (parsed && typeof parsed === 'object') return parsed;
+  }
+
+  const first = cleaned.indexOf('{');
+  const last = cleaned.lastIndexOf('}');
+  if (first >= 0 && last > first) {
+    parsed = tryParse(cleaned.slice(first, last + 1));
+    if (parsed && typeof parsed === 'object') return parsed;
+    const balanced = extractBalancedObject(cleaned, first);
+    if (balanced) {
+      parsed = tryParse(balanced);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  }
+  return null;
+}
+
+function youtubeId(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || '').trim());
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    let id = null;
+    if (host === 'youtu.be') {
+      id = u.pathname.split('/').filter(Boolean)[0] || null;
+    } else if (['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtube-nocookie.com'].includes(host)) {
+      if (u.pathname === '/watch') id = u.searchParams.get('v');
+      else {
+        const m = u.pathname.match(/^\/(?:shorts|live|embed|v)\/([^/?#]+)/i);
+        if (m) id = m[1];
+      }
+    }
+    return id && /^[\w-]{6,20}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchYouTubeContext(rawUrl) {
+  const id = youtubeId(rawUrl);
+  if (!id) return null;
+  const deadline = Date.now() + 6000;
+  const rem = () => Math.max(500, deadline - Date.now());
+  const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const headers = { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9', Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', Cookie: 'CONSENT=YES+1' };
+  try {
+    const pageRes = await fetch(`https://www.youtube.com/watch?v=${id}&hl=en`, { headers, signal: AbortSignal.timeout(rem()) });
+    if (!pageRes.ok) return null;
+    const html = await pageRes.text();
+
+    let player = null;
+    const mPlayer = html.match(/ytInitialPlayerResponse\s*=\s*\{/);
+    if (mPlayer) {
+      const objStr = extractBalancedObject(html, mPlayer.index + mPlayer[0].length - 1);
+      if (objStr) { try { player = JSON.parse(objStr); } catch { } }
+    }
+
+    let title = player?.videoDetails?.title || '';
+    if (!title) {
+      const mt = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)
+        || html.match(/<title>([\s\S]*?)<\/title>/i);
+      title = mt ? decode(mt[1]).replace(/\s*-\s*YouTube\s*$/i, '').trim() : '';
+    }
+    const author = player?.videoDetails?.author || '';
+    const description = player?.videoDetails?.shortDescription || '';
+
+    let tracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+    if (!Array.isArray(tracks) || !tracks.length) {
+      const mTracks = html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])/);
+      if (mTracks) { try { tracks = JSON.parse(mTracks[1]); } catch { } }
+    }
+
+    let transcript = '';
+    if (Array.isArray(tracks) && tracks.length && deadline - Date.now() > 400) {
+      const track = tracks.find(t => /^en\b/i.test(t.languageCode || '') && t.kind !== 'asr')
+        || tracks.find(t => /^en\b/i.test(t.languageCode || ''))
+        || tracks[0];
+      const baseUrl = track?.baseUrl;
+      if (baseUrl) {
+        const cleanBase = new URL(String(baseUrl).replace(/\\u0026/g, '&'), 'https://www.youtube.com').href;
+        const jsonUrl = cleanBase.includes('fmt=') ? cleanBase.replace(/fmt=[^&]+/, 'fmt=json3') : `${cleanBase}&fmt=json3`;
+        try {
+          const capRes = await fetch(jsonUrl, { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' }, signal: AbortSignal.timeout(rem()) });
+          if (capRes.ok) {
+            const rawCap = await capRes.text();
+            if (rawCap.trim().startsWith('{')) {
+              const j = JSON.parse(rawCap);
+              transcript = (j.events || [])
+                .flatMap(ev => (ev.segs || []).map(s => s.utf8 || ''))
+                .join(' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            } else if (/<text\b|<p\b/i.test(rawCap)) {
+              transcript = [...rawCap.matchAll(/<(?:text|p)\b[^>]*>([\s\S]*?)<\/(?:text|p)>/gi)]
+                .map(m => decode(decode(m[1].replace(/<[^>]+>/g, ' '))))
+                .join(' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            }
+          }
+        } catch { }
+        if (transcript.length < 120 && deadline - Date.now() > 600) {
+          try {
+            const xmlUrl = cleanBase.replace(/[&?]fmt=[^&]+/g, '');
+            const xmlRes = await fetch(xmlUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(rem()) });
+            if (xmlRes.ok) {
+              const xml = await xmlRes.text();
+              const parsedXml = [...xml.matchAll(/<(?:text|p)\b[^>]*>([\s\S]*?)<\/(?:text|p)>/gi)]
+                .map(m => decode(decode(m[1].replace(/<[^>]+>/g, ' '))))
+                .join(' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+              if (parsedXml.length > transcript.length) transcript = parsedXml;
+            }
+          } catch { }
+        }
+      }
+    }
+    return { id, title, author, description, transcript };
+  } catch {
+    return null;
+  }
+}
+
+const STOP_WORDS = new Set('the,be,to,of,and,a,in,that,have,i,it,for,not,on,with,he,as,you,do,at,this,but,his,by,from,they,we,say,her,she,or,an,will,my,one,all,would,there,their,what,so,up,out,if,about,who,get,which,go,me,when,make,can,like,time,no,just,him,know,take,into,year,your,good,some,could,them,see,other,than,then,now,look,only,come,its,over,think,also,back,after,use,two,how,our,work,first,well,way,even,new,want,because,any,these,give,day,most,us,is,are,was,were,been,being,has,had,does,did,should,must,may,might,very,more,many,much,such,each,every,both,between,through,during,before,under,within,without,however,therefore,thus,while,where,since,until,using,used,called,known,including,example,slide,notes,chapter,section,page'.split(','));
+const WEAK_FRONTS = new Set(['it', 'this', 'that', 'they', 'these', 'those', 'there', 'here', 'we', 'you', 'he', 'she', 'which', 'who', 'what', 'one', 'some', 'many', 'all', 'each', 'both', 'another', 'note', 'tip', 'example', 'source', 'date', 'name', 'http', 'https']);
+const SUBJECT_HINTS = [
+  [/science|bio|chem|phys|anat|enviro/i, /\b(cell|cells|dna|rna|atp|mitosis|meiosis|atom|atoms|molecule|electron|proton|neutron|enzyme|photosynthesis|respiration|organelle|mitochondria|chloroplast|velocity|acceleration|gravity|force|newton|energy|chemical|reaction|acid|base|mole|stoichiometry|ecosystem|evolution|gene|allele|chromosome|membrane|osmosis|diffusion|thermodynamics|kinetics|equilibrium)\b/gi],
+  [/math|alg|geom|calc|stat|trig/i, /\b(equation|equations|function|functions|derivative|integral|polynomial|quadratic|matrix|theorem|triangle|sine|cosine|tangent|logarithm|slope|intercept|variable|exponent|probability|algebra|geometry|calculus|vector|hypotenuse|radius|circumference|parabola|asymptote|factor|integer)\b/gi],
+  [/social|hist|gov|econ|geo|world|us\b/i, /\b(revolution|constitution|treaty|empire|colony|colonies|amendment|democracy|republic|president|congress|economy|gdp|inflation|civilization|dynasty|reconstruction|industrial|suffrage|cold war|imperialism|nationalism|feudalism|renaissance|enlightenment|slavery|abolition|mercantilism|monarchy|parliament|federalism)\b/gi],
+  [/eng|lit|lang.*art|read|writ/i, /\b(metaphor|simile|theme|protagonist|antagonist|irony|rhetoric|ethos|pathos|logos|thesis|essay|stanza|sonnet|narrator|symbolism|foreshadowing|diction|syntax|allusion|imagery|allegory|hyperbole|motif|tone|juxtaposition|anaphora)\b/gi],
+  [/world lang|span|fren|germ|chin|latin/i, /\b(conjugate|conjugation|preterite|imperfect|subjunctive|vocabulario|español|français|pronoun|infinitive|reflexive|masculine|feminine)\b/gi],
+  [/comp|cs\b|tech|code|program/i, /\b(algorithm|array|recursion|boolean|integer|binary|compiler|database|sql|javascript|python|html|css|pointer|polymorphism|inheritance|encryption|protocol)\b/gi],
+];
+
+function localPackFromText(rawText, label, subjects, forcedSubject) {
+  const subjectList = Array.isArray(subjects) && subjects.length ? subjects.map(String) : ['Science', 'Math', 'English', 'Social Studies', 'World Language', 'Other'];
+  const cleanMd = s => String(s || '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\s+/g, ' ').trim();
+  const normKey = s => cleanMd(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const normalized = String(rawText || '').replace(/\r\n?/g, '\n').trim();
+  const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
+
+  // Subject selection: strictly respect forcedSubject when provided
+  let subject = forcedSubject ? String(forcedSubject).trim() : '';
+  if (!subject) {
+    let bestScore = 0, bestMatch = null;
+    for (const [subRe, kwRe] of SUBJECT_HINTS) {
+      const hits = (normalized.match(kwRe) || []).length;
+      if (hits > bestScore) { bestScore = hits; bestMatch = subRe; }
+    }
+    if (bestScore >= 2 && bestMatch) {
+      subject = subjectList.find(s => bestMatch.test(s)) || '';
+    }
+    if (!subject) subject = subjectList.find(s => /other/i.test(s)) || subjectList[subjectList.length - 1] || 'Other';
+  }
+
+  const headings = [];
+  const headingBodies = [];
+  const cards = [];
+  const seenFronts = new Set();
+  const proseLines = [];
+
+  const pushCard = (front, back) => {
+    const f = cleanMd(front).replace(/^[:\-–—•*]+\s*/, '').replace(/\s*[:\-–—]+$/, '').slice(0, 160);
+    const b = cleanMd(back).replace(/^[:\-–—•*]+\s*/, '').slice(0, 280);
+    const k = normKey(f);
+    if (!f || !b || f.length < 2 || b.length < 4 || !k || seenFronts.has(k)) return false;
+    if (WEAK_FRONTS.has(k) || /^slide\s+\d+$/i.test(f) || /^\d{1,2}:\d{2}/.test(f)) return false;
+    if (normKey(b) === k) return false;
+    seenFronts.add(k);
+    cards.push({ front: f, back: b });
+    return true;
+  };
+
+  let activeHeading = null;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    if (/^slide\s+\d+\s*:?$/i.test(raw)) { activeHeading = null; continue; }
+    const mdHead = raw.match(/^#{1,4}\s+(.+)$/);
+    if (mdHead) {
+      const h = cleanMd(mdHead[1]).replace(/[:\-–—]+$/, '');
+      if (h.length >= 3 && h.length <= 70) { headings.push(h); activeHeading = h; }
+      continue;
+    }
+    const stripped = raw.replace(/^(?:[-*•◦▪‣▸►]+|\d+[.)])\s+/, '');
+    const isBullet = stripped !== raw;
+
+    // 1. Bold term + definition: "**Term:** def", "**Term** - def", "**Term** is def"
+    const mBold = stripped.match(/^\*\*([^*]{2,80}?)\s*[:–—-]\*\*\s*(.{5,})$/)
+      || stripped.match(/^\*\*([^*]{2,80})\*\*\s*(?:[:–—-]\s*|\s+(?:is|are|was|were|means|refers to)\s+)(.{5,})$/i);
+    if (mBold) { pushCard(mBold[1], mBold[2]); continue; }
+
+    // 2. Tab-separated term/definition
+    if (stripped.includes('\t')) {
+      const [f, ...rest] = stripped.split('\t').map(x => x.trim()).filter(Boolean);
+      if (f && rest.length && pushCard(f, rest.join(' — '))) continue;
+    }
+
+    // 3. Colon / dash / equals definition line
+    const mDef = stripped.match(/^([^:–—=\n]{2,80}?)\s*(?::\s+|\s+[–—-]\s+|\s*=\s+)(.{6,})$/);
+    if (mDef && !/^https?$/i.test(mDef[1].trim()) && mDef[1].trim().split(/\s+/).length <= 10) {
+      if (pushCard(mDef[1], mDef[2])) continue;
+    }
+
+    // 4. Standalone short heading line
+    if (!isBullet && stripped.length >= 3 && stripped.length <= 60 && !/[.!?]$/.test(stripped) && stripped.split(/\s+/).length <= 8 && i + 1 < lines.length) {
+      const h = cleanMd(stripped);
+      headings.push(h);
+      activeHeading = h;
+      continue;
+    }
+
+    const cleanedLine = cleanMd(stripped);
+    if (cleanedLine.length >= 12) {
+      proseLines.push(cleanedLine);
+      if (activeHeading && cleanedLine.length >= 18) {
+        headingBodies.push({ heading: activeHeading, body: cleanedLine });
+        activeHeading = null;
+      }
+    }
+  }
+
+  // Extract sentences from prose
+  const sentences = proseLines
+    .flatMap(l => l.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(])/))
+    .map(s => s.trim())
+    .filter(s => s.length >= 20 && s.length <= 320);
+
+  // Pass B: Definitional sentences ("X is/are/means/produces/occurs in Y")
+  for (const s of sentences) {
+    if (cards.length >= 18) break;
+    const m = s.match(/^(?:The\s+|A\s+|An\s+)?([A-Za-z][A-Za-z0-9'()/\- ]{1,55}?)\s+(is|are|was|were|refers to|means|produces|converts|controls|causes|represents|consists of|involves|occurs in)\s+(.{10,220}?)[.!?]?$/i);
+    if (m && m[1].trim().split(/\s+/).length <= 7) {
+      const term = m[1].trim();
+      const capTerm = term[0].toUpperCase() + term.slice(1);
+      pushCard(capTerm, `${m[2]} ${m[3].trim()}`);
+    }
+  }
+
+  // Pass C: Heading + body cards
+  for (const hb of headingBodies) {
+    if (cards.length >= 16) break;
+    pushCard(hb.heading, hb.body);
+  }
+
+  // Word frequency scoring for key sentences & concept extraction
+  const freq = new Map();
+  for (const w of normalized.toLowerCase().match(/[a-z][a-z0-9'-]{3,}/g) || []) {
+    if (!STOP_WORDS.has(w)) freq.set(w, (freq.get(w) || 0) + 1);
+  }
+  const scoreSentence = s => {
+    const ws = s.toLowerCase().match(/[a-z][a-z0-9'-]{3,}/g) || [];
+    let sc = 0;
+    const uniq = new Set(ws);
+    for (const w of uniq) if (!STOP_WORDS.has(w)) sc += Math.min(4, freq.get(w) || 1);
+    if (/\d/.test(s)) sc += 2;
+    if (s.length >= 45 && s.length <= 200) sc += 3;
+    return sc;
+  };
+  const rankedSentences = sentences
+    .map((s, idx) => ({ s, idx, score: scoreSentence(s) }))
+    .sort((a, b) => b.score - a.score);
+
+  // Pass D: Key-concept cards from top ranked sentences if still light on cards
+  if (cards.length < 10) {
+    for (const { s } of rankedSentences) {
+      if (cards.length >= 14) break;
+      const capPhrase = s.slice(1).match(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/)?.[1];
+      let term = capPhrase && !STOP_WORDS.has(capPhrase.toLowerCase()) ? capPhrase : '';
+      if (!term) {
+        const words = (s.match(/\b[A-Za-z][a-z]{4,}\b/g) || []).filter(w => !STOP_WORDS.has(w.toLowerCase()));
+        words.sort((a, b) => (freq.get(b.toLowerCase()) || 0) - (freq.get(a.toLowerCase()) || 0) || b.length - a.length);
+        term = words[0] ? words[0][0].toUpperCase() + words[0].slice(1) : '';
+      }
+      if (term) pushCard(term, s);
+    }
+  }
+
+  // Pass E: Guarantee at least 3 cards even for minimal short notes
+  if (cards.length < 3) {
+    const chunks = normalized.split(/(?:\n+|(?<=[.!?;])\s+)/).map(cleanMd).filter(c => c.length >= 8);
+    for (let i = 0; i < chunks.length && cards.length < Math.min(6, chunks.length); i++) {
+      pushCard(`Key Concept ${i + 1}`, chunks[i]);
+    }
+  }
+  const finalCards = cards.slice(0, 18);
+
+  // Title
+  const cleanLabel = String(label || '')
+    .replace(/^https?:\/\/\S+$/i, '')
+    .replace(/\b(?:Class|Subject):\s*[^.]+\.?/gi, '')
+    .replace(/\.(docx|pptx|txt|md|csv|pdf)$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const title = (headings[0] || (cleanLabel.length >= 3 && cleanLabel.length <= 60 ? cleanLabel : '') || finalCards[0]?.front || 'Study Pack').slice(0, 80);
+
+  // Summary
+  let summary = '';
+  if (rankedSentences.length >= 2) {
+    const picked = rankedSentences.slice(0, 4).sort((a, b) => a.idx - b.idx).map(x => x.s);
+    summary = picked.join(' ').slice(0, 520);
+  } else if (finalCards.length) {
+    summary = `Covers ${finalCards.length} core concepts from ${title}, including ${finalCards.slice(0, 5).map(c => c.front).join(', ')}.`;
+  } else {
+    summary = normalized.slice(0, 400);
+  }
+
+  // Key points
+  const keyPoints = [];
+  const seenKP = new Set();
+  const addKP = txt => {
+    const k = normKey(txt);
+    if (!k || seenKP.has(k) || keyPoints.length >= 8) return;
+    seenKP.add(k);
+    keyPoints.push(txt.slice(0, 180));
+  };
+  for (const { s } of rankedSentences.slice(0, 8)) addKP(s);
+  for (const c of finalCards) addKP(`${c.front}: ${c.back}`);
+
+  // 4-choice quiz questions
+  const questions = [];
+  const qLimit = Math.min(10, finalCards.length);
+  if (finalCards.length >= 2) {
+    const numChoices = Math.min(4, finalCards.length);
+    for (let i = 0; i < qLimit; i++) {
+      const card = finalCards[i];
+      const reverse = i % 2 === 1 && !card.front.endsWith('?') && card.front.length <= 80;
+      const correctVal = reverse ? card.front : card.back;
+      const pool = finalCards
+        .filter((c, j) => j !== i)
+        .map(c => (reverse ? c.front : c.back))
+        .filter(v => normKey(v) !== normKey(correctVal));
+      // Prefer distractors with similar length so choices look balanced
+      const uniqPool = [];
+      const seenPool = new Set([normKey(correctVal)]);
+      for (const v of pool.sort((a, b) => Math.abs(a.length - correctVal.length) - Math.abs(b.length - correctVal.length))) {
+        const k = normKey(v);
+        if (!seenPool.has(k)) { seenPool.add(k); uniqPool.push(v); }
+      }
+      const distractors = uniqPool.slice(0, numChoices - 1);
+      if (!distractors.length) continue;
+      const ansIdx = (i * 3 + 1) % (distractors.length + 1);
+      const choices = [...distractors];
+      choices.splice(ansIdx, 0, correctVal);
+      const q = reverse
+        ? `Which term matches: "${card.back}"?`
+        : card.front.endsWith('?')
+          ? card.front
+          : `Which best describes "${card.front}"?`;
+      questions.push({ q, choices, answer: ansIdx, explain: `${card.front}: ${card.back}`.slice(0, 220) });
+    }
+  }
+
+  return { title, subject, summary, keyPoints, cards: finalCards, questions };
+}
+
+const RETRY_STATUSES = new Set([400, 404, 429, 500, 502, 503]);
 
 async function gemini(parts) {
-  const call = async model => {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
-      body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } }),
-    });
-    return { res, data: await res.json().catch(() => ({})) };
-  };
-  let { res, data } = await call(GEMINI_MODEL);
-  if (res.status === 404 && GEMINI_MODEL !== 'gemini-2.5-flash') ({ res, data } = await call('gemini-2.5-flash'));
-  if (!res.ok) throw httpErr(502, data?.error?.message ? `AI error: ${data.error.message}` : `AI error (HTTP ${res.status})`);
-  const txt = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-  try { return JSON.parse(txt.replace(/^\s*```(json)?/, '').replace(/```\s*$/, '').trim()); } catch { throw httpErr(502, 'The AI returned something unexpected. Please try again.'); }
+  const models = [...new Set([GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'].filter(Boolean))];
+  let lastErr = null;
+  let sawQuota = false;
+
+  for (const model of models) {
+    const is25 = /^gemini-2\.5/i.test(model);
+    const generationConfig = { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 4096 };
+    if (is25) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+
+    let res, data;
+    try {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
+        signal: AbortSignal.timeout(25000),
+      });
+      data = await res.json().catch(() => ({}));
+    } catch (e) {
+      const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
+      lastErr = httpErr(504, timedOut ? 'AI request timed out. Please try again.' : `AI network error: ${e.message}`);
+      continue;
+    }
+
+    if (!res.ok) {
+      const msg = data?.error?.message || `HTTP ${res.status}`;
+      const isQuota = res.status === 429 || /quota|rate.?limit|resource.?exhausted/i.test(msg);
+      if (isQuota) sawQuota = true;
+      lastErr = Object.assign(httpErr(502, `AI error: ${msg}`), { upstreamStatus: res.status, quota: isQuota });
+      if (RETRY_STATUSES.has(res.status)) continue;
+      throw lastErr;
+    }
+
+    const txt = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+    const parsed = extractJson(txt);
+    if (parsed) return parsed;
+    lastErr = httpErr(502, 'The AI returned something unexpected. Please try again.');
+  }
+
+  if (lastErr) {
+    if (sawQuota) lastErr.quota = true;
+    throw lastErr;
+  }
+  throw httpErr(502, 'The AI could not generate a study pack. Please try again.');
 }
+
 function mockPack(label) {
   const cards = [['Mitochondria', 'Organelle where cellular respiration makes ATP'], ['Glycolysis', 'First step; splits glucose in the cytoplasm'], ['Krebs cycle', 'Second step; happens in the mitochondrial matrix'], ['Electron transport chain', 'Final step; makes most ATP using oxygen'], ['ATP', 'Energy currency of the cell'], ['Aerobic', 'Requires oxygen'], ['Anaerobic', 'Does not require oxygen'], ['Fermentation', 'Anaerobic pathway regenerating NAD+']];
   return { title: 'Cellular Respiration', subject: 'Science', summary: `Study pack generated from “${String(label).slice(0, 60)}”. Cellular respiration converts glucose and oxygen into ATP, carbon dioxide, and water across three stages.`, keyPoints: ['Glycolysis occurs in the cytoplasm', 'Krebs cycle occurs in the matrix', 'ETC generates the most ATP', 'Oxygen is the final electron acceptor'], cards: cards.map(([front, back]) => ({ front, back })), questions: [{ q: 'Where does glycolysis occur?', choices: ['Cytoplasm', 'Nucleus', 'Mitochondrial matrix', 'Ribosome'], answer: 0, explain: 'Glycolysis occurs in the cytoplasm.' }, { q: 'Which stage produces the most ATP?', choices: ['Glycolysis', 'Krebs cycle', 'Electron transport chain', 'Fermentation'], answer: 2, explain: 'The ETC produces ~34 ATP.' }] };
 }
+
 async function generatePack(body) {
   const subjects = Array.isArray(body.subjects) && body.subjects.length ? body.subjects.slice(0, 20).map(String) : ['Science', 'Math', 'English', 'Social Studies', 'World Language', 'Other'];
-  const parts = [{ text: PACK_PROMPT(subjects) + (body.hint ? `\nNote: ${String(body.hint).slice(0, 300)}` : '') + (body.classes ? `\nStudent's classes: ${String(body.classes).slice(0, 600)}` : '') }];
+  const lockedSubject = body.lockedSubject ? String(body.lockedSubject).trim().slice(0, 80) : '';
+  let promptText = PACK_PROMPT(subjects, lockedSubject) + (body.hint ? `\nNote: ${String(body.hint).slice(0, 300)}` : '') + (body.classes ? `\nStudent's classes: ${String(body.classes).slice(0, 600)}` : '');
+  const parts = [{ text: promptText }];
   let label = '';
+  let extractedText = '';
+
   if (body.kind === 'youtube') {
     const url = String(body.url || '').trim();
-    if (!/^https?:\/\/(www\.|m\.)?(youtube\.com\/(watch\?v=|shorts\/|live\/)|youtu\.be\/)[\w-]{6,}/i.test(url)) throw httpErr(400, 'Please enter a valid YouTube link.');
-    parts.push({ fileData: { fileUri: url.replace('m.youtube.com', 'www.youtube.com') } }); label = url;
+    const vid = youtubeId(url);
+    if (!vid) throw httpErr(400, 'Please enter a valid YouTube link.');
+    const cleanUrl = `https://www.youtube.com/watch?v=${vid}`;
+    const yt = await fetchYouTubeContext(cleanUrl);
+    label = yt?.title || cleanUrl;
+    if (yt?.transcript && yt.transcript.length >= 120) {
+      extractedText = [yt.title, yt.description ? yt.description.slice(0, 1200) : '', yt.transcript].filter(Boolean).join('\n\n');
+      parts.push({ text: `YOUTUBE VIDEO: ${yt.title || cleanUrl}${yt.author ? ` by ${yt.author}` : ''}\n${yt.description ? `DESCRIPTION:\n${yt.description.slice(0, 1500)}\n` : ''}TRANSCRIPT:\n${yt.transcript.slice(0, 100000)}` });
+    } else {
+      if (yt?.title) parts[0].text += `\nVideo title: ${yt.title.slice(0, 200)}`;
+      parts.push({ fileData: { fileUri: cleanUrl } });
+    }
   } else if (body.kind === 'file') {
     const name = String(body.name || 'file'), ext = name.split('.').pop().toLowerCase(), mime = String(body.mime || '');
     const buf = Buffer.from(String(body.data || ''), 'base64'); label = name;
     if (!buf.length) throw httpErr(400, 'That file is empty.');
-    if (ext === 'docx' || ext === 'pptx') { const t = officeText(buf, ext); if (!t) throw httpErr(400, 'No readable text found in that file.'); parts.push({ text: `MATERIAL (${name}):\n${t.slice(0, 120000)}` }); }
-    else if (/^(txt|md|csv)$/.test(ext) || mime.startsWith('text/')) parts.push({ text: `MATERIAL (${name}):\n${buf.toString('utf8').slice(0, 120000)}` });
-    else if (/pdf|image\/|audio\/|video\//.test(mime) || /^(pdf|png|jpe?g|webp|heic|heif|mp3|wav|m4a|aac|ogg|mp4|mov|webm)$/.test(ext)) {
+    if (ext === 'docx' || ext === 'pptx') {
+      const t = officeText(buf, ext);
+      if (!t) throw httpErr(400, 'No readable text found in that file.');
+      extractedText = t;
+      parts.push({ text: `MATERIAL (${name}):\n${t.slice(0, 120000)}` });
+    } else if (/^(txt|md|csv)$/.test(ext) || mime.startsWith('text/')) {
+      const t = buf.toString('utf8').trim();
+      if (!t) throw httpErr(400, 'No readable text found in that file.');
+      extractedText = t;
+      parts.push({ text: `MATERIAL (${name}):\n${t.slice(0, 120000)}` });
+    } else if (/pdf|image\/|audio\/|video\//.test(mime) || /^(pdf|png|jpe?g|webp|heic|heif|mp3|wav|m4a|aac|ogg|mp4|mov|webm)$/.test(ext)) {
       const m = (mime && mime !== 'application/octet-stream') ? mime : ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' })[ext];
       parts.push({ inlineData: { mimeType: m, data: buf.toString('base64') } });
     } else throw httpErr(400, `Unsupported file type (.${ext}). Try PDF, Word, PowerPoint, photo, audio, or text.`);
   } else if (body.kind === 'text') {
     const t = String(body.text || '').trim(); if (t.length < 20) throw httpErr(400, 'Paste at least a few sentences.');
-    parts.push({ text: `MATERIAL:\n${t.slice(0, 120000)}` }); label = t.slice(0, 40);
+    extractedText = t;
+    parts.push({ text: `MATERIAL:\n${t.slice(0, 120000)}` }); label = body.hint || t.slice(0, 60);
   } else throw httpErr(400, 'Unknown source type.');
 
-  if (!GEMINI_KEY) { if (AI_MOCK) return { ...mockPack(label), mock: true }; throw httpErr(503, 'AI study packs need a GEMINI_API_KEY set on the server.'); }
-  const out = await gemini(parts);
+  if (!GEMINI_KEY) {
+    if (AI_MOCK) {
+      const mp = mockPack(label);
+      if (lockedSubject) mp.subject = lockedSubject;
+      return { ...mp, mock: true };
+    }
+    if (extractedText && extractedText.trim().length >= 20) {
+      return { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+    }
+    if (body.kind === 'youtube') {
+      throw httpErr(503, 'This video has no public captions, and AI video processing needs a GEMINI_API_KEY set on the server. Try a captioned video or paste notes.');
+    }
+    throw httpErr(503, 'PDF, image, audio, and video study packs need a GEMINI_API_KEY set on the server. Notes, text, Word (.docx), and PowerPoint (.pptx) files work automatically without one.');
+  }
+
+  let out;
+  try {
+    out = await gemini(parts);
+  } catch (e) {
+    if (extractedText && extractedText.trim().length >= 20 && (e.quota || e.upstreamStatus === 429 || /quota|rate.?limit|resource.?exhausted/i.test(e.message || ''))) {
+      return { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+    }
+    throw e;
+  }
+
   const cards = (out.cards || []).filter(c => c && c.front && c.back).slice(0, 60).map(c => ({ front: String(c.front).slice(0, 400), back: String(c.back).slice(0, 600) }));
   const questions = (out.questions || []).filter(q => q && q.q && Array.isArray(q.choices) && q.choices.length >= 2).slice(0, 30).map(q => ({ q: String(q.q), choices: q.choices.slice(0, 5).map(String), answer: Math.max(0, Math.min(q.choices.length - 1, Number(q.answer) || 0)), explain: String(q.explain || '') }));
-  if (cards.length < 3) throw httpErr(502, 'Couldn’t extract enough concepts from that source.');
-  return { title: String(out.title || 'Study Pack').slice(0, 80), subject: subjects.includes(out.subject) ? out.subject : subjects[subjects.length - 1], summary: String(out.summary || ''), keyPoints: (out.keyPoints || []).map(String).slice(0, 15), cards, questions };
+  if (cards.length < 3) {
+    if (extractedText && extractedText.trim().length >= 20) {
+      return { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+    }
+    throw httpErr(502, 'Couldn’t extract enough concepts from that source.');
+  }
+  return {
+    title: String(out.title || 'Study Pack').slice(0, 80),
+    subject: lockedSubject || (subjects.includes(out.subject) ? out.subject : subjects[subjects.length - 1]),
+    summary: String(out.summary || ''),
+    keyPoints: (out.keyPoints || []).map(String).slice(0, 15),
+    cards,
+    questions,
+  };
 }
 
 /* ---------------- Server routing ---------------- */
@@ -504,7 +1055,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/health') return json(res, 200, { ok: true });
-      if (url.pathname === '/api/config') return json(res, 200, { ai: !!GEMINI_KEY || AI_MOCK, canvasUrl: CANVAS });
+      if (url.pathname === '/api/config') return json(res, 200, { ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS });
       if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
 
       // Sign in with HAC -> auto-create/load DeetWiz Cloud Account + sync HAC & Canvas
@@ -570,7 +1121,12 @@ const server = http.createServer(async (req, res) => {
     if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     if (!fs.existsSync(file)) file = path.join(PUBLIC, 'index.html');
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(js|css|html)$/.test(file) ? 'no-cache' : 'public, max-age=86400' });
+    const ext = path.extname(file).toLowerCase();
+    const isSw = path.basename(file) === 'sw.js';
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Cache-Control': isSw || /\.(js|css|html|webmanifest)$/i.test(file) ? 'no-cache' : 'public, max-age=86400',
+    });
     fs.createReadStream(file).pipe(res);
   } catch (e) {
     if (!e.status) console.error('Server error:', e.message);
@@ -578,5 +1134,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-if (require.main === module) server.listen(PORT, () => console.log(`\n  DeetWiz running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'off'}\n`));
-module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, acctId };
+if (require.main === module) server.listen(PORT, () => console.log(`\n  DeetWiz running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}\n`));
+module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, MIME };

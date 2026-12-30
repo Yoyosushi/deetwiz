@@ -32,6 +32,9 @@ window.Ico = (() => {
     spark: () => s('<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>'),
     alert: () => s('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
     lock: () => s('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+    phone: () => s('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 18.5h3"/>'),
+    share: () => s('<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>'),
+    download: () => s('<path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>'),
   };
 })();
 
@@ -69,11 +72,12 @@ window.U = (() => {
       dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     return 1 - dp[m][n] / Math.max(m, n);
   }
-  const titleCase = s => String(s || '').toLowerCase().replace(/\b[\w']+/g, w => /^(ap|ib|ii|iii|iv|gt|dc|cte|pltw|us|ctec)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).replace(/\bAdv\b/, 'Advanced');
+  const titleCase = s => String(s || '').toLowerCase().replace(/\b[\w']+/g, w => /^(ap|ib|ii|iii|iv|gt|dc|cte|pltw|us|ctec|ab|bc|hl|sl|pe)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).replace(/\bAdv\b/, 'Advanced');
+  const cleanClassName = s => String(s || '').replace(/\s*(?:\b[sS][12]\s*)?@[A-Za-z0-9_-]+\s*$/g, '').replace(/\s+/g, ' ').trim();
   const firstName = full => { const s = String(full || '').trim(); const f = s.includes(',') ? s.split(',')[1].trim().split(/\s+/)[0] : (s.split(/\s+/)[0] || ''); return f ? titleCase(f) : ''; };
   const fullName = raw => { const s = String(raw || '').trim(); if (s.includes(',')) { const [l, f] = s.split(',').map(x => x.trim()); return titleCase(`${f} ${l}`.trim()); } return titleCase(s); };
   const schoolYear = (d = new Date()) => { const y = d.getFullYear(); return d.getMonth() >= 6 ? `${y}-${y + 1}` : `${y - 1}-${y}`; };
-  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, hashStr, normalize, similarity, titleCase, firstName, fullName, schoolYear };
+  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, schoolYear };
 })();
 
 /* ------------------- Cloud-backed DeetWiz Account Store ------------------- */
@@ -242,6 +246,47 @@ window.Book = (() => {
     const d = qData(cls, q); if (!d) return null;
     return d.avg ?? average(d).avg;
   }
+  function assignmentImpact(data, index) {
+    if (!data || !Array.isArray(data.assignments)) return null;
+    const target = data.assignments[index];
+    if (!target || target.dropped || target.score == null || target.score === '' || isNaN(target.score)) return null;
+    const avgWith = average(data).avg;
+    if (avgWith == null) return null;
+    const without = { ...data, assignments: data.assignments.filter((_, i) => i !== index) };
+    const avgWithout = average(without).avg;
+    if (avgWithout == null) return null;
+    const diff = U.round(avgWith - avgWithout, 1);
+    return Object.is(diff, -0) ? 0 : diff;
+  }
+  function latestImpact(cls, q) {
+    const data = qData(cls, q);
+    if (!data?.assignments?.length) return null;
+    const weightedCats = (data.categories || []).filter(c => c.weight > 0).map(c => c.name);
+    const catSet = weightedCats.length ? new Set(weightedCats) : null;
+    const graded = data.assignments
+      .map((a, i) => ({ a, i }))
+      .filter(({ a }) => !a.dropped && a.score != null && a.score !== '' && !isNaN(a.score));
+    if (graded.length < 2) return null;
+    const pool = catSet ? graded.filter(({ a }) => catSet.has(a.category)) : graded;
+    const list = (pool.length ? pool : graded).slice().sort((x, y) => {
+      const d = (y.a.date || '').localeCompare(x.a.date || '');
+      return d !== 0 ? d : (y.i - x.i);
+    });
+    for (const item of list) {
+      const delta = assignmentImpact(data, item.i);
+      if (delta != null) return { delta, name: item.a.name };
+    }
+    return null;
+  }
+  function gradeDelta(cls, q) {
+    const d = cls?.delta?.[q];
+    const at = cls?.deltaAt?.[q];
+    const fresh = !at || (Date.now() - at <= 7 * 864e5);
+    if (typeof d === 'number' && !isNaN(d) && Math.abs(d) >= 0.05 && fresh) {
+      return { delta: U.round(d, 1), label: 'since last sync' };
+    }
+    return latestImpact(cls, q);
+  }
   function semesterBreakdown(cls, sem) {
     const [a, b] = sem === 's1' ? ['q1', 'q2'] : ['q3', 'q4'];
     const qa = quarterGrade(cls, a), qb = quarterGrade(cls, b);
@@ -250,7 +295,7 @@ window.Book = (() => {
     return { a, b, qa: qa != null ? Math.round(qa) : null, qb: qb != null ? Math.round(qb) : null, grade: official ?? computed, official: official != null };
   }
   const semesterGrade = (cls, sem) => semesterBreakdown(cls, sem).grade;
-  return { QUARTERS, qIndex, currentQuarter, semOf, mainCategory, average, withOverlay, hasOverlay, qData, quarterGrade, semesterGrade, semesterBreakdown };
+  return { QUARTERS, qIndex, currentQuarter, semOf, mainCategory, average, withOverlay, hasOverlay, qData, quarterGrade, assignmentImpact, latestImpact, gradeDelta, classDelta: gradeDelta, semesterGrade, semesterBreakdown };
 })();
 
 /* ------------------------------ Goal Coach ------------------------------ */
@@ -410,14 +455,16 @@ window.UI = (() => {
     close();
     const wrap = document.createElement('div'); wrap.className = 'modal-wrap'; wrap.id = 'modal';
     wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close">✕</button>${html}</div>`;
-    wrap.addEventListener('mousedown', e => { if (e.target === wrap || e.target.closest('[data-close]')) { close(); onClose?.(); } });
+    let downOnBackdrop = false;
+    wrap.addEventListener('pointerdown', e => { downOnBackdrop = e.target === wrap; });
+    wrap.addEventListener('click', e => { if ((downOnBackdrop && e.target === wrap) || e.target.closest('[data-close]')) { close(); onClose?.(); } });
     document.body.appendChild(wrap); document.body.classList.add('modal-open');
     requestAnimationFrame(() => wrap.classList.add('show'));
-    setTimeout(() => wrap.querySelector('input:not([type=checkbox]),select,textarea')?.focus(), 60);
+    setTimeout(() => wrap.querySelector('input:not([type=checkbox]):not([type=file]),select,textarea')?.focus(), 60);
     return wrap.querySelector('.modal');
   }
   function close() { document.getElementById('modal')?.remove(); document.body.classList.remove('modal-open'); }
-  function ring(pct, size = 112, stroke = 9, color = 'var(--blue)', inner = '') {
+  function ring(pct, size = 112, stroke = 9, color = 'var(--accent)', inner = '') {
     const r = (size - stroke) / 2, C = 2 * Math.PI * r, off = C * (1 - U.clamp(pct || 0, 0, 100) / 100);
     return `<div class="ring" style="--size:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="var(--ring-track)" stroke-width="${stroke}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${color}" stroke-width="${stroke}" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/></svg><div class="ring-inner">${inner}</div></div>`;
   }
@@ -434,7 +481,7 @@ window.UI = (() => {
       return `<circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.bg}" stroke-width="${sw}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.c}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>`;
     }).join('')}</svg>`;
   }
-  const bar = (pct, color = 'var(--blue)') => `<div class="bar"><div class="bar-fill" style="width:${U.clamp(pct || 0, 0, 100)}%;background:${color}"></div></div>`;
+  const bar = (pct, color = 'var(--accent)') => `<div class="bar"><div class="bar-fill" style="width:${U.clamp(pct || 0, 0, 100)}%;background:${color}"></div></div>`;
   const empty = (icon, title, sub, btn = '') => `<div class="empty"><div class="empty-icon">${icon}</div><h3>${title}</h3><p>${sub}</p>${btn}</div>`;
   function sparkline(values, w = 260, h = 52, color = 'var(--green)') {
     const v = values.filter(x => x != null); if (v.length < 2) return '';
