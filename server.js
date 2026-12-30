@@ -76,30 +76,38 @@ function accountPath(id) { fs.mkdirSync(DATA_DIR, { recursive: true }); return p
    Zero npm dependencies — falls back transparently to local encrypted files. */
 const UPSTASH_HASH = 'deetwiz:accounts';
 async function upstashCmd(args) {
-  const r = await fetch(UPSTASH_URL, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(args),
-  });
-  if (!r.ok) throw new Error(`Upstash HTTP ${r.status}`);
-  const d = await r.json();
-  if (d.error) throw new Error(d.error);
-  return d.result;
+  const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch(UPSTASH_URL, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args),
+    });
+    if (!r.ok) throw new Error(`Upstash HTTP ${r.status}`);
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    return d.result;
+  } finally { clearTimeout(to); }
 }
 async function supaReq(ep, opts = {}) {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/${ep}`, {
-    ...opts,
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${SUPABASE_KEY}`,
-      'Content-Type': 'application/json',
-      ...(opts.headers || {}),
-    },
-  });
-  if (!r.ok) throw new Error(`Supabase HTTP ${r.status}`);
-  if (r.status === 204) return null;
-  const txt = await r.text();
-  return txt ? JSON.parse(txt) : null;
+  const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/${ep}`, {
+      ...opts,
+      signal: ctrl.signal,
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json',
+        ...(opts.headers || {}),
+      },
+    });
+    if (!r.ok) throw new Error(`Supabase HTTP ${r.status}`);
+    if (r.status === 204) return null;
+    const txt = await r.text();
+    return txt ? JSON.parse(txt) : null;
+  } finally { clearTimeout(to); }
 }
 
 function loadAccountLocal(id) {

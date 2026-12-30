@@ -231,10 +231,12 @@ window.Store = (() => {
   async function pushCloud() {
     if (!state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
     const snapId = state.auth.accountId, snapTok = state.auth.token, snapPayload = cloudPayload();
+    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 12000);
     try {
-      const r = await fetch('/api/account/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: snapTok, state: snapPayload }) });
+      const r = await fetch('/api/account/save', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: snapTok, state: snapPayload }) });
       if (r.ok && state?.auth?.accountId === snapId) { const d = await r.json(); state.auth.cloudSavedAt = d.savedAt; saveLocal(); return true; }
     } catch { }
+    finally { clearTimeout(to); }
     return false;
   }
   function mergeCardSrs(localCards = [], cloudCards = []) {
@@ -385,8 +387,9 @@ window.Store = (() => {
     if (pulling || !state?.auth?.token || !state?.profile?.onboarded || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
     const snapId = state.auth.accountId, snapTok = state.auth.token;
     pulling = true;
+    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 12000);
     try {
-      const r = await fetch('/api/account/pull', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: snapTok }) });
+      const r = await fetch('/api/account/pull', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: snapTok }) });
       if (!r.ok || state?.auth?.accountId !== snapId) return false;
       const d = await r.json();
       if (!d.exists || !d.account) {
@@ -402,7 +405,7 @@ window.Store = (() => {
       }
       return changed;
     } catch { return false; }
-    finally { pulling = false; }
+    finally { clearTimeout(to); pulling = false; }
   }
   function startFreshForAccount(accountId, user, token) {
     cancelTimers();
@@ -808,17 +811,20 @@ window.UI = (() => {
   }
   let modalLocked = false;
   function modal(html, { wide = false, locked = false, onClose } = {}) {
-    close(true);
+    document.querySelectorAll('#modal, #modal-closing').forEach(x => x.remove());
     modalLocked = !!locked;
     const wrap = document.createElement('div'); wrap.className = 'modal-wrap'; wrap.id = 'modal';
     wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close" ${modalLocked ? 'hidden' : ''}>✕</button>${html}</div>`;
-    wrap.addEventListener('mousedown', e => {
+    let downOnBackdrop = false;
+    wrap.addEventListener('pointerdown', e => { downOnBackdrop = (e.target === wrap); });
+    wrap.addEventListener('click', e => {
       if (modalLocked) return;
-      if (e.target === wrap || e.target.closest('[data-close]')) { close(true); onClose?.(); }
+      if ((e.target === wrap && downOnBackdrop) || e.target.closest('[data-close]')) { close(false); onClose?.(); }
+      downOnBackdrop = false;
     });
     document.body.appendChild(wrap); document.body.classList.add('modal-open');
     requestAnimationFrame(() => wrap.classList.add('show'));
-    setTimeout(() => wrap.querySelector('input:not([type=checkbox]),select,textarea')?.focus(), 60);
+    setTimeout(() => { if (wrap.isConnected) wrap.querySelector('input:not([type=checkbox]),select,textarea')?.focus(); }, 60);
     const el = wrap.querySelector('.modal');
     el._unlock = () => {
       modalLocked = false;
@@ -833,6 +839,7 @@ window.UI = (() => {
     modalLocked = false;
     const wrap = document.getElementById('modal');
     if (wrap) {
+      wrap.style.pointerEvents = 'none';
       if (force) wrap.remove();
       else {
         wrap.id = 'modal-closing';
@@ -840,6 +847,7 @@ window.UI = (() => {
         setTimeout(() => wrap.remove(), 210);
       }
     }
+    if (force) document.querySelectorAll('#modal-closing').forEach(x => x.remove());
     document.body.classList.remove('modal-open');
     return true;
   }
@@ -960,18 +968,19 @@ window.Game = (() => {
 })();
 
 /* ------------------- Silky 120fps GPU Liquid Glass Engine -------------------
-   - Desktop Mouse: Pure GPU translate3d() inertial glint + gentle Apple TV tilt
-     (ZERO radial-gradient repaint, ZERO lag!)
-   - Mobile Touch: Crisp self-cleaning 420ms Liquid Glass ripple on tap
+   - Desktop Mouse: Pure GPU translate3d() inertial glint (ZERO transform
+     transition fighting, ZERO gradient repaint, locked 120fps!)
+   - Mobile Touch: Crisp self-cleaning 440ms Liquid Glass ripple on tap
      (NEVER sticks after tapping!)
    - Sliding Elastic Glass Lens (.lg-lens) on #tabbar & .segmented controls
+     (remembers previous tab geometry across App.refresh() for seamless glides!)
    --------------------------------------------------------------------------- */
 window.LiquidGlass = (() => {
   const MOUSE_TARGETS = '.card, .btn, .icon-btn, .pill-btn, .avatar-btn, .mc-opt, .tile';
-  const TILT_TARGETS = 'a.metric, .class-tile, .folder-card';
   const TOUCH_TARGETS = '.card, .btn, .icon-btn, .pill-btn, .avatar-btn, .list-row, .mc-opt, .tile, .c-day';
   let initialized = false;
   let activeEl = null, activeOrb = null, tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
+  const segCache = new Map();
 
   function ensureOrb(el) {
     let orb = el.querySelector(':scope > .lg-glint');
@@ -985,9 +994,9 @@ window.LiquidGlass = (() => {
   }
 
   function tick() {
-    if (!activeEl || !activeOrb) { raf = 0; return; }
-    cx += (tx - cx) * 0.24;
-    cy += (ty - cy) * 0.24;
+    if (!activeEl || !activeOrb || !activeEl.isConnected) { activeEl = null; activeOrb = null; raf = 0; return; }
+    cx += (tx - cx) * 0.28;
+    cy += (ty - cy) * 0.28;
     activeOrb.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
     if (Math.abs(tx - cx) > 0.35 || Math.abs(ty - cy) > 0.35) {
       raf = requestAnimationFrame(tick);
@@ -998,14 +1007,12 @@ window.LiquidGlass = (() => {
 
   function clearMouseGlint() {
     if (activeOrb) activeOrb.style.opacity = '0';
-    if (activeEl && activeEl.matches?.(TILT_TARGETS)) {
-      activeEl.style.transform = '';
-    }
     activeEl = null; activeOrb = null;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
   }
 
   function spawnTouchRipple(el, clientX, clientY) {
+    if (!el || !el.isConnected) return;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const x = clientX - r.left, y = clientY - r.top;
@@ -1021,20 +1028,41 @@ window.LiquidGlass = (() => {
     setTimeout(() => rip.remove(), 460);
   }
 
-  function positionLens(container, instant = false) {
+  function snapshotLenses(scopeKey = '') {
+    if (typeof document === 'undefined' || !scopeKey) return;
+    document.querySelectorAll('#view .segmented').forEach((seg, idx) => {
+      const act = seg.querySelector('.active');
+      if (!act || !act.offsetWidth || !act.offsetHeight) return;
+      segCache.set(`${scopeKey}:${idx}`, { x: act.offsetLeft, y: act.offsetTop, w: act.offsetWidth, h: act.offsetHeight });
+    });
+  }
+
+  function positionLens(container, instant = false, cacheKey = '') {
     if (!container) return;
     const active = container.querySelector('.active');
     let lens = container.querySelector(':scope > .lg-lens');
     if (!active) { if (lens) lens.style.opacity = '0'; return; }
+    const x = active.offsetLeft, y = active.offsetTop, w = active.offsetWidth, h = active.offsetHeight;
+    if (!w || !h) return;
+    const cached = (!lens && !instant && cacheKey) ? segCache.get(cacheKey) : null;
     if (!lens) {
       lens = document.createElement('span');
       lens.className = 'lg-lens';
       lens.setAttribute('aria-hidden', 'true');
       container.prepend(lens);
-      instant = true;
+      if (cached && Math.abs(cached.x - x) > 2) {
+        lens.classList.add('no-anim');
+        lens.style.opacity = '1';
+        lens.style.width = `${cached.w}px`;
+        lens.style.height = `${cached.h}px`;
+        lens.style.transform = `translate3d(${cached.x}px, ${cached.y}px, 0)`;
+        lens.dataset.x = String(cached.x);
+        void lens.offsetWidth;
+        lens.classList.remove('no-anim');
+      } else {
+        instant = true;
+      }
     }
-    const x = active.offsetLeft, y = active.offsetTop, w = active.offsetWidth, h = active.offsetHeight;
-    if (!w || !h) return;
     const prevX = Number(lens.dataset.x);
     const moved = !instant && !isNaN(prevX) && Math.abs(prevX - x) > 2;
     if (instant) lens.classList.add('no-anim');
@@ -1043,6 +1071,7 @@ window.LiquidGlass = (() => {
     lens.style.height = `${h}px`;
     lens.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     lens.dataset.x = String(x);
+    if (cacheKey) segCache.set(cacheKey, { x, y, w, h });
     if (instant) { void lens.offsetWidth; lens.classList.remove('no-anim'); }
     else if (moved) {
       lens.classList.remove('lg-morph');
@@ -1051,11 +1080,16 @@ window.LiquidGlass = (() => {
     }
   }
 
-  function syncLenses(instant = false) {
+  function syncLenses(instant = false, scopeKey = '') {
     if (typeof document === 'undefined') return;
     requestAnimationFrame(() => {
       positionLens(document.getElementById('tabbar'), instant);
-      document.querySelectorAll('.segmented').forEach(seg => positionLens(seg, instant));
+      const viewSegs = [...document.querySelectorAll('#view .segmented')];
+      document.querySelectorAll('.segmented').forEach(seg => {
+        const idx = viewSegs.indexOf(seg);
+        const key = (scopeKey && idx >= 0) ? `${scopeKey}:${idx}` : '';
+        positionLens(seg, instant, key);
+      });
     });
   }
 
@@ -1065,7 +1099,7 @@ window.LiquidGlass = (() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
 
-    // Desktop fine-pointer GPU specular glint + subtle Apple TV 3D micro-tilt
+    // Desktop fine-pointer pure GPU specular glint (zero transform transition fighting!)
     document.addEventListener('pointermove', e => {
       if (e.pointerType !== 'mouse') return;
       const el = e.target?.closest?.(MOUSE_TARGETS);
@@ -1084,14 +1118,11 @@ window.LiquidGlass = (() => {
       tx = e.clientX - r.left - 130;
       ty = e.clientY - r.top - 130;
       if (!raf) raf = requestAnimationFrame(tick);
-      if (el.matches(TILT_TARGETS)) {
-        const nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
-        const ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
-        el.style.transform = `perspective(700px) rotateX(${(-ny * 2.2).toFixed(2)}deg) rotateY(${(nx * 2.2).toFixed(2)}deg) translateY(-2px)`;
-      }
     }, { passive: true });
 
     document.addEventListener('pointerleave', clearMouseGlint, { passive: true });
+    addEventListener('blur', clearMouseGlint, { passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clearMouseGlint(); });
     addEventListener('scroll', () => { if (activeEl) clearMouseGlint(); }, { passive: true });
 
     // Mobile & Desktop tactile press ripple (self-cleans in 460ms — NEVER sticks!)
@@ -1127,5 +1158,5 @@ window.LiquidGlass = (() => {
     setTimeout(() => host.remove(), 650);
   }
 
-  return { init, syncLenses, positionLens, sparkle };
+  return { init, snapshotLenses, syncLenses, positionLens, sparkle };
 })();

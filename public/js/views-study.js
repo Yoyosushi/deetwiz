@@ -627,8 +627,12 @@ Views.calendar = {
   render(params) {
     const today = U.dateKey();
     if (params?.[0] === 'absence' && params?.[1] && /^\d{4}-\d{2}-\d{2}$/.test(params[1])) {
-      this.selected = params[1];
-      const d = U.parseDate(params[1]); this.month = { y: d.getFullYear(), m: d.getMonth() };
+      if (this._lastAbsenceParam !== params[1]) {
+        this.selected = params[1];
+        const d = U.parseDate(params[1]); this.month = { y: d.getFullYear(), m: d.getMonth() };
+      }
+    } else {
+      this._lastAbsenceParam = null;
     }
     const sel = this.selected || today; this.selected = sel;
     const m = this.month || (() => { const d = U.parseDate(sel); return { y: d.getFullYear(), m: d.getMonth() }; })(); this.month = m;
@@ -804,7 +808,8 @@ Views.calendar = {
   },
   bind(root, params) {
     const s = Store.s;
-    if (params?.[0] === 'absence' && params?.[1]) {
+    if (params?.[0] === 'absence' && params?.[1] && this._lastAbsenceParam !== params[1]) {
+      this._lastAbsenceParam = params[1];
       setTimeout(() => this.reportAbsenceModal(params[1]), 50);
     }
     UI.delegate(root, {

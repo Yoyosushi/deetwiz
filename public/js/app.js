@@ -47,7 +47,7 @@ window.App = (() => {
     lastKey = '';
     if (Views.grades) { Views.grades.q = null; Views.grades.tab = 'asg'; Views.grades.whatIf = false; }
     if (Views.gpa) { Views.gpa.tab = 'overview'; Views.gpa.compareActual = false; }
-    if (Views.calendar) { Views.calendar.month = null; Views.calendar.selected = null; }
+    if (Views.calendar) { Views.calendar.month = null; Views.calendar.selected = null; Views.calendar._lastAbsenceParam = null; }
     if (Views.study?.cleanup) Views.study.cleanup();
   }
 
@@ -84,12 +84,15 @@ window.App = (() => {
     document.getElementById('pageTitle').textContent = r.label;
     document.title = `${r.label} — DeetWiz`;
     document.querySelectorAll('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === current));
+    const scopeKey = `${current}/${params[0] || ''}`;
+    if (!animate) window.LiquidGlass?.snapshotLenses(scopeKey);
+    view.classList.remove('enter');
     prevView = current;
     try { view.innerHTML = Views[current].render(params); Views[current].bind?.(view, params); }
     catch (e) { console.error(e); view.innerHTML = `<div class="card"><h3>Unable to display this view</h3><p class="muted">${U.esc(e.message)}</p></div>`; }
-    if (animate) { view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter'); }
+    if (animate) { void view.offsetWidth; view.classList.add('enter'); }
     updateChrome();
-    window.LiquidGlass?.syncLenses(false);
+    window.LiquidGlass?.syncLenses(false, scopeKey);
   }
   function refresh() {
     const view = document.getElementById('view');
@@ -296,12 +299,25 @@ window.App = (() => {
 
   /* ---------------- Auth, Multi-User Switching & Sync API ---------------- */
   let syncing = false;
-  async function api(path, body, { signal } = {}) {
+  async function api(path, body, { signal, timeoutMs } = {}) {
+    const ms = timeoutMs || (path.includes('/study/generate') ? 95000 : 35000);
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const to = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
+    const onCallerAbort = () => ctrl.abort();
+    if (signal) {
+      if (signal.aborted) { clearTimeout(to); throw new DOMException('Aborted', 'AbortError'); }
+      signal.addEventListener('abort', onCallerAbort, { once: true });
+    }
     let res;
-    try { res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal }); }
+    try { res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal }); }
     catch (err) {
+      if (timedOut) throw new Error('Request timed out — HAC or the server took too long. Please try again.');
       if (err?.name === 'AbortError') throw err;
       throw new Error('Unable to connect to DeetWiz. Check your connection.');
+    } finally {
+      clearTimeout(to);
+      if (signal) signal.removeEventListener('abort', onCallerAbort);
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || `Error ${res.status}`), { relogin: data.relogin, status: res.status });
@@ -794,33 +810,29 @@ window.App = (() => {
   function setupMobileAppGuards() {
     ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
     document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
-    let lastTap = 0;
-    document.addEventListener('touchend', e => {
-      const now = Date.now();
-      if (now - lastTap <= 280 && !e.target.closest('input,textarea,select,[contenteditable]')) e.preventDefault();
-      lastTap = now;
-    }, { passive: false });
 
-    // Apple-style gentle Pull-to-Sync on mobile when scrolled to top
-    let startY = null, pulling = false;
+    // Apple-style gentle Pull-to-Sync on mobile when scrolled to top (ignores horizontal swipes & modals)
+    let startY = null, startX = null, pulling = false;
     const pill = document.getElementById('pullSync');
     document.addEventListener('touchstart', e => {
-      if (scrollY <= 0 && e.touches.length === 1 && !document.body.classList.contains('modal-open') && Store.s?.auth?.token) {
-        startY = e.touches[0].clientY; pulling = false;
-      } else startY = null;
+      if (scrollY <= 0 && e.touches.length === 1 && !document.body.classList.contains('modal-open') && Store.s?.auth?.token && !e.target.closest('.modal,.flipper,.table-wrap,.segmented')) {
+        startY = e.touches[0].clientY; startX = e.touches[0].clientX; pulling = false;
+      } else { startY = null; startX = null; }
     }, { passive: true });
     document.addEventListener('touchmove', e => {
       if (startY == null) return;
       const dy = e.touches[0].clientY - startY;
-      if (dy > 24 && scrollY <= 0) {
-        pulling = dy > 72;
+      const dx = Math.abs(e.touches[0].clientX - startX);
+      if (dx > 20 && dx > dy * 0.7) { startY = null; pulling = false; if (pill) pill.classList.remove('show'); return; }
+      if (dy > 28 && scrollY <= 0) {
+        pulling = dy > 76;
         if (pill) { pill.classList.add('show'); pill.textContent = pulling ? 'Release to sync HAC & Canvas' : 'Pull down to sync…'; }
       } else if (pill && dy <= 10) pill.classList.remove('show');
     }, { passive: true });
     document.addEventListener('touchend', () => {
       if (pill) pill.classList.remove('show');
       if (pulling && !syncing) sync();
-      startY = null; pulling = false;
+      startY = null; startX = null; pulling = false;
     }, { passive: true });
   }
 
@@ -854,7 +866,11 @@ window.App = (() => {
         }
       } catch { }
     };
-    // Attempt immediate auto-prompt where supported; on iOS Safari PWA, iOS requires first tap gesture
+    // iOS Safari PWA strictly requires a click gesture (never bare load or pointerdown)
+    if (isIOS()) {
+      document.addEventListener('click', trigger, { once: true, capture: true });
+      return;
+    }
     try {
       const p = Notification.requestPermission();
       if (p && typeof p.then === 'function') {
@@ -863,12 +879,12 @@ window.App = (() => {
             try { localStorage.setItem('deetwiz-notif-auto-asked', '1'); } catch { }
             Store.s.settings.notifications = true; Store.save(); Notif.evaluate(); updateChrome();
           } else if (res === 'default') {
-            document.addEventListener('pointerdown', trigger, { once: true, capture: true });
+            document.addEventListener('click', trigger, { once: true, capture: true });
           }
-        }).catch(() => document.addEventListener('pointerdown', trigger, { once: true, capture: true }));
+        }).catch(() => document.addEventListener('click', trigger, { once: true, capture: true }));
       }
     } catch {
-      document.addEventListener('pointerdown', trigger, { once: true, capture: true });
+      document.addEventListener('click', trigger, { once: true, capture: true });
     }
   }
 
