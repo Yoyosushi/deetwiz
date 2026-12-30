@@ -90,7 +90,7 @@ window.App = (() => {
     prevView = current;
     try { view.innerHTML = Views[current].render(params); Views[current].bind?.(view, params); }
     catch (e) { console.error(e); view.innerHTML = `<div class="card"><h3>Unable to display this view</h3><p class="muted">${U.esc(e.message)}</p></div>`; }
-    if (animate) { void view.offsetWidth; view.classList.add('enter'); }
+    if (animate) { void view.offsetWidth; view.classList.add('enter'); window.LiquidGlass?.animateEntry(view); }
     updateChrome();
     window.LiquidGlass?.syncLenses(false, scopeKey);
   }
@@ -132,6 +132,8 @@ window.App = (() => {
     const a = Store.s.profile.appearance || 'auto';
     const dark = a === 'dark' || (a === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const hr = new Date().getHours();
+    document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
     const col = dark ? '#000000' : '#f4f4f6';
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
   }
@@ -511,10 +513,10 @@ window.App = (() => {
             <div class="app-icon"><img src="logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
           </div>
           <h1>DeetWiz</h1>
-          <p class="eyebrow wiz-eyebrow" style="margin:4px auto 6px;justify-content:center"><span class="wiz-glyph" aria-hidden="true">✦</span> For Frisco ISD</p>
-          <p class="muted">Grades, Canvas, FISD GPA, Attendance & Smart Study — all in one place.</p>
+          <p class="eyebrow" style="margin:4px auto 6px">For Frisco ISD</p>
+          <p class="muted">Grades, Canvas, FISD GPA, Attendance & Study — built for Frisco ISD students.</p>
         </div>
-        <form class="card gate-card hero-magic" id="hacForm">
+        <form class="card gate-card hero-living" id="hacForm">
           <div class="gate-field">
             <label for="hac-u">FISD Student ID</label>
             <input id="hac-u" name="u" placeholder="e.g. 123456" autocomplete="username" inputmode="text" required autofocus />

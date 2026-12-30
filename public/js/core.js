@@ -1019,7 +1019,7 @@ window.UI = (() => {
   }
   function ring(pct, size = 112, stroke = 9, color = 'var(--blue)', inner = '') {
     const r = (size - stroke) / 2, C = 2 * Math.PI * r, off = C * (1 - U.clamp(pct || 0, 0, 100) / 100);
-    return `<div class="ring" style="--size:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="var(--ring-track)" stroke-width="${stroke}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${color}" stroke-width="${stroke}" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/></svg><div class="ring-inner">${inner}</div></div>`;
+    return `<div class="ring" style="--size:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="var(--ring-track)" stroke-width="${stroke}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${color}" stroke-width="${stroke}" fill="none" stroke-linecap="round" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" data-full="${C.toFixed(2)}" data-target="${off.toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/></svg><div class="ring-inner">${inner}</div></div>`;
   }
   function activityRings(p1, p2, p3, size = 128) {
     const sw = 11, gap = 3;
@@ -1028,11 +1028,12 @@ window.UI = (() => {
       { p: p2, r: size / 2 - sw * 1.5 - gap - 2, c: 'var(--ring-goals)', bg: 'var(--ring-goals-bg)' },
       { p: p3, r: size / 2 - sw * 2.5 - gap * 2 - 2, c: 'var(--ring-move)', bg: 'var(--ring-move-bg)' },
     ];
-    return `<svg class="act-rings" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${rings.map(x => {
+    return `<svg class="act-rings" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${rings.map((x, idx) => {
       const C = 2 * Math.PI * x.r, off = C * (1 - U.clamp(x.p || 0, 2, 100) / 100);
-      return `<circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.bg}" stroke-width="${sw}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.c}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>`;
+      return `<circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.bg}" stroke-width="${sw}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.c}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" data-full="${C.toFixed(2)}" data-target="${off.toFixed(2)}" data-ring-i="${idx}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>`;
     }).join('')}</svg>`;
   }
+  const appIcon = (icoKey, tone = 'blue', size = '') => `<span class="ios-ico ios-${tone}${size ? ` ${size}` : ''}" aria-hidden="true">${Ico[icoKey] ? Ico[icoKey]() : ''}</span>`;
   const bar = (pct, color = 'var(--blue)') => `<div class="bar"><div class="bar-fill" style="width:${U.clamp(pct || 0, 0, 100)}%;background:${color}"></div></div>`;
   const empty = (icon, title, sub, btn = '') => `<div class="empty"><div class="empty-icon">${icon}</div><h3>${title}</h3><p>${sub}</p>${btn}</div>`;
   function sparkline(values, w = 260, h = 52, color = 'var(--green)') {
@@ -1040,7 +1041,7 @@ window.UI = (() => {
     const min = Math.min(...v) - 0.05, max = Math.max(...v) + 0.05, y = val => h - ((val - min) / (max - min || 1)) * h;
     return `<svg class="spark" viewBox="-2 -4 ${w + 4} ${h + 8}" preserveAspectRatio="none"><polyline points="${v.map((val, i) => `${(i / (v.length - 1)) * w},${y(val)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
   }
-  return { toast, modal, close, isLocked, confirm: confirmSheet, prompt: promptSheet, ring, activityRings, bar, empty, sparkline };
+  return { toast, modal, close, isLocked, confirm: confirmSheet, prompt: promptSheet, ring, activityRings, appIcon, bar, empty, sparkline };
 })();
 
 /* ------------------- Apple Activity Rings & Quiet Streaks ------------------- */
@@ -1283,15 +1284,52 @@ window.LiquidGlass = (() => {
       if (r.width || r.height) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
     }
     const host = document.createElement('div');
-    host.className = 'wiz-burst';
+    host.className = 'apple-burst';
     host.setAttribute('aria-hidden', 'true');
     host.style.left = `${cx}px`;
     host.style.top = `${cy}px`;
-    const dirs = [[-26, -24], [24, -26], [-32, 6], [30, 8], [-14, 28], [18, 26]];
-    host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;animation-delay:${i * 22}ms">✦</i>`).join('');
+    const cols = ['#30d158', '#0a84ff', '#ff9f0a', '#bf5af2', '#ff375f', '#64d2ff'];
+    const dirs = [[-28, -22], [26, -24], [-34, 6], [32, 8], [-16, 28], [20, 26], [0, -34], [-22, -30]];
+    host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 18}ms"></i>`).join('');
     document.body.appendChild(host);
-    setTimeout(() => host.remove(), 650);
+    setTimeout(() => host.remove(), 680);
   }
 
-  return { init, snapshotLenses, syncLenses, positionLens, sparkle };
+  /** Authentic Apple Fitness SVG ring draw-in & smooth numeric roll on view navigation */
+  function animateEntry(root) {
+    if (!root || typeof document === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rings = [...root.querySelectorAll('.ring-fg[data-full]')];
+    if (rings.length) {
+      rings.forEach(el => {
+        el.style.transition = 'none';
+        el.style.strokeDashoffset = el.dataset.full;
+      });
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        rings.forEach((el, idx) => {
+          const delay = Number(el.dataset.ringI ?? idx) * 75;
+          el.style.transition = `stroke-dashoffset 0.82s cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms`;
+          el.style.strokeDashoffset = el.dataset.target;
+        });
+      }));
+    }
+    root.querySelectorAll('[data-count]').forEach(el => {
+      const target = Number(el.dataset.count);
+      const dec = Number(el.dataset.dec || 0);
+      const suffix = el.dataset.suffix || '';
+      if (isNaN(target) || target === 0) return;
+      const start = target * 0.72, dur = 420, t0 = performance.now();
+      const step = now => {
+        if (!el.isConnected) return;
+        const p = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const val = start + (target - start) * eased;
+        el.textContent = (dec > 0 ? val.toFixed(dec) : String(Math.round(val))) + suffix;
+        if (p < 1) requestAnimationFrame(step);
+        else el.textContent = (dec > 0 ? target.toFixed(dec) : String(target)) + suffix;
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  return { init, snapshotLenses, syncLenses, positionLens, sparkle, animateEntry };
 })();

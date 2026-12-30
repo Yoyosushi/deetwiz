@@ -383,11 +383,34 @@
       });
     }
 
+    async function openCloudDiagnostics() {
+      const { wrap, close } = openSheet(`<h2>Cloud Storage & Recovery</h2><p class="muted small">Scanning your cloud database for all accounts, archive backups, and daily snapshots…</p><div id="diagBody" style="margin:14px 0"></div><button type="button" class="btn btn-secondary btn-block" id="diagDone">Close</button>`);
+      wrap.querySelector('#diagDone').onclick = close;
+      try {
+        const d = await api('/api/admin/diagnostics', { adminToken });
+        wrap.querySelector('#diagBody').innerHTML = `
+          <div class="inset-list" style="margin-bottom:12px">
+            <div class="list-row"><span class="muted">Backend</span><span class="grow"></span><span class="tag ${d.storageMode !== 'local' && d.verified ? 'tag-good' : 'tag-warn'}">${esc(d.storageMode.toUpperCase())}${d.verified ? ' · Verified' : ' · Error'}</span></div>
+            <div class="list-row"><span class="muted">Primary Accounts</span><span class="grow"></span><b>${d.primaryAccounts}</b></div>
+            <div class="list-row"><span class="muted">Archive Mirror</span><span class="grow"></span><b>${d.archiveAccounts}</b></div>
+            <div class="list-row"><span class="muted">Unreadable (Wrong Secret)</span><span class="grow"></span><b class="${d.unreadableAccounts ? 'danger' : 'good'}">${d.unreadableAccounts}</b></div>
+            <div class="list-row"><span class="muted">Snapshots Merged</span><span class="grow"></span><b class="good">${d.recoveredSnapshots}</b></div>
+            <div class="list-row"><span class="muted">TOKEN_SECRET Set</span><span class="grow"></span><span class="tag ${d.hasTokenSecretEnv ? 'tag-good' : 'tag-warn'}">${d.hasTokenSecretEnv ? 'Yes (Fixed)' : 'Not in Env!'}</span></div>
+          </div>
+          ${d.error ? `<div class="adm-note bad" style="margin-bottom:10px">${esc(d.error)}</div>` : ''}
+          ${d.keys?.length ? `<h4 style="margin-bottom:6px">Cloud Keys Found (${d.keys.length})</h4><div class="adm-school-pills">${d.keys.map(k => `<code class="tag">${esc(k)}</code>`).join('')}</div>` : '<p class="muted small">No cloud keys found yet — data is currently stored locally or no cloud records exist yet.</p>'}`;
+        await loadDb({ silent: true });
+      } catch (ex) {
+        wrap.querySelector('#diagBody').innerHTML = `<div class="adm-note bad">${esc(ex.message)}</div>`;
+      }
+    }
+
     function openToolsSheet() {
       const { wrap, close } = openSheet(`
         <h2>Admin Tools</h2>
-        <p class="muted small">Export backups, restore historical stats, install on your phone, or change appearance.</p>
+        <p class="muted small">Inspect cloud data, recover daily snapshots, export backups, or install on your phone.</p>
         <div class="inset-list" style="margin:12px 0 14px">
+          <button type="button" class="list-row" id="tDiag" style="width:100%;text-align:left"><span class="grow"><b>Scan & Recover Cloud Data</b><small class="muted block">Verify Upstash keys, archive mirror & merge snapshots</small></span><span class="tag tag-good">Scan</span></button>
           <button type="button" class="list-row" id="tInstall" style="width:100%;text-align:left"><span class="grow"><b>Install DW Admin on Phone</b><small class="muted block">Add as a standalone Home Screen app</small></span><span class="tag tag-app">PWA</span></button>
           <button type="button" class="list-row" id="tCsv" style="width:100%;text-align:left"><span class="grow"><b>Export Users CSV</b><small class="muted block">Spreadsheet of all filtered student accounts</small></span><span class="tag">CSV</span></button>
           <button type="button" class="list-row" id="tJson" style="width:100%;text-align:left"><span class="grow"><b>Export Full Analytics Backup</b><small class="muted block">Day-1 analytics + accounts JSON snapshot</small></span><span class="tag">JSON</span></button>
@@ -399,6 +422,7 @@
           <button type="button" class="btn btn-danger btn-block" id="tLock">Lock Admin Console</button>
           <button type="button" class="btn btn-secondary btn-block" id="tDone">Close</button>
         </div>`);
+      wrap.querySelector('#tDiag').onclick = () => { close(); openCloudDiagnostics(); };
       wrap.querySelector('#tInstall').onclick = () => { close(); openInstallGuide(); };
       wrap.querySelector('#tCsv').onclick = () => { close(); exportCSV(); };
       wrap.querySelector('#tJson').onclick = () => { close(); exportJSON(); };
@@ -434,10 +458,10 @@
               <div class="app-icon"><img src="/logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
             </div>
             <h1>Admin Console</h1>
-            <p class="eyebrow wiz-eyebrow" style="margin:4px auto 6px;justify-content:center"><span class="wiz-glyph" aria-hidden="true">✦</span> DeetWiz Live Analytics & Day-1 Data</p>
+            <p class="eyebrow" style="margin:4px auto 6px">DeetWiz Live Analytics & Day-1 Data</p>
             <p class="muted small">Enter your server <code>ADMIN_KEY</code> to view live users, Day-1 growth, app downloads, and student accounts.</p>
           </div>
-          <form class="card gate-card hero-magic" id="admLogin">
+          <form class="card gate-card hero-living" id="admLogin">
             <div class="gate-field">
               <label for="admKey">Admin Key</label>
               <div class="pw-wrap"><input id="admKey" type="password" placeholder="Enter ADMIN_KEY" autocomplete="current-password" required autofocus /><button type="button" class="pw-btn" id="admEye">Show</button></div>
@@ -663,12 +687,11 @@
 
         ${renderStorageBanner(db.storage)}
 
-        <!-- Celestial Day-1 Live Hero Card -->
-        <div class="card hero-magic">
-          <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
+        <!-- Day-1 Live Hero Card -->
+        <div class="card hero-living">
           <div class="adm-hero-top">
             <div>
-              <p class="eyebrow wiz-eyebrow" style="margin-bottom:6px;padding-right:58px"><span class="wiz-glyph" aria-hidden="true">✦</span> DAY 1 TRACKING · SINCE ${esc(fmtDateFull(an.firstSeenAt).toUpperCase())} (${an.daysLive}D)</p>
+              <p class="eyebrow" style="margin-bottom:6px">DAY 1 TRACKING · SINCE ${esc(fmtDateFull(an.firstSeenAt).toUpperCase())} (${an.daysLive}D)</p>
               <div class="adm-hero-live">
                 <span class="live-dot lg ${live.onlineNow ? '' : 'idle'}"></span>
                 <b class="adm-hero-num">${live.onlineNow}</b>

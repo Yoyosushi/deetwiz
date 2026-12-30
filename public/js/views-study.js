@@ -130,11 +130,10 @@ const Creator = {
   html(folderId) {
     this.reset(folderId);
     const s = Store.s, locked = folderId ? folderById(folderId) : null;
-    return `<div class="card creator hero-magic" id="creator">
-      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
+    return `<div class="card creator hero-living" id="creator">
       <div class="card-head">
-        <div><h3>Create Study Pack</h3><p class="muted small">Drop notes, slides, a PDF, or a YouTube video — get a concept map, flashcards, and a quiz that explains every choice.</p></div>
-        <span class="est-badge" id="estBadge">Est. ${this.estRange()}</span>
+        <h3>Create Study Pack</h3>
+        <span class="est-badge" id="estBadge">${this.estRange()}</span>
       </div>
       <div class="segmented full" role="tablist">
         <button role="tab" class="${this.tab === 'youtube' ? 'active' : ''}" data-tab="youtube">${Ico.video()} YouTube</button>
@@ -294,7 +293,7 @@ Views.study = {
     const s = Store.s, due = SRS.dueCount(), fresh = SRS.newCount();
     const recent = [...s.packs].sort((a, b) => (b.lastStudied || b.created) - (a.lastStudied || a.created)).slice(0, 4);
     return `
-    ${due || fresh ? `<a class="card review-bar hero-magic" href="#/study/smart/all"><div class="grow"><b class="block">${due ? `${due} card${due > 1 ? 's' : ''} ready for review` : `${fresh} new card${fresh > 1 ? 's' : ''} to learn`}</b><small class="muted block">Smart Study across all subjects</small></div><span class="btn btn-primary btn-sm">Start</span></a>` : ''}
+    ${due || fresh ? `<a class="card review-bar hero-living" href="#/study/smart/all">${UI.appIcon('study', 'blue')}<div class="grow"><b class="block">${due ? `${due} card${due > 1 ? 's' : ''} ready` : `${fresh} new card${fresh > 1 ? 's' : ''}`}</b><small class="muted block">Smart Study</small></div><span class="btn btn-primary btn-sm">Start</span></a>` : ''}
     ${Creator.html()}
     <div class="section-hdr"><h3>Subjects</h3><button class="text-link" data-a="newFolder">New Folder</button></div>
     <div class="folder-grid">${s.folders.map(f => { const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f).map(U.cleanClassName); return `
@@ -311,8 +310,7 @@ Views.study = {
     const f = folderById(id); if (!f) return UI.empty('', 'Folder not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
     const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f).map(U.cleanClassName);
     return `<a class="back-link" href="#/study">${Ico.back()} Study</a>
-    <div class="card folder-banner hero-magic">
-      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
+    <div class="card folder-banner hero-living">
       <div class="grow"><h2>${U.esc(f.name)}</h2><p class="muted small">${cls.length ? U.esc(cls.join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards</p></div>
       <div class="btn-row">${st.due || st.new ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">Smart Study</a>` : ''}<button class="btn btn-secondary btn-sm" data-a="renameFolder" data-id="${f.id}">Rename</button><button class="btn btn-danger btn-sm" data-a="delFolder" data-id="${f.id}">Delete</button></div>
     </div>
@@ -323,8 +321,7 @@ Views.study = {
     const p = packById(id); if (!p) return UI.empty('', 'Pack not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
     const f = folderById(p.folderId), st = SRS.stats(p.cards);
     return `<a class="back-link" href="#/study/folder/${p.folderId}">${Ico.back()} ${f ? U.esc(f.name) : 'Study'}</a>
-    <div class="card pack-banner hero-magic">
-      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
+    <div class="card pack-banner hero-living">
       ${UI.ring(st.pct, 96, 8, 'var(--blue)', `<b>${st.pct}%</b><small>Mastery</small>`)}
       <div class="grow">
         <input class="title-in" value="${U.esc(p.title)}" data-a="rename" aria-label="Pack name"/>
@@ -664,8 +661,7 @@ Views.calendar = {
     const cleared = Math.max(0, totalAbs - unrep.length);
 
     return `
-    <div class="card att-strip hero-magic">
-      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
+    <div class="card att-strip hero-living">
       <div class="att-stat"><b>${totalAbs}</b><small>Absences</small></div>
       <div class="att-stat"><b class="${unrep.length ? 'danger' : 'good'}">${unrep.length}</b><small>Unreported</small></div>
       <div class="att-stat"><b class="good">${cleared}</b><small>Excused / Reported</small></div>
@@ -718,8 +714,8 @@ Views.calendar = {
           </div>`).join('')}</div>
           ${!s.canvas.connected ? '<p class="tiny muted" style="margin-top:12px">Canvas disconnected — <a class="text-link tiny" href="#/account">connect Canvas</a> to include Canvas due dates.</p>' : ''}`
           : (!s.canvas.connected
-            ? `<div class="canvas-disc-box"><p class="muted small" style="margin:0">No local reminders. Connect Canvas to check upcoming assignments.</p><a class="btn btn-sm btn-secondary" href="#/account">Connect Canvas</a></div>`
-            : `<p class="muted small">Nothing due in the next two weeks.${s.canvas.fetchedAt ? ` Canvas synced ${U.ago(s.canvas.fetchedAt)}.` : ''}</p>`)}
+            ? `<div class="inset-list"><a class="list-row" href="#/account">${UI.appIcon('calendar', 'orange', 'sm')}<div class="grow"><b class="block">No local reminders</b><small class="muted block">Connect Canvas to sync due dates</small></div>${Ico.chev()}</a></div>`
+            : `<p class="muted small">Nothing due in the next two weeks.</p>`)}
         </div>
       </div>
     </div>`;

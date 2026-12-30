@@ -141,7 +141,7 @@
   color-scheme: dark;
 }
 
-/* Pure Neutral Studio Backdrop + Elevated Celestial Aurora Whisper */
+/* Living Time-of-Day Apple Atmosphere (Morning · Afternoon · Evening · Night) */
 .ambient-bg {
   position: fixed;
   inset: 0;
@@ -149,15 +149,45 @@
   pointer-events: none;
   background:
     radial-gradient(66% 50% at 16% 0%, rgba(255, 255, 255, 0.96) 0%, transparent 66%),
-    radial-gradient(52% 44% at 88% 8%, rgba(10, 132, 255, 0.065) 0%, rgba(160, 140, 255, 0.05) 40%, transparent 66%),
-    radial-gradient(56% 50% at 50% 98%, rgba(210, 210, 218, 0.42) 0%, transparent 66%),
+    radial-gradient(54% 44% at 88% 8%, rgba(10, 132, 255, 0.06) 0%, transparent 64%),
+    radial-gradient(56% 50% at 50% 98%, rgba(212, 212, 220, 0.36) 0%, transparent 66%),
+    var(--bg);
+  transition: background 0.8s var(--ease);
+}
+[data-tod="morning"] .ambient-bg {
+  background:
+    radial-gradient(68% 52% at 86% 0%, rgba(255, 179, 102, 0.14) 0%, rgba(255, 214, 140, 0.06) 40%, transparent 68%),
+    radial-gradient(58% 48% at 14% 4%, rgba(64, 156, 255, 0.08) 0%, transparent 64%),
+    var(--bg);
+}
+[data-tod="evening"] .ambient-bg {
+  background:
+    radial-gradient(66% 48% at 86% 2%, rgba(255, 149, 82, 0.12) 0%, rgba(175, 82, 222, 0.07) 42%, transparent 68%),
+    radial-gradient(54% 46% at 14% 92%, rgba(94, 92, 230, 0.06) 0%, transparent 64%),
     var(--bg);
 }
 [data-theme="dark"] .ambient-bg {
   background:
-    radial-gradient(62% 44% at 50% -6%, rgba(255, 255, 255, 0.075) 0%, transparent 62%),
-    radial-gradient(48% 42% at 92% 10%, rgba(10, 132, 255, 0.085) 0%, rgba(185, 130, 255, 0.065) 38%, transparent 66%),
-    radial-gradient(44% 38% at 10% 88%, rgba(145, 120, 255, 0.045) 0%, transparent 64%),
+    radial-gradient(62% 44% at 50% -6%, rgba(255, 255, 255, 0.065) 0%, transparent 62%),
+    radial-gradient(50% 42% at 90% 8%, rgba(10, 132, 255, 0.075) 0%, transparent 64%),
+    #000000;
+}
+[data-theme="dark"][data-tod="morning"] .ambient-bg {
+  background:
+    radial-gradient(64% 44% at 84% -4%, rgba(255, 168, 92, 0.11) 0%, rgba(255, 118, 96, 0.04) 40%, transparent 66%),
+    radial-gradient(54% 44% at 14% 6%, rgba(48, 148, 255, 0.075) 0%, transparent 64%),
+    #000000;
+}
+[data-theme="dark"][data-tod="evening"] .ambient-bg {
+  background:
+    radial-gradient(64% 44% at 86% -2%, rgba(255, 138, 76, 0.10) 0%, rgba(175, 82, 222, 0.075) 42%, transparent 66%),
+    radial-gradient(50% 40% at 12% 88%, rgba(88, 86, 214, 0.06) 0%, transparent 64%),
+    #000000;
+}
+[data-theme="dark"][data-tod="night"] .ambient-bg {
+  background:
+    radial-gradient(62% 42% at 50% -6%, rgba(120, 160, 255, 0.075) 0%, transparent 62%),
+    radial-gradient(48% 40% at 90% 10%, rgba(94, 92, 230, 0.075) 0%, transparent 66%),
     #000000;
 }
 
@@ -579,10 +609,35 @@ body.scrolled .page-title {
   flex-direction: column;
   gap: 18px;
 }
-.view.enter { animation: viewIn 0.24s var(--ease) both; }
+.view.enter { animation: viewIn 0.28s var(--ease) both; }
+.view.enter > .card,
+.view.enter > .grades-top,
+.view.enter > .apple-metrics > .metric,
+.view.enter > .grid-home > .card,
+.view.enter > .grid-2 > .card {
+  animation: appleCardIn 0.36s var(--ease) both;
+}
+.view.enter > :nth-child(2), .view.enter > .apple-metrics > :nth-child(2) { animation-delay: 28ms; }
+.view.enter > :nth-child(3), .view.enter > .apple-metrics > :nth-child(3) { animation-delay: 52ms; }
+.view.enter > :nth-child(4), .view.enter > .apple-metrics > :nth-child(4) { animation-delay: 76ms; }
+.view.enter > :nth-child(5) { animation-delay: 96ms; }
+.view.enter .grade-row {
+  animation: appleCardIn 0.32s var(--ease) both;
+}
+.view.enter .grade-row:nth-child(2) { animation-delay: 20ms; }
+.view.enter .grade-row:nth-child(3) { animation-delay: 40ms; }
+.view.enter .grade-row:nth-child(4) { animation-delay: 60ms; }
+.view.enter .grade-row:nth-child(5) { animation-delay: 80ms; }
+.view.enter .grade-row:nth-child(6) { animation-delay: 100ms; }
+.view.enter .grade-row:nth-child(7) { animation-delay: 120ms; }
+.view.enter .grade-row:nth-child(8) { animation-delay: 140ms; }
 @keyframes viewIn {
   from { opacity: 0; transform: translate3d(0, 8px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes appleCardIn {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 /* Gate (Sign-In & Setup) — centered Apple Account feel */
@@ -906,76 +961,199 @@ a.list-row:active, button.list-row:active { transform: scale(0.99); }
 .text-link:hover { text-decoration: underline; }
 .text-link .ico { width: 14px; height: 14px; }
 
-/* DeetWiz Signature Celestial Wizard Flare */
-.hero-magic {
+/* Living Apple Glass Surface (Warm, Human, Zero AI Sparkles) */
+.hero-living, .hero-magic {
   background:
-    radial-gradient(62% 72% at 96% 0%, rgba(10, 132, 255, 0.10) 0%, rgba(191, 90, 242, 0.06) 36%, transparent 72%),
+    radial-gradient(64% 78% at 96% 0%, rgba(10, 132, 255, 0.085) 0%, transparent 66%),
     var(--surface);
-  box-shadow: var(--shadow), inset 0 1px 0 rgba(165, 198, 255, 0.34);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
-[data-theme="light"] .hero-magic {
+[data-tod="morning"] .hero-living, [data-tod="morning"] .hero-magic {
   background:
-    radial-gradient(60% 70% at 96% 0%, rgba(0, 102, 220, 0.075) 0%, rgba(175, 82, 222, 0.05) 38%, transparent 72%),
+    radial-gradient(66% 78% at 96% 0%, rgba(255, 166, 84, 0.11) 0%, rgba(10, 132, 255, 0.04) 44%, transparent 72%),
     var(--surface);
 }
-.hero-magic::before {
+[data-tod="evening"] .hero-living, [data-tod="evening"] .hero-magic {
+  background:
+    radial-gradient(66% 78% at 96% 0%, rgba(255, 138, 72, 0.10) 0%, rgba(175, 82, 222, 0.06) 44%, transparent 72%),
+    var(--surface);
+}
+[data-theme="light"] .hero-living, [data-theme="light"] .hero-magic {
+  background:
+    radial-gradient(64% 76% at 96% 0%, rgba(0, 122, 255, 0.06) 0%, transparent 68%),
+    var(--surface);
+}
+[data-theme="light"][data-tod="morning"] .hero-living {
+  background:
+    radial-gradient(64% 76% at 96% 0%, rgba(255, 165, 76, 0.10) 0%, transparent 68%),
+    var(--surface);
+}
+.hero-living::before, .hero-magic::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 6%;
-  right: 6%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(10, 132, 255, 0.72), rgba(191, 90, 242, 0.65), rgba(255, 255, 255, 0.85), transparent);
+  left: 8%;
+  right: 8%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
   pointer-events: none;
-  opacity: 0.86;
-  animation: prismGlide 6.5s ease-in-out infinite alternate;
+  opacity: 0.7;
 }
-@keyframes prismGlide {
-  0% { transform: translateX(-8%); opacity: 0.62; }
-  100% { transform: translateX(8%); opacity: 0.96; }
+
+/* Authentic Apple iOS Settings Colored Squircle Icons */
+.ios-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  color: #ffffff;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 2px 6px rgba(0, 0, 0, 0.16);
 }
-.wiz-stars {
-  position: absolute;
-  top: 14px;
-  right: 18px;
+.ios-ico .ico { width: 16px; height: 16px; stroke-width: 2.1; }
+.ios-ico.sm { width: 24px; height: 24px; border-radius: 7px; }
+.ios-ico.sm .ico { width: 13px; height: 13px; }
+.ios-blue { background: linear-gradient(180deg, #3299ff 0%, #007aff 100%); }
+.ios-green { background: linear-gradient(180deg, #43e069 0%, #28cd41 100%); }
+.ios-orange { background: linear-gradient(180deg, #ffb340 0%, #ff9500 100%); }
+.ios-red { background: linear-gradient(180deg, #ff645b 0%, #ff3b30 100%); }
+.ios-purple { background: linear-gradient(180deg, #cb72f5 0%, #af52de 100%); }
+.ios-pink { background: linear-gradient(180deg, #ff5e82 0%, #ff2d55 100%); }
+.ios-teal { background: linear-gradient(180deg, #5ac8fa 0%, #32ade6 100%); }
+.ios-indigo { background: linear-gradient(180deg, #7a78ff 0%, #5856d6 100%); }
+.ios-gray { background: linear-gradient(180deg, #98989f 0%, #6e6e73 100%); }
+
+/* Apple Health 2x2 Metrics */
+.apple-metrics .metric { gap: 4px; }
+.apple-metrics .m-top { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.apple-metrics .m-label { margin: 0; font-weight: 600; color: var(--text-2); font-size: 13px; }
+
+/* Apple Stocks-Style Vibrant Grade Pills & Unified Grade Sheet */
+.stock-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  color: #ffffff;
+  background: var(--surface-3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+.stock-pill.lg { min-width: 60px; padding: 5px 11px; font-size: 15.5px; border-radius: 10px; }
+.stock-pill.g-a { background: linear-gradient(180deg, #32d74b 0%, #24b93c 100%); color: #ffffff; }
+.stock-pill.g-b { background: linear-gradient(180deg, #1b8eff 0%, #006ee6 100%); color: #ffffff; }
+.stock-pill.g-c { background: linear-gradient(180deg, #ffaa1f 0%, #e88900 100%); color: #ffffff; }
+.stock-pill.g-f { background: linear-gradient(180deg, #ff5349 0%, #e32d24 100%); color: #ffffff; }
+.stock-pill.g-none { background: var(--surface-2); color: var(--muted); box-shadow: none; }
+
+.grades-top {
   display: flex;
-  gap: 8px;
-  pointer-events: none;
-  z-index: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-.wiz-stars span {
-  font-size: 11px;
-  color: var(--wiz-star);
-  opacity: 0.28;
-  text-shadow: 0 0 8px rgba(158, 158, 255, 0.45);
-  animation: starTwinkle 3.6s ease-in-out infinite;
+.grades-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
 }
-.wiz-stars span:nth-child(2) { font-size: 14px; color: var(--ios-blue); text-shadow: 0 0 10px rgba(10, 132, 255, 0.55); animation-delay: 0.9s; transform: translateY(5px); }
-.wiz-stars span:nth-child(3) { font-size: 9px; animation-delay: 1.8s; transform: translateY(-2px); }
-.wiz-stars span:nth-child(4) { font-size: 12px; color: var(--purple-text); text-shadow: 0 0 9px rgba(191, 90, 242, 0.45); animation-delay: 2.6s; transform: translateY(8px); }
-@keyframes starTwinkle {
-  0%, 100% { opacity: 0.22; transform: scale(0.86); }
-  50% { opacity: 0.92; transform: scale(1.22); }
+.grades-avg { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.grade-sheet { padding: 4px 20px; }
+.grade-sheet .inset-list { margin: 0 -20px; }
+.grade-row { padding: 13px 20px; gap: 13px; }
+.grade-row + .grade-row::before { left: 66px; }
+.grade-row-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.grade-row-top b { font-size: 15.5px; letter-spacing: -0.018em; }
+.grade-row-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.tier-mini {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
 }
-.wiz-eyebrow { display: inline-flex; align-items: center; gap: 5px; }
-.wiz-glyph { color: var(--ios-blue); font-size: 11px; animation: starTwinkle 4.2s ease-in-out infinite; }
-.wiz-burst {
+.tier-mini.t3 { background: var(--purple-soft); color: var(--purple-text); }
+.tier-mini.t2 { background: var(--blue-soft); color: var(--blue); }
+
+.period-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.period-dot.lg { width: 34px; height: 34px; border-radius: 10px; font-size: 13px; }
+.period-dot.g-a { background: var(--green-soft); color: var(--green-text); }
+.period-dot.g-b { background: var(--blue-soft); color: var(--blue); }
+.period-dot.g-c { background: var(--orange-soft); color: var(--orange-text); }
+.period-dot.g-f { background: var(--red-soft); color: var(--red-text); }
+
+.grade-meter {
+  height: 3px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  margin-top: 6px;
+  overflow: hidden;
+}
+.grade-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.6s var(--ease);
+}
+
+/* Unified Apple Health GPA Summary Card */
+.gpa-unified { display: flex; flex-direction: column; gap: 14px; }
+.gpa-pair { display: grid; grid-template-columns: 1fr 1px 1fr; gap: 20px; align-items: center; }
+.gpa-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gpa-div { height: 64px; background: var(--sep-strong); }
+.gpa-spark-wrap { padding-top: 4px; }
+.gpa-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--sep); }
+
+/* Collapsible Apple Disclosure Card */
+.fold-card summary { list-style: none; cursor: pointer; }
+.fold-card summary::-webkit-details-marker { display: none; }
+
+/* Apple Fitness Confetti Dot Celebration */
+.apple-burst {
   position: fixed;
   z-index: 400;
   pointer-events: none;
 }
-.wiz-burst i {
+.apple-burst i {
   position: absolute;
-  font-style: normal;
-  font-size: 12px;
-  color: var(--ios-blue);
-  text-shadow: 0 0 8px rgba(10, 132, 255, 0.5);
-  animation: wizBurst 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c, var(--ios-blue));
+  box-shadow: 0 0 8px var(--c, var(--ios-blue));
+  animation: appleBurst 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-.wiz-burst i:nth-child(even) { color: var(--wiz-star); font-size: 10px; }
-@keyframes wizBurst {
-  0% { opacity: 0.95; transform: translate3d(-50%, -50%, 0) scale(0.5) rotate(0deg); }
-  100% { opacity: 0; transform: translate3d(calc(-50% + var(--dx)), calc(-50% + var(--dy)), 0) scale(1.15) rotate(45deg); }
+.apple-burst i:nth-child(even) { width: 5px; height: 5px; }
+@keyframes appleBurst {
+  0% { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(0.4); }
+  100% { opacity: 0; transform: translate3d(calc(-50% + var(--dx)), calc(-50% + var(--dy)), 0) scale(1.1); }
 }
 
 .back-link {
@@ -1935,29 +2113,27 @@ details.card summary::-webkit-details-marker { display: none; }
   max-width: 460px;
   max-height: min(88vh, 88dvh);
   overflow-y: auto;
-  background:
-    radial-gradient(64% 40% at 88% 0%, rgba(10, 132, 255, 0.08) 0%, rgba(191, 90, 242, 0.045) 42%, transparent 72%),
-    var(--glass-modal);
+  background: var(--glass-modal);
   backdrop-filter: saturate(200%) blur(34px);
   -webkit-backdrop-filter: saturate(200%) blur(34px);
   border: 1px solid var(--glass-border);
   border-radius: 26px;
   padding: 24px;
-  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(165, 198, 255, 0.28);
-  transform: translateY(16px) scale(0.97);
-  transition: transform 0.30s var(--spring);
+  box-shadow: var(--shadow-lg);
+  transform: translateY(18px) scale(0.975);
+  transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1);
   will-change: transform;
 }
 .modal::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 8%;
-  right: 8%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(10, 132, 255, 0.65), rgba(191, 90, 242, 0.55), rgba(255, 255, 255, 0.78), transparent);
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
   pointer-events: none;
-  opacity: 0.78;
+  opacity: 0.72;
 }
 .modal-wide { max-width: 580px; }
 .modal-wrap.show .modal { transform: none; }
@@ -2453,8 +2629,17 @@ details.card summary::-webkit-details-marker { display: none; }
   .hero-apple { flex-direction: column-reverse; align-items: flex-start; padding: 20px; gap: 16px; }
   .hero-copy h2 { font-size: 24px; }
   .hero-rings { align-self: center; }
-  .grades-hero { padding: 13px 14px; gap: 10px; }
-  .grades-hero-stat { align-items: flex-start; }
+  .grades-top { gap: 8px; }
+  .grades-top .segmented { flex: 1; }
+  .grade-sheet { padding: 2px 16px; border-radius: 20px; }
+  .grade-sheet .inset-list { margin: 0 -16px; }
+  .grade-row { padding: 11px 16px; gap: 10px; }
+  .grade-row + .grade-row::before { left: 56px; }
+  .grade-row-top b { font-size: 15px; }
+  .period-dot.lg { width: 30px; height: 30px; border-radius: 9px; font-size: 12px; }
+  .stock-pill.lg { min-width: 54px; padding: 4px 9px; font-size: 14.5px; }
+  .gpa-pair { gap: 14px; }
+  .gpa-big { font-size: 32px; }
 
   /* Compact Single-Screen Mobile Grades Tab (6–8 classes visible at once!) */
   .class-grid { grid-template-columns: 1fr; gap: 8px; }

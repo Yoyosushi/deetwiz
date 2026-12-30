@@ -61,16 +61,30 @@ function loadSecret() {
   const k = crypto.randomBytes(32); try { fs.writeFileSync(f, k.toString('hex')); } catch { } return k;
 }
 const SECRET = loadSecret();
+const FALLBACK_SECRETS = cleanEnv(process.env.OLD_TOKEN_SECRETS)
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean)
+  .map(s => crypto.createHash('sha256').update(s).digest());
 function seal(obj) {
   const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', SECRET, iv);
   const enc = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final()]);
   return Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64url');
 }
-function unseal(tok) {
+function unsealWithKey(tok, key) {
   try {
-    const b = Buffer.from(String(tok), 'base64url'), d = crypto.createDecipheriv('aes-256-gcm', SECRET, b.subarray(0, 12));
+    const b = Buffer.from(String(tok), 'base64url'), d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
     d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'));
   } catch { return null; }
+}
+function unseal(tok) {
+  const primary = unsealWithKey(tok, SECRET);
+  if (primary) return primary;
+  for (const fk of FALLBACK_SECRETS) {
+    const recovered = unsealWithKey(tok, fk);
+    if (recovered) return recovered;
+  }
+  return null;
 }
 const acctId = username => crypto.createHmac('sha256', SECRET).update(String(username).trim().toLowerCase()).digest('hex').slice(0, 32);
 function accountPath(id) { fs.mkdirSync(DATA_DIR, { recursive: true }); return path.join(DATA_DIR, `${id}.enc`); }
@@ -78,8 +92,11 @@ function accountPath(id) { fs.mkdirSync(DATA_DIR, { recursive: true }); return p
 /* Optional Free Permanent Cloud Storage Backends (Upstash Redis REST / Supabase REST)
    Zero npm dependencies — falls back transparently to local encrypted files. */
 const UPSTASH_HASH = 'deetwiz:accounts';
+const UPSTASH_ARCHIVE_HASH = 'deetwiz:accounts:archive';
 const UPSTASH_TEL_KEY = 'deetwiz:telemetry';
 const UPSTASH_TEL_BACKUP = 'deetwiz:telemetry:backup';
+const UPSTASH_SNAP_PREFIX = 'deetwiz:snapshot:';
+let lastSnapshotDay = '';
 const TELEMETRY_FILE = path.join(path.dirname(DATA_DIR), 'telemetry.enc');
 const LIVE_TTL_MS = 90000;
 const dayKeyCT = (ts = Date.now()) => {
@@ -306,6 +323,12 @@ async function flushTelemetry() {
       try {
         await upstashCmd(['SET', UPSTASH_TEL_KEY, sealed]);
         await upstashCmd(['SET', UPSTASH_TEL_BACKUP, sealed]).catch(() => {});
+        const snapDay = dayKeyCT();
+        if (lastSnapshotDay !== snapDay) {
+          lastSnapshotDay = snapDay;
+          // Save an immutable daily snapshot (30-day TTL) so point-in-time recovery always exists in Upstash!
+          await upstashCmd(['SET', `${UPSTASH_SNAP_PREFIX}${snapDay}`, sealed, 'EX', String(30 * 86400)]).catch(() => {});
+        }
       } catch (e) { console.error('Upstash telemetry save failed:', e.message); }
     } else if (STORAGE_MODE === 'supabase') {
       try {
@@ -421,27 +444,32 @@ function resetTelemetryForTests() {
   telFlushing = false;
   clearTimeout(telSaveTimer); telSaveTimer = null;
 }
-async function upstashCmd(args) {
-  const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 10000);
-  try {
-    const r = await fetch(UPSTASH_URL, {
-      method: 'POST',
-      signal: ctrl.signal,
-      headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(args),
-    });
-    if (!r.ok) throw new Error(`Upstash HTTP ${r.status}`);
-    const d = await r.json();
-    if (d.error) throw new Error(d.error);
-    storageHealth.verified = true;
-    storageHealth.lastOkAt = Date.now();
-    storageHealth.lastError = null;
-    return d.result;
-  } catch (e) {
-    storageHealth.verified = false;
-    storageHealth.lastError = e.message;
-    throw e;
-  } finally { clearTimeout(to); }
+async function upstashCmd(args, retries = 1) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const r = await fetch(UPSTASH_URL, {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(args),
+      });
+      if (!r.ok) throw new Error(`Upstash HTTP ${r.status}`);
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+      storageHealth.verified = true;
+      storageHealth.lastOkAt = Date.now();
+      storageHealth.lastError = null;
+      return d.result;
+    } catch (e) {
+      lastErr = e;
+      if (attempt < retries) await new Promise(res => setTimeout(res, 250));
+    } finally { clearTimeout(to); }
+  }
+  storageHealth.verified = false;
+  storageHealth.lastError = lastErr?.message || 'Upstash request failed';
+  throw lastErr;
 }
 async function supaReq(ep, opts = {}) {
   const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 10000);
@@ -485,7 +513,7 @@ function saveAccountLocal(id, sealedStr) {
 async function loadAccount(id) {
   if (STORAGE_MODE === 'upstash') {
     try {
-      const sealed = await upstashCmd(['HGET', UPSTASH_HASH, id]);
+      const sealed = (await upstashCmd(['HGET', UPSTASH_HASH, id])) || (await upstashCmd(['HGET', UPSTASH_ARCHIVE_HASH, id]).catch(() => null));
       if (sealed) return unseal(sealed);
     } catch (e) { console.error('Upstash read fallback:', e.message); }
   } else if (STORAGE_MODE === 'supabase') {
@@ -501,8 +529,11 @@ async function saveAccount(id, payload) {
   const sealed = seal(obj);
   saveAccountLocal(id, sealed);
   if (STORAGE_MODE === 'upstash') {
-    try { await upstashCmd(['HSET', UPSTASH_HASH, id, sealed]); return true; }
-    catch (e) { console.error('Upstash save failed:', e.message); }
+    try {
+      await upstashCmd(['HSET', UPSTASH_HASH, id, sealed]);
+      await upstashCmd(['HSET', UPSTASH_ARCHIVE_HASH, id, sealed]).catch(() => {});
+      return true;
+    } catch (e) { console.error('Upstash save failed:', e.message); }
   } else if (STORAGE_MODE === 'supabase') {
     try {
       await supaReq('deetwiz_accounts', {
@@ -524,8 +555,11 @@ async function deleteAccount(id) {
   if (!/^[a-f0-9]{16,64}$/i.test(String(id || ''))) return false;
   let removed = false;
   if (STORAGE_MODE === 'upstash') {
-    try { const n = await upstashCmd(['HDEL', UPSTASH_HASH, id]); if (n > 0) removed = true; }
-    catch (e) { console.error('Upstash delete failed:', e.message); }
+    try {
+      const n = await upstashCmd(['HDEL', UPSTASH_HASH, id]);
+      await upstashCmd(['HDEL', UPSTASH_ARCHIVE_HASH, id]).catch(() => {});
+      if (n > 0) removed = true;
+    } catch (e) { console.error('Upstash delete failed:', e.message); }
   } else if (STORAGE_MODE === 'supabase') {
     try {
       await supaReq(`deetwiz_accounts?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -579,22 +613,28 @@ async function listAccounts() {
   const byId = new Map();
   let unreadable = 0;
   if (STORAGE_MODE === 'upstash') {
-    try {
-      const all = await upstashCmd(['HGETALL', UPSTASH_HASH]);
+    const absorbHash = all => {
       if (Array.isArray(all)) {
         for (let i = 0; i < all.length; i += 2) {
-          const id = all[i], sealed = all[i + 1], raw = unseal(sealed);
+          const id = all[i], sealed = all[i + 1];
+          if (byId.has(id)) continue;
+          const raw = unseal(sealed);
           if (raw) byId.set(id, summarizeAccount(id, raw, Buffer.byteLength(String(sealed), 'utf8')));
           else unreadable++;
         }
       } else if (all && typeof all === 'object') {
         for (const [id, sealed] of Object.entries(all)) {
+          if (byId.has(id)) continue;
           const raw = unseal(sealed);
           if (raw) byId.set(id, summarizeAccount(id, raw, Buffer.byteLength(String(sealed), 'utf8')));
           else unreadable++;
         }
       }
-    } catch (e) { console.error('Upstash list failed:', e.message); }
+    };
+    try { absorbHash(await upstashCmd(['HGETALL', UPSTASH_HASH])); }
+    catch (e) { console.error('Upstash list failed:', e.message); }
+    try { absorbHash(await upstashCmd(['HGETALL', UPSTASH_ARCHIVE_HASH])); }
+    catch { }
   } else if (STORAGE_MODE === 'supabase') {
     try {
       const rows = await supaReq('deetwiz_accounts?select=id,payload');
@@ -2101,7 +2141,7 @@ const server = http.createServer(async (req, res) => {
   for (const [k, v] of Object.entries(SEC_HEADERS)) res.setHeader(k, v);
   try {
     if (url.pathname.startsWith('/api/')) {
-      if (url.pathname === '/api/health') return json(res, 200, { ok: true });
+      if (url.pathname === '/api/health') return json(res, 200, { ok: true, storage: STORAGE_MODE, verified: storageHealth.verified });
       if (url.pathname === '/api/config') return json(res, 200, { ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS });
       if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
 
@@ -2244,6 +2284,47 @@ const server = http.createServer(async (req, res) => {
         telState = mergeTelemetry(st, inc);
         await flushTelemetry();
         return json(res, 200, { ok: true, mergedDays: Object.keys(inc.daily).length });
+      }
+      if (url.pathname === '/api/admin/diagnostics') {
+        const { adminToken } = await readBody(req, 4000);
+        const tok = unseal(adminToken);
+        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired. Sign in again.' });
+        const report = {
+          storageMode: STORAGE_MODE,
+          verified: STORAGE_MODE === 'local' ? true : storageHealth.verified,
+          error: storageHealth.lastError,
+          unreadableAccounts: storageHealth.unreadableAccounts,
+          hasTokenSecretEnv: !!cleanEnv(process.env.TOKEN_SECRET),
+          fallbackSecretsCount: FALLBACK_SECRETS.length,
+          keys: [],
+          primaryAccounts: 0,
+          archiveAccounts: 0,
+          recoveredSnapshots: 0,
+        };
+        if (STORAGE_MODE === 'upstash') {
+          try {
+            const keys = await upstashCmd(['KEYS', 'deetwiz:*']);
+            report.keys = Array.isArray(keys) ? keys.sort() : [];
+            report.primaryAccounts = Number(await upstashCmd(['HLEN', UPSTASH_HASH])) || 0;
+            report.archiveAccounts = Number(await upstashCmd(['HLEN', UPSTASH_ARCHIVE_HASH])) || 0;
+            // Scan all daily snapshots & telemetry backups and merge any historical data monotonically!
+            let st = await ensureTelemetryLoaded();
+            const snapKeys = report.keys.filter(k => k.startsWith(UPSTASH_SNAP_PREFIX) || k === UPSTASH_TEL_BACKUP);
+            for (const sk of snapKeys) {
+              const raw = await upstashCmd(['GET', sk]).catch(() => null);
+              const parsed = raw ? unseal(raw) : null;
+              if (parsed) { st = mergeTelemetry(parsed, st); report.recoveredSnapshots++; }
+            }
+            telState = st;
+            if (report.recoveredSnapshots > 0) await flushTelemetry();
+          } catch (e) { report.error = e.message; report.verified = false; }
+        } else {
+          try {
+            fs.mkdirSync(DATA_DIR, { recursive: true });
+            report.primaryAccounts = fs.readdirSync(DATA_DIR).filter(x => x.endsWith('.enc')).length;
+          } catch { }
+        }
+        return json(res, 200, report);
       }
       if (url.pathname === '/api/admin/user/delete') {
         const { adminToken, id } = await readBody(req, 4000);
