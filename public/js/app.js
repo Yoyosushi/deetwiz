@@ -93,6 +93,7 @@ window.App = (() => {
     if (animate) { void view.offsetWidth; view.classList.add('enter'); window.LiquidGlass?.animateEntry(view); }
     updateChrome();
     window.LiquidGlass?.syncLenses(false, scopeKey);
+    window.StudyJobs?.syncView();
   }
   function refresh() {
     const view = document.getElementById('view');
@@ -1132,6 +1133,7 @@ window.App = (() => {
       if (document.visibilityState === 'hidden') {
         Store.flushCloudOnHide();
       } else if (document.visibilityState === 'visible' && Store.s.auth.token && Store.s.profile.onboarded) {
+        window.StudyJobs?.resume();
         const changed = await Store.pullCloud();
         if (changed) { applyTheme(); refresh(); }
         if (Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true });
@@ -1155,6 +1157,7 @@ window.App = (() => {
     if (Store.s.auth.token && Store.s.profile.onboarded) {
       Notif.evaluate(); updateChrome();
       autoEnableStandaloneNotifications();
+      window.StudyJobs?.resume();
       // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
       Store.pullCloud().then(changed => { if (changed) { applyTheme(); refresh(); } });
       if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);

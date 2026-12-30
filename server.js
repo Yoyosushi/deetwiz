@@ -1424,17 +1424,22 @@ function officeText(buf, ext) {
   return slides.map((k, i) => `Slide ${i + 1}:\n${xml2txt(z[k])}`).join('\n\n');
 }
 
-/* ---------------- AI study packs (Gemini + Fast YouTube + Local Fallback) ---------------- */
-const PACK_PROMPT = (subjects, lockedSubject) => `You are an expert high-school study coach for Frisco ISD (Texas). Build a crisp, high-yield Thea-style study pack grounded strictly in the provided source material.
-Return ONLY valid JSON with this exact shape:
-{"title": "short topic name, 2-6 words (e.g. 'Cellular Respiration')",
- "subject": ${lockedSubject ? JSON.stringify(lockedSubject) : `"exactly one of: ${subjects.join(', ')}"`},
- "summary": "3-4 sentence plain-English summary grounded in the source",
- "keyPoints": ["6-8 concise must-know points directly from the source"],
- "conceptMap": {"center": "Main Topic", "branches": [{"label": "Subtopic/Stage (2-4 words)", "detail": "Key takeaway (4-9 words)"}]},
- "cards": [{"front": "term or question", "back": "concise definition/answer (max ~18 words)"}],
- "questions": [{"q": "exam-style multiple choice question", "choices": ["A","B","C","D"], "answer": 0, "explain": "1-2 sentences explaining WHY the right answer is correct using evidence from the source", "wrongReasons": ["", "Why choice B is wrong based on the source", "Why choice C is wrong based on the source", "Why choice D is wrong based on the source"], "sourceQuote": "Short key fact or quote from the source supporting the answer"}]}
-Rules: 12-18 high-yield cards; 6-10 questions mixing recall and application; 4 concise plausible choices each; "answer" is the 0-based index; "wrongReasons" MUST have 4 entries matching choices (empty string for the correct answer index, concise specific reason why each distractor is wrong using the source); 4-6 conceptMap branches; vary the correct index.`;
+/* ---------------- AI study packs (Fast Cached Gemini + Async Background Jobs + Local Fallback) ---------------- */
+const PACK_PROMPT = (subjects, lockedSubject) => `You are a Frisco ISD high-school study coach. Build a crisp, high-yield Thea-style study pack grounded strictly in the source.
+Return ONLY valid JSON:
+{"title":"2-6 word topic name","subject":${lockedSubject ? JSON.stringify(lockedSubject) : `"one of: ${subjects.join(', ')}"`},"summary":"2-3 concise sentences from the source","keyPoints":["5-7 concise must-know points"],"conceptMap":{"center":"Main Topic","branches":[{"label":"2-4 word subtopic","detail":"4-8 word takeaway"}]},"cards":[{"front":"term or question","back":"concise answer (<=16 words)"}],"questions":[{"q":"exam-style question","choices":["A","B","C","D"],"answer":0,"explain":"1 concise sentence on why the right answer is correct from the source","wrongReasons":["","brief reason B is wrong","brief reason C is wrong","brief reason D is wrong"],"sourceQuote":"short supporting fact from the source"}]}
+Rules: 10-14 high-yield cards; 6-8 sharp questions; 4 choices each; "answer" is 0-based index; "wrongReasons" has 4 entries ("" at answer index); 4-5 conceptMap branches; vary answer index.`;
+
+function compactSourceText(raw, maxChars = 28000) {
+  const cleaned = String(raw || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (cleaned.length <= maxChars) return cleaned;
+  const head = Math.floor(maxChars * 0.72), tail = maxChars - head - 24;
+  return `${cleaned.slice(0, head)}\n\n[...]\n\n${cleaned.slice(-tail)}`;
+}
 
 function extractBalancedObject(str, startIdx) {
   let depth = 0, inStr = false, esc = false;
@@ -1563,7 +1568,7 @@ function youtubeId(rawUrl) {
 async function fetchYouTubeContext(rawUrl) {
   const id = youtubeId(rawUrl);
   if (!id) return null;
-  const deadline = Date.now() + 6000;
+  const deadline = Date.now() + 4200;
   const rem = () => Math.max(500, deadline - Date.now());
   const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
   const headers = { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9', Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', Cookie: 'CONSENT=YES+1' };
@@ -1897,6 +1902,52 @@ function localPackFromText(rawText, label, subjects, forcedSubject) {
 
 const RETRY_STATUSES = new Set([400, 403, 404, 429, 500, 502, 503]);
 let _discoveredModels = { at: 0, list: [] };
+let _workingModel = { name: '', at: 0 };
+const packCache = new Map();
+const PACK_CACHE_TTL = 20 * 60000;
+const studyJobs = new Map();
+const JOB_TTL_MS = 30 * 60000;
+
+function getCachedPack(key) {
+  const hit = packCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > PACK_CACHE_TTL) { packCache.delete(key); return null; }
+  return structuredClone(hit.pack);
+}
+function setCachedPack(key, pack) {
+  if (!key || !pack) return;
+  if (packCache.size >= 40) {
+    const oldest = packCache.keys().next().value;
+    if (oldest) packCache.delete(oldest);
+  }
+  packCache.set(key, { at: Date.now(), pack: structuredClone(pack) });
+}
+function pruneStudyJobs() {
+  const now = Date.now();
+  for (const [id, j] of studyJobs) {
+    if (now - (j.finishedAt || j.startedAt) > JOB_TTL_MS) studyJobs.delete(id);
+  }
+  while (studyJobs.size > 200) {
+    const oldest = studyJobs.keys().next().value;
+    if (oldest) studyJobs.delete(oldest); else break;
+  }
+}
+function studyCacheKey(body) {
+  const locked = String(body.lockedSubject || '').trim().toLowerCase();
+  const hint = String(body.hint || '').trim().toLowerCase().slice(0, 120);
+  if (body.kind === 'youtube') {
+    const vid = youtubeId(body.url);
+    return vid ? crypto.createHash('sha256').update(`yt:${vid}:${locked}:${hint}`).digest('hex') : '';
+  }
+  if (body.kind === 'text') {
+    const t = compactSourceText(body.text, 28000);
+    return crypto.createHash('sha256').update(`txt:${t}:${locked}:${hint}`).digest('hex');
+  }
+  if (body.kind === 'file' && body.data) {
+    return crypto.createHash('sha256').update(`file:${body.name || ''}:${String(body.data).slice(0, 16000)}:${String(body.data).length}:${locked}:${hint}`).digest('hex');
+  }
+  return '';
+}
 
 async function discoverFlashModels() {
   if (_discoveredModels.list.length && Date.now() - _discoveredModels.at < 3600000) return _discoveredModels.list;
@@ -1923,13 +1974,13 @@ async function discoverFlashModels() {
 }
 
 async function callGeminiModel(model, parts, allowThinkingOff = true) {
-  const generationConfig = { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 4096 };
+  const generationConfig = { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 2800 };
   if (allowThinkingOff && /^gemini-(2\.5|3)/i.test(model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
     body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(22000),
   });
   const data = await res.json().catch(() => ({}));
   // If a newer model rejects thinkingConfig with 400, immediately retry the same model without it
@@ -1940,7 +1991,8 @@ async function callGeminiModel(model, parts, allowThinkingOff = true) {
 }
 
 async function gemini(parts) {
-  const baseModels = [...new Set([GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean))];
+  const cachedModel = (_workingModel.name && Date.now() - _workingModel.at < 30 * 60000) ? _workingModel.name : '';
+  const baseModels = [...new Set([cachedModel, GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean))];
   const tried = new Set();
   let lastErr = null, sawQuota = false;
 
@@ -1959,7 +2011,6 @@ async function gemini(parts) {
         const msg = data?.error?.message || `HTTP ${res.status}`;
         const isQuota = res.status === 429 || /quota|rate.?limit|resource.?exhausted/i.test(msg);
         if (isQuota) sawQuota = true;
-        // If Google's error message explicitly recommends a newer model (e.g. models/gemini-3.5-flash-lite), try it next!
         const rec = msg.match(/models\/(gemini-[\w.-]+)/i)?.[1];
         if (rec && !tried.has(rec)) list.push(rec);
         lastErr = Object.assign(httpErr(502, `AI error: ${msg}`), { upstreamStatus: res.status, quota: isQuota });
@@ -1968,7 +2019,10 @@ async function gemini(parts) {
       }
       const txt = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
       const parsed = extractJson(txt);
-      if (parsed) return parsed;
+      if (parsed) {
+        _workingModel = { name: model, at: Date.now() };
+        return parsed;
+      }
       lastErr = httpErr(502, 'The AI returned something unexpected. Please try again.');
     }
     return null;
@@ -2019,7 +2073,12 @@ function mockPack(label) {
   };
 }
 
-async function generatePack(body) {
+async function generatePack(body, onStage) {
+  const cKey = studyCacheKey(body);
+  if (cKey) {
+    const cached = getCachedPack(cKey);
+    if (cached) return { ...cached, cached: true };
+  }
   const subjects = Array.isArray(body.subjects) && body.subjects.length ? body.subjects.slice(0, 20).map(String) : ['Science', 'Math', 'English', 'Social Studies', 'World Language', 'Other'];
   const lockedSubject = body.lockedSubject ? String(body.lockedSubject).trim().slice(0, 80) : '';
   let promptText = PACK_PROMPT(subjects, lockedSubject) + (body.hint ? `\nNote: ${String(body.hint).slice(0, 300)}` : '') + (body.classes ? `\nStudent's classes: ${String(body.classes).slice(0, 600)}` : '');
@@ -2027,6 +2086,7 @@ async function generatePack(body) {
   let label = '';
   let extractedText = '';
 
+  onStage?.('Reading your source…');
   if (body.kind === 'youtube') {
     const url = String(body.url || '').trim();
     const vid = youtubeId(url);
@@ -2035,8 +2095,9 @@ async function generatePack(body) {
     const yt = await fetchYouTubeContext(cleanUrl);
     label = yt?.title || cleanUrl;
     if (yt?.transcript && yt.transcript.length >= 120) {
-      extractedText = [yt.title, yt.description ? yt.description.slice(0, 1200) : '', yt.transcript].filter(Boolean).join('\n\n');
-      parts.push({ text: `YOUTUBE VIDEO: ${yt.title || cleanUrl}${yt.author ? ` by ${yt.author}` : ''}\n${yt.description ? `DESCRIPTION:\n${yt.description.slice(0, 1500)}\n` : ''}TRANSCRIPT:\n${yt.transcript.slice(0, 100000)}` });
+      const compactYt = compactSourceText(yt.transcript, 28000);
+      extractedText = [yt.title, yt.description ? yt.description.slice(0, 800) : '', compactYt].filter(Boolean).join('\n\n');
+      parts.push({ text: `YOUTUBE: ${yt.title || cleanUrl}${yt.author ? ` (${yt.author})` : ''}\n${yt.description ? `DESC: ${yt.description.slice(0, 600)}\n` : ''}TRANSCRIPT:\n${compactYt}` });
     } else {
       if (yt?.title) parts[0].text += `\nVideo title: ${yt.title.slice(0, 200)}`;
       parts.push({ fileData: { fileUri: cleanUrl } });
@@ -2048,31 +2109,36 @@ async function generatePack(body) {
     if (ext === 'docx' || ext === 'pptx') {
       const t = officeText(buf, ext);
       if (!t) throw httpErr(400, 'No readable text found in that file.');
-      extractedText = t;
-      parts.push({ text: `MATERIAL (${name}):\n${t.slice(0, 120000)}` });
+      extractedText = compactSourceText(t, 28000);
+      parts.push({ text: `MATERIAL (${name}):\n${extractedText}` });
     } else if (/^(txt|md|csv)$/.test(ext) || mime.startsWith('text/')) {
       const t = buf.toString('utf8').trim();
       if (!t) throw httpErr(400, 'No readable text found in that file.');
-      extractedText = t;
-      parts.push({ text: `MATERIAL (${name}):\n${t.slice(0, 120000)}` });
+      extractedText = compactSourceText(t, 28000);
+      parts.push({ text: `MATERIAL (${name}):\n${extractedText}` });
     } else if (/pdf|image\/|audio\/|video\//.test(mime) || /^(pdf|png|jpe?g|webp|heic|heif|mp3|wav|m4a|aac|ogg|mp4|mov|webm)$/.test(ext)) {
       const m = (mime && mime !== 'application/octet-stream') ? mime : ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' })[ext];
       parts.push({ inlineData: { mimeType: m, data: buf.toString('base64') } });
     } else throw httpErr(400, `Unsupported file type (.${ext}). Try PDF, Word, PowerPoint, photo, audio, or text.`);
   } else if (body.kind === 'text') {
     const t = String(body.text || '').trim(); if (t.length < 20) throw httpErr(400, 'Paste at least a few sentences.');
-    extractedText = t;
-    parts.push({ text: `MATERIAL:\n${t.slice(0, 120000)}` }); label = body.hint || t.slice(0, 60);
+    extractedText = compactSourceText(t, 28000);
+    parts.push({ text: `MATERIAL:\n${extractedText}` }); label = body.hint || t.slice(0, 60);
   } else throw httpErr(400, 'Unknown source type.');
 
+  onStage?.('Building flashcards & quiz…');
   if (!GEMINI_KEY) {
     if (AI_MOCK) {
       const mp = mockPack(label);
       if (lockedSubject) mp.subject = lockedSubject;
-      return { ...mp, mock: true };
+      const res = { ...mp, mock: true };
+      if (cKey) setCachedPack(cKey, res);
+      return res;
     }
     if (extractedText && extractedText.trim().length >= 20) {
-      return { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+      const res = { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+      if (cKey) setCachedPack(cKey, res);
+      return res;
     }
     if (body.kind === 'youtube') {
       throw httpErr(503, 'This video has no public captions, and AI video processing needs a GEMINI_API_KEY set on the server. Try a captioned video or paste notes.');
@@ -2085,7 +2151,9 @@ async function generatePack(body) {
     out = await gemini(parts);
   } catch (e) {
     if (extractedText && extractedText.trim().length >= 20) {
-      return { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+      const res = { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+      if (cKey) setCachedPack(cKey, res);
+      return res;
     }
     throw e;
   }
@@ -2099,14 +2167,16 @@ async function generatePack(body) {
   });
   if (cards.length < 3) {
     if (extractedText && extractedText.trim().length >= 20) {
-      return { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+      const res = { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+      if (cKey) setCachedPack(cKey, res);
+      return res;
     }
     throw httpErr(502, 'Couldn’t extract enough concepts from that source.');
   }
   const conceptMap = out.conceptMap?.branches?.length
     ? { center: String(out.conceptMap.center || out.title || 'Overview').slice(0, 50), branches: out.conceptMap.branches.slice(0, 6).map(b => ({ label: String(b.label || '').slice(0, 40), detail: String(b.detail || '').slice(0, 80) })).filter(b => b.label) }
     : { center: String(out.title || 'Overview').slice(0, 50), branches: cards.slice(0, 6).map(c => ({ label: c.front.slice(0, 32), detail: c.back.slice(0, 64) })) };
-  return {
+  const result = {
     title: String(out.title || 'Study Pack').slice(0, 80),
     subject: lockedSubject || (subjects.includes(out.subject) ? out.subject : subjects[subjects.length - 1]),
     summary: String(out.summary || ''),
@@ -2114,6 +2184,96 @@ async function generatePack(body) {
     conceptMap,
     cards, questions,
   };
+  if (cKey) setCachedPack(cKey, result);
+  return result;
+}
+
+/** Persist a completed background Study Pack directly into the student's cloud account so closing the app never loses it! */
+async function persistJobPackToCloud(accountId, job, pack) {
+  if (!accountId || !pack) return false;
+  try {
+    const cur = await loadAccount(accountId);
+    if (!cur?.state) return false;
+    const st = cur.state;
+    st.folders ||= [];
+    st.packs ||= [];
+    if (st.packs.some(p => p.id === job.packId)) return true;
+    let folder = job.folderId ? st.folders.find(f => f.id === job.folderId) : null;
+    if (!folder && pack.subject) folder = st.folders.find(f => String(f.name || '').toLowerCase() === String(pack.subject).toLowerCase());
+    if (!folder) folder = st.folders.find(f => f.key === 'other') || st.folders[0];
+    const folderId = folder?.id || job.folderId || 'other';
+    const now = Date.now();
+    st.packs.push({
+      id: job.packId,
+      folderId,
+      title: pack.title || 'Study Pack',
+      summary: pack.summary || '',
+      keyPoints: pack.keyPoints || [],
+      conceptMap: pack.conceptMap || null,
+      source: job.sourceMeta || { type: job.kind || 'text', label: job.label || 'Notes' },
+      created: now,
+      updatedAt: now,
+      cards: (pack.cards || []).map((c, idx) => ({ id: `${job.packId}_c${idx}`, front: c.front, back: c.back })),
+      questions: pack.questions || [],
+    });
+    st.game ||= { stats: {} };
+    st.game.stats ||= {};
+    st.game.stats.packs = (st.game.stats.packs || 0) + 1;
+    st.meta = { ...(st.meta || {}), updatedAt: now };
+    await saveAccount(accountId, cur);
+    return true;
+  } catch (e) {
+    console.error('Background study job cloud persist failed:', e.message);
+    return false;
+  }
+}
+
+function startStudyJob(body) {
+  pruneStudyJobs();
+  const tok = body.token ? unseal(body.token) : null;
+  const accountId = tok ? (tok.id || acctId(tok.u)) : null;
+  const jobId = `job_${crypto.randomBytes(8).toString('hex')}`;
+  const packId = `pk_${crypto.randomBytes(6).toString('hex')}`;
+  const job = {
+    id: jobId,
+    packId,
+    accountId,
+    kind: body.kind || 'text',
+    label: String(body.label || body.hint || body.name || 'Study Pack').slice(0, 60),
+    folderId: body.folderId || '',
+    folderName: body.folderName || '',
+    sourceMeta: body.sourceMeta || null,
+    status: 'running',
+    stage: 'Reading your source…',
+    startedAt: Date.now(),
+    finishedAt: null,
+    cancelled: false,
+    savedToCloud: false,
+    pack: null,
+    error: null,
+  };
+  studyJobs.set(jobId, job);
+
+  (async () => {
+    try {
+      const pack = await generatePack(body, stg => { if (!job.cancelled) job.stage = stg; });
+      if (job.cancelled) return;
+      job.stage = 'Saving study pack…';
+      if (accountId) job.savedToCloud = await persistJobPackToCloud(accountId, job, pack);
+      job.pack = pack;
+      job.status = 'done';
+      job.stage = 'Ready';
+      job.finishedAt = Date.now();
+      recordMetricEvent('pack').catch(() => {});
+    } catch (e) {
+      if (job.cancelled) return;
+      job.status = 'error';
+      job.error = e.message || 'Could not generate study pack.';
+      job.finishedAt = Date.now();
+    }
+  })();
+
+  return job;
 }
 
 /* ---------------- Server routing ---------------- */
@@ -2237,6 +2397,36 @@ const server = http.createServer(async (req, res) => {
         const pack = await generatePack(await readBody(req, 21 * 1024 * 1024));
         recordMetricEvent('pack').catch(() => {});
         return json(res, 200, { pack });
+      }
+      // Async background study generation (keeps generating even when leaving tab or closing mobile app!)
+      if (url.pathname === '/api/study/jobs') {
+        if (limited(ip, 'ai', 25, 3600000)) return json(res, 429, { error: 'Hourly study pack limit reached — try again soon.' });
+        const body = await readBody(req, 21 * 1024 * 1024);
+        if (body.kind === 'youtube' && !youtubeId(body.url)) return json(res, 400, { error: 'Please enter a valid YouTube link.' });
+        if (body.kind === 'text' && String(body.text || '').trim().length < 20) return json(res, 400, { error: 'Paste at least a few sentences.' });
+        const job = startStudyJob(body);
+        return json(res, 202, { jobId: job.id, packId: job.packId, status: job.status, stage: job.stage, startedAt: job.startedAt });
+      }
+      if (url.pathname === '/api/study/job/status') {
+        const { jobId } = await readBody(req, 2000);
+        pruneStudyJobs();
+        const job = studyJobs.get(String(jobId || ''));
+        if (!job) return json(res, 404, { error: 'Job expired or completed earlier.', expired: true });
+        return json(res, 200, {
+          jobId: job.id, packId: job.packId, status: job.status, stage: job.stage,
+          startedAt: job.startedAt, finishedAt: job.finishedAt,
+          elapsedMs: (job.finishedAt || Date.now()) - job.startedAt,
+          folderId: job.folderId, folderName: job.folderName, sourceMeta: job.sourceMeta,
+          savedToCloud: job.savedToCloud,
+          pack: job.status === 'done' ? job.pack : null,
+          error: job.status === 'error' ? job.error : null,
+        });
+      }
+      if (url.pathname === '/api/study/job/cancel') {
+        const { jobId } = await readBody(req, 2000);
+        const job = studyJobs.get(String(jobId || ''));
+        if (job && job.status === 'running') { job.cancelled = true; job.status = 'cancelled'; job.finishedAt = Date.now(); }
+        return json(res, 200, { ok: true });
       }
 
       // Password-protected Admin User Database API (requires ADMIN_KEY env var)
@@ -2373,4 +2563,4 @@ if (require.main === module) {
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
-module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, MIME };
+module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, studyJobs, compactSourceText, MIME };

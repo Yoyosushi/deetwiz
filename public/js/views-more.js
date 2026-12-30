@@ -20,7 +20,8 @@ Views.service = {
     const daysLeft = deadline ? U.daysBetween(new Date(), U.parseDate(deadline)) : null;
 
     return `
-    <div class="card hero-apple hero-living">
+    <div class="card hero-apple hero-living hero-flare">
+      <div class="hero-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="hero-copy">
         <p class="subhead">Graduation Cord · 100 Hours${daysLeft != null && daysLeft > 0 ? ` · ${daysLeft}d left` : ''}</p>
         <h2><span data-count="${total}" data-dec="1">${U.fix(total, 1)}</span> of 100 Hours</h2>
@@ -187,10 +188,7 @@ Views.account = {
     const app = s.profile.appearance || 'auto', nPerm = Notif.permission();
     return `
     <div class="card acct-hero hero-living">
-      <div class="avatar-stage">
-        <div class="avatar-halo" aria-hidden="true"></div>
-        <div class="avatar-lg">${U.esc(U.initials(s.profile.name || s.profile.firstName || 'DW'))}</div>
-      </div>
+      <div class="avatar-lg">${U.esc(U.initials(s.profile.name || s.profile.firstName || 'DW'))}</div>
       <div class="grow">
         <h2>${U.esc(s.profile.name || 'Student')}</h2>
         <p class="muted">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''}</p>

@@ -115,22 +115,197 @@ function renderAnswerBreakdown(q, pickedIdx) {
   </div>`;
 }
 
-/* ---------- Study Pack Creator (YouTube · File Drop · Notes + Estimated Time) ---------- */
+/* ---------- Persistent Background Study Pack Job Manager (Survives Tab Switch & App Close!) ---------- */
+window.StudyJobs = (() => {
+  const KEY = 'deetwiz-study-jobs-v1';
+  let active = null, pollT = null, uiT = null, readyBanner = null;
+
+  const acctId = () => Store.s?.auth?.accountId || '';
+  function loadStored() {
+    try {
+      const map = JSON.parse(localStorage.getItem(KEY) || '{}');
+      const j = map[acctId()];
+      if (j && j.jobId && Date.now() - (j.startedAt || 0) < 35 * 60000) return j;
+    } catch { }
+    return null;
+  }
+  function saveStored(job) {
+    try {
+      const id = acctId(); if (!id) return;
+      const map = JSON.parse(localStorage.getItem(KEY) || '{}');
+      if (job) map[id] = job; else delete map[id];
+      localStorage.setItem(KEY, JSON.stringify(map));
+    } catch { }
+  }
+  function stopTimers() { clearTimeout(pollT); clearInterval(uiT); pollT = null; uiT = null; }
+  function renderPill() {
+    let host = document.getElementById('studyJobPill');
+    const onStudy = location.hash.startsWith('#/study');
+    const showWorking = active && !onStudy;
+    const showReady = !active && readyBanner && !onStudy;
+    if (!showWorking && !showReady) { if (host) host.remove(); return; }
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'studyJobPill';
+      host.className = 'study-pill';
+      document.body.appendChild(host);
+    }
+    if (showWorking) {
+      const sec = Math.max(0, Math.floor((Date.now() - active.startedAt) / 1000));
+      host.innerHTML = `<span class="sp-spin" aria-hidden="true"></span><div class="grow"><b class="block ellipsis">${U.esc(active.stage || 'Building Study Pack…')}</b><small class="muted block">${U.esc(active.label)} · ${sec}s</small></div><a class="btn btn-sm btn-secondary" href="#/study">View</a>`;
+    } else if (showReady) {
+      host.innerHTML = `<span class="sp-done" aria-hidden="true">✓</span><div class="grow"><b class="block ellipsis">${U.esc(readyBanner.title)}</b><small class="muted block">Study pack ready</small></div><a class="btn btn-sm btn-primary" href="#/study/pack/${readyBanner.packId}" id="spOpen">Open</a><button type="button" class="icon-btn sm" id="spClose" aria-label="Dismiss">✕</button>`;
+      host.querySelector('#spOpen')?.addEventListener('click', () => { readyBanner = null; renderPill(); });
+      host.querySelector('#spClose')?.addEventListener('click', () => { readyBanner = null; renderPill(); });
+    }
+  }
+  function renderCreatorStatus() {
+    const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
+    if (!status) return;
+    if (!active) { if (btn) btn.disabled = false; return; }
+    if (btn) btn.disabled = true;
+    const sec = Math.max(0, Math.floor((Date.now() - active.startedAt) / 1000));
+    const slow = sec >= 25;
+    status.innerHTML = `<div class="making"><div class="grow"><div class="row-between"><b>${U.esc(slow ? 'Still working in background…' : (active.stage || 'Building study pack…'))}</b><small class="muted">${active.est || '~4–10s'} · ${sec}s</small></div>${UI.bar(Math.min(94, 18 + sec * 7), 'var(--blue)')}<small class="tiny muted block" style="margin-top:5px">Safe to switch tabs or leave the app — we’ll save it automatically.</small></div><button type="button" class="btn btn-sm btn-secondary" id="cancelGen">Cancel</button></div>`;
+    status.querySelector('#cancelGen')?.addEventListener('click', () => cancel());
+  }
+  function absorbCompletedPack(pack, jobInfo) {
+    const s = Store.s;
+    const packId = jobInfo.packId || U.uid();
+    let existing = s.packs.find(p => p.id === packId);
+    let folder = jobInfo.folderId ? folderById(jobInfo.folderId) : null;
+    if (!folder) folder = s.folders.find(f => f.name.toLowerCase() === String(pack.subject || '').toLowerCase()) || App.ensureFolder(Object.entries(App.SUBJECT_META).find(([, m]) => m.name === pack.subject)?.[0] || 'other');
+    if (!existing) {
+      existing = {
+        id: packId, folderId: folder.id, title: pack.title || 'Study Pack',
+        summary: pack.summary || '', keyPoints: pack.keyPoints || [],
+        conceptMap: pack.conceptMap || null,
+        source: jobInfo.sourceMeta || { type: 'text', label: jobInfo.label || 'Notes' },
+        created: Date.now(), updatedAt: Date.now(),
+        cards: (pack.cards || []).map((c, idx) => ({ id: `${packId}_c${idx}`, front: c.front, back: c.back })),
+        questions: pack.questions || [],
+      };
+      s.packs.push(existing);
+      s.game.stats.packs++;
+    }
+    Game.markActive(); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
+    Notif.push({
+      key: `pack-ready:${existing.id}`,
+      kind: 'study',
+      title: `Study Pack Ready · ${existing.title}`,
+      body: `${existing.cards.length} cards saved in ${folder.name}. Tap to study.`,
+      route: `#/study/pack/${existing.id}`,
+      os: true,
+    });
+    const onStudy = location.hash.startsWith('#/study');
+    if (onStudy) {
+      UI.toast(`Saved “${U.esc(existing.title)}” in ${U.esc(folder.name)}.`, 'success');
+      location.hash = `#/study/pack/${existing.id}`;
+    } else {
+      readyBanner = { packId: existing.id, title: existing.title };
+      UI.toast(`Study pack “${U.esc(existing.title)}” is ready!`, 'success', 4200);
+      renderPill();
+    }
+  }
+  async function pollOnce() {
+    if (!active) return stopTimers();
+    const cur = active;
+    try {
+      const r = await fetch('/api/study/job/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId: cur.jobId }),
+      });
+      if (!active || active.jobId !== cur.jobId) return;
+      if (r.status === 404) {
+        // Server restarted or job expired; pull cloud in case the pack already saved!
+        active = null; saveStored(null); stopTimers(); renderPill(); renderCreatorStatus();
+        const pulled = await Store.pullCloud();
+        if (pulled) {
+          const found = Store.s.packs.find(p => p.id === cur.packId);
+          if (found) {
+            readyBanner = { packId: found.id, title: found.title };
+            UI.toast(`“${U.esc(found.title)}” finished in the background!`, 'success', 4200);
+            renderPill();
+          }
+          App.refresh();
+        }
+        return;
+      }
+      const d = await r.json().catch(() => ({}));
+      if (d.status === 'running') {
+        active.stage = d.stage || active.stage;
+        saveStored(active);
+        renderCreatorStatus(); renderPill();
+        pollT = setTimeout(pollOnce, document.visibilityState === 'visible' ? 1100 : 3500);
+      } else if (d.status === 'done' && d.pack) {
+        const fin = { ...active, packId: d.packId || active.packId };
+        active = null; saveStored(null); stopTimers(); renderCreatorStatus(); renderPill();
+        absorbCompletedPack(d.pack, fin);
+      } else if (d.status === 'error' || d.status === 'cancelled') {
+        const errMsg = d.error || 'Generation cancelled.';
+        const wasErr = d.status === 'error';
+        active = null; saveStored(null); stopTimers(); renderPill();
+        const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
+        if (btn) btn.disabled = false;
+        if (status) status.innerHTML = wasErr ? `<div class="err-box">${U.esc(errMsg)}</div>` : '<div class="making"><span class="muted small">Generation cancelled.</span></div>';
+        if (wasErr) UI.toast(U.esc(errMsg), 'error', 4200);
+      } else {
+        pollT = setTimeout(pollOnce, 1800);
+      }
+    } catch {
+      if (active) pollT = setTimeout(pollOnce, 2200);
+    }
+  }
+  function startTicking() {
+    stopTimers();
+    renderCreatorStatus(); renderPill();
+    uiT = setInterval(() => { if (active) { renderCreatorStatus(); renderPill(); } else stopTimers(); }, 1000);
+    pollOnce();
+  }
+  async function start(body, meta) {
+    const res = await App.api('/api/study/jobs', { ...body, token: Store.s?.auth?.token || null, folderId: meta.folderId || '', folderName: meta.folderName || '', sourceMeta: meta.sourceMeta, label: meta.label });
+    readyBanner = null;
+    active = { jobId: res.jobId, packId: res.packId, folderId: meta.folderId || '', folderName: meta.folderName || '', sourceMeta: meta.sourceMeta, label: meta.label || 'Study Pack', est: meta.est || '~4–10s', stage: res.stage || 'Reading your source…', startedAt: res.startedAt || Date.now() };
+    saveStored(active);
+    startTicking();
+    return active;
+  }
+  async function cancel() {
+    if (!active) return;
+    const jid = active.jobId;
+    active = null; saveStored(null); stopTimers(); renderPill();
+    const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
+    if (btn) btn.disabled = false;
+    if (status) status.innerHTML = '<div class="making"><span class="muted small">Generation cancelled. Ready to try again.</span></div>';
+    fetch('/api/study/job/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: jid }) }).catch(() => {});
+  }
+  function resume() {
+    if (!active) active = loadStored();
+    if (active) startTicking();
+    else renderPill();
+  }
+  function syncView() { renderCreatorStatus(); renderPill(); }
+  function isRunning() { return !!active; }
+  return { start, cancel, resume, syncView, isRunning };
+})();
+
+/* ---------- Study Pack Creator (YouTube · File Drop · Notes + Background Generation) ---------- */
 const Creator = {
-  tab: 'youtube', file: null, folderCtx: '', ctrl: null,
+  tab: 'youtube', file: null, folderCtx: '',
   estRange(tab = this.tab, file = this.file) {
-    if (tab === 'youtube') return '~8–18 sec';
-    if (tab === 'file') return file && file.size > 2 * 1024 * 1024 ? '~10–20 sec' : '~6–14 sec';
-    return '~4–8 sec';
+    if (tab === 'youtube') return '~5–12 sec';
+    if (tab === 'file') return file && file.size > 2 * 1024 * 1024 ? '~8–15 sec' : '~4–10 sec';
+    return '~3–6 sec';
   },
   reset(folderId = '') {
-    if (this.ctrl) { try { this.ctrl.abort(); } catch { } this.ctrl = null; }
     if (this.folderCtx !== (folderId || '')) { this.file = null; this.folderCtx = folderId || ''; }
   },
   html(folderId) {
     this.reset(folderId);
     const s = Store.s, locked = folderId ? folderById(folderId) : null;
-    return `<div class="card creator hero-living" id="creator">
+    return `<div class="card creator hero-living hero-flare" id="creator">
+      <div class="hero-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="card-head">
         <h3>Create Study Pack</h3>
         <span class="est-badge" id="estBadge">${this.estRange()}</span>
@@ -173,8 +348,10 @@ const Creator = {
     root.ondragleave = e => { if (e.target === root || !root.contains(e.relatedTarget)) root.classList.remove('page-drop'); };
     root.ondrop = e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); root.classList.remove('page-drop'); el.querySelector('[data-tab="file"]').click(); setFile(e.dataTransfer.files[0]); };
     el.querySelector('#makePack').onclick = () => this.make(el);
+    window.StudyJobs?.syncView();
   },
   async make(el) {
+    if (window.StudyJobs?.isRunning()) return UI.toast('A study pack is already generating.', 'info');
     const s = Store.s, btn = el.querySelector('#makePack'), status = el.querySelector('#makeStatus');
     const lockedId = btn.dataset.folder || '';
     const clsEl = el.querySelector('#srcClass'), clsVal = lockedId ? '' : (clsEl?.value || '');
@@ -195,33 +372,16 @@ const Creator = {
     if (folder) body.lockedSubject = folder.name;
     body.hint = [hint, cls ? `Class: ${U.cleanClassName(cls.name)}.` : '', folder ? `Subject: ${folder.name}.` : ''].filter(Boolean).join(' ');
 
-    if (this.ctrl) { try { this.ctrl.abort(); } catch { } }
-    const ctrl = new AbortController(); this.ctrl = ctrl;
+    const src = body.kind === 'youtube' ? { type: 'youtube', label: 'YouTube', url: body.url } : body.kind === 'file' ? { type: 'file', label: body.name } : { type: 'text', label: 'Notes' };
     btn.disabled = true;
-    const est = this.estRange();
-    const steps = ['Reading your source…', 'Mapping key concepts…', 'Building flashcards…', 'Writing answer explanations…'];
-    const startedAt = Date.now();
-    const drawProgress = () => {
-      const sec = Math.floor((Date.now() - startedAt) / 1000);
-      const stepIdx = Math.min(Math.floor(sec / 3), steps.length - 1);
-      const slow = sec >= 25;
-      status.innerHTML = `<div class="making"><div class="grow"><div class="row-between"><b>${slow ? 'Taking longer than usual…' : steps[stepIdx]}</b><small class="muted">Est. ${est} · ${sec}s</small></div>${UI.bar(Math.min(94, 18 + sec * 6), 'var(--blue)')}</div><button type="button" class="btn btn-sm btn-secondary" id="cancelGen">${slow ? 'Cancel & Retry' : 'Cancel'}</button></div>`;
-      status.querySelector('#cancelGen')?.addEventListener('click', () => { ctrl.abort(); });
-    };
-    drawProgress();
-    const iv = setInterval(drawProgress, 1000);
     try {
-      const { pack } = await App.api('/api/study/generate', body, { signal: ctrl.signal });
-      clearInterval(iv); this.ctrl = null;
-      const src = body.kind === 'youtube' ? { type: 'youtube', label: 'YouTube', url: body.url } : body.kind === 'file' ? { type: 'file', label: body.name } : { type: 'text', label: 'Notes' };
+      await window.StudyJobs.start(body, { folderId: folder?.id || '', folderName: folder?.name || '', sourceMeta: src, label: hint || src.label, est: this.estRange() });
       this.file = null; const fi = el.querySelector('#fileIn'); if (fi) fi.value = '';
-      this.save(pack, folder, src);
     } catch (e) {
-      clearInterval(iv); this.ctrl = null; btn.disabled = false;
-      if (e?.name === 'AbortError') { status.innerHTML = '<div class="making"><span class="muted small">Generation cancelled. Ready to try again.</span></div>'; return; }
+      btn.disabled = false;
       const fallback = body.kind === 'text' && parseLines(body.text).length >= 3;
       status.innerHTML = `<div class="err-box">${U.esc(e.message)}${fallback ? '<br><button class="btn btn-sm btn-secondary" id="localMake" style="margin-top:8px">Build from “term – definition” lines instead</button>' : ''}</div>`;
-      status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || 'Other' }, folder, { type: 'text', label: 'Notes' }));
+      status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || 'Other' }, folder, src));
     }
   },
   save(pack, folder, source) {
@@ -247,7 +407,6 @@ Views.study = {
   cleanup() {
     keys(null);
     if (_matchTimer) { clearInterval(_matchTimer); _matchTimer = null; }
-    if (Creator.ctrl) { try { Creator.ctrl.abort(); } catch { } Creator.ctrl = null; }
   },
   render(p) {
     const [mode, id] = p;

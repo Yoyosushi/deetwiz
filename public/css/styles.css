@@ -302,16 +302,16 @@ small { font-size: 13px; }
 }
 .brand-mark {
   position: relative;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   background: #000000;
   overflow: hidden;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  border: 1px solid rgba(150, 190, 255, 0.34);
-  box-shadow: 0 0 18px rgba(10, 132, 255, 0.24), 0 4px 12px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .brand-logo {
   width: 100%;
@@ -465,10 +465,10 @@ small { font-size: 13px; }
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(145deg, rgba(10, 132, 255, 0.28) 0%, rgba(160, 118, 255, 0.24) 100%);
+  background: var(--glass-pill);
   color: var(--text);
-  border: 1px solid rgba(165, 200, 255, 0.40);
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.36), 0 0 12px rgba(10, 132, 255, 0.18);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
   font-size: 13px;
   font-weight: 700;
   display: grid;
@@ -572,32 +572,32 @@ body.scrolled .page-title {
 .icon-btn.sm { width: 30px; height: 30px; background: transparent; border: 0; box-shadow: none; color: var(--muted); }
 .icon-btn.sm:hover { background: var(--surface-2); color: var(--text); }
 
-/* Apple App Store Celestial Monogram Glass Circle */
+/* Clean Apple Neutral Monochrome Glass User Monogram (No Glow / No Tint) */
 .avatar-btn {
   position: relative;
   overflow: hidden;
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: linear-gradient(145deg, rgba(10, 132, 255, 0.32) 0%, rgba(158, 120, 255, 0.26) 100%);
+  background: var(--glass-pill);
   color: var(--text);
-  border: 1px solid rgba(165, 200, 255, 0.44);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.50), 0 0 16px rgba(10, 132, 255, 0.26), 0 3px 10px rgba(0, 0, 0, 0.26);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
   font-size: 12.5px;
   font-weight: 700;
   letter-spacing: -0.02em;
   display: none;
   place-items: center;
   flex-shrink: 0;
-  transition: transform 0.18s var(--spring), box-shadow 0.2s var(--ease), background 0.16s var(--ease);
+  transition: transform 0.18s var(--spring), background 0.16s var(--ease);
 }
 [data-theme="light"] .avatar-btn {
-  background: linear-gradient(145deg, #dce8ff 0%, #dcd4ff 100%);
-  color: #18233a;
-  border-color: rgba(0, 102, 220, 0.34);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.96), 0 0 14px rgba(0, 102, 220, 0.18), 0 3px 8px rgba(0, 0, 0, 0.08);
+  background: var(--glass-pill);
+  color: var(--text);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-sm);
 }
-.avatar-btn:hover { box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6), 0 0 22px rgba(10, 132, 255, 0.38), 0 4px 12px rgba(0, 0, 0, 0.28); }
+.avatar-btn:hover { background: var(--surface); }
 .avatar-btn:active { transform: scale(0.91); }
 
 .view {
@@ -757,7 +757,7 @@ body.gate .view { max-width: 600px; padding: 32px 20px; align-items: center; jus
   transition: opacity 0.22s var(--ease);
   will-change: transform, opacity;
 }
-.card > :not(.lg-glint):not(.lg-ripple):not(.wiz-stars),
+.card > :not(.lg-glint):not(.lg-ripple):not(.wiz-stars):not(.hero-stars),
 .btn > :not(.lg-glint):not(.lg-ripple),
 .mc-opt > :not(.lg-glint):not(.lg-ripple),
 .tile > :not(.lg-glint):not(.lg-ripple) {
@@ -998,6 +998,102 @@ a.list-row:active, button.list-row:active { transform: scale(0.99); }
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
   pointer-events: none;
   opacity: 0.7;
+}
+
+/* Signature Subtle DeetWiz Hero Rim & Quiet Corner Stars (Matches User Reference!) */
+.hero-flare {
+  background:
+    radial-gradient(56% 68% at 96% 0%, rgba(10, 132, 255, 0.095) 0%, rgba(191, 90, 242, 0.05) 38%, transparent 72%),
+    var(--surface);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(165, 198, 255, 0.26);
+}
+[data-theme="light"] .hero-flare {
+  background:
+    radial-gradient(56% 68% at 96% 0%, rgba(0, 102, 220, 0.065) 0%, rgba(175, 82, 222, 0.04) 38%, transparent 72%),
+    var(--surface);
+}
+.hero-flare::before {
+  left: 4%;
+  right: 4%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(10, 132, 255, 0.72), rgba(191, 90, 242, 0.62), rgba(255, 255, 255, 0.88), transparent);
+  opacity: 0.88;
+}
+.card > .hero-stars,
+.hero-stars {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 1;
+}
+.hero-stars span {
+  font-size: 10px;
+  color: var(--wiz-star);
+  opacity: 0.30;
+  animation: heroStarPulse 4.6s ease-in-out infinite;
+}
+.hero-stars span:nth-child(2) { font-size: 13px; color: var(--ios-blue); opacity: 0.44; transform: translateY(4px); animation-delay: 1.1s; }
+.hero-stars span:nth-child(3) { font-size: 8px; opacity: 0.26; transform: translateY(-2px); animation-delay: 2.2s; }
+.hero-stars span:nth-child(4) { font-size: 11px; color: var(--purple-text); opacity: 0.36; transform: translateY(3px); animation-delay: 3.1s; }
+@keyframes heroStarPulse {
+  0%, 100% { opacity: 0.24; }
+  50% { opacity: 0.64; }
+}
+
+/* Floating Background Study Pack Live Pill (Dynamic Island Feel) */
+.study-pill {
+  position: fixed;
+  right: 18px;
+  bottom: 22px;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 10px 12px 10px 14px;
+  border-radius: 20px;
+  background: var(--glass-dock);
+  backdrop-filter: saturate(210%) blur(32px);
+  -webkit-backdrop-filter: saturate(210%) blur(32px);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-rim), 0 14px 36px rgba(0, 0, 0, 0.28);
+  animation: appleCardIn 0.28s var(--ease) both;
+}
+.study-pill b { font-size: 13.5px; line-height: 1.25; }
+.study-pill small { font-size: 12px; }
+.sp-spin {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.2px solid var(--blue-soft);
+  border-top-color: var(--ios-blue);
+  animation: spSpin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes spSpin { to { transform: rotate(360deg); } }
+.sp-done {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+@media (max-width: 860px) {
+  .study-pill {
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    bottom: calc(var(--tabbar-h) + 22px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* Authentic Apple iOS Settings Colored Squircle Icons */
@@ -2047,42 +2143,19 @@ details.card summary::-webkit-details-marker { display: none; }
 .grades-hero-stat small { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
 
 .acct-hero { display: flex; align-items: center; gap: 18px; }
-.avatar-stage {
-  position: relative;
-  width: 68px;
-  height: 68px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-.avatar-halo {
-  position: absolute;
-  inset: -12px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(10, 132, 255, 0.36) 0%, rgba(191, 90, 242, 0.22) 45%, transparent 74%);
-  pointer-events: none;
-  animation: pulseGlow 3.2s ease-in-out infinite alternate;
-}
 .avatar-lg {
-  position: relative;
-  width: 62px;
-  height: 62px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
-  background: linear-gradient(145deg, rgba(10, 132, 255, 0.34) 0%, rgba(160, 118, 255, 0.28) 100%);
+  background: var(--surface-2);
   color: var(--text);
-  border: 1.5px solid rgba(165, 200, 255, 0.48);
-  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.42), 0 8px 24px rgba(10, 132, 255, 0.22);
+  border: 1px solid var(--sep-strong);
+  box-shadow: var(--shadow-sm);
   font-size: 23px;
   font-weight: 700;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-}
-[data-theme="light"] .avatar-lg {
-  background: linear-gradient(145deg, #dce8ff 0%, #e1d5ff 100%);
-  color: #162138;
-  border-color: rgba(0, 102, 220, 0.32);
-  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.96), 0 8px 22px rgba(0, 102, 220, 0.14);
 }
 .link-pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .faq-item { border-bottom: 1px solid var(--sep); padding: 12px 0; }

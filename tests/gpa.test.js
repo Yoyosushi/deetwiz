@@ -495,6 +495,34 @@ t('Day-1 admin telemetry monotonic union merge never wipes or shrinks historical
   assert.ok(merged.daily['2026-12-30'], 'Must include new container day');
   assert.ok(merged.devices['dev-first-user'] && merged.devices['dev-new-deploy'], 'Must union devices from both snapshots');
 });
+t('Async background Study Job completes independently, saves to cloud & caches repeat sources', async () => {
+  const aid = srv.acctId('study-bg-student');
+  const tok = srv.seal({ id: aid, u: 'study-bg-student', p: 'pw', t: Date.now() });
+  await srv.saveAccount(aid, {
+    createdAt: Date.now(),
+    meta: { username: 'study-bg-student', name: 'Sam Lee' },
+    state: { profile: { name: 'Sam Lee' }, folders: [{ id: 'f-sci', key: 'science', name: 'Science' }], packs: [], game: { stats: { packs: 0 } } },
+  });
+  const longNotes = 'Photosynthesis: converts sunlight into chemical energy in chloroplasts.\nChlorophyll: green pigment absorbing red and blue light.\nThylakoid: membrane sac where light-dependent reactions happen.\nCalvin Cycle: builds glucose from CO2 in the stroma.\nATP: carries energy between light reactions and Calvin Cycle.\n';
+  assert.ok(srv.compactSourceText('a'.repeat(40000), 28000).length <= 28010, 'Compacts oversized input for faster generation');
+  const job = srv.startStudyJob({
+    token: tok, kind: 'text', text: longNotes,
+    subjects: ['Science', 'Other'], lockedSubject: 'Science',
+    folderId: 'f-sci', folderName: 'Science', sourceMeta: { type: 'text', label: 'Bio Notes' },
+  });
+  assert.ok(job.id && job.packId);
+  // Wait briefly for async background job to complete (even with zero HTTP client attached!)
+  for (let i = 0; i < 40 && job.status === 'running'; i++) await new Promise(r => setTimeout(r, 50));
+  assert.equal(job.status, 'done', `Background study job should succeed, got error: ${job.error}`);
+  assert.ok(job.pack && job.pack.cards.length >= 3);
+  assert.equal(job.savedToCloud, true, 'Server must auto-save finished pack directly into student cloud account');
+  const savedAcct = await srv.loadAccount(aid);
+  assert.ok(savedAcct.state.packs.some(p => p.id === job.packId), 'Pack must be saved in cloud account even if client closed app');
+  // Repeat request hits instant LRU pack cache
+  const cached = await srv.generatePack({ kind: 'text', text: longNotes, subjects: ['Science', 'Other'], lockedSubject: 'Science' });
+  assert.equal(cached.cached, true, 'Identical source should hit instant LRU cache');
+  await srv.deleteAccount(aid);
+});
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }
   console.log(`\n  ${n} tests passed\n`);

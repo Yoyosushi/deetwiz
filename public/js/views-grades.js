@@ -62,7 +62,8 @@ Views.home = {
     const campusTitle = campus ? `${campus.name.replace(' High School', '')} ${campus.mascot}` : (s.profile.schoolName || 'Frisco ISD');
 
     return `
-    <div class="card hero-apple hero-living">
+    <div class="card hero-apple hero-living hero-flare">
+      <div class="hero-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="hero-copy">
         <p class="subhead">${U.esc(campusTitle)}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</p>
         <h2>${greet}, ${U.esc(s.profile.firstName || 'there')}.</h2>
@@ -408,7 +409,8 @@ Views.gpa = {
       </div>
     </div>` : ''}
 
-    <div class="card gpa-unified hero-living">
+    <div class="card gpa-unified hero-living hero-flare">
+      <div class="hero-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="gpa-pair">
         <div class="gpa-col">
           <span class="m-label">Weighted GPA${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</span>
