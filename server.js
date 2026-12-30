@@ -28,6 +28,7 @@ const CANVAS = (process.env.CANVAS_BASE || 'https://fisd.instructure.com').repla
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const AI_MOCK = process.env.AI_MOCK === '1';
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -75,6 +76,89 @@ function saveAccount(id, payload) {
     fs.renameSync(tmp, p);
     return true;
   } catch (e) { console.error('Account save failed:', e.message); return false; }
+}
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a || '')).digest();
+  const hb = crypto.createHash('sha256').update(String(b || '')).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+function deleteAccount(id) {
+  if (!/^[a-f0-9]{16,64}$/i.test(String(id || ''))) return false;
+  try {
+    const p = accountPath(id);
+    if (!fs.existsSync(p)) return false;
+    fs.unlinkSync(p);
+    return true;
+  } catch { return false; }
+}
+function listAccounts() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const files = fs.readdirSync(DATA_DIR).filter(f => f.endsWith('.enc'));
+  const users = [];
+  for (const f of files) {
+    const id = f.slice(0, -4);
+    const full = path.join(DATA_DIR, f);
+    let stat = null;
+    try { stat = fs.statSync(full); } catch { continue; }
+    const raw = loadAccount(id);
+    if (!raw) continue;
+    const st = raw.state || {};
+    const prof = st.profile || {};
+    const meta = raw.meta || {};
+    const classes = Array.isArray(st.classes) ? st.classes : [];
+    const packs = Array.isArray(st.packs) ? st.packs : [];
+    const service = Array.isArray(st.service) ? st.service : [];
+    const serviceHours = Math.round(service.reduce((a, x) => a + (Number(x.hours) || 0), 0) * 10) / 10;
+    const cardCount = packs.reduce((a, p) => a + (Array.isArray(p.cards) ? p.cards.length : 0), 0);
+    users.push({
+      id,
+      username: st.auth?.user || meta.username || '—',
+      name: prof.name || meta.name || 'Unnamed Student',
+      firstName: prof.firstName || (meta.name ? String(meta.name).split(/\s+/)[0] : ''),
+      schoolName: prof.schoolName || meta.schoolName || 'Frisco ISD',
+      grade: prof.grade || meta.grade || null,
+      gradYear: prof.gradYear || null,
+      schoolEmail: prof.schoolEmail || '',
+      classCount: classes.length,
+      classes: classes.slice(0, 12).map(c => ({ name: c.name || c.title || '', code: c.code || '', tier: c.tier || 1 })),
+      transcriptCount: Array.isArray(st.transcript) ? st.transcript.length : 0,
+      packCount: packs.length,
+      packs: packs.slice(0, 20).map(p => ({ title: p.title || 'Untitled Pack', cards: Array.isArray(p.cards) ? p.cards.length : 0 })),
+      cardCount,
+      serviceCount: service.length,
+      serviceHours,
+      canvasConnected: !!(st.canvas?.connected || raw.canvasToken),
+      attendanceAbsences: st.hac?.attendance?.absences ?? 0,
+      attendanceTardies: st.hac?.attendance?.tardies ?? 0,
+      streak: st.game?.streak || 0,
+      appearance: prof.appearance || 'auto',
+      createdAt: raw.createdAt || stat.birthtimeMs || stat.mtimeMs,
+      updatedAt: raw.updatedAt || meta.lastLoginAt || stat.mtimeMs,
+      lastSync: st.auth?.lastSync || meta.lastLoginAt || null,
+      sizeBytes: stat.size,
+    });
+  }
+  users.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const now = Date.now(), day = 864e5;
+  const schools = {};
+  for (const u of users) { const sc = u.schoolName || 'Frisco ISD'; schools[sc] = (schools[sc] || 0) + 1; }
+  return {
+    users,
+    stats: {
+      totalUsers: users.length,
+      active24h: users.filter(u => now - (u.updatedAt || 0) < day).length,
+      active7d: users.filter(u => now - (u.updatedAt || 0) < 7 * day).length,
+      totalPacks: users.reduce((a, u) => a + u.packCount, 0),
+      totalCards: users.reduce((a, u) => a + u.cardCount, 0),
+      totalServiceHours: Math.round(users.reduce((a, u) => a + u.serviceHours, 0) * 10) / 10,
+      canvasConnected: users.filter(u => u.canvasConnected).length,
+      schools,
+    },
+    storage: {
+      dir: DATA_DIR,
+      isRender: !!process.env.RENDER,
+    },
+  };
 }
 
 /* ---------------- HTML helpers ---------------- */
@@ -1400,7 +1484,15 @@ const server = http.createServer(async (req, res) => {
         const existing = loadAccount(id);
         const [hac, canvas] = await Promise.all([hacSync(u, p), canvasSync(u, p, existing?.canvasToken)]);
         const isNew = !existing;
-        if (isNew) saveAccount(id, { createdAt: Date.now(), state: null });
+        const nextRec = existing || { createdAt: Date.now(), state: null };
+        nextRec.meta = {
+          username: u,
+          name: hac.student?.name || nextRec.meta?.name || '',
+          schoolName: hac.student?.building || nextRec.meta?.schoolName || '',
+          grade: hac.student?.grade || nextRec.meta?.grade || null,
+          lastLoginAt: Date.now(),
+        };
+        saveAccount(id, nextRec);
         const token = seal({ id, u, p, t: Date.now() });
         return json(res, 200, { token, accountId: id, isNew, account: existing?.state || null, data: hac, canvas });
       }
@@ -1423,6 +1515,7 @@ const server = http.createServer(async (req, res) => {
         const c = unseal(token); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
         const id = c.id || acctId(c.u);
         const cur = loadAccount(id) || { createdAt: Date.now() };
+        cur.meta = { ...(cur.meta || {}), username: c.u, lastSavedAt: Date.now() };
         if (state) cur.state = state;
         if (canvasToken !== undefined) cur.canvasToken = canvasToken ? String(canvasToken).trim() : null;
         saveAccount(id, cur);
@@ -1444,7 +1537,34 @@ const server = http.createServer(async (req, res) => {
         if (limited(ip, 'ai', 25, 3600000)) return json(res, 429, { error: 'Hourly study pack limit reached — try again soon.' });
         return json(res, 200, { pack: await generatePack(await readBody(req, 21 * 1024 * 1024)) });
       }
+
+      // Password-protected Admin User Database API (requires ADMIN_KEY env var)
+      if (url.pathname === '/api/admin/login') {
+        if (limited(ip, 'admin-login', 10, 600000)) return json(res, 429, { error: 'Too many admin sign-in attempts. Wait a few minutes.' });
+        if (!ADMIN_KEY) return json(res, 503, { error: 'ADMIN_KEY is not configured on this server. Set ADMIN_KEY in Render → Environment (or locally before starting server.js) to unlock the User Database.' });
+        const { key } = await readBody(req, 2000);
+        if (!key || !safeEqual(String(key).trim(), ADMIN_KEY.trim())) return json(res, 401, { error: 'Invalid admin key.' });
+        const adminToken = seal({ admin: true, exp: Date.now() + 12 * 3600000 });
+        return json(res, 200, { adminToken, expiresAt: Date.now() + 12 * 3600000 });
+      }
+      if (url.pathname === '/api/admin/users') {
+        const { adminToken } = await readBody(req, 4000);
+        const tok = unseal(adminToken);
+        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired. Sign in again.' });
+        return json(res, 200, listAccounts());
+      }
+      if (url.pathname === '/api/admin/user/delete') {
+        const { adminToken, id } = await readBody(req, 4000);
+        const tok = unseal(adminToken);
+        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired.' });
+        if (!deleteAccount(id)) return json(res, 404, { error: 'Account not found.' });
+        return json(res, 200, { ok: true });
+      }
       return json(res, 404, { error: 'Not found' });
+    }
+    if (url.pathname === '/admin' || url.pathname === '/admin/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return fs.createReadStream(path.join(PUBLIC, 'admin.html')).pipe(res);
     }
     if (url.pathname === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(`User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`); }
     if (url.pathname === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); return res.end(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc><changefreq>weekly</changefreq></url></urlset>`); }
@@ -1467,4 +1587,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) server.listen(PORT, () => console.log(`\n  DeetWiz running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}\n`));
-module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, MIME };
+module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, safeEqual, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, MIME };

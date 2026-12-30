@@ -18,13 +18,13 @@ window.App = (() => {
   const ALIAS = { planner: 'calendar', grad: 'gpa', college: 'gpa', resources: 'gpa', roadmap: 'gpa', me: 'account', focus: 'study' };
 
   const SUBJECT_META = {
-    science: { name: 'Science', color: '#34c759' }, math: { name: 'Math', color: '#007aff' },
-    english: { name: 'English', color: '#ff9500' }, social: { name: 'Social Studies', color: '#ff3b30' },
-    lote: { name: 'World Language', color: '#af52de' }, tech: { name: 'Tech & Engineering', color: '#32ade6' },
-    finearts: { name: 'Fine Arts', color: '#ff2d55' }, other: { name: 'Other', color: '#8e8e93' },
+    science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#f5f5f7' },
+    english: { name: 'English', color: '#ff9f0a' }, social: { name: 'Social Studies', color: '#fa243c' },
+    lote: { name: 'World Language', color: '#bf5af2' }, tech: { name: 'Tech & Engineering', color: '#a1a1aa' },
+    finearts: { name: 'Fine Arts', color: '#ff375f' }, other: { name: 'Other', color: '#8e8e93' },
   };
   const folderKey = subject => SUBJECT_META[subject] ? subject : 'other';
-  const COLORS = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#5856d6', '#8e8e93'];
+  const COLORS = ['#fa243c', '#30d158', '#ff9f0a', '#bf5af2', '#ff375f', '#ac8e68', '#a1a1aa', '#8e8e93'];
   let current = 'home', params = [], lastKey = '', prevView = null;
   let deferredInstall = null, syncEpoch = 0;
 
@@ -78,6 +78,7 @@ window.App = (() => {
     catch (e) { console.error(e); view.innerHTML = `<div class="card"><h3>Unable to display this view</h3><p class="muted">${U.esc(e.message)}</p></div>`; }
     if (animate) { view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter'); }
     updateChrome();
+    window.LiquidGlass?.syncLenses(false);
   }
   function refresh() {
     const view = document.getElementById('view');
@@ -117,7 +118,7 @@ window.App = (() => {
     const a = Store.s.profile.appearance || 'auto';
     const dark = a === 'dark' || (a === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    const col = dark ? '#07090e' : '#eef2f7';
+    const col = dark ? '#000000' : '#f4f4f6';
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
   }
 
@@ -746,8 +747,10 @@ window.App = (() => {
       SFX.tap(); plat = b.dataset.plat;
       m.querySelectorAll('[data-plat]').forEach(x => x.classList.toggle('active', x === b));
       m.querySelector('#instPane').innerHTML = paneFor(plat);
+      window.LiquidGlass?.syncLenses(false);
       wireNative();
     });
+    window.LiquidGlass?.syncLenses(true);
     okBtn.onclick = () => {
       if (okBtn.disabled) return;
       try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { }
@@ -811,7 +814,7 @@ window.App = (() => {
   }
 
   function init() {
-    Store.load(); applyTheme(); buildNav(); setupMobileAppGuards();
+    Store.load(); applyTheme(); buildNav(); setupMobileAppGuards(); window.LiquidGlass?.init();
     const syncScroll = () => document.body.classList.toggle('scrolled', scrollY > 10);
     addEventListener('scroll', syncScroll, { passive: true });
     syncScroll();

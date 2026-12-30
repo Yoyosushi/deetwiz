@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>DeetWiz — User Database</title>
+  <link rel="icon" href="/icon-192.png" type="image/png" />
+  <link rel="stylesheet" href="/css/styles.css" />
+  <style>
+    .adm-shell { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; display: flex; flex-direction: column; gap: 18px; }
+    .adm-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .adm-brand { display: flex; align-items: center; gap: 12px; }
+    .adm-brand img { width: 42px; height: 42px; border-radius: 12px; object-fit: cover; box-shadow: var(--shadow-sm); }
+    .adm-gate { max-width: 420px; width: 100%; margin: 10vh auto 0; display: flex; flex-direction: column; gap: 16px; }
+    .adm-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .adm-filters input { flex: 1; min-width: 200px; }
+    .adm-filters select { width: auto; min-width: 150px; }
+    .adm-school-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .adm-row { cursor: pointer; }
+    .adm-row:hover td { background: var(--surface-2); }
+    .adm-note { padding: 12px 15px; border-radius: 14px; background: var(--orange-soft); color: var(--orange-text); font-size: 13px; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+  <div class="adm-shell" id="admRoot"></div>
+  <div id="toasts" class="toasts"></div>
+
+  <script>
+    const $ = (s, p = document) => p.querySelector(s);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmtTime = ts => {
+      if (!ts) return '—';
+      const d = new Date(ts);
+      if (isNaN(d)) return '—';
+      const m = Math.round((Date.now() - ts) / 60000);
+      if (m < 1) return 'Just now';
+      if (m < 60) return `${m}m ago`;
+      if (m < 1440) return `${Math.round(m / 60)}h ago`;
+      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    };
+    function toast(msg, type = 'info') {
+      const h = $('#toasts'), t = document.createElement('div');
+      t.className = `toast toast-${type}`; t.textContent = msg;
+      h.appendChild(t); requestAnimationFrame(() => t.classList.add('show'));
+      setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 260); }, 3200);
+    }
+    async function api(path, body) {
+      const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(d.error || `Error ${r.status}`), { status: r.status });
+      return d;
+    }
+
+    let adminToken = sessionStorage.getItem('deetwiz-admin-tok') || '';
+    let db = null, q = '', schoolFilter = '', gradeFilter = '';
+
+    function applyTheme() {
+      const saved = localStorage.getItem('deetwiz-admin-theme') || 'dark';
+      document.documentElement.dataset.theme = saved;
+    }
+    function toggleTheme() {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('deetwiz-admin-theme', next);
+      document.documentElement.dataset.theme = next;
+    }
+
+    function renderGate(errMsg = '') {
+      $('#admRoot').innerHTML = `
+        <div class="adm-gate">
+          <div class="gate-head">
+            <div class="app-icon"><img src="/logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
+            <h1>User Database</h1>
+            <p class="eyebrow" style="margin:4px 0 6px">DeetWiz Admin Console</p>
+            <p class="muted small">Enter your server <code>ADMIN_KEY</code> to view encrypted student accounts, usage stats, and exports.</p>
+          </div>
+          <form class="card gate-card" id="admLogin">
+            <div class="gate-field">
+              <label for="admKey">Admin Key</label>
+              <div class="pw-wrap"><input id="admKey" type="password" placeholder="Enter ADMIN_KEY" autocomplete="current-password" required autofocus /><button type="button" class="pw-btn" id="admEye">Show</button></div>
+            </div>
+            <button class="btn btn-primary btn-lg btn-block" id="admGo">Unlock Database</button>
+            <p class="tiny danger center" id="admErr">${esc(errMsg)}</p>
+            <p class="tiny muted center" style="margin:0">Passwords and Canvas tokens are never stored or displayed here. <a href="/" class="text-link tiny" style="font-size:12px">Back to DeetWiz</a></p>
+          </form>
+        </div>`;
+      $('#admEye').onclick = e => { const i = $('#admKey'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; };
+      $('#admLogin').onsubmit = async e => {
+        e.preventDefault();
+        const btn = $('#admGo'), err = $('#admErr');
+        btn.disabled = true; btn.textContent = 'Verifying…'; err.textContent = '';
+        try {
+          const r = await api('/api/admin/login', { key: $('#admKey').value });
+          adminToken = r.adminToken;
+          sessionStorage.setItem('deetwiz-admin-tok', adminToken);
+          await loadDb();
+        } catch (ex) {
+          err.textContent = ex.message;
+          btn.disabled = false; btn.textContent = 'Unlock Database';
+        }
+      };
+    }
+
+    async function loadDb() {
+      try {
+        db = await api('/api/admin/users', { adminToken });
+        renderDashboard();
+      } catch (ex) {
+        if (ex.status === 401) {
+          adminToken = ''; sessionStorage.removeItem('deetwiz-admin-tok');
+          return renderGate(ex.message);
+        }
+        toast(ex.message, 'error');
+      }
+    }
+
+    function filteredUsers() {
+      const term = q.trim().toLowerCase();
+      return (db?.users || []).filter(u => {
+        if (schoolFilter && u.schoolName !== schoolFilter) return false;
+        if (gradeFilter && String(u.grade || '') !== gradeFilter) return false;
+        if (!term) return true;
+        return [u.name, u.username, u.schoolName, u.id, u.schoolEmail].some(v => String(v || '').toLowerCase().includes(term));
+      });
+    }
+
+    function download(name, content, mime) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+      a.download = name; a.click();
+    }
+
+    function exportCSV() {
+      const rows = filteredUsers();
+      const hdr = ['Name', 'StudentID', 'School', 'Grade', 'GradYear', 'Classes', 'StudyPacks', 'Cards', 'ServiceHours', 'CanvasConnected', 'Streak', 'CreatedAt', 'LastActive'];
+      const escCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [hdr.join(','), ...rows.map(u => [u.name, u.username, u.schoolName, u.grade || '', u.gradYear || '', u.classCount, u.packCount, u.cardCount, u.serviceHours, u.canvasConnected ? 'Yes' : 'No', u.streak, u.createdAt ? new Date(u.createdAt).toISOString() : '', u.updatedAt ? new Date(u.updatedAt).toISOString() : ''].map(escCsv).join(','))];
+      download(`deetwiz-users-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\n'), 'text/csv');
+      toast(`Exported ${rows.length} users as CSV.`, 'success');
+    }
+
+    function exportJSON() {
+      const rows = filteredUsers();
+      download(`deetwiz-users-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), count: rows.length, users: rows }, null, 2), 'application/json');
+      toast(`Exported ${rows.length} users as JSON.`, 'success');
+    }
+
+    function openDetail(u) {
+      document.getElementById('modal')?.remove();
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-wrap'; wrap.id = 'modal';
+      wrap.innerHTML = `<div class="modal modal-wide" role="dialog" aria-modal="true">
+        <div class="sheet-grabber"></div>
+        <button class="modal-x" id="mClose" aria-label="Close">✕</button>
+        <h2>${esc(u.name)}</h2>
+        <p class="muted small">${esc(u.schoolName)}${u.grade ? ` · Grade ${u.grade}` : ''}${u.gradYear ? ` · Class of ${u.gradYear}` : ''} · ID ${esc(u.username)}</p>
+        <div class="metrics-3" style="margin:14px 0">
+          <div><b>${u.classCount}</b><small>Classes</small></div>
+          <div><b>${u.packCount}</b><small>Study Packs</small></div>
+          <div><b>${u.serviceHours}h</b><small>Service</small></div>
+          <div><b>${u.streak}d</b><small>Streak</small></div>
+        </div>
+        <div class="inset-list" style="margin-bottom:14px">
+          <div class="list-row"><span class="muted">Account Hash</span><span class="grow"></span><code class="tiny">${esc(u.id)}</code></div>
+          <div class="list-row"><span class="muted">Canvas</span><span class="grow"></span><span class="tag ${u.canvasConnected ? 'tag-good' : ''}">${u.canvasConnected ? 'Connected' : 'Not Connected'}</span></div>
+          <div class="list-row"><span class="muted">Attendance</span><span class="grow"></span><span class="small">${u.attendanceAbsences} abs · ${u.attendanceTardies} tardy</span></div>
+          <div class="list-row"><span class="muted">Created</span><span class="grow"></span><span class="small">${fmtTime(u.createdAt)}</span></div>
+          <div class="list-row"><span class="muted">Last Active</span><span class="grow"></span><span class="small">${fmtTime(u.updatedAt)}</span></div>
+          <div class="list-row"><span class="muted">Encrypted Size</span><span class="grow"></span><span class="small">${(u.sizeBytes / 1024).toFixed(1)} KB</span></div>
+        </div>
+        ${u.classes.length ? `<h4 style="margin-bottom:8px">Synced Classes (${u.classCount})</h4><div class="adm-school-pills" style="margin:0 0 14px">${u.classes.map(c => `<span class="tag">${esc(c.name)}</span>`).join('')}</div>` : ''}
+        ${u.packs.length ? `<h4 style="margin-bottom:8px">Study Packs (${u.packCount})</h4><div class="inset-list" style="margin-bottom:14px">${u.packs.map(p => `<div class="list-row"><b class="grow ellipsis">${esc(p.title)}</b><small class="muted">${p.cards} cards</small></div>`).join('')}</div>` : ''}
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-danger btn-block" id="delUsr">Delete Encrypted Account</button>
+          <button type="button" class="btn btn-secondary btn-block" id="mDone">Close</button>
+        </div>
+      </div>`;
+      const close = () => { wrap.remove(); document.body.classList.remove('modal-open'); };
+      wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
+      document.body.appendChild(wrap); document.body.classList.add('modal-open');
+      requestAnimationFrame(() => wrap.classList.add('show'));
+      wrap.querySelector('#mClose').onclick = close;
+      wrap.querySelector('#mDone').onclick = close;
+      wrap.querySelector('#delUsr').onclick = async () => {
+        const b = wrap.querySelector('#delUsr');
+        if (b.dataset.armed !== '1') {
+          b.dataset.armed = '1';
+          b.textContent = `Tap again to permanently delete ${u.name}`;
+          return;
+        }
+        b.disabled = true; b.textContent = 'Deleting…';
+        try {
+          await api('/api/admin/user/delete', { adminToken, id: u.id });
+          close(); toast(`Deleted ${u.name}.`, 'success'); await loadDb();
+        } catch (ex) { toast(ex.message, 'error'); b.disabled = false; }
+      };
+    }
+
+    function renderDashboard() {
+      const st = db.stats, list = filteredUsers();
+      const schools = Object.entries(st.schools || {}).sort((a, b) => b[1] - a[1]);
+      $('#admRoot').innerHTML = `
+        <div class="adm-top">
+          <div class="adm-brand">
+            <img src="/logo.jpg" alt="DeetWiz" />
+            <div><h1>User Database</h1><small class="muted">Encrypted DeetWiz Cloud Accounts · ${esc(db.storage.dir)}</small></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm btn-secondary" id="admRefresh">Refresh</button>
+            <button class="btn btn-sm btn-secondary" id="admCsv">Export CSV</button>
+            <button class="btn btn-sm btn-secondary" id="admJson">Export JSON</button>
+            <button class="btn btn-sm btn-secondary" id="admTheme">Theme</button>
+            <a class="btn btn-sm btn-secondary" href="/">App</a>
+            <button class="btn btn-sm btn-danger" id="admOut">Lock</button>
+          </div>
+        </div>
+
+        ${db.storage.isRender ? `<div class="adm-note"><b>Render Free-Tier Storage Note:</b> Render’s free web service resets local files in <code>data/accounts</code> on redeploys or restarts. Export CSV/JSON backups regularly, or attach a persistent disk / external database when you’re ready for permanent cloud storage.</div>` : ''}
+
+        <div class="metrics-4">
+          <div class="metric card"><span class="m-label">Total Students</span><b class="m-val">${st.totalUsers}</b><span class="m-sub">${st.active24h} active today · ${st.active7d} this week</span></div>
+          <div class="metric card"><span class="m-label">Study Packs</span><b class="m-val">${st.totalPacks}</b><span class="m-sub">${st.totalCards} flashcards created</span></div>
+          <div class="metric card"><span class="m-label">Service Logged</span><b class="m-val">${st.totalServiceHours}<small>h</small></b><span class="m-sub">Across all accounts</span></div>
+          <div class="metric card"><span class="m-label">Canvas Connected</span><b class="m-val">${st.canvasConnected}</b><span class="m-sub">of ${st.totalUsers} students</span></div>
+        </div>
+
+        ${schools.length ? `<div class="card">
+          <div class="card-head"><h3>Frisco ISD Campuses</h3><span class="muted small">${schools.length} school${schools.length === 1 ? '' : 's'}</span></div>
+          <div class="adm-school-pills">${schools.map(([name, count]) => `<button type="button" class="tag ${schoolFilter === name ? 'tag-good' : ''}" data-sc="${esc(name)}">${esc(name)} · <b>${count}</b></button>`).join('')}</div>
+        </div>` : ''}
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Accounts (${list.length})</h3>
+            <span class="muted small">Tap any student to inspect or manage</span>
+          </div>
+          <div class="adm-filters" style="margin-bottom:14px">
+            <input id="admQ" placeholder="Search name, student ID, campus, or hash…" value="${esc(q)}" />
+            <select id="admSchool"><option value="">All Schools</option>${schools.map(([n]) => `<option value="${esc(n)}" ${schoolFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+            <select id="admGrade"><option value="">All Grades</option>${[9, 10, 11, 12].map(g => `<option value="${g}" ${gradeFilter === String(g) ? 'selected' : ''}>${g}th Grade</option>`).join('')}</select>
+          </div>
+          ${list.length ? `<div class="table-wrap"><table class="table">
+            <thead><tr><th>Student</th><th>Campus</th><th class="center">Grade</th><th class="center">Classes</th><th class="center">Packs</th><th class="center">Service</th><th class="center">Canvas</th><th>Last Active</th></tr></thead>
+            <tbody>${list.map(u => `<tr class="adm-row" data-uid="${esc(u.id)}">
+              <td><b class="block">${esc(u.name)}</b><small class="muted">ID ${esc(u.username)}</small></td>
+              <td>${esc(u.schoolName)}</td>
+              <td class="center">${u.grade ?? '—'}</td>
+              <td class="center">${u.classCount}</td>
+              <td class="center">${u.packCount}</td>
+              <td class="center">${u.serviceHours}h</td>
+              <td class="center"><span class="tag ${u.canvasConnected ? 'tag-good' : ''}">${u.canvasConnected ? 'Yes' : 'No'}</span></td>
+              <td class="nowrap"><small class="muted">${fmtTime(u.updatedAt)}</small></td>
+            </tr>`).join('')}</tbody>
+          </table></div>` : `<div class="empty"><h3>No student accounts match</h3><p>Accounts appear here automatically as students sign in with HAC.</p></div>`}
+        </div>`;
+
+      $('#admRefresh').onclick = () => loadDb();
+      $('#admCsv').onclick = () => exportCSV();
+      $('#admJson').onclick = () => exportJSON();
+      $('#admTheme').onclick = () => toggleTheme();
+      $('#admOut').onclick = () => { adminToken = ''; sessionStorage.removeItem('deetwiz-admin-tok'); renderGate(); };
+      $('#admQ').oninput = e => { q = e.target.value; renderDashboard(); const i = $('#admQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
+      $('#admSchool').onchange = e => { schoolFilter = e.target.value; renderDashboard(); };
+      $('#admGrade').onchange = e => { gradeFilter = e.target.value; renderDashboard(); };
+      document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { schoolFilter = schoolFilter === b.dataset.sc ? '' : b.dataset.sc; renderDashboard(); });
+      document.querySelectorAll('[data-uid]').forEach(r => r.onclick = () => { const u = db.users.find(x => x.id === r.dataset.uid); if (u) openDetail(u); });
+    }
+
+    applyTheme();
+    if (adminToken) loadDb(); else renderGate();
+  </script>
+</body>
+</html>

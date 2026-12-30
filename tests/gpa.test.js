@@ -299,4 +299,34 @@ t('Game.dailyLine adapts warmly for breaks vs school days & UI.isLocked blocks e
   assert.ok(ctx.Game.dailyLine('2027-01-12', null).length > 10);
   assert.equal(ctx.UI.isLocked(), false);
 });
+t('Admin User Database lists accounts without exposing tokens & deletes safely', () => {
+  const id = srv.acctId('__admin_db_test__');
+  srv.saveAccount(id, {
+    createdAt: Date.now() - 3600000,
+    canvasToken: 'secret-canvas-tok-never-leak',
+    meta: { username: '999888', name: 'Test Maverick', schoolName: 'Emerson High School', grade: 10 },
+    state: {
+      auth: { user: '999888', lastSync: Date.now() },
+      profile: { name: 'Test Maverick', firstName: 'Test', schoolName: 'Emerson High School', grade: 10, gradYear: 2029 },
+      classes: [{ name: 'AP Physics 1', tier: 3 }],
+      packs: [{ title: 'Kinematics', cards: [{ front: 'v', back: 'd/t' }] }],
+      service: [{ org: 'Library', hours: 5.5 }],
+      canvas: { connected: true },
+    },
+  });
+  assert.ok(srv.safeEqual('my-key', 'my-key'));
+  assert.ok(!srv.safeEqual('my-key', 'other-key'));
+  const listed = srv.listAccounts();
+  const row = listed.users.find(u => u.id === id);
+  assert.ok(row, 'Expected test user in listAccounts()');
+  assert.equal(row.name, 'Test Maverick');
+  assert.equal(row.schoolName, 'Emerson High School');
+  assert.equal(row.packCount, 1);
+  assert.equal(row.serviceHours, 5.5);
+  assert.equal(row.canvasConnected, true);
+  assert.equal(row.canvasToken, undefined, 'Must never expose canvasToken in admin listing');
+  assert.equal(srv.deleteAccount('../escape'), false);
+  assert.equal(srv.deleteAccount(id), true);
+  assert.equal(srv.loadAccount(id), null);
+});
 console.log(`\n  ${n} tests passed\n`);

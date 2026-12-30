@@ -47,7 +47,7 @@ function renderConceptDiagram(p) {
   const cm = buildConceptMap(p);
   if (!cm) return '';
   const branches = cm.branches.slice(0, 6);
-  const cols = ['#0066cc', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#32ade6'];
+  const cols = ['#fa243c', '#30d158', '#ff9f0a', '#bf5af2', '#ff375f', '#8e8e93'];
   const left = branches.filter((_, i) => i % 2 === 0);
   const right = branches.filter((_, i) => i % 2 === 1);
   const rows = Math.max(left.length, right.length, 1);
@@ -76,9 +76,9 @@ function renderConceptDiagram(p) {
       <svg viewBox="0 0 640 ${H}" class="concept-svg" role="img" aria-label="Visual concept diagram for ${U.esc(cm.center)}">
         ${drawSide(left, false)}
         ${drawSide(right, true)}
-        <rect x="${cx - 72}" y="${cy - 30}" width="144" height="60" rx="16" fill="var(--blue)" />
-        <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(cm.center, 18))}</text>
-        <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="rgba(255,255,255,0.82)" font-size="10" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${branches.length} Core Concepts</text>
+        <rect x="${cx - 72}" y="${cy - 30}" width="144" height="60" rx="16" fill="var(--accent)" />
+        <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="var(--on-accent)" font-size="12.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(cm.center, 18))}</text>
+        <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="var(--on-accent)" fill-opacity="0.78" font-size="10" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${branches.length} Core Concepts</text>
       </svg>
     </div>
   </div>`;
@@ -162,7 +162,7 @@ const Creator = {
       if (b) b.textContent = `Est. ${r}`;
       if (b2) b2.textContent = r;
     };
-    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); this.tab = b.dataset.tab; el.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b)); el.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== this.tab); syncEst(); });
+    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); this.tab = b.dataset.tab; el.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b)); el.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== this.tab); syncEst(); window.LiquidGlass?.syncLenses(false); });
     const fileIn = el.querySelector('#fileIn'), dz = el.querySelector('#dropzone');
     const setFile = f => { if (!f) return; if (f.size > 15 * 1024 * 1024) { fileIn.value = ''; return UI.toast('File exceeds 15 MB.', 'error'); } this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has'); syncEst(); };
     fileIn.onchange = () => { setFile(fileIn.files[0]); fileIn.value = ''; };

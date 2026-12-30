@@ -770,3 +770,81 @@ window.Game = (() => {
   }
   return { rings, markActive, logCard, logCheck, addXP, LINES, dailyLine };
 })();
+
+/* ------------------- iOS 26 / Apple TV Liquid Glass Optical Engine ------------------- */
+window.LiquidGlass = (() => {
+  const TARGETS = '.card, .btn, .icon-btn, .pill-btn, .avatar-btn, .tabbar, .sidebar, .modal, .mc-opt, .tile';
+  let initialized = false, raf = 0, lastEv = null;
+
+  function applyGlint(e) {
+    const el = e.target?.closest?.(TARGETS);
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const x = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - r.top) / r.height) * 100));
+    el.style.setProperty('--gx', `${x.toFixed(1)}%`);
+    el.style.setProperty('--gy', `${y.toFixed(1)}%`);
+  }
+
+  function positionLens(container, instant = false) {
+    if (!container) return;
+    const active = container.querySelector('.active');
+    let lens = container.querySelector(':scope > .lg-lens');
+    if (!active) { if (lens) lens.style.opacity = '0'; return; }
+    if (!lens) {
+      lens = document.createElement('span');
+      lens.className = 'lg-lens';
+      lens.setAttribute('aria-hidden', 'true');
+      container.prepend(lens);
+      instant = true;
+    }
+    const x = active.offsetLeft, y = active.offsetTop, w = active.offsetWidth, h = active.offsetHeight;
+    if (!w || !h) return;
+    const prevX = Number(lens.dataset.x);
+    const moved = !instant && !isNaN(prevX) && Math.abs(prevX - x) > 2;
+    if (instant) lens.classList.add('no-anim');
+    lens.style.opacity = '1';
+    lens.style.width = `${w}px`;
+    lens.style.height = `${h}px`;
+    lens.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    lens.dataset.x = String(x);
+    if (instant) { void lens.offsetWidth; lens.classList.remove('no-anim'); }
+    else if (moved) {
+      lens.classList.remove('lg-morph');
+      void lens.offsetWidth;
+      lens.classList.add('lg-morph');
+    }
+  }
+
+  function syncLenses(instant = false) {
+    if (typeof document === 'undefined') return;
+    requestAnimationFrame(() => {
+      positionLens(document.getElementById('tabbar'), instant);
+      document.querySelectorAll('.segmented').forEach(seg => positionLens(seg, instant));
+    });
+  }
+
+  function init() {
+    if (initialized || typeof document === 'undefined') return;
+    initialized = true;
+    document.addEventListener('pointermove', e => {
+      lastEv = e;
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; if (lastEv) applyGlint(lastEv); });
+    }, { passive: true });
+    document.addEventListener('pointerdown', e => {
+      applyGlint(e);
+      const el = e.target?.closest?.(TARGETS);
+      if (el) {
+        el.classList.add('lg-touch');
+        const clear = () => el.classList.remove('lg-touch');
+        addEventListener('pointerup', clear, { once: true, passive: true });
+        addEventListener('pointercancel', clear, { once: true, passive: true });
+      }
+    }, { passive: true });
+    addEventListener('resize', () => syncLenses(true), { passive: true });
+  }
+
+  return { init, syncLenses, positionLens };
+})();
