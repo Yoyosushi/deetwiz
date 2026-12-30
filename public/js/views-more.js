@@ -20,9 +20,10 @@ Views.service = {
     const daysLeft = deadline ? U.daysBetween(new Date(), U.parseDate(deadline)) : null;
 
     return `
-    <div class="card hero-apple">
+    <div class="card hero-apple hero-magic">
+      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="hero-copy">
-        <p class="subhead">FISD Community Service Cord · 100 Hours</p>
+        <p class="subhead wiz-eyebrow"><span class="wiz-glyph" aria-hidden="true">✦</span> FISD Community Service Cord · 100 Hours</p>
         <h2>${U.fix(total, 1)} of 100 Hours</h2>
         <p class="muted">${logged ? `${U.fix(logged, 1)}h marked submitted in Xello` : 'Personal tracker — log hours below, then submit officially in Frisco ISD Portal → Xello.'}${pending > 0 ? ` · ${U.fix(pending, 1)}h pending Xello` : ''}${daysLeft != null && daysLeft > 0 ? ` · ${daysLeft} days until Apr 1, ${deadline.slice(0, 4)}` : ''}</p>
         <div class="hero-actions">
@@ -89,7 +90,7 @@ Views.service = {
     m.querySelector('#sf').onsubmit = e => {
       e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
       const entry = { id: U.uid(), org: d.org.trim(), activity: d.activity.trim(), hours: Number(d.hours), date: d.date, supervisor: d.supervisor.trim(), contact: d.contact.trim(), desc: d.desc.trim(), xello: false, updatedAt: Date.now() };
-      Store.s.service.push(entry); Game.markActive(); SFX.good(); Store.saveNow(); UI.close(); App.refresh();
+      Store.s.service.push(entry); Game.markActive(); SFX.good(); window.LiquidGlass?.sparkle(); Store.saveNow(); UI.close(); App.refresh();
       this.xelloSheet(entry);
     };
   },
@@ -144,7 +145,7 @@ Views.service = {
     m.querySelector('#copyAll').onclick = () => { navigator.clipboard?.writeText(summary); SFX.tap(); UI.toast('All fields copied.', 'success'); };
     m.querySelector('#markDone').onclick = () => {
       const target = Store.s.service.find(e => e.id === x.id);
-      if (target) { target.xello = true; target.xelloAt = Date.now(); target.updatedAt = Date.now(); SFX.ring(); Store.saveNow(); UI.close(); UI.toast('Marked as submitted in Xello.', 'success'); App.refresh(); }
+      if (target) { target.xello = true; target.xelloAt = Date.now(); target.updatedAt = Date.now(); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow(); UI.close(); UI.toast('Marked as submitted in Xello.', 'success'); App.refresh(); }
     };
   },
 
@@ -282,7 +283,7 @@ Views.account = {
       btn.disabled = true; btn.textContent = 'Connecting…'; msg.textContent = '';
       try {
         const r = await App.api('/api/canvas/connect', { token: Store.s.auth.token, canvasToken: new FormData(e.target).get('tok') });
-        Store.s.canvas = r.canvas; Store.saveNow(); UI.close(); SFX.ring(); UI.toast('Canvas connected.', 'success'); App.sync({ quiet: true }); App.refresh();
+        Store.s.canvas = r.canvas; Store.saveNow(); UI.close(); SFX.ring(); window.LiquidGlass?.sparkle(); UI.toast('Canvas connected.', 'success'); App.sync({ quiet: true }); App.refresh();
       } catch (err) { msg.textContent = err.message; btn.disabled = false; btn.textContent = 'Connect Canvas'; }
     };
   },
@@ -299,7 +300,7 @@ Views.account = {
       </div>`, { wide: true });
     m.querySelector('#xgSave').onclick = () => {
       Store.s.profile.schoolEmail = m.querySelector('#xgMail').value.trim();
-      Store.save(); SFX.good(); UI.close(); UI.toast('School email saved.', 'success'); App.refresh();
+      Store.saveNow(); SFX.good(); UI.close(); UI.toast('School email saved.', 'success'); App.refresh();
     };
   },
 
@@ -336,14 +337,14 @@ Views.account = {
         faq: () => this.faqModal(),
         privacy: () => App.privacyModal(),
         signout: () => App.signOut(),
-        appear: t => { s.profile.appearance = t.dataset.v; SFX.tap(); Store.save(); App.applyTheme(); App.refresh(); },
+        appear: t => { s.profile.appearance = t.dataset.v; SFX.tap(); Store.saveNow(); App.applyTheme(); App.refresh(); },
         export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `deetwiz-account-${U.dateKey()}.json`; a.click(); },
       },
       change: {
-        p: t => { s.profile[t.dataset.k] = Number(t.value); Store.save(); App.refresh(); },
-        pStr: t => { s.profile[t.dataset.k] = t.value.trim(); Store.save(); },
-        notifOn: t => { s.settings.notifications = t.checked; Store.save(); SFX.tap(); },
-        sound: t => { s.settings.sound = t.checked; Store.save(); if (t.checked) SFX.tap(); },
+        p: t => { s.profile[t.dataset.k] = Number(t.value); Store.saveNow(); App.refresh(); },
+        pStr: t => { s.profile[t.dataset.k] = t.value.trim(); Store.saveNow(); },
+        notifOn: t => { s.settings.notifications = t.checked; Store.saveNow(); SFX.tap(); },
+        sound: t => { s.settings.sound = t.checked; Store.saveNow(); if (t.checked) SFX.tap(); },
         import: t => { const f = t.files[0]; if (!f) return; f.text().then(txt => { try { Store.importJSON(txt); App.applyTheme(); App.refresh(); UI.toast('Backup restored.', 'success'); } catch { UI.toast('Invalid backup file.', 'error'); } }); },
       },
     });

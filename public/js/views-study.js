@@ -269,13 +269,13 @@ Views.study = {
       newFolder: async () => {
         const name = await UI.prompt({ title: 'New Subject Folder', placeholder: 'e.g. AP Biology, Band, Debate', confirmText: 'Create Folder' });
         if (!name) return;
-        Store.s.folders.push({ id: U.uid(), key: 'custom-' + U.uid(), name, color: App.COLORS[Store.s.folders.length % App.COLORS.length] });
+        Store.s.folders.push({ id: U.uid(), key: 'custom-' + U.uid(), name, color: App.COLORS[Store.s.folders.length % App.COLORS.length], updatedAt: Date.now() });
         SFX.good(); Store.saveNow(); App.refresh();
       },
       renameFolder: async t => {
         const f = folderById(t.dataset.id); if (!f) return;
         const name = await UI.prompt({ title: 'Rename Folder', value: f.name, confirmText: 'Save Name' });
-        if (name) { f.name = name; SFX.tap(); Store.saveNow(); App.refresh(); }
+        if (name) { f.name = name; f.updatedAt = Date.now(); SFX.tap(); Store.saveNow(); App.refresh(); }
       },
       delFolder: async t => {
         const f = folderById(t.dataset.id); if (!f) return;
@@ -469,8 +469,8 @@ const Smart = {
     };
     const finish = () => {
       keys(null); const acc = st.answers ? Math.round(st.correct / st.answers * 100) : 0;
-      Store.s.game.stats.sessions++; touched.forEach(id => { const p = packById(id); if (p) p.lastStudied = Date.now(); });
-      SFX.ring(); Store.save();
+      Store.s.game.stats.sessions++; touched.forEach(id => { const p = packById(id); if (p) { p.lastStudied = Date.now(); p.updatedAt = Date.now(); } });
+      SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
       el.innerHTML = `<div class="card center session-card"><h2>Session Complete</h2>
         <div class="metrics-3"><div><b>${st.total}</b><small>Cards</small></div><div><b>${acc}%</b><small>Accuracy</small></div><div><b>${st.best}</b><small>Best Run</small></div></div>
         <p class="muted small">Intervals updated for optimal recall.</p>
@@ -502,7 +502,7 @@ const Flash = {
       keys(e => { if (e.key === ' ') { e.preventDefault(); fl.classList.toggle('flipped'); } if (e.key === 'ArrowRight') mark(true); if (e.key === 'ArrowLeft') mark(false); });
     };
     const end = () => {
-      keys(null); const rest = base.filter(c => learn.has(c.id)); SFX.ring();
+      keys(null); const rest = base.filter(c => learn.has(c.id)); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
       el.innerHTML = `<div class="card center session-card"><h2>Round Complete</h2><div class="metrics-3"><div><b class="good">${know.size}</b><small>Known</small></div><div><b class="warn">${learn.size}</b><small>Review Again</small></div></div>
       <div class="btn-row center">${rest.length ? `<button class="btn btn-primary" id="redo">Review ${rest.length} Remaining</button>` : ''}<a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>`;
       el.querySelector('#redo')?.addEventListener('click', () => this.start(el, scope, rest));
@@ -544,7 +544,7 @@ const Quiz = {
       });
     };
     const end = () => {
-      const pct = Math.round(score / qs.length * 100); SFX.ring();
+      const pct = Math.round(score / qs.length * 100); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
       el.innerHTML = `<div class="card center session-card"><h2>${pct}%</h2><p class="muted">${score} of ${qs.length} correct</p>
         <div class="btn-row center"><button class="btn btn-primary" id="retake">Retake</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>
         ${wrong.map(({ q, picked }) => `<div class="card"><b>${fmt(q.q)}</b>${renderAnswerBreakdown(q, picked)}</div>`).join('')}`;
@@ -574,7 +574,7 @@ const Match = {
       a.classList.remove('sel'); sel = null;
       if (!left) {
         clearInterval(timer); _matchTimer = null; const time = (performance.now() - t0) / 1000 + pen, best = p?.matchBest, isBest = !best || time < best;
-        if (p && isBest) p.matchBest = time; Game.markActive(); SFX.ring(); Store.save();
+        if (p && isBest) { p.matchBest = time; p.updatedAt = Date.now(); } Game.markActive(); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
         el.innerHTML = `<div class="card center session-card"><h2>${time.toFixed(1)}s</h2><p class="muted">${isBest ? 'New personal best.' : `Best ${best.toFixed(1)}s`}</p><div class="btn-row center"><button class="btn btn-primary" id="again">Play Again</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>`;
         el.querySelector('#again').onclick = () => this.start(el, scope);
       }
@@ -786,8 +786,8 @@ Views.calendar = {
       const f = new FormData(m.querySelector('#absF'));
       Store.s.reportedAbsences ||= {};
       Store.s.reportedAbsences[dateStr] = { at: Date.now(), reason: String(f.get('reason') || ''), note: String(f.get('note') || '') };
-      (Store.s.notifications || []).filter(n => n.kind === 'absence' && n.date === dateStr).forEach(n => n.read = true);
-      SFX.ring(); Store.saveNow(); UI.close();
+      (Store.s.notifications || []).filter(n => n.kind === 'absence' && n.date === dateStr).forEach(n => { n.read = true; Notif.dismiss(n.id); });
+      SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow(); UI.close();
       UI.toast('Absence marked as reported.', 'success');
       if (location.hash.includes('/absence/')) location.hash = '#/calendar'; else App.refresh();
     });

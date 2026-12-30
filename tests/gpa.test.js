@@ -420,6 +420,40 @@ t('Live concurrent presence, PWA app download tracking & admin analytics rollup'
   await srv.deleteAccount(aid);
   srv.resetTelemetryForTests();
 });
+t('Cleared notifications stay permanently dismissed across Notif.evaluate(), HAC re-sync & cloud merge', () => {
+  Store.startFreshForAccount('notif-persist-1', '123456', 'tok-n1');
+  Store.s.hac.attendance = { absences: 1, unexcused: 1, records: [{ date: '2026-12-18', kind: 'absence', excused: false, label: 'Unexcused Absence' }] };
+  Store.s.canvas = { connected: true, missing: [{ id: 'm1', course: 'AP Chem', title: 'Lab 4', due: '2026-12-15' }], items: [] };
+  Notif.evaluate();
+  assert.equal(Store.s.notifications.length, 2, 'Should create absence + missing Canvas notifications');
+  // Clear All -> records dismissed keys and clears list
+  Notif.clearAll();
+  assert.equal(Store.s.notifications.length, 0);
+  assert.ok(Store.s.dismissedNotifs['unrep-abs:2026-12-18']);
+  assert.ok(Store.s.dismissedNotifs['cv-miss:m1']);
+  // Re-running evaluate() (simulating app reopen or HAC re-sync!) must NOT resurrect cleared alerts!
+  Notif.evaluate();
+  assert.equal(Store.s.notifications.length, 0, 'Cleared notifications must never reappear on reopen or HAC sync');
+  // Genuinely new alert with a different key STILL appears!
+  assert.equal(Notif.push({ key: 'grade:APCHEM:q2:97.2', kind: 'grade-up', title: 'AP Chem (+1.2)', body: 'Moved to 97.2', os: false }), true);
+  assert.equal(Store.s.notifications.length, 1);
+  // Single dismiss also persists across cloud merge from an older device that still had the old notification
+  const idToDismiss = Store.s.notifications[0].id;
+  Notif.dismiss(idToDismiss);
+  assert.equal(Store.s.notifications.length, 0);
+  Store.mergeFromCloud({
+    notifications: [{ id: 'old-1', key: 'unrep-abs:2026-12-18', title: 'Old', body: 'Old', at: 1000, read: false }],
+    dismissedNotifs: {},
+    canvas: { connected: true, fetchedAt: Date.now(), courses: [{ id: 1, name: 'AP Chem' }], items: [], missing: [] },
+    profile: { schoolEmail: 'student@k12.friscoisd.org' },
+    classes: [{ key: 'CATE03742Y', name: 'IED', tier: 2, tierSet: true, subject: 'tech', subjectSet: true, optOut: false, updatedAt: Date.now() }],
+  });
+  assert.equal(Store.s.notifications.length, 0, 'Cloud merge must not resurrect dismissed notifications');
+  assert.equal(Store.s.profile.schoolEmail, 'student@k12.friscoisd.org', 'Xello schoolEmail syncs across devices');
+  assert.equal(Store.s.canvas.connected, true, 'Canvas connection syncs across devices');
+  assert.equal(Store.s.classes[0].tier, 2, 'Class overrides sync across devices');
+  Store.removeAccount('notif-persist-1');
+});
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }
   console.log(`\n  ${n} tests passed\n`);

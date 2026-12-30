@@ -307,13 +307,13 @@ Views.grades = {
     const c = s.classes.find(x => x.id === params[0]); if (!c) return;
     const q = params[1] || Book.currentQuarter(), k = this.key(c, q);
     const ov = () => App.ensureWhatIf(k);
-    const save = () => { Store.save(); App.refresh(); };
+    const save = () => { c.updatedAt = Date.now(); Store.saveNow(); App.refresh(); };
     UI.delegate(root, {
       click: {
         tab: t => { SFX.tap(); this.tab = t.dataset.t; App.refresh(); },
         clearOv: () => { SFX.tap(); App.clearWhatIf(k); App.refresh(); },
         clearClassOv: () => { SFX.tap(); Book.QUARTERS.forEach(x => App.clearWhatIf(this.key(c, x.key))); App.refresh(); },
-        resetTier: () => { const g = FISD.guessCourse(U.cleanClassName(c.name), c.code); c.tier = g.tier; c.dual = g.dual; c.credits = g.credits ?? 0.5; c.tierSet = false; SFX.tap(); save(); },
+        resetTier: () => { const g = FISD.guessCourse(U.cleanClassName(c.name), c.code); c.tier = g.tier; c.dual = g.dual; c.credits = g.credits ?? 0.5; c.tierSet = false; c.updatedAt = Date.now(); SFX.tap(); save(); },
         drop: t => { const o = ov(); o.dropped[t.dataset.i] = !o.dropped[t.dataset.i]; App.refresh(); },
         delHypo: t => { const o = ov(), base = (Book.qData(c, q)?.assignments || []).length; o.added.splice(Number(t.dataset.i) - base, 1); App.refresh(); },
       },
@@ -405,8 +405,9 @@ Views.gpa = {
     </div>` : ''}
 
     <div class="grid-2">
-      <div class="card gpa-hero">
-        <div class="row-between"><span class="m-label">FISD Weighted GPA${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</span><button class="btn btn-sm btn-primary" data-a="addCourse">${Ico.plus()} Add Course</button></div>
+      <div class="card gpa-hero hero-magic">
+        <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
+        <div class="row-between"><span class="m-label wiz-eyebrow"><span class="wiz-glyph" aria-hidden="true">✦</span> FISD Weighted GPA${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</span><button class="btn btn-sm btn-primary" data-a="addCourse">${Ico.plus()} Add Course</button></div>
         <b class="gpa-big">${U.fix(gpa.weighted, 3)}</b>
         <span class="muted small">${showingSim && actualGpa.weighted != null ? `Actual ${U.fix(actualGpa.weighted, 3)} (${wDiff >= 0 ? '+' : ''}${U.fix(wDiff, 3)}) · ` : ''}5 decimals ${U.fix(gpa.weighted, 5)}${hacG.weighted ? ` · HAC ${U.fix(hacG.weighted, 3)}` : ''}</span>
         ${UI.sparkline(hist.map(h => h.v))}<div class="hist-lbls">${hist.map(h => `<span>${h.label}</span>`).join('')}</div>
@@ -493,7 +494,7 @@ Views.gpa = {
   },
 
   bind(root) {
-    const s = Store.s, save = () => { Store.save(); App.refresh(); };
+    const s = Store.s, save = () => { Store.saveNow(); App.refresh(); };
     UI.delegate(root, {
       click: {
         gtab: t => {
@@ -510,8 +511,8 @@ Views.gpa = {
         del: t => { Store.markDeleted('transcript', t.dataset.id); s.transcript = s.transcript.filter(c => c.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); },
       },
       change: {
-        t: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = Number(t.value); c.tierSet = true; save(); },
-        tb: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.checked; if (t.dataset.k === 'dual') c.tierSet = true; save(); },
+        t: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = Number(t.value); c.tierSet = true; c.updatedAt = Date.now(); save(); },
+        tb: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.checked; if (t.dataset.k === 'dual') c.tierSet = true; c.updatedAt = Date.now(); save(); },
         incl: t => { s.settings.includeCurrent = t.checked; save(); },
       },
     });
@@ -597,9 +598,9 @@ Views.gpa = {
       e.preventDefault(); const name = $('#c-name').value.trim(); if (!name) return;
       const { s1, s2 } = computeSems(); if (s1 == null && s2 == null) return UI.toast('Enter at least one grade.', 'error');
       const lvl = Number($('#c-lvl').value), guess = FISD.guessCourse(name);
-      const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: Number($('#c-tier').value), tierSet: true, dual: $('#c-dual').checked, subject: $('#c-sub').value, optOutEligible: guess.optOutEligible || $('#c-sub').value === 'finearts' || $('#c-sub').value === 'pe', credits: Number($('#c-cr').value), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, passfail: $('#c-pf').checked, optOut: $('#c-opt').checked, status: 'completed' };
+      const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: Number($('#c-tier').value), tierSet: true, dual: $('#c-dual').checked, subject: $('#c-sub').value, optOutEligible: guess.optOutEligible || $('#c-sub').value === 'finearts' || $('#c-sub').value === 'pe', credits: Number($('#c-cr').value), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, passfail: $('#c-pf').checked, optOut: $('#c-opt').checked, status: 'completed', updatedAt: Date.now() };
       if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
-      SFX.good(); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses'; UI.toast(`${U.esc(name)} saved to your GPA.`, 'success');
+      SFX.good(); window.LiquidGlass?.sparkle(); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses'; UI.toast(`${U.esc(name)} saved to your GPA.`, 'success');
     };
   },
 

@@ -417,7 +417,7 @@ window.App = (() => {
     m.querySelectorAll('[data-sw]').forEach(el => el.onclick = () => switchUser(el.dataset.sw));
     m.querySelectorAll('[data-sw-app]').forEach(b => b.onclick = () => {
       Store.s.profile.appearance = b.dataset.swApp;
-      SFX.tap(); Store.save(); applyTheme(); updateChrome();
+      SFX.tap(); Store.saveNow(); applyTheme(); updateChrome();
       m.querySelectorAll('[data-sw-app]').forEach(x => x.classList.toggle('active', x === b));
       window.LiquidGlass?.syncLenses(false);
     });
@@ -440,18 +440,23 @@ window.App = (() => {
   /* ---------------- In-App Notification Center Sheet ---------------- */
   function openNotifications() {
     const list = Store.s.notifications || [], perm = Notif.permission();
-    const m = UI.modal(`<div class="row-between" style="padding-right:34px;margin-bottom:8px"><h2>Notifications</h2>${list.length ? '<button type="button" class="text-link small" id="nClear">Clear</button>' : ''}</div>
+    const m = UI.modal(`<div class="row-between" style="padding-right:34px;margin-bottom:8px"><h2>Notifications</h2>${list.length ? '<button type="button" class="text-link small" id="nClear">Clear All</button>' : ''}</div>
       ${perm !== 'granted' && perm !== 'unsupported' ? `<div class="notif-banner"><div class="grow"><b class="block">Phone Notification Bar Alerts</b><small class="muted block">Get instant alerts for new grades, Canvas work, and unreported absences.</small></div><button type="button" class="btn btn-sm btn-primary" id="nEnable">Enable</button></div>` : ''}
       ${list.length ? `<div class="inset-list" style="margin-top:10px">${list.map(n => `
-        <button type="button" class="list-row notif-row ${n.read ? '' : 'unread'}" data-nid="${n.id}" data-route-to="${U.esc(n.route || '#/home')}" style="text-align:left;width:100%">
-          <span class="dot" style="background:${n.kind === 'absence' || n.kind === 'grade-down' ? 'var(--red)' : n.kind === 'grade-up' ? 'var(--green)' : n.kind === 'canvas' ? 'var(--orange)' : 'var(--blue)'}"></span>
-          <div class="grow"><b class="block">${U.esc(n.title)}</b><small class="muted block">${U.esc(n.body)}</small><small class="tiny muted">${U.ago(n.at)}</small></div>
-          ${Ico.chev()}
-        </button>`).join('')}</div>`
+        <div class="list-row notif-row ${n.read ? '' : 'unread'}">
+          <button type="button" class="notif-open grow" data-nid="${n.id}" data-route-to="${U.esc(n.route || '#/home')}">
+            <span class="dot" style="background:${n.kind === 'absence' || n.kind === 'grade-down' ? 'var(--red)' : n.kind === 'grade-up' ? 'var(--green)' : n.kind === 'canvas' ? 'var(--orange)' : 'var(--blue)'}"></span>
+            <div class="grow"><b class="block">${U.esc(n.title)}</b><small class="muted block">${U.esc(n.body)}</small><small class="tiny muted">${U.ago(n.at)}</small></div>
+          </button>
+          <button type="button" class="icon-btn sm" data-ndis="${n.id}" aria-label="Dismiss notification" title="Dismiss">✕</button>
+        </div>`).join('')}</div>`
       : `<div class="empty" style="padding:24px 8px"><h3>All caught up</h3><p>New grades, unreported absences, and Canvas deadlines appear here.</p></div>`}`, { wide: true });
     Notif.markAllRead();
     m.querySelector('#nEnable')?.addEventListener('click', async () => { await Notif.request(); openNotifications(); });
-    m.querySelector('#nClear')?.addEventListener('click', () => { Notif.clearAll(); openNotifications(); });
+    m.querySelector('#nClear')?.addEventListener('click', () => { Notif.clearAll(); SFX.tap(); UI.toast('Notifications cleared.', 'info', 2200); openNotifications(); });
+    m.querySelectorAll('[data-ndis]').forEach(b => b.onclick = e => {
+      e.stopPropagation(); SFX.tap(); Notif.dismiss(b.dataset.ndis); openNotifications();
+    });
     m.querySelectorAll('[data-nid]').forEach(b => b.onclick = () => {
       Notif.markRead(b.dataset.nid); UI.close();
       location.hash = b.dataset.routeTo;
@@ -501,12 +506,15 @@ window.App = (() => {
     view.innerHTML = `
       <div class="gate-wrap">
         <div class="gate-head">
-          <div class="app-icon"><img src="logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
+          <div class="gate-icon-stage">
+            <div class="gate-halo" aria-hidden="true"></div>
+            <div class="app-icon"><img src="logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
+          </div>
           <h1>DeetWiz</h1>
-          <p class="eyebrow" style="margin:4px 0 6px">For Frisco ISD</p>
+          <p class="eyebrow wiz-eyebrow" style="margin:4px auto 6px;justify-content:center"><span class="wiz-glyph" aria-hidden="true">✦</span> For Frisco ISD</p>
           <p class="muted">Grades, Canvas, FISD GPA, Attendance & Smart Study — all in one place.</p>
         </div>
-        <form class="card gate-card" id="hacForm">
+        <form class="card gate-card hero-magic" id="hacForm">
           <div class="gate-field">
             <label for="hac-u">FISD Student ID</label>
             <input id="hac-u" name="u" placeholder="e.g. 123456" autocomplete="username" inputmode="text" required autofocus />
@@ -1116,9 +1124,12 @@ window.App = (() => {
       if (e.key === 'Escape' && !UI.isLocked()) UI.close();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && Store.s.auth.token && !UI.isLocked()) { e.preventDefault(); openSpotlight(); }
     });
-    addEventListener('beforeunload', () => Store.saveLocal());
+    addEventListener('beforeunload', () => Store.flushCloudOnHide());
+    addEventListener('pagehide', () => Store.flushCloudOnHide());
     document.addEventListener('visibilitychange', async () => {
-      if (document.visibilityState === 'visible' && Store.s.auth.token && Store.s.profile.onboarded) {
+      if (document.visibilityState === 'hidden') {
+        Store.flushCloudOnHide();
+      } else if (document.visibilityState === 'visible' && Store.s.auth.token && Store.s.profile.onboarded) {
         const changed = await Store.pullCloud();
         if (changed) { applyTheme(); refresh(); }
         if (Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true });

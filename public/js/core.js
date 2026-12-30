@@ -173,6 +173,7 @@ window.Store = (() => {
     meta: { updatedAt: 0 },
     reportedAbsences: {},
     notifications: [],
+    dismissedNotifs: {},
     rankCutoffs: {},
     settings: { currentQuarter: null, newPerDay: 15, includeCurrent: true, sound: true, notifications: true },
     ring: { date: null, cardsToday: 0, checksToday: 0 },
@@ -252,12 +253,13 @@ window.Store = (() => {
     delete c.auth;
     return c;
   }
-  let localT, cloudT;
-  function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); }
+  let localT, cloudT, cloudDirty = false, cloudInFlight = false;
+  function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); cloudDirty = false; }
   function save() {
     state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
     clearTimeout(localT); localT = setTimeout(saveLocal, 100);
     if (state.auth?.token && state.profile?.onboarded) {
+      cloudDirty = true;
       clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 900);
     }
   }
@@ -268,18 +270,30 @@ window.Store = (() => {
   function saveNow() {
     state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
     cancelTimers(); saveLocal();
-    if (state.auth?.token && state.profile?.onboarded) pushCloud();
+    if (state.auth?.token && state.profile?.onboarded) { cloudDirty = true; pushCloud(); }
   }
-  async function pushCloud() {
+  async function pushCloud({ keepalive = false } = {}) {
     if (!state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
     const snapId = state.auth.accountId, snapTok = state.auth.token, snapPayload = cloudPayload();
+    const body = JSON.stringify({ token: snapTok, state: snapPayload });
+    cloudDirty = false;
+    if (!keepalive) cloudInFlight = true;
+    // Browsers cap fetch keepalive payloads at 64 KB; only use keepalive when comfortably under limit
+    const useKA = keepalive && body.length < 58000;
     const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 12000);
     try {
-      const r = await fetch('/api/account/save', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: snapTok, state: snapPayload }) });
+      const r = await fetch('/api/account/save', { method: 'POST', signal: useKA ? undefined : ctrl.signal, keepalive: useKA, headers: { 'Content-Type': 'application/json' }, body });
       if (r.ok && state?.auth?.accountId === snapId) { const d = await r.json(); state.auth.cloudSavedAt = d.savedAt; saveLocal(); return true; }
-    } catch { }
-    finally { clearTimeout(to); }
+    } catch { cloudDirty = true; }
+    finally { clearTimeout(to); if (!keepalive) cloudInFlight = false; }
     return false;
+  }
+  function flushCloudOnHide() {
+    saveLocal();
+    if ((cloudDirty || cloudInFlight) && state?.auth?.token && state?.profile?.onboarded) {
+      clearTimeout(cloudT);
+      pushCloud({ keepalive: true });
+    }
   }
   function mergeCardSrs(localCards = [], cloudCards = []) {
     const byId = new Map();
@@ -301,9 +315,13 @@ window.Store = (() => {
       service: (state.service || []).map(x => [x.id, x.hours, x.xello]),
       events: (state.events || []).map(e => [e.id, e.done, e.title]),
       manualTx: (state.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2]),
+      dismissed: Object.keys(state.dismissedNotifs || {}).sort(),
+      notifs: (state.notifications || []).map(n => [n.key, n.read]),
+      canvas: !!state.canvas?.connected,
+      email: state.profile?.schoolEmail || '',
     });
 
-    // 1. Merge deletion tombstones so deletes sync across phone <-> computer
+    // 1. Merge deletion tombstones & dismissed notification keys so clears/deletes sync across phone <-> computer
     const buckets = ['packs', 'folders', 'service', 'events', 'transcript'];
     state.deletedIds ||= { packs: {}, folders: {}, service: {}, events: {}, transcript: {} };
     for (const b of buckets) {
@@ -311,15 +329,38 @@ window.Store = (() => {
     }
     const del = state.deletedIds;
 
-    // 2. Merge Folders (deduplicate built-in subject folders by key & remap incoming pack folderIds)
+    const cutoff90d = Date.now() - 90 * 864e5;
+    state.dismissedNotifs = { ...(cloudState.dismissedNotifs || {}), ...(state.dismissedNotifs || {}) };
+    for (const [k, ts] of Object.entries(state.dismissedNotifs)) {
+      if (typeof ts === 'number' && ts < cutoff90d) delete state.dismissedNotifs[k];
+    }
+    // Merge notifications (never resurrect dismissed keys; preserve read: true)
+    const notifByKey = new Map();
+    for (const n of [...(state.notifications || []), ...(cloudState.notifications || [])]) {
+      if (!n?.key || state.dismissedNotifs[n.key]) continue;
+      const cur = notifByKey.get(n.key);
+      if (!cur) notifByKey.set(n.key, structuredClone(n));
+      else {
+        cur.read = !!(cur.read || n.read);
+        if ((n.at || 0) > (cur.at || 0)) { cur.title = n.title; cur.body = n.body; cur.at = n.at; }
+      }
+    }
+    state.notifications = [...notifByKey.values()].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 40);
+
+    // 2. Merge Folders (deduplicate built-in subject folders by key, keep latest rename & remap incoming pack folderIds)
     const folderIdMap = new Map();
     const mergedFolders = [];
     const byFId = new Map(), byFKey = new Map();
     const addFolder = (f, fromCloud) => {
       if (!f?.id || del.folders[f.id]) return;
-      if (byFId.has(f.id)) return;
+      if (byFId.has(f.id)) {
+        const keep = byFId.get(f.id);
+        if ((f.updatedAt || 0) > (keep.updatedAt || 0)) { keep.name = f.name; keep.color = f.color || keep.color; keep.updatedAt = f.updatedAt; }
+        return;
+      }
       if (f.key && !String(f.key).startsWith('custom-') && byFKey.has(f.key)) {
         const keep = byFKey.get(f.key);
+        if ((f.updatedAt || 0) > (keep.updatedAt || 0)) { keep.name = f.name; keep.updatedAt = f.updatedAt; }
         if (fromCloud) folderIdMap.set(f.id, keep.id);
         return;
       }
@@ -399,9 +440,27 @@ window.Store = (() => {
       }
     }
 
-    // 6. Adopt cloud profile/classes/settings if local is fresh or cloud is newer
-    if (!state.classes?.length && cloudState.classes?.length) state.classes = structuredClone(cloudState.classes);
+    // 6. Adopt cloud profile, Canvas connection, class overrides & settings cleanly
+    if (!state.classes?.length && cloudState.classes?.length) {
+      state.classes = structuredClone(cloudState.classes);
+    } else if (state.classes?.length && cloudState.classes?.length) {
+      const cByKey = new Map(cloudState.classes.map(c => [c.key, c]));
+      for (const lc of state.classes) {
+        const cc = cByKey.get(lc.key);
+        if (!cc) continue;
+        if ((cc.updatedAt || 0) > (lc.updatedAt || 0)) {
+          if (cc.tierSet) { lc.tier = cc.tier; lc.tierSet = true; lc.dual = cc.dual; lc.credits = cc.credits; lc.isWaiver = !!cc.isWaiver; }
+          if (cc.subjectSet) { lc.subject = cc.subject; lc.subjectSet = true; }
+          lc.optOut = !!cc.optOut;
+          lc.updatedAt = cc.updatedAt;
+        }
+      }
+    }
+    if (cloudState.canvas?.connected && (!state.canvas?.connected || (cloudState.canvas.fetchedAt || 0) > (state.canvas.fetchedAt || 0))) {
+      state.canvas = structuredClone(cloudState.canvas);
+    }
     if (!state.profile?.name && cloudState.profile?.name) state.profile = deepMerge(structuredClone(state.profile), cloudState.profile);
+    if (!state.profile?.schoolEmail && cloudState.profile?.schoolEmail) state.profile.schoolEmail = cloudState.profile.schoolEmail;
     const localUp = state.meta?.updatedAt || 0, cloudUp = cloudState.meta?.updatedAt || 0;
     if (cloudUp > localUp) {
       if (cloudState.profile?.appearance) state.profile.appearance = cloudState.profile.appearance;
@@ -416,6 +475,10 @@ window.Store = (() => {
       service: (state.service || []).map(x => [x.id, x.hours, x.xello]),
       events: (state.events || []).map(e => [e.id, e.done, e.title]),
       manualTx: (state.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2]),
+      dismissed: Object.keys(state.dismissedNotifs || {}).sort(),
+      notifs: (state.notifications || []).map(n => [n.key, n.read]),
+      canvas: !!state.canvas?.connected,
+      email: state.profile?.schoolEmail || '',
     });
     return beforeSig !== afterSig;
   }
@@ -440,9 +503,14 @@ window.Store = (() => {
         return false;
       }
       const changed = mergeFromCloud(d.account);
-      // If local device also has items cloud didn't have, push the unified merge back cleanly
+      // If local device also has items/clears cloud didn't have, push the unified merge back cleanly
       const cloudPackCount = (d.account.packs || []).length, cloudSvcCount = (d.account.service || []).length;
-      if ((state.packs?.length || 0) > cloudPackCount || (state.service?.length || 0) > cloudSvcCount || (state.meta?.updatedAt || 0) > (d.account.meta?.updatedAt || 0)) {
+      const cloudEvCount = (d.account.events || []).length, cloudDisCount = Object.keys(d.account.dismissedNotifs || {}).length;
+      const cloudRepCount = Object.keys(d.account.reportedAbsences || {}).length, cloudFldCount = (d.account.folders || []).length;
+      if ((state.packs?.length || 0) > cloudPackCount || (state.service?.length || 0) > cloudSvcCount
+        || (state.events?.length || 0) > cloudEvCount || Object.keys(state.dismissedNotifs || {}).length > cloudDisCount
+        || Object.keys(state.reportedAbsences || {}).length > cloudRepCount || (state.folders?.length || 0) > cloudFldCount
+        || (state.meta?.updatedAt || 0) > (d.account.meta?.updatedAt || 0)) {
         pushCloud();
       }
       return changed;
@@ -495,7 +563,7 @@ window.Store = (() => {
   }
   function exportJSON() { return JSON.stringify(cloudPayload(), null, 2); }
   function importJSON(txt) { const keepAuth = state.auth; state = deepMerge(defaults(), JSON.parse(txt)); state.auth = keepAuth; saveNow(); }
-  return { load, save, saveLocal, saveNow, pushCloud, pullCloud, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, exportJSON, importJSON, get s() { return state; }, defaults };
+  return { load, save, saveLocal, saveNow, pushCloud, flushCloudOnHide, pullCloud, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, exportJSON, importJSON, get s() { return state; }, defaults };
 })();
 
 /* --------------------------- FISD GPA engine --------------------------- */
@@ -695,9 +763,17 @@ window.Notif = (() => {
     }
     return p;
   }
+  function isDismissed(key) {
+    return !!(key && Store.s?.dismissedNotifs?.[key]);
+  }
+  function rememberDismissed(key) {
+    if (!key) return;
+    Store.s.dismissedNotifs ||= {};
+    Store.s.dismissedNotifs[key] = Date.now();
+  }
   function push({ key, kind = 'info', title, body, route = '#/home', date = null, os = true }) {
     const list = (Store.s.notifications ||= []);
-    if (key && list.some(n => n.key === key)) return false;
+    if (key && (isDismissed(key) || list.some(n => n.key === key))) return false;
     const item = { id: U.uid(), key: key || U.uid(), kind, title, body, route, date, at: Date.now(), read: false };
     list.unshift(item);
     if (list.length > 40) list.length = 40;
@@ -711,8 +787,25 @@ window.Notif = (() => {
     const n = (Store.s.notifications || []).find(x => x.id === id);
     if (n) { n.read = true; Store.save(); App?.updateChrome?.(); }
   }
-  function markAllRead() { (Store.s.notifications || []).forEach(n => n.read = true); Store.save(); App?.updateChrome?.(); }
-  function clearAll() { Store.s.notifications = []; Store.save(); App?.updateChrome?.(); }
+  function markAllRead() {
+    let changed = false;
+    (Store.s.notifications || []).forEach(n => { if (!n.read) { n.read = true; changed = true; } });
+    if (changed) { Store.saveNow(); App?.updateChrome?.(); }
+  }
+  function dismiss(id) {
+    const list = Store.s.notifications || [];
+    const target = list.find(n => n.id === id);
+    if (target?.key) rememberDismissed(target.key);
+    Store.s.notifications = list.filter(n => n.id !== id);
+    Store.saveNow();
+    App?.updateChrome?.();
+  }
+  function clearAll() {
+    for (const n of Store.s.notifications || []) if (n?.key) rememberDismissed(n.key);
+    Store.s.notifications = [];
+    Store.saveNow();
+    App?.updateChrome?.();
+  }
   function unreportedAbsences() {
     const recs = Store.s?.hac?.attendance?.records || [];
     const rep = Store.s?.reportedAbsences || {};
@@ -777,7 +870,7 @@ window.Notif = (() => {
       });
     }
   }
-  return { permission, request, sendOS, push, unreadCount, markRead, markAllRead, clearAll, unreportedAbsences, evaluate };
+  return { permission, request, sendOS, push, unreadCount, markRead, markAllRead, dismiss, clearAll, isDismissed, unreportedAbsences, evaluate };
 })();
 
 /* ------------------- Spaced Repetition (SM-2 + Ladder) ------------------- */
