@@ -803,8 +803,140 @@ window.App = (() => {
   }
   function shouldAutoInstallGuide() {
     if (!isMobile() || isStandalone()) return false;
+    if (U.detectInAppBrowser(navigator.userAgent, isStandalone())) return false;
     try { if (localStorage.getItem('deetwiz-install-dismissed') === '1' || sessionStorage.getItem('deetwiz-install-seen') === '1') return false; } catch { }
     return true;
+  }
+
+  /* ---------------- Social In-App Browser Breakout (Snapchat · Instagram · TikTok) ---------------- */
+  function inAppBrowserGate(iab, onContinue, isPreview = false) {
+    const cleanUrl = (() => {
+      try { const u = new URL(location.href); u.searchParams.delete('iab'); return u.toString(); } catch { return location.href; }
+    })();
+    const android = isAndroid();
+    const browserName = android ? 'Chrome' : 'Safari';
+    const menuAction = android ? iab.androidLabel : iab.menuLabel;
+    const extUrl = U.externalBrowserUrl(cleanUrl, navigator.userAgent);
+
+    // On Android, automatically trigger intent:// breakout straight into Chrome/default browser once per session
+    if (android && !isPreview) {
+      let tried = false;
+      try { tried = sessionStorage.getItem('deetwiz-iab-tried') === '1'; } catch { }
+      if (!tried && extUrl.startsWith('intent://')) {
+        try { sessionStorage.setItem('deetwiz-iab-tried', '1'); } catch { }
+        setTimeout(() => { location.href = extUrl; }, 120);
+      }
+    }
+
+    document.getElementById('iab-gate')?.remove();
+    const wrap = document.createElement('div');
+    wrap.id = 'iab-gate';
+    wrap.className = 'iab-overlay';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-label', `Open DeetWiz in ${browserName}`);
+
+    wrap.innerHTML = `
+      <div class="iab-pointer ${iab.corner === 'bottom-right' ? 'bottom' : ''}" aria-hidden="true">
+        <span class="iab-ptr-pill">Tap <b>${U.esc(iab.menuIcon)}</b> here</span>
+        <svg class="iab-ptr-arrow" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 28 L27 9"/><path d="M14 9 H27 V22"/>
+        </svg>
+      </div>
+      <div class="iab-shell">
+        <div class="iab-card card">
+          <div class="install-head" style="padding-right:0">
+            <img src="logo.jpg" alt="DeetWiz" class="install-logo" />
+            <div class="grow">
+              <p class="eyebrow" style="margin:0 0 3px">Opened in ${U.esc(iab.name)}</p>
+              <h2>Open in ${browserName}</h2>
+            </div>
+          </div>
+          <p class="muted small" style="margin:10px 0 14px">${U.esc(iab.name)}’s built-in browser can’t install apps to your Home Screen. Open DeetWiz in <b>${browserName}</b> so you can add it as a full-screen app.</p>
+
+          <button type="button" class="btn btn-primary btn-lg btn-block" id="iabOpenBtn">Open in ${browserName} ${Ico.ext()}</button>
+
+          <div class="install-steps iab-steps" id="iabSteps" style="margin-top:14px">
+            <div class="install-step">
+              <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap “${U.esc(iab.menuIcon)}” in the ${iab.corner === 'bottom-right' ? 'bottom-right' : 'top-right'}</b><small class="muted block">In ${U.esc(iab.name)}’s bar above</small></div></div>
+              <div class="mock-frame" aria-hidden="true">
+                <svg viewBox="0 0 320 52" class="mock-svg">
+                  <rect x="6" y="6" width="308" height="40" rx="13" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+                  <text x="20" y="30" fill="var(--muted)" font-size="11.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">✕</text>
+                  <text x="160" y="30" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">deetwiz.onrender.com</text>
+                  <rect x="268" y="10" width="38" height="32" rx="10" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+                  <circle cx="280" cy="26" r="2.2" fill="var(--blue)"/><circle cx="287" cy="26" r="2.2" fill="var(--blue)"/><circle cx="294" cy="26" r="2.2" fill="var(--blue)"/>
+                </svg>
+              </div>
+            </div>
+            <div class="install-step">
+              <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “${U.esc(menuAction)}”</b><small class="muted block">Then follow the quick Add to Home Screen steps</small></div></div>
+              <div class="mock-frame" aria-hidden="true">
+                <svg viewBox="0 0 320 52" class="mock-svg">
+                  <rect x="6" y="6" width="308" height="40" rx="13" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.6"/>
+                  <text x="20" y="31" fill="var(--text)" font-size="13.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(menuAction)}</text>
+                  <g transform="translate(278 17)" stroke="var(--blue)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 2h6v6"/><path d="M7 11 16 2"/><path d="M14 10v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>
+                  </g>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet-actions" style="margin-top:14px">
+            <button type="button" class="btn btn-secondary btn-lg btn-block" id="iabCopyBtn">${Ico.copy()} Copy Link for ${browserName}</button>
+            <button type="button" class="btn btn-text btn-block" id="iabSkipBtn" style="color:var(--muted);font-size:13px">Continue in ${U.esc(iab.name)} anyway</button>
+          </div>
+        </div>
+      </div>`;
+
+    document.body.appendChild(wrap);
+    document.body.classList.add('modal-open');
+    requestAnimationFrame(() => wrap.classList.add('show'));
+
+    const dismiss = () => {
+      wrap.classList.remove('show');
+      setTimeout(() => { wrap.remove(); document.body.classList.remove('modal-open'); onContinue?.(); }, 220);
+    };
+
+    wrap.querySelector('#iabOpenBtn').onclick = () => {
+      SFX.tap();
+      if (extUrl.startsWith('intent://') || extUrl.startsWith('x-safari-https://')) {
+        location.href = extUrl;
+      } else {
+        window.open(cleanUrl, '_blank', 'noopener');
+      }
+      // If the social app blocks programmatic breakout, highlight the 2-step manual instructions cleanly
+      setTimeout(() => {
+        if (!document.hidden && wrap.isConnected) {
+          const steps = wrap.querySelector('#iabSteps');
+          steps?.classList.remove('iab-pulse');
+          void steps?.offsetWidth;
+          steps?.classList.add('iab-pulse');
+          UI.toast(`Tap ${iab.menuIcon} at the ${iab.corner === 'bottom-right' ? 'bottom' : 'top'} right → “${menuAction}”`, 'info', 4200);
+        }
+      }, 650);
+    };
+
+    wrap.querySelector('#iabCopyBtn').onclick = async () => {
+      SFX.good();
+      try { await navigator.clipboard.writeText(cleanUrl); }
+      catch {
+        const ta = document.createElement('textarea');
+        ta.value = cleanUrl; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch { }
+        ta.remove();
+      }
+      const b = wrap.querySelector('#iabCopyBtn');
+      b.innerHTML = `${Ico.check()} Copied! Paste in ${browserName}`;
+      UI.toast(`Link copied — open ${browserName} and paste.`, 'success', 3800);
+    };
+
+    wrap.querySelector('#iabSkipBtn').onclick = () => {
+      try { sessionStorage.setItem('deetwiz-iab-dismissed', '1'); } catch { }
+      dismiss();
+    };
   }
 
   function setupMobileAppGuards() {
@@ -932,9 +1064,14 @@ window.App = (() => {
     });
     route();
 
-    // User #1: Detect mobile browser immediately off rip with a 5-second unskippable install guide
+    // User #1 & Social Story Breakout: Detect Snapchat/Instagram/TikTok in-app browser FIRST so users jump to Safari/Chrome, then show 5s install guide!
     const startIntro = () => { if (window.Intro?.shouldPlay()) setTimeout(() => Intro.play(), 100); };
-    if (shouldAutoInstallGuide()) {
+    const previewIab = (() => { try { return new URLSearchParams(location.search).get('iab') || ''; } catch { return ''; } })();
+    const iabDismissed = (() => { try { return sessionStorage.getItem('deetwiz-iab-dismissed') === '1'; } catch { return false; } })();
+    const iab = previewIab ? U.detectInAppBrowser(previewIab, false) : (!iabDismissed ? U.detectInAppBrowser(navigator.userAgent, isStandalone()) : null);
+    if (iab) {
+      inAppBrowserGate(iab, startIntro, !!previewIab);
+    } else if (shouldAutoInstallGuide()) {
       installGuide({ manual: false, enforceWait: true, onDone: startIntro });
     } else {
       startIntro();

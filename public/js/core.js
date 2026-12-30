@@ -108,7 +108,39 @@ window.U = (() => {
     while (cur < today) { cur.setDate(cur.getDate() + 1); const d = cur.getDay(); if (d !== 0 && d !== 6) n++; }
     return n;
   }
-  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince };
+  /** Detect social in-app browsers (Snapchat, Instagram, TikTok, etc.) that block PWA installation */
+  function detectInAppBrowser(ua = (typeof navigator !== 'undefined' ? navigator.userAgent : ''), standalone = false) {
+    if (standalone) return null;
+    const s = String(ua || '');
+    if (/Snapchat/i.test(s)) return { id: 'snapchat', name: 'Snapchat', menuIcon: '⋯', menuLabel: 'Open in Safari', androidLabel: 'Open in Browser', corner: 'top-right' };
+    if (/Instagram/i.test(s)) return { id: 'instagram', name: 'Instagram', menuIcon: '⋯', menuLabel: 'Open in external browser', androidLabel: 'Open in external browser', corner: 'top-right' };
+    if (/TikTok|musical_ly|BytedanceWebview|ByteLocale|Trill/i.test(s)) return { id: 'tiktok', name: 'TikTok', menuIcon: '⋯', menuLabel: 'Open in browser', androidLabel: 'Open in browser', corner: 'top-right' };
+    if (/FBAN|FBAV|FB_IAB|Messenger/i.test(s)) return { id: 'facebook', name: 'Facebook', menuIcon: '⋯', menuLabel: 'Open in external browser', androidLabel: 'Open in external browser', corner: 'bottom-right' };
+    if (/Twitter/i.test(s)) return { id: 'twitter', name: 'X', menuIcon: '⋯', menuLabel: 'Open in Safari', androidLabel: 'Open in browser', corner: 'bottom-right' };
+    if (/Discord|LinkedInApp|Line\/|MicroMessenger/i.test(s)) return { id: 'inapp', name: 'this app', menuIcon: '⋯', menuLabel: 'Open in Safari', androidLabel: 'Open in Browser', corner: 'top-right' };
+    if (/(iPhone|iPad|iPod)/i.test(s) && /AppleWebKit/i.test(s) && !/Safari/i.test(s) && !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/i.test(s)) {
+      return { id: 'inapp', name: 'this app', menuIcon: '⋯', menuLabel: 'Open in Safari', androidLabel: 'Open in Browser', corner: 'top-right' };
+    }
+    return null;
+  }
+  /** Build an OS breakout URL (Android intent:// or iOS x-safari-https://) stripped of preview params */
+  function externalBrowserUrl(href, ua = (typeof navigator !== 'undefined' ? navigator.userAgent : '')) {
+    try {
+      const u = new URL(href);
+      u.searchParams.delete('iab');
+      const clean = u.toString();
+      const noProto = clean.replace(/^https?:\/\//i, '');
+      const scheme = u.protocol === 'http:' ? 'http' : 'https';
+      if (/Android/i.test(String(ua || ''))) {
+        return `intent://${noProto}#Intent;scheme=${scheme};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${encodeURIComponent(clean)};end`;
+      }
+      if (/(iPhone|iPad|iPod)/i.test(String(ua || '')) && scheme === 'https') {
+        return `x-safari-https://${noProto}`;
+      }
+      return clean;
+    } catch { return String(href || ''); }
+  }
+  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince, detectInAppBrowser, externalBrowserUrl };
 })();
 
 window.SESSION_ID = U.uid();

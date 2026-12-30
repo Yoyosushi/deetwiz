@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const srv = require('../server.js');
 const store = {};
-const ctx = { window: {}, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v, removeItem: k => delete store[k] }, structuredClone, console, setTimeout, clearTimeout, App: { completedCourses: () => ctx.Store.s.transcript.filter(c => c.status !== 'planned'), currentAsCourses: () => ctx.Store.s.classes.map(c => ({ id: c.id, name: c.name, tier: c.tier, dual: c.dual, credits: c.credits || 0.5, s1: ctx.Book.semesterGrade(c, 's1'), s2: null })) } };
+const ctx = { window: {}, URL, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v, removeItem: k => delete store[k] }, structuredClone, console, setTimeout, clearTimeout, App: { completedCourses: () => ctx.Store.s.transcript.filter(c => c.status !== 'planned'), currentAsCourses: () => ctx.Store.s.classes.map(c => ({ id: c.id, name: c.name, tier: c.tier, dual: c.dual, credits: c.credits || 0.5, s1: ctx.Book.semesterGrade(c, 's1'), s2: null })) } };
 ctx.window = ctx; vm.createContext(ctx);
 for (const f of ['data.js', 'core.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), ctx);
 const { GPA, Book, Notif, SRS, Store, U } = ctx; Store.load();
@@ -368,6 +368,24 @@ t('Cross-device Store.mergeFromCloud syncs packs, folders, SRS progress, service
   Store.mergeFromCloud(phoneCloud);
   assert.equal(Store.s.packs.find(p => p.id === 'p-phone'), undefined);
   Store.removeAccount('cross-dev-1');
+});
+t('Social in-app browser detection (Snapchat, Instagram, TikTok) & breakout URLs', () => {
+  const snapUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Snapchat/13.0.0';
+  const igUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22A3354 Instagram 350.0.0';
+  const ttUA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36 musical_ly_350004';
+  const safariUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const chromeUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/128.0.6613.98 Mobile/15E148 Safari/604.1';
+  assert.equal(U.detectInAppBrowser(snapUA, false)?.id, 'snapchat');
+  assert.equal(U.detectInAppBrowser(igUA, false)?.id, 'instagram');
+  assert.equal(U.detectInAppBrowser(ttUA, false)?.id, 'tiktok');
+  assert.equal(U.detectInAppBrowser(safariUA, false), null);
+  assert.equal(U.detectInAppBrowser(chromeUA, false), null);
+  assert.equal(U.detectInAppBrowser(snapUA, true), null, 'Standalone PWA must never trigger IAB gate');
+  const androidIntent = U.externalBrowserUrl('https://deetwiz.onrender.com/?iab=tiktok', ttUA);
+  assert.ok(androidIntent.startsWith('intent://deetwiz.onrender.com/#Intent;scheme=https;'));
+  assert.ok(!androidIntent.includes('iab=tiktok'));
+  const iosSafari = U.externalBrowserUrl('https://deetwiz.onrender.com/?iab=instagram', igUA);
+  assert.equal(iosSafari, 'x-safari-https://deetwiz.onrender.com/');
 });
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }

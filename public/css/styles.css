@@ -2012,6 +2012,66 @@ details.card summary::-webkit-details-marker { display: none; }
   border-radius: 99px;
   background: linear-gradient(90deg, var(--accent), var(--apple-rose));
 }
+
+/* Social In-App Browser Breakout Overlay (Snapchat · Instagram · TikTok) */
+.iab-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  background: var(--glass-modal);
+  backdrop-filter: saturate(195%) blur(32px);
+  -webkit-backdrop-filter: saturate(195%) blur(32px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 50px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  overflow-y: auto;
+  opacity: 0;
+  transition: opacity 0.24s var(--ease);
+}
+.iab-overlay.show { opacity: 1; }
+.iab-pointer {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ios-blue);
+  z-index: 325;
+  animation: iabBounce 1.3s ease-in-out infinite;
+  pointer-events: none;
+}
+.iab-pointer.bottom {
+  position: fixed;
+  top: auto;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+}
+.iab-pointer.bottom .iab-ptr-arrow { transform: rotate(90deg); }
+.iab-ptr-pill {
+  padding: 5px 11px;
+  border-radius: 99px;
+  background: var(--ios-blue);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(10, 132, 255, 0.42);
+}
+.iab-ptr-arrow { width: 24px; height: 24px; filter: drop-shadow(0 3px 10px rgba(10, 132, 255, 0.45)); }
+@keyframes iabBounce {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(3px, -5px); }
+}
+.iab-shell { width: 100%; max-width: 420px; margin: auto; }
+.iab-card { padding: 18px 18px 14px; border-radius: 24px; }
+.iab-card .install-step { padding: 10px 12px; gap: 7px; }
+.iab-steps.iab-pulse { animation: iabPulse 0.55s var(--spring); }
+@keyframes iabPulse {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.025); }
+  100% { transform: scale(1); }
+}
 .ring-fg { transition: stroke-dashoffset 0.7s var(--ease); }
 .view.enter .ring-fg { animation: ringIn 0.6s var(--ease) both; }
 @keyframes ringIn { from { opacity: 0.4; } to { opacity: 1; } }
