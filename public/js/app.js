@@ -594,7 +594,7 @@ window.App = (() => {
 
   /* ---------------- Visual "Add to Home Screen" Install Guide (iOS Safari · iOS Chrome · Android) ---------------- */
   function installGuide({ manual = false, enforceWait = false, onDone } = {}) {
-    let plat = isAndroid() ? 'android' : isIOSChrome() ? 'chrome' : 'safari';
+    let plat = isAndroid() ? 'android' : 'safari';
     const waitSec = enforceWait ? 5 : 0;
     const iosSafariSteps = () => `
       <div class="install-steps">
@@ -817,8 +817,8 @@ window.App = (() => {
       try { return new URL(cleanUrl).host; } catch { return 'deetwiz.onrender.com'; }
     })();
     const android = isAndroid();
-    const browserName = android ? 'Chrome' : 'Safari';
-    const menuAction = android ? iab.androidLabel : iab.menuLabel;
+    const browserLabel = android ? 'Browser' : 'Browser / Safari';
+    const menuAction = 'Open in Browser / Safari';
     const cornerTxt = iab.corner === 'bottom-right' ? 'bottom-right' : 'top-right';
     const intentUrl = U.externalBrowserUrl(cleanUrl, 'Android');
 
@@ -838,7 +838,7 @@ window.App = (() => {
     wrap.className = 'iab-overlay';
     wrap.setAttribute('role', 'dialog');
     wrap.setAttribute('aria-modal', 'true');
-    wrap.setAttribute('aria-label', `Open DeetWiz in ${browserName}`);
+    wrap.setAttribute('aria-label', `Open DeetWiz in ${browserLabel}`);
 
     const primaryAction = android
       ? `<a class="btn btn-primary btn-lg btn-block" id="iabAndroidBtn" href="${U.esc(intentUrl)}" target="_top">Open in Browser ${Ico.ext()}</a>`
@@ -854,8 +854,8 @@ window.App = (() => {
       <div class="iab-shell">
         <div class="iab-card card center">
           <img src="logo.jpg" alt="DeetWiz" class="iab-logo-lg" />
-          <h2 style="margin-top:12px">Open in ${browserName}</h2>
-          <p class="muted small" style="margin:6px auto 16px;max-width:290px">Tap <b>${U.esc(iab.menuIcon)}</b> in the ${cornerTxt}, then tap <b>“${U.esc(menuAction)}”</b> to install DeetWiz.</p>
+          <h2 style="margin-top:12px">Open in ${browserLabel}</h2>
+          <p class="muted small" style="margin:6px auto 16px;max-width:300px">Tap <b>${U.esc(iab.menuIcon)}</b> in the ${cornerTxt}, then tap <b>“${U.esc(menuAction)}”</b> to install DeetWiz.</p>
 
           <div class="iab-visual" aria-hidden="true">
             <svg viewBox="0 0 320 102" class="mock-svg">
@@ -904,8 +904,8 @@ window.App = (() => {
       const b = wrap.querySelector('#iabCopyBtn');
       b.classList.remove('btn-primary');
       b.classList.add('btn-good');
-      b.innerHTML = `${Ico.check()} Copied — Paste in ${browserName}`;
-      UI.toast(copied ? `Copied! Open ${browserName} and paste.` : `Open ${browserName} and go to ${displayHost}`, 'success', 3800);
+      b.innerHTML = `${Ico.check()} Copied — Paste in ${browserLabel}`;
+      UI.toast(copied ? `Copied! Open ${browserLabel} and paste.` : `Open ${browserLabel} and go to ${displayHost}`, 'success', 3800);
     });
 
     wrap.querySelector('#iabSkipBtn').onclick = () => {

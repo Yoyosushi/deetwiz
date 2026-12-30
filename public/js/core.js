@@ -112,14 +112,14 @@ window.U = (() => {
   function detectInAppBrowser(ua = (typeof navigator !== 'undefined' ? navigator.userAgent : ''), standalone = false) {
     if (standalone) return null;
     const s = String(ua || '');
-    if (/Snapchat/i.test(s)) return { id: 'snapchat', name: 'Snapchat', menuIcon: '⋯', menuLabel: 'Open in Safari', androidLabel: 'Open in Browser', corner: 'top-right' };
-    if (/Instagram/i.test(s)) return { id: 'instagram', name: 'Instagram', menuIcon: '⋯', menuLabel: 'Open in external browser', androidLabel: 'Open in external browser', corner: 'top-right' };
-    if (/TikTok|musical_ly|BytedanceWebview|ByteLocale|Trill/i.test(s)) return { id: 'tiktok', name: 'TikTok', menuIcon: '⋯', menuLabel: 'Open in browser', androidLabel: 'Open in browser', corner: 'top-right' };
-    if (/FBAN|FBAV|FB_IAB|Messenger/i.test(s)) return { id: 'facebook', name: 'Facebook', menuIcon: '⋯', menuLabel: 'Open in external browser', androidLabel: 'Open in external browser', corner: 'bottom-right' };
-    if (/Twitter/i.test(s)) return { id: 'twitter', name: 'X', menuIcon: '⋯', menuLabel: 'Open in Safari', androidLabel: 'Open in browser', corner: 'bottom-right' };
-    if (/Discord|LinkedInApp|Line\/|MicroMessenger/i.test(s)) return { id: 'inapp', name: 'this app', menuIcon: '⋯', menuLabel: 'Open in Safari', androidLabel: 'Open in Browser', corner: 'top-right' };
+    if (/Snapchat/i.test(s)) return { id: 'snapchat', name: 'Snapchat', menuIcon: '⋯', menuLabel: 'Open in Browser / Safari', androidLabel: 'Open in Browser / Safari', corner: 'top-right' };
+    if (/Instagram/i.test(s)) return { id: 'instagram', name: 'Instagram', menuIcon: '⋯', menuLabel: 'Open in Browser / Safari', androidLabel: 'Open in Browser / Safari', corner: 'top-right' };
+    if (/TikTok|musical_ly|BytedanceWebview|ByteLocale|Trill/i.test(s)) return { id: 'tiktok', name: 'TikTok', menuIcon: '⋯', menuLabel: 'Open in Browser / Safari', androidLabel: 'Open in Browser / Safari', corner: 'top-right' };
+    if (/FBAN|FBAV|FB_IAB|Messenger/i.test(s)) return { id: 'facebook', name: 'Facebook', menuIcon: '⋯', menuLabel: 'Open in Browser / Safari', androidLabel: 'Open in Browser / Safari', corner: 'bottom-right' };
+    if (/Twitter/i.test(s)) return { id: 'twitter', name: 'X', menuIcon: '⋯', menuLabel: 'Open in Browser / Safari', androidLabel: 'Open in Browser / Safari', corner: 'bottom-right' };
+    if (/Discord|LinkedInApp|Line\/|MicroMessenger/i.test(s)) return { id: 'inapp', name: 'this app', menuIcon: '⋯', menuLabel: 'Open in Browser / Safari', androidLabel: 'Open in Browser / Safari', corner: 'top-right' };
     if (/(iPhone|iPad|iPod)/i.test(s) && /AppleWebKit/i.test(s) && !/Safari/i.test(s) && !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/i.test(s)) {
-      return { id: 'inapp', name: 'this app', menuIcon: '⋯', menuLabel: 'Open in Safari', androidLabel: 'Open in Browser', corner: 'top-right' };
+      return { id: 'inapp', name: 'this app', menuIcon: '⋯', menuLabel: 'Open in Browser / Safari', androidLabel: 'Open in Browser / Safari', corner: 'top-right' };
     }
     return null;
   }
