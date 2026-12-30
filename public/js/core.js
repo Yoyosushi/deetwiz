@@ -55,7 +55,12 @@ window.U = (() => {
     if (n < 0) return `${-n}d ago`; if (n < 7) return parseDate(s).toLocaleDateString(undefined, { weekday: 'short' });
     return fmtDate(s);
   };
-  const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'Just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
+  const ago = t => {
+    const ts = typeof t === 'number' ? t : Date.parse(t);
+    if (!ts || isNaN(ts)) return '—';
+    const m = Math.round((Date.now() - ts) / 60000);
+    return m < 1 ? 'Just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
+  };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
   const fix = (v, d = 2) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d);
@@ -191,6 +196,7 @@ window.Store = (() => {
     return c;
   }
   let localT, cloudT;
+  function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); }
   function save() {
     clearTimeout(localT); localT = setTimeout(saveLocal, 120);
     if (state.auth?.token && state.profile?.onboarded) {
@@ -201,22 +207,26 @@ window.Store = (() => {
     if (!state?.auth?.accountId) return;
     try { localStorage.setItem(acctKey(state.auth.accountId), JSON.stringify(state)); upsertRegistry(state); } catch { }
   }
-  function saveNow() { saveLocal(); if (state.auth?.token && state.profile?.onboarded) pushCloud(); }
+  function saveNow() { cancelTimers(); saveLocal(); if (state.auth?.token && state.profile?.onboarded) pushCloud(); }
   async function pushCloud() {
-    if (!state.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return;
+    if (!state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return;
+    const snapId = state.auth.accountId, snapTok = state.auth.token, snapPayload = cloudPayload();
     try {
-      const r = await fetch('/api/account/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: state.auth.token, state: cloudPayload() }) });
-      if (r.ok) { const d = await r.json(); state.auth.cloudSavedAt = d.savedAt; saveLocal(); }
+      const r = await fetch('/api/account/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: snapTok, state: snapPayload }) });
+      if (r.ok && state?.auth?.accountId === snapId) { const d = await r.json(); state.auth.cloudSavedAt = d.savedAt; saveLocal(); }
     } catch { }
   }
   function hydrateFromCloud(cloudState) {
     if (!cloudState || typeof cloudState !== 'object') return;
+    cancelTimers();
     const keepAuth = structuredClone(state.auth);
     state = deepMerge(defaults(), cloudState);
     state.auth = keepAuth;
     saveLocal();
   }
   function startFreshForAccount(accountId, user, token) {
+    cancelTimers();
+    saveLocal();
     state = defaults();
     state.auth = { token, accountId, user, lastSync: 0, cloudSavedAt: 0 };
     try {
@@ -230,6 +240,7 @@ window.Store = (() => {
     saveLocal();
   }
   function switchAccount(accountId) {
+    cancelTimers();
     saveLocal();
     const list = listAccounts(), target = list.find(x => x.accountId === accountId);
     if (!target) return false;
@@ -243,6 +254,7 @@ window.Store = (() => {
     } catch { return false; }
   }
   function removeAccount(accountId) {
+    cancelTimers();
     const list = listAccounts().filter(x => x.accountId !== accountId);
     saveRegistry(list);
     try { localStorage.removeItem(acctKey(accountId)); } catch { }
@@ -252,6 +264,7 @@ window.Store = (() => {
     }
   }
   function reset() {
+    cancelTimers();
     if (state?.auth?.accountId) removeAccount(state.auth.accountId);
     else { try { localStorage.removeItem(ACTIVE_KEY); localStorage.removeItem(LEGACY_KEY); } catch { } state = defaults(); }
   }
@@ -280,12 +293,15 @@ window.GPA = (() => {
   }
   function entries(courses, gradYear) {
     const out = [];
-    for (const c of courses) for (const sem of ['s1', 's2']) {
-      const g = c[sem];
-      if (g == null || g === '' || isNaN(g)) continue;
-      const tier = effectiveTier(c, gradYear);
-      const mult = Math.max(1, Math.round((Number(c.credits) || 0.5) / 0.5));
-      out.push({ course: c, sem, grade: Number(g), tier, mult, inWeighted: !c.passfail && !c.cbe && !c.optOut, inUnweighted: !c.passfail && !c.cbe, wp: weightedPoints(g, tier), up: unweightedPoints(g) });
+    for (const c of courses) {
+      if (c.isWaiver || Number(c.credits) === 0) continue;
+      for (const sem of ['s1', 's2']) {
+        const g = c[sem];
+        if (g == null || g === '' || isNaN(g)) continue;
+        const tier = effectiveTier(c, gradYear);
+        const mult = Math.max(1, Math.round((Number(c.credits) || 0.5) / 0.5));
+        out.push({ course: c, sem, grade: Number(g), tier, mult, inWeighted: !c.passfail && !c.cbe && !c.optOut, inUnweighted: !c.passfail && !c.cbe, wp: weightedPoints(g, tier), up: unweightedPoints(g) });
+      }
     }
     return out;
   }
@@ -397,14 +413,28 @@ window.Book = (() => {
     }
     return { delta: U.round(u.delta, 1), label: u.label || 'New grade' };
   }
-  function semesterBreakdown(cls, sem) {
+  function semesterBreakdown(cls, sem, ovMap = null) {
     const [a, b] = sem === 's1' ? ['q1', 'q2'] : ['q3', 'q4'];
-    const qa = quarterGrade(cls, a), qb = quarterGrade(cls, b);
+    const ova = ovMap ? ovMap[`${cls.id}:${a}`] : null, ovb = ovMap ? ovMap[`${cls.id}:${b}`] : null;
+    const simA = hasOverlay(ova), simB = hasOverlay(ovb), simulated = simA || simB;
+    const qaReal = quarterGrade(cls, a), qbReal = quarterGrade(cls, b);
+    const qa = simA ? quarterGrade(cls, a, ova) : qaReal;
+    const qb = simB ? quarterGrade(cls, b, ovb) : qbReal;
     const official = cls.rc?.[sem] != null ? cls.rc[sem] : null;
-    const computed = GPA.avgQuarters(qa, qb);
-    return { a, b, qa: qa != null ? Math.round(qa) : null, qb: qb != null ? Math.round(qb) : null, grade: official ?? computed, official: official != null };
+    const actualGrade = official ?? GPA.avgQuarters(qaReal, qbReal);
+    const grade = simulated ? GPA.avgQuarters(qa, qb) : actualGrade;
+    return {
+      a, b,
+      qa: qa != null ? Math.round(qa) : null,
+      qb: qb != null ? Math.round(qb) : null,
+      qaActual: qaReal != null ? Math.round(qaReal) : null,
+      qbActual: qbReal != null ? Math.round(qbReal) : null,
+      simA, simB, simulated,
+      grade, actualGrade,
+      official: !simulated && official != null,
+    };
   }
-  const semesterGrade = (cls, sem) => semesterBreakdown(cls, sem).grade;
+  const semesterGrade = (cls, sem, ovMap = null) => semesterBreakdown(cls, sem, ovMap).grade;
   return { QUARTERS, qIndex, currentQuarter, semOf, average, withOverlay, hasOverlay, qData, quarterGrade, assignmentImpact, latestImpact, visibleDelta, semesterGrade, semesterBreakdown };
 })();
 

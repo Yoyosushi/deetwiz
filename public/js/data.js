@@ -141,36 +141,133 @@ window.FISD = (() => {
     credits: flags.includes('2') ? 1.0 : 0.5,
   }));
 
-  function guessCourse(name) {
-    const n = (name || '').trim().toLowerCase();
-    // Detect explicit level markers from HAC / transcript titles first
-    let hTier = 1, hDual = false;
-    if (/\bap\b|\bib\b|calc(ulus)? iii|2415|2320|comp(uter)? sci(ence)? iii/i.test(name)) hTier = 3;
-    else if (/\badv\b|\badvanced\b|\bgt\b|\bhonors\b|pltw|acad(emic)? dec|mentorship/i.test(name)) hTier = 2;
-    if (/\bdc\b|\bdual\b/i.test(name)) { hDual = true; if (hTier < 2) hTier = 2; }
+  // Official 2026-27 Frisco ISD Course Catalog code mapping (exact codes from friscoisd.org/o/fisd/page/2026-27-course-catalog)
+  const COURSE_CODES = {
+    ELA11500Y: { name: 'GT Humanities I / English I Advanced', tier: 2, subject: 'english', credits: 0.5 },
+    ELA11200Y: { name: 'English I Advanced', tier: 2, subject: 'english', credits: 0.5 },
+    ELA11100Y: { name: 'English I', tier: 1, subject: 'english', credits: 0.5 },
+    ELA12200Y: { name: 'English II Advanced', tier: 2, subject: 'english', credits: 0.5 },
+    ELA12100Y: { name: 'English II', tier: 1, subject: 'english', credits: 0.5 },
+    MTH11200Y: { name: 'Algebra I Advanced', tier: 2, subject: 'math', credits: 0.5 },
+    MTH11100Y: { name: 'Algebra I', tier: 1, subject: 'math', credits: 0.5 },
+    MTH12200Y: { name: 'Algebra II Advanced', tier: 2, subject: 'math', credits: 0.5 },
+    MTH12100Y: { name: 'Algebra II', tier: 1, subject: 'math', credits: 0.5 },
+    MTH21200Y: { name: 'Geometry Advanced', tier: 2, subject: 'math', credits: 0.5 },
+    MTH21100Y: { name: 'Geometry', tier: 1, subject: 'math', credits: 0.5 },
+    SCI11200Y: { name: 'Biology Advanced', tier: 2, subject: 'science', credits: 0.5 },
+    SCI11100Y: { name: 'Biology', tier: 1, subject: 'science', credits: 0.5 },
+    SST11500Y: { name: 'AP Human Geography', tier: 3, subject: 'social', credits: 0.5 },
+    CATE03742Y: { name: 'PLTW Introduction to Engineering Design', tier: 1, subject: 'tech', credits: 0.5 },
+    CATE03743Y: { name: 'PLTW Principles of Engineering', tier: 1, subject: 'elective', credits: 0.5 },
+    CATE03744Y: { name: 'PLTW Civil Engineering & Architecture', tier: 2, subject: 'elective', credits: 0.5 },
+    CATE03745Y: { name: 'PLTW Aerospace Engineering', tier: 2, subject: 'elective', credits: 0.5 },
+    CATE03746Y: { name: 'PLTW Digital Electronics', tier: 2, subject: 'elective', credits: 0.5 },
+    CATE03749Y: { name: 'PLTW Engineering Design & Development', tier: 2, subject: 'elective', credits: 0.5 },
+    TEC21200Y: { name: 'Computer Science I Advanced', tier: 2, subject: 'tech', credits: 0.5 },
+    TEC21100Y: { name: 'Computer Science I', tier: 1, subject: 'tech', credits: 0.5 },
+    TEC22400Y: { name: '3D Modeling & Animation', tier: 1, subject: 'finearts', credits: 0.5, techWaiverEligible: true },
+    CATE11210Y: { name: 'Survey of Business, Marketing & Finance', tier: 1, subject: 'elective', credits: 0.5 },
+  };
 
-    const exact = CATALOG.find(c => c.name.toLowerCase() === n);
-    if (exact) return exact;
-    // Prefer catalog entries that contain the full input (e.g. "AP World History: Modern" contains "ap world history")
-    if (n.length > 3) {
-      const contained = CATALOG.filter(c => c.name.toLowerCase().includes(n) && c.tier >= hTier).sort((a, b) => a.name.length - b.name.length)[0];
-      if (contained) return { ...contained, tier: Math.max(contained.tier, hTier), dual: contained.dual || hDual };
-      // Otherwise match the longest catalog name contained in input, respecting detected tier
-      const sub = CATALOG.filter(c => n.includes(c.name.toLowerCase()) && c.tier >= hTier).sort((a, b) => b.name.length - a.name.length)[0];
-      if (sub) return { ...sub, tier: Math.max(sub.tier, hTier), dual: sub.dual || hDual };
-    }
-    let subject = 'elective';
-    if (/eng|lit|comp(osition)?\b|humanities/i.test(name)) subject = 'english';
-    if (/alg|geom|calc|stat|math|precal/i.test(name)) subject = 'math';
-    if (/bio|chem|phys|science|anat|astron|forens/i.test(name)) subject = 'science';
-    if (/hist|geog|gov|econ/i.test(name)) subject = 'social';
-    if (/span|fren|chin|sign lang|asl/i.test(name)) subject = 'lote';
-    if (/band|orch|choir|art|theat|dance|music/i.test(name)) subject = 'finearts';
-    if (/athlet|\bpe\b|fitness|cheer/i.test(name)) subject = 'pe';
-    if (/^health/i.test(name)) subject = 'health';
-    if (/prof(essional)? comm|speech|debate/i.test(name)) subject = 'speech';
-    return { name, tier: hTier, subject, dual: hDual, passfail: /aide|tutor/i.test(name), optOutEligible: /band|orch|choir|theat|dance|athlet|cheer|guard|drill/i.test(name), credits: 0.5 };
+  function expandHacTitle(raw) {
+    return String(raw || '')
+      .replace(/\s*\b[SF]\d+\s*@[A-Za-z0-9_-]+\b/gi, '')
+      .replace(/\s*@[A-Za-z0-9_-]+\b/gi, '')
+      .replace(/\bengr\b/gi, 'Engineering')
+      .replace(/\bdes\b/gi, 'Design')
+      .replace(/\banim\b/gi, 'Animation')
+      .replace(/\bcomp\s*sci\b/gi, 'Computer Science')
+      .replace(/\bhum\s*geo\b/gi, 'Human Geography')
+      .replace(/\bbus\s*mktg\b/gi, 'Business Marketing')
+      .replace(/\bprof\.?\s*comm(unications)?\b/gi, 'Professional Communications')
+      .replace(/\bintro\b/gi, 'Introduction')
+      .replace(/\badv\b/gi, 'Advanced')
+      .replace(/\b1\b/g, 'I').replace(/\b2\b/g, 'II').replace(/\b3\b/g, 'III').replace(/\b4\b/g, 'IV')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
+
+  function guessCourse(name, code = '') {
+    const rawName = String(name || '').trim();
+    const cleanCode = String(code || '').trim().split(/\s|-/)[0].toUpperCase();
+
+    // 0. Zero-credit district waivers (e.g., "Tech Waiver- Sem 1") never add credits or GPA weight
+    if (/\bwaiver\b/i.test(rawName)) {
+      return {
+        name: rawName, tier: 1, subject: 'elective', dual: false, passfail: true, optOutEligible: false,
+        credits: 0, isWaiver: true, waiverSatisfies: /tech/i.test(rawName) ? 'tech' : /\bpe\b|phys/i.test(rawName) ? 'pe' : null,
+        ruleSource: 'FISD Zero-Credit Waiver',
+      };
+    }
+
+    // 1. Exact Frisco ISD Course Catalog Code match (highest authority!)
+    if (cleanCode && COURSE_CODES[cleanCode]) {
+      const m = COURSE_CODES[cleanCode];
+      return { dual: false, passfail: false, optOutEligible: false, ...m, code: cleanCode, ruleSource: `FISD Catalog (${cleanCode})` };
+    }
+
+    const expanded = expandHacTitle(rawName);
+    const n = expanded.toLowerCase();
+
+    // 2. Strict FISD Tier Rules (2026-27 Academic Guide pp. 35-37)
+    // Tier III: AP, IB, DC MATH 2415/2320, CS III Advanced
+    // Tier II: Advanced, GT, Honors, Dual Credit (Tier III for 2030+), Academic Decathlon, ISM,
+    //          and ONLY upper-level PLTW (Civil, Aerospace, Digital Electronics, Engineering Design & Development)
+    // Tier I: On-level, PLTW Intro to Engineering Design (IED), PLTW Principles of Engineering (POE), all other courses
+    const isUpperPLTW = /civil\s*eng|aerospace\s*eng|digital\s*elec|engineering\s*design\s*(&|and)\s*dev|\b(cea|edd)\b/i.test(expanded);
+    const isIntroPLTW = /intro(duction)?\s*(to\s*)?eng(ineering)?\s*des|\bied\b|principles\s*of\s*eng(ineering)?|\bpoe\b/i.test(expanded);
+    let hTier = 1, hDual = false;
+    if (/\bap\b|\bib\b|calc(ulus)?\s*iii|2415|2320|computer\s*science\s*iii/i.test(expanded)) hTier = 3;
+    else if (!isIntroPLTW && (/\badvanced\b|\bgt\b|\bhonors\b|acad(emic)?\s*dec|mentorship/i.test(expanded) || isUpperPLTW)) hTier = 2;
+    if (/\bdc\b|\bdual\b/i.test(expanded)) { hDual = true; if (hTier < 2) hTier = 2; }
+
+    // 3. Catalog name match (using expanded HAC title so "3d Modeling Anim", "Computer Science 1 Adv", "PLTW Intro Engr Des" all match!)
+    const exact = CATALOG.find(c => c.name.toLowerCase() === n);
+    if (exact) return { ...exact, techWaiverEligible: /3d modeling/i.test(exact.name), ruleSource: 'FISD Catalog' };
+    if (n.length > 3) {
+      const contained = CATALOG.filter(c => c.name.toLowerCase().includes(n) && (isIntroPLTW ? c.tier === 1 : c.tier >= hTier)).sort((a, b) => a.name.length - b.name.length)[0];
+      if (contained) return { ...contained, tier: isIntroPLTW ? 1 : Math.max(contained.tier, hTier), dual: contained.dual || hDual, techWaiverEligible: /3d modeling/i.test(contained.name), ruleSource: 'FISD Catalog' };
+      const sub = CATALOG.filter(c => n.includes(c.name.toLowerCase()) && (isIntroPLTW ? c.tier === 1 : c.tier >= hTier)).sort((a, b) => b.name.length - a.name.length)[0];
+      if (sub) return { ...sub, tier: isIntroPLTW ? 1 : Math.max(sub.tier, hTier), dual: sub.dual || hDual, techWaiverEligible: /3d modeling/i.test(sub.name), ruleSource: 'FISD Catalog' };
+    }
+
+    // 4. Subject detection with strict word boundaries (Computer Science & Engineering checked BEFORE English & Science!)
+    let subject = 'elective';
+    const isCS = /computer\s*science|\bcs\s*[i123]|\bcybersecurity|mobile\s*app|digital\s*media|a\/v\s*prod|business\s*info|web\s*tech|survey\s*of\s*info/i.test(expanded);
+    const isEngr = /engineering|\bpltw\b/i.test(expanded);
+    const is3D = /3d\s*modeling/i.test(expanded);
+    if (is3D) subject = 'finearts';
+    else if (isCS || isIntroPLTW) subject = 'tech';
+    else if (isEngr) subject = 'elective';
+    else if (/^ELA/i.test(cleanCode) || /\benglish\b|\bela\b|\blit(erature)?\b|\bcomposition\b|\bhumanities\b/i.test(expanded)) subject = 'english';
+    else if (/^MTH/i.test(cleanCode) || /\balg(ebra)?\b|\bgeom(etry)?\b|\bcalc(ulus)?\b|\bstat(istics)?\b|\bmath\b|\bprecal/i.test(expanded)) subject = 'math';
+    else if (/^SCI/i.test(cleanCode) || /\bbio(logy)?\b|\bchem(istry)?\b|\bphys(ics)?\b|\banat(omy)?\b|\bastron|\bforens|\bipc\b|\benviron|\baquatic|\bearth\s*sys|\bscience\b/i.test(expanded)) subject = 'science';
+    else if (/^SST/i.test(cleanCode) || /\bhist(ory)?\b|\bgeog(raphy)?\b|\bgov(ernment)?\b|\becon(omics)?\b/i.test(expanded)) subject = 'social';
+    else if (/\bspan(ish)?\b|\bfren(ch)?\b|\bchin(ese)?\b|sign\s*lang|\basl\b|\blatin\b/i.test(expanded)) subject = 'lote';
+    else if (/\bband\b|\borch(estra)?\b|\bchoir\b|\bart\b|\btheat(re|er)\b|\bdance\b|\bmusic\b|\bfloral\b/i.test(expanded)) subject = 'finearts';
+    else if (/\bathlet|\btennis\b|\bgolf\b|\bswim|\bsoccer\b|\bfootball\b|\bbasketball\b|\btrack\b|\bpe\b|\bfitness\b|\bcheer\b|\bdrill\b/i.test(expanded)) subject = 'pe';
+    else if (/^health/i.test(expanded)) subject = 'health';
+    else if (/prof(essional)?\s*comm|\bspeech\b|\bdebate\b|\bavid\b|\bseminar\b/i.test(expanded)) subject = 'speech';
+    else if (/^TEC/i.test(cleanCode)) subject = 'tech';
+
+    return {
+      name: rawName, tier: hTier, subject, dual: hDual,
+      passfail: /\baide\b|\btutor\b|\bwaiver\b|\boff\s*period\b/i.test(expanded),
+      optOutEligible: /\bband\b|\borch|\bchoir\b|\btheat|\bdance\b|\bathlet|\btennis\b|\bcheer\b|\bguard\b|\bdrill\b/i.test(expanded),
+      techWaiverEligible: is3D,
+      credits: 0.5,
+      ruleSource: 'FISD Tier Rule',
+    };
+  }
+
+  /** Official UT Austin automatic admission policy (checked against admissions.utexas.edu) */
+  const UT_AUSTIN_POLICY = {
+    pct: 5,
+    terms: 'Summer/Fall 2026 – Spring 2028',
+    reviewed: 'Dec 2026',
+    url: 'https://admissions.utexas.edu/apply/review-decision-process/',
+    note: 'Applies to Texas applicants for 2026–2028 entry terms; automatic admission guarantees university admission, not a specific major. Future cycles: cutoff not yet announced.',
+  };
 
   const SCHOOLS = [
     { code: 'CHS', name: 'Centennial High School', mascot: 'Titans', ceeb: '442-633', slug: 'centennial-high-school', url: 'https://www.friscoisd.org/o/centennial-high-school', email: 'CHS_Attendance@friscoisd.org' },
@@ -252,7 +349,7 @@ window.FISD = (() => {
     { q: 'What does it take to pass a class / earn credit?', a: 'A 70 or above earns 0.5 credit per semester. If you fail one semester but pass the other, you can "average pass" the course if the two semester grades average 70 or higher.' },
     { q: 'When is class rank published?', a: 'Rank is published only for students in the top 10% at the end of each semester (seniors also at the start of the year). The lowest weighted GPA for the top 10% and each quartile is posted in the Student Portal. Juniors, sophomores and freshmen see this in February and June.' },
     { q: 'What GPA do I need to be an Honor Graduate?', a: 'A weighted GPA of at least 4.0 (no rounding) at the end of the 3rd quarter of senior year.' },
-    { q: 'What is Top 10% automatic admission?', a: 'Texas students in the top 10% of their graduating class (with the Distinguished Level of Achievement) get automatic admission to any Texas public university. UT Austin requires the top 6%.' },
+    { q: 'What is Top 10% automatic admission?', a: `Texas students in the top 10% of their graduating class (with the Distinguished Level of Achievement) qualify for automatic admission to Texas public universities. Per UT Austin Admissions (reviewed ${UT_AUSTIN_POLICY.reviewed}), UT Austin requires the top ${UT_AUSTIN_POLICY.pct}% for ${UT_AUSTIN_POLICY.terms} entry terms (guarantees university admission, not a specific major; future cycles are announced annually).` },
     { q: 'Can I drop an Advanced or AP class?', a: 'Advanced, AP, IB and GT classes may only be dropped at the 6-week mark or at the end of the semester, depending on availability. Course requests can be changed through February 12; after that no level changes are allowed.' },
     { q: 'What are the graduation requirements?', a: '26 credits on the Foundation High School Program + Endorsement with Distinguished Level of Achievement, the 5 EOCs (English I, English II, Algebra I, Biology, US History), and submitting the FAFSA/TASFA/opt-out form.' },
     { q: 'How does grade classification work?', a: '10th grade = 6+ credits, 11th = 12+ credits, 12th = 18+ credits, determined at the start of each school year.' },
@@ -285,5 +382,5 @@ window.FISD = (() => {
     { group: 'College', name: 'NCAA Eligibility Center', url: 'https://web3.ncaa.org/ecwr3/', desc: 'Register if you may play in college' },
   ];
 
-  return { TIERS, SUBJECTS, GRAD_REQS, ENDORSEMENTS, CATALOG, guessCourse, SCHOOLS, schoolByName, PORTAL_URL, CANVAS_URL, CALENDAR, AP_EXAMS, EOCS, GRADE_CHECKLIST, FAQ, LETTER_TO_NUM, LINKS };
+  return { TIERS, SUBJECTS, GRAD_REQS, ENDORSEMENTS, CATALOG, COURSE_CODES, UT_AUSTIN_POLICY, guessCourse, SCHOOLS, schoolByName, PORTAL_URL, CANVAS_URL, CALENDAR, AP_EXAMS, EOCS, GRADE_CHECKLIST, FAQ, LETTER_TO_NUM, LINKS };
 })();

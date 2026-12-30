@@ -114,9 +114,16 @@ window.Intro = (() => {
 
   function play({ onDone } = {}) {
     document.getElementById('deetwiz-intro')?.remove();
+    const prevFocus = document.activeElement;
+    const bgEls = [document.querySelector('.app'), document.querySelector('.tabbar')].filter(Boolean);
+    bgEls.forEach(el => el.setAttribute('inert', ''));
+
     const wrap = document.createElement('div');
     wrap.id = 'deetwiz-intro';
     wrap.className = 'intro-overlay';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-label', 'Welcome to DeetWiz');
     wrap.innerHTML = `
       <div class="intro-shell">
         <div class="intro-bars">${SCENES.map((_, i) => `<div class="intro-bar"><i data-b="${i}"></i></div>`).join('')}</div>
@@ -131,7 +138,7 @@ window.Intro = (() => {
       </div>`;
     document.body.appendChild(wrap);
     document.body.classList.add('modal-open');
-    requestAnimationFrame(() => wrap.classList.add('show'));
+    requestAnimationFrame(() => { wrap.classList.add('show'); wrap.querySelector('#inSkip')?.focus(); });
 
     let idx = 0, timer = null, closed = false, muted = false, voice = pickVoice();
     if (typeof speechSynthesis !== 'undefined') {
@@ -150,16 +157,22 @@ window.Intro = (() => {
       } catch { }
     };
 
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); finish(); } };
+    addEventListener('keydown', onKey);
+
     const finish = () => {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
+      removeEventListener('keydown', onKey);
       try { speechSynthesis?.cancel(); } catch { }
       markSeen();
+      bgEls.forEach(el => el.removeAttribute('inert'));
       wrap.classList.remove('show');
       setTimeout(() => {
         wrap.remove();
         document.body.classList.remove('modal-open');
+        if (prevFocus && typeof prevFocus.focus === 'function' && document.contains(prevFocus)) prevFocus.focus();
         onDone?.();
       }, 280);
     };

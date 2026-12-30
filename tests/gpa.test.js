@@ -214,4 +214,84 @@ t('HAC Attendance legend color matching + U.gradeColor grade-matched bars', () =
   assert.equal(U.gradeColor(75), 'var(--orange)');
   assert.equal(U.gradeColor(69.4), 'var(--red)');
 });
+t('Strict 2026-27 FISD Catalog: PLTW IED is Tier I (tech, NOT English), EDD is Tier II, CS1 Adv is tech, 3D Modeling is Fine Arts', () => {
+  const iedByCode = ctx.FISD.guessCourse('PLTW INTRO ENGR DES', 'CATE03742Y');
+  assert.equal(iedByCode.tier, 1);
+  assert.equal(iedByCode.subject, 'tech');
+  assert.equal(GPA.weightedPoints(99, iedByCode.tier), 4.9);
+
+  const iedByTitle = ctx.FISD.guessCourse('PLTW Intro Engr Des');
+  assert.equal(iedByTitle.tier, 1);
+  assert.equal(iedByTitle.subject, 'tech');
+
+  const edd = ctx.FISD.guessCourse('PLTW Engineering Design & Development', 'CATE03749Y');
+  assert.equal(edd.tier, 2);
+  assert.equal(GPA.weightedPoints(99, edd.tier), 5.4);
+
+  const cs1 = ctx.FISD.guessCourse('COMPUTER SCIENCE 1 ADV', 'TEC21200Y');
+  assert.equal(cs1.tier, 2);
+  assert.equal(cs1.subject, 'tech');
+
+  const art3d = ctx.FISD.guessCourse('3D MODELING ANIM', 'TEC22400Y');
+  assert.equal(art3d.tier, 1);
+  assert.equal(art3d.subject, 'finearts');
+  assert.equal(art3d.techWaiverEligible, true);
+
+  const waiver = ctx.FISD.guessCourse('TECH WAIVER- SEM 1', 'TW000');
+  assert.equal(waiver.isWaiver, true);
+  assert.equal(waiver.credits, 0);
+  assert.equal(waiver.waiverSatisfies, 'tech');
+  assert.equal(GPA.calc([waiver, { tier: 1, s1: 99, credits: 0.5 }], 2030).wN, 1);
+});
+t('What-If overlay propagates through Book.semesterBreakdown into What-If GPA', () => {
+  const cls = {
+    id: 'c1', tier: 1, credits: 0.5, rc: { q1: 100 },
+    q: { q2: { categories: [{ name: 'Major', weight: 100 }], assignments: [
+      { category: 'Major', score: 100, total: 100 },
+      { category: 'Major', score: 100, total: 100 },
+      { category: 'Major', score: 100, total: 100 },
+      { category: 'Major', score: 100, total: 100 },
+      { category: 'Major', score: 91, total: 100 },
+    ] } },
+  };
+  const actual = Book.semesterBreakdown(cls, 's1');
+  assert.equal(actual.qa, 100);
+  assert.equal(actual.qb, 98);
+  assert.equal(actual.grade, 99);
+  assert.equal(actual.simulated, false);
+  // Drop the 91 and one 100 → Q2 becomes 100 → S1 becomes 100 (5.0 pts instead of 4.9)
+  const sim = Book.semesterBreakdown(cls, 's1', { 'c1:q2': { added: [], edits: {}, dropped: { 0: true, 4: true } } });
+  assert.equal(sim.qb, 100);
+  assert.equal(sim.grade, 100);
+  assert.equal(sim.actualGrade, 99);
+  assert.equal(sim.simulated, true);
+  assert.equal(GPA.weightedPoints(sim.grade, 1), 5.0);
+});
+t('UT Austin auto-admit policy reflects Top 5% for 2026-2028 terms', () => {
+  assert.equal(ctx.FISD.UT_AUSTIN_POLICY.pct, 5);
+  assert.ok(ctx.FISD.FAQ.some(f => /top 5%/i.test(f.a)));
+});
+t('Thea-style localPackFromText produces wrongReasons, sourceQuote & conceptMap', () => {
+  const pack = srv.localPackFromText(`# Plate Tectonics
+- Divergent Boundary: Tectonic plates move apart and magma rises to form new crust.
+- Convergent Boundary: Tectonic plates collide, causing subduction or mountain building.
+- Transform Boundary: Tectonic plates slide horizontally past each other, triggering earthquakes.
+- Subduction: Dense oceanic crust sinks beneath less dense continental crust into the mantle.
+- Lithosphere: Rigid outer shell of Earth divided into moving tectonic plates.`, 'earth.txt', ['Science', 'Other']);
+  assert.ok(pack.conceptMap && pack.conceptMap.branches.length >= 4);
+  for (const q of pack.questions) {
+    assert.ok(Array.isArray(q.wrongReasons) && q.wrongReasons.length === 4);
+    q.wrongReasons.forEach((r, idx) => {
+      if (idx === q.answer) assert.equal(r, '');
+      else assert.ok(r.length > 5, 'Expected explanation for why wrong choice is wrong');
+    });
+    assert.ok(q.sourceQuote && q.sourceQuote.length > 5);
+  }
+});
+t('U.ago handles both numeric timestamps and ISO date strings without NaN', () => {
+  assert.equal(U.ago(Date.now()), 'Just now');
+  assert.equal(U.ago(new Date().toISOString()), 'Just now');
+  assert.equal(U.ago(new Date(Date.now() - 5 * 60000).toISOString()), '5m ago');
+  assert.equal(U.ago('invalid'), '—');
+});
 console.log(`\n  ${n} tests passed\n`);

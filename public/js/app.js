@@ -20,18 +20,36 @@ window.App = (() => {
   const SUBJECT_META = {
     science: { name: 'Science', color: '#34c759' }, math: { name: 'Math', color: '#007aff' },
     english: { name: 'English', color: '#ff9500' }, social: { name: 'Social Studies', color: '#ff3b30' },
-    lote: { name: 'World Language', color: '#af52de' }, tech: { name: 'Computer Science', color: '#5ac8fa' },
+    lote: { name: 'World Language', color: '#af52de' }, tech: { name: 'Tech & Engineering', color: '#32ade6' },
     finearts: { name: 'Fine Arts', color: '#ff2d55' }, other: { name: 'Other', color: '#8e8e93' },
   };
   const folderKey = subject => SUBJECT_META[subject] ? subject : 'other';
   const COLORS = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#5856d6', '#8e8e93'];
   let current = 'home', params = [], lastKey = '', prevView = null;
-  let deferredInstall = null;
+  let deferredInstall = null, syncEpoch = 0;
 
+  /* Shared session What-If overlays so What-If propagates to Grades, Semesters & What-If GPA! */
+  let whatIfMap = {};
+  const getWhatIf = key => whatIfMap[key] || null;
+  const ensureWhatIf = key => (whatIfMap[key] ||= { added: [], edits: {}, dropped: {} });
+  const clearWhatIf = key => { if (key) delete whatIfMap[key]; else whatIfMap = {}; };
+  const hasAnyWhatIf = () => Object.values(whatIfMap).some(ov => Book.hasOverlay(ov));
+
+  const isMac = () => /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
   const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isIOSChrome = () => /CriOS/i.test(navigator.userAgent);
   const isAndroid = () => /Android/i.test(navigator.userAgent);
   const isMobile = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && innerWidth <= 860);
   const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+  function resetViewsState() {
+    whatIfMap = {};
+    lastKey = '';
+    if (Views.grades) { Views.grades.q = null; Views.grades.tab = 'asg'; Views.grades.whatIf = false; }
+    if (Views.gpa) { Views.gpa.tab = 'overview'; Views.gpa.compareActual = false; }
+    if (Views.calendar) { Views.calendar.month = null; Views.calendar.selected = null; }
+    if (Views.study?.cleanup) Views.study.cleanup();
+  }
 
   /* ---------------- Routing ---------------- */
   function route() {
@@ -142,12 +160,29 @@ window.App = (() => {
         const key = (hc.code || U.normalize(hc.title)).toUpperCase(); seen.add(key);
         let c = byKey.get(key);
         const isBrandNewClass = !c;
+        const cleanName = U.cleanClassName(U.titleCase(hc.title));
+        const g = FISD.guessCourse(cleanName, hc.code);
         if (!c) {
-          const name = U.cleanClassName(U.titleCase(hc.title)), g = FISD.guessCourse(name);
-          c = { id: U.uid(), key, code: hc.code, name, tier: g.tier, dual: g.dual, subject: g.subject, credits: g.credits || 0.5, color: COLORS[s.classes.length % COLORS.length], q: {}, rc: {}, unseenDelta: {}, upcoming: [] };
+          c = {
+            id: U.uid(), key, code: hc.code, name: cleanName,
+            tier: g.tier, defaultTier: g.tier, ruleSource: g.ruleSource,
+            dual: g.dual, subject: g.subject, credits: g.credits ?? 0.5,
+            isWaiver: !!g.isWaiver, waiverSatisfies: g.waiverSatisfies || null,
+            passfail: !!g.passfail, optOutEligible: !!g.optOutEligible, techWaiverEligible: !!g.techWaiverEligible,
+            color: COLORS[s.classes.length % COLORS.length], q: {}, rc: {}, unseenDelta: {}, upcoming: [],
+          };
           s.classes.push(c); byKey.set(key, c);
         } else {
-          c.name = U.cleanClassName(c.name);
+          c.name = cleanName;
+          c.code = hc.code || c.code;
+          c.defaultTier = g.tier;
+          c.ruleSource = g.ruleSource;
+          c.isWaiver = !!g.isWaiver;
+          c.waiverSatisfies = g.waiverSatisfies || null;
+          c.optOutEligible = !!g.optOutEligible;
+          c.techWaiverEligible = !!g.techWaiverEligible;
+          if (!c.tierSet) { c.tier = g.tier; c.dual = g.dual; c.credits = g.credits ?? 0.5; c.passfail = !!g.passfail; }
+          if (!c.subjectSet) c.subject = g.subject;
         }
         const hadPrior = !isBrandNewClass && !!c.q?.[q];
         const prevAvg = hadPrior ? Book.quarterGrade(c, q) : null;
@@ -179,7 +214,7 @@ window.App = (() => {
       if (seen.size) s.classes = s.classes.filter(c => seen.has(c.key));
       for (const sc of hac.schedule || []) { const c = byKey.get(codeOf(sc.code)); if (c) { c.period = sc.period ?? c.period; c.teacher = sc.teacher ? U.fullName(sc.teacher) : c.teacher; if (sc.teacherEmail) c.teacherEmail = sc.teacherEmail; c.room = sc.room; } }
       for (const ip of hac.ipr || []) { const c = byKey.get(codeOf(ip.code)) || s.classes.find(x => U.similarity(x.name, ip.title) >= 0.7); if (c) { c.ipr = { mark: ip.mark, comment: ip.comment }; } }
-      for (const r of hac.reportCard || []) { const c = byKey.get(codeOf(r.code)); if (!c) continue; c.rc = {}; for (const k of ['q1', 'q2', 'q3', 'q4', 's1', 's2', 'ex1', 'ex2']) if (r[k] != null) c.rc[k] = r[k]; if (!c.period && r.period) c.period = r.period; if (r.credit >= 2) c.credits = 1; }
+      for (const r of hac.reportCard || []) { const c = byKey.get(codeOf(r.code)); if (!c) continue; c.rc = {}; for (const k of ['q1', 'q2', 'q3', 'q4', 's1', 's2', 'ex1', 'ex2']) if (r[k] != null) c.rc[k] = r[k]; if (!c.period && r.period) c.period = r.period; if (r.credit === 0 && !c.tierSet) { c.credits = 0; c.isWaiver = true; c.passfail = true; } else if (r.credit >= 2 && !c.tierSet) c.credits = 1; }
       s.classes.sort((a, b) => (a.period ?? 99) - (b.period ?? 99));
 
       const cq = hac.currentQuarter || Book.currentQuarter(), soon = U.dateKey(new Date(Date.now() - 14 * 864e5));
@@ -196,10 +231,13 @@ window.App = (() => {
         for (const y of hac.transcript.years) for (const tc of y.courses) {
           const n1 = /^\d/.test(tc.s1) ? Number(tc.s1) : null, n2 = /^\d/.test(tc.s2) ? Number(tc.s2) : null;
           const sems = [n1, n2].filter(v => v != null).length || 1;
-          const name = U.cleanClassName(U.titleCase(tc.title)), g = FISD.guessCourse(name);
+          const name = U.cleanClassName(U.titleCase(tc.title)), g = FISD.guessCourse(name, tc.code);
           const prev = s.transcript.find(t => t.source === 'hac' && t.code === tc.code && t.year === y.year);
           rows.push({ id: prev?.id || U.uid(), source: 'hac', code: tc.code, year: y.year, name, gradeLevel: y.grade || null, s1: n1, s2: n2,
-            credits: tc.credit ? Math.max(0.5, tc.credit / sems) : 0.5, tier: prev?.tierSet ? prev.tier : g.tier, tierSet: prev?.tierSet, dual: prev?.tierSet ? prev.dual : g.dual, subject: g.subject,
+            credits: g.isWaiver || tc.credit === 0 ? 0 : (tc.credit ? Math.max(0.5, tc.credit / sems) : 0.5),
+            isWaiver: !!g.isWaiver || tc.credit === 0,
+            tier: prev?.tierSet ? prev.tier : g.tier, defaultTier: g.tier, tierSet: prev?.tierSet,
+            dual: prev?.tierSet ? prev.dual : g.dual, subject: g.subject, optOutEligible: !!g.optOutEligible,
             passfail: /^P$/i.test(tc.s1) || /^P$/i.test(tc.s2) || g.passfail, optOut: prev?.optOut || false, status: 'completed' });
         }
         s.transcript = [...rows, ...s.transcript.filter(t => t.source !== 'hac')];
@@ -226,8 +264,11 @@ window.App = (() => {
       }
     }
 
-    for (const c of s.classes) ensureFolder(folderKey(c.subject));
+    for (const c of s.classes) if (!c.isWaiver) ensureFolder(folderKey(c.subject));
     ensureFolder('other');
+    // Rename legacy "Computer Science" auto-folder cleanly to "Tech & Engineering"
+    const tf = s.folders.find(f => f.key === 'tech' && f.name === 'Computer Science');
+    if (tf) tf.name = 'Tech & Engineering';
     s.auth.lastSync = Date.now();
     s.profile.onboarded = true;
     Notif.evaluate();
@@ -239,7 +280,7 @@ window.App = (() => {
     if (!f) { const m = SUBJECT_META[key] || SUBJECT_META.other; f = { id: U.uid(), key, name: m.name, color: m.color }; s.folders.push(f); }
     return f;
   }
-  const folderClasses = f => Store.s.classes.filter(c => folderKey(c.subject) === f.key).map(c => c.name);
+  const folderClasses = f => Store.s.classes.filter(c => !c.isWaiver && folderKey(c.subject) === f.key).map(c => c.name);
 
   /* ---------------- Auth, Multi-User Switching & Sync API ---------------- */
   let syncing = false;
@@ -255,7 +296,12 @@ window.App = (() => {
     return data;
   }
   async function signIn(username, password) {
+    const myEpoch = ++syncEpoch;
+    syncing = false;
     const r = await api('/api/auth/login', { username, password });
+    if (myEpoch !== syncEpoch) return { isNew: false, restored: false, canvasConnected: false, notes: [] };
+    resetViewsState();
+    window.SESSION_ID = U.uid();
     Store.startFreshForAccount(r.accountId, username, r.token);
     if (r.account) { Store.hydrateFromCloud(r.account); applyTheme(); }
     const notes = applySyncedData(r.data, r.canvas);
@@ -263,36 +309,51 @@ window.App = (() => {
   }
   async function sync({ quiet = false } = {}) {
     if (syncing || !Store.s.auth.token) return;
+    const myEpoch = syncEpoch, targetAcct = Store.s.auth.accountId;
     syncing = true; updateChrome();
     try {
       const r = await api('/api/sync', { token: Store.s.auth.token });
+      if (myEpoch !== syncEpoch || Store.s.auth.accountId !== targetAcct) { syncing = false; updateChrome(); return; }
       const notes = applySyncedData(r.data, r.canvas);
       notes.forEach(n => UI.toast(U.esc(n), 'success', 4000));
       if (!quiet) { SFX.good(); UI.toast(r.canvas?.connected ? 'Synced HAC, Canvas & Cloud.' : 'Synced HAC & Cloud.', 'success'); }
       syncing = false; refresh();
     } catch (e) {
+      if (myEpoch !== syncEpoch || Store.s.auth.accountId !== targetAcct) { syncing = false; return; }
       syncing = false; updateChrome();
       if (e.relogin) reloginModal(e.message); else if (!quiet) UI.toast(U.esc(e.message), 'error', 4500);
     }
   }
   function switchUser(accountId) {
-    if (accountId === Store.s.auth.accountId) { UI.close(); return; }
-    if (!Store.switchAccount(accountId)) return;
+    if (!accountId || accountId === Store.s.auth.accountId) { UI.close(); return; }
+    syncEpoch++;
+    syncing = false;
+    resetViewsState();
+    window.SESSION_ID = U.uid();
+    if (!Store.switchAccount(accountId)) { UI.toast('Could not switch account.', 'error'); return; }
     applyTheme(); UI.close(); SFX.good();
     UI.toast(`Switched to ${U.esc(Store.s.profile.firstName || Store.s.auth.user)}.`, 'success');
-    location.hash = '#/home'; route();
-    setTimeout(() => sync({ quiet: true }), 400);
+    const target = '#/home';
+    if (location.hash === target) route();
+    else location.hash = target;
+    updateChrome();
+    const switchedEpoch = syncEpoch;
+    setTimeout(() => { if (switchedEpoch === syncEpoch) sync({ quiet: true }); }, 450);
   }
   function addAccountModal() {
     const m = UI.modal(`<h2>Add Student Account</h2>
       <p class="muted small">Sign in with another Frisco ISD HAC account to switch between students anytime.</p>
-      <form id="addAcctF">
-        <div class="inset-fields" style="margin:12px 0">
-          <input name="u" placeholder="FISD Student ID" autocomplete="username" required />
-          <div class="pw"><input name="p" type="password" placeholder="HAC Password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="aaEye">Show</button></div>
+      <form id="addAcctF" style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
+        <div class="gate-field">
+          <label for="aa-u">FISD Student ID</label>
+          <input id="aa-u" name="u" placeholder="e.g. 654321" autocomplete="username" required />
+        </div>
+        <div class="gate-field">
+          <label for="aa-p">HAC Password</label>
+          <div class="pw-wrap"><input id="aa-p" name="p" type="password" placeholder="Enter HAC password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="aaEye" aria-label="Show password">Show</button></div>
         </div>
         <button class="btn btn-primary btn-lg btn-block" id="aaGo">Sign In & Switch</button>
-        <p class="tiny danger center" id="aaMsg"></p>
+        <p class="tiny danger center" id="aaMsg" role="alert"></p>
       </form>`);
     m.querySelector('#aaEye').onclick = e => { const i = m.querySelector('input[name=p]'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; };
     m.querySelector('#addAcctF').onsubmit = async e => {
@@ -381,7 +442,18 @@ window.App = (() => {
     m.querySelector('#spQ').oninput = e => renderRes(e.target.value);
   }
 
-  /* ---------------- Apple-style Sign-In Gate (Direct to Home!) ---------------- */
+  function privacyModal() {
+    UI.modal(`<h2>Privacy & Security</h2>
+      <p class="muted small">DeetWiz is an independent student-built tool and is <b>not affiliated with or endorsed by Frisco ISD</b>.</p>
+      <ul class="bullet-list small muted">
+        <li><b>Credentials:</b> Your FISD Student ID & password are sealed in an encrypted session token (AES-256-GCM) solely to fetch your HAC grades, attendance, and Canvas coursework.</li>
+        <li><b>Cloud Account:</b> Your saved study packs, service logs, and preferences are stored encrypted per student ID so they sync across your devices.</li>
+        <li><b>Control & Deletion:</b> You can export your data or sign out on this device at any time from Account Settings. Official grades, credits, and rank always come from HAC and your counselor.</li>
+      </ul>
+      <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-close>Done</button>`);
+  }
+
+  /* ---------------- Apple-style Sign-In Gate (Accessible Labels & Privacy Disclosure) ---------------- */
   function welcome() {
     document.body.classList.add('gate');
     const view = document.getElementById('view');
@@ -394,19 +466,24 @@ window.App = (() => {
           <p class="muted">Grades, Canvas, FISD GPA, Attendance & Smart Study — all in one place.</p>
         </div>
         <form class="card gate-card" id="hacForm">
-          <div class="inset-fields">
-            <input name="u" placeholder="FISD Student ID" autocomplete="username" inputmode="text" required autofocus />
-            <div class="pw"><input name="p" type="password" placeholder="HAC Password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="pwEye">Show</button></div>
+          <div class="gate-field">
+            <label for="hac-u">FISD Student ID</label>
+            <input id="hac-u" name="u" placeholder="e.g. 123456" autocomplete="username" inputmode="text" required autofocus />
+          </div>
+          <div class="gate-field">
+            <label for="hac-p">HAC Password</label>
+            <div class="pw-wrap"><input id="hac-p" name="p" type="password" placeholder="Enter your HAC password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="pwEye" aria-label="Show password">Show</button></div>
           </div>
           <button class="btn btn-primary btn-lg btn-block" id="hacGo">Sign In with HAC</button>
           <p class="tiny danger center" id="hacMsg" role="alert"></p>
-          <p class="tiny muted center gate-note">${Ico.lock()} Uses your Frisco ISD HAC credentials to connect HAC, Canvas & your encrypted DeetWiz account automatically.</p>
+          <p class="tiny muted center gate-note">${Ico.lock()} Independent student app — not affiliated with Frisco ISD. Syncs HAC (and attempts Canvas) using an encrypted session. <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Privacy</button></p>
         </form>
       </div>`;
-    view.querySelector('#pwEye').onclick = e => { const i = view.querySelector('input[name=p]'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; };
+    view.querySelector('#privBtn').onclick = () => privacyModal();
+    view.querySelector('#pwEye').onclick = e => { const i = view.querySelector('#hac-p'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; e.target.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
     view.querySelector('#hacForm').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target), btn = view.querySelector('#hacGo'), msg = view.querySelector('#hacMsg');
-      btn.disabled = true; msg.textContent = ''; btn.textContent = 'Connecting HAC & Canvas…';
+      btn.disabled = true; msg.textContent = ''; btn.textContent = 'Connecting HAC…';
       try {
         const res = await signIn(f.get('u').trim(), f.get('p'));
         Game.markActive(); SFX.good();
@@ -416,49 +493,69 @@ window.App = (() => {
     };
   }
 
-  /* ---------------- GPA & Auto-Graduation Helpers ---------------- */
+  /* ---------------- GPA (with Live What-If!) & Expandable Credit Breakdown ---------------- */
   const completedCourses = () => Store.s.transcript.filter(c => c.status !== 'planned');
-  function currentAsCourses() {
+  function currentAsCourses({ useWhatIf = false } = {}) {
     const s = Store.s, yr = U.schoolYear();
     const tx = s.transcript.filter(t => t.source === 'hac' && t.year === yr);
-    return s.classes.map(c => {
+    const ovMap = useWhatIf ? whatIfMap : null;
+    return s.classes.filter(c => !c.isWaiver && Number(c.credits) !== 0).map(c => {
       const t = tx.find(t => (t.code && c.code && codeOf(t.code) === codeOf(c.code)) || U.normalize(t.name) === U.normalize(c.name));
-      const b1 = Book.semesterBreakdown(c, 's1'), b2 = Book.semesterBreakdown(c, 's2');
-      const s1 = t?.s1 != null ? null : b1.grade;
-      const s2has = ['q3', 'q4'].some(q => Book.quarterGrade(c, q) != null) || c.rc?.s2 != null;
-      const s2 = t?.s2 != null ? null : (s2has ? b2.grade : null);
-      return { id: c.id, name: c.name, tier: c.tier, dual: c.dual, credits: c.credits || 0.5, subject: c.subject, passfail: c.passfail, optOut: c.optOut, s1, s2, b1, b2, current: true, gradeLevel: s.profile.grade };
+      const b1 = Book.semesterBreakdown(c, 's1', ovMap), b2 = Book.semesterBreakdown(c, 's2', ovMap);
+      const s1 = t?.s1 != null && !b1.simulated ? null : b1.grade;
+      const s2has = ['q3', 'q4'].some(q => Book.quarterGrade(c, q, ovMap?.[`${c.id}:${q}`]) != null) || c.rc?.s2 != null;
+      const s2 = t?.s2 != null && !b2.simulated ? null : (s2has ? b2.grade : null);
+      return { id: c.id, code: c.code, name: c.name, tier: c.tier, dual: c.dual, credits: c.credits ?? 0.5, subject: c.subject, passfail: c.passfail, optOut: c.optOut, s1, s2, b1, b2, simulated: b1.simulated || b2.simulated, current: true, gradeLevel: s.profile.grade };
     });
   }
   function gpaNow(opts = {}) {
     const incl = opts.includeCurrent ?? Store.s.settings.includeCurrent;
-    return GPA.calc(incl ? [...completedCourses(), ...currentAsCourses()] : completedCourses(), Store.s.profile.gradYear);
+    const useWhatIf = opts.useWhatIf ?? hasAnyWhatIf();
+    return GPA.calc(incl ? [...completedCourses(), ...currentAsCourses({ useWhatIf })] : completedCourses(), Store.s.profile.gradYear);
   }
   function creditSummary() {
-    const bySub = {};
-    Object.keys(FISD.SUBJECTS).forEach(k => bySub[k] = { earned: 0, prog: 0 });
-    const add = (c, kind, amt) => { (bySub[c.subject] || bySub.elective)[kind] += amt; };
+    const s = Store.s, bySub = {};
+    Object.keys(FISD.SUBJECTS).forEach(k => bySub[k] = { earned: 0, prog: 0, items: [], waivedBy: [] });
+    const add = (c, kind, amt, note = '') => {
+      if (!amt || amt <= 0) return;
+      const bucket = bySub[c.subject] || bySub.elective;
+      bucket[kind] += amt;
+      bucket.items.push({ name: U.cleanClassName(c.name), code: c.code || '', credits: amt, status: kind, note });
+    };
     for (const c of completedCourses()) {
+      if (c.isWaiver || Number(c.credits) === 0) continue;
       const per = Number(c.credits) || 0.5, ap = GPA.averagePass(c.s1, c.s2);
-      for (const sem of ['s1', 's2']) { const g = c[sem]; if (g == null || g === '') continue; if (Number(g) >= 70 || ap) add(c, 'earned', per); }
+      let amt = 0;
+      for (const sem of ['s1', 's2']) { const g = c[sem]; if (g == null || g === '') continue; if (Number(g) >= 70 || ap) amt += per; }
+      if (amt > 0) add(c, 'earned', amt, c.year || '');
     }
-    for (const c of currentAsCourses()) add(c, 'prog', (Number(c.credits) || 0.5) * 2);
-    const out = {}, spill = { earned: 0, prog: 0 };
+    for (const c of s.classes) {
+      if (c.isWaiver || Number(c.credits) === 0) {
+        if (c.waiverSatisfies && bySub[c.waiverSatisfies]) bySub[c.waiverSatisfies].waivedBy.push(U.cleanClassName(c.name));
+        continue;
+      }
+      add(c, 'prog', (Number(c.credits) || 0.5) * 2, 'In progress');
+      if (c.techWaiverEligible && bySub.tech) bySub.tech.waivedBy.push(`${U.cleanClassName(c.name)} (waiver eligible)`);
+    }
+    const out = {}, spill = { earned: 0, prog: 0, items: [] };
     for (const r of FISD.GRAD_REQS) {
       if (r.key === 'elective') continue;
-      const b = bySub[r.key]; let room = r.need; const o = {};
-      for (const k of ['earned', 'prog']) { const take = Math.min(room, b[k]); o[k] = take; room -= take; spill[k] += b[k] - take; }
+      const b = bySub[r.key]; let room = r.need; const o = { items: [...b.items], waivedBy: [...b.waivedBy] };
+      for (const k of ['earned', 'prog']) {
+        const take = Math.min(room, b[k]); o[k] = take; room -= take;
+        if (b[k] - take > 0) { spill[k] += b[k] - take; spill.items.push({ name: `Overflow from ${FISD.SUBJECTS[r.key]}`, code: '', credits: U.round(b[k] - take, 2), status: k, note: 'Counts toward electives' }); }
+      }
       out[r.key] = o;
     }
-    out.elective = { earned: bySub.elective.earned + spill.earned, prog: bySub.elective.prog + spill.prog };
+    out.elective = { earned: bySub.elective.earned + spill.earned, prog: bySub.elective.prog + spill.prog, items: [...bySub.elective.items, ...spill.items], waivedBy: [] };
     const total = { earned: U.sum(Object.values(bySub).map(x => x.earned)), prog: U.sum(Object.values(bySub).map(x => x.prog)) };
     return { out, total };
   }
 
-  /* ---------------- Visual "Add to Home Screen" Install Guide ---------------- */
+  /* ---------------- Visual "Add to Home Screen" Install Guide (iOS Safari · iOS Chrome · Android) ---------------- */
   function installGuide({ manual = false } = {}) {
-    let plat = isAndroid() ? 'android' : 'ios';
-    const iosSteps = () => `
+    let plat = isAndroid() ? 'android' : isIOSChrome() ? 'chrome' : 'safari';
+    const iosSafariSteps = () => `
       <div class="install-steps">
         <div class="install-step">
           <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap the Share button</b><small class="muted block">In Safari’s bottom toolbar</small></div></div>
@@ -517,6 +614,44 @@ window.App = (() => {
           </div>
         </div>
       </div>`;
+    const iosChromeSteps = () => `
+      <div class="install-steps">
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap the Share button in Chrome’s address bar</b><small class="muted block">Located at the top-right next to the URL</small></div></div>
+          <div class="mock-frame" aria-hidden="true">
+            <svg viewBox="0 0 320 58" class="mock-svg">
+              <rect x="6" y="6" width="308" height="46" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <rect x="16" y="14" width="234" height="30" rx="15" fill="var(--surface-2)"/>
+              <text x="32" y="33" fill="var(--muted)" font-size="12" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">deetwiz.onrender.com</text>
+              <rect x="260" y="11" width="42" height="36" rx="11" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+              <g transform="translate(269 17)" stroke="var(--blue)" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 13V2"/><path d="M8 6l4-4 4 4"/><path d="M5 10v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9"/>
+              </g>
+            </svg>
+          </div>
+        </div>
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Scroll down & tap “Add to Home Screen”</b><small class="muted block">If hidden, tap More (⋯) first</small></div></div>
+          <div class="mock-frame" aria-hidden="true">
+            <svg viewBox="0 0 320 56" class="mock-svg">
+              <rect x="6" y="6" width="308" height="44" rx="13" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.6"/>
+              <text x="22" y="33" fill="var(--text)" font-size="14" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Add to Home Screen</text>
+              <rect x="272" y="15" width="26" height="26" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.6"/>
+              <path d="M285 22v12M279 28h12" stroke="var(--blue)" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">3</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">DeetWiz launches full-screen from your Home Screen</small></div></div>
+          <div class="mock-frame mock-confirm">
+            <div class="mock-app-preview">
+              <img src="logo.jpg" alt="" class="mock-app-icon" />
+              <div class="grow"><b class="block">DeetWiz</b><small class="muted">Full-Screen App</small></div>
+              <span class="mock-add-pill">Add</span>
+            </div>
+          </div>
+        </div>
+      </div>`;
     const androidSteps = () => `
       <div class="install-steps">
         ${deferredInstall ? `<button type="button" class="btn btn-primary btn-lg btn-block" id="nativeInstallBtn">Install DeetWiz App Now</button>` : ''}
@@ -543,16 +678,18 @@ window.App = (() => {
           </div>
         </div>
       </div>`;
+    const paneFor = p => p === 'safari' ? iosSafariSteps() : p === 'chrome' ? iosChromeSteps() : androidSteps();
     const renderBody = () => `
       <div class="install-head">
         <img src="logo.jpg" alt="DeetWiz" class="install-logo" />
         <div class="grow"><h2>Add DeetWiz to Home Screen</h2><p class="muted small">Full-screen Apple app feel + mobile notification bar alerts.</p></div>
       </div>
       <div class="segmented full sm" style="margin:12px 0">
-        <button type="button" data-plat="ios" class="${plat === 'ios' ? 'active' : ''}">iPhone / iPad</button>
+        <button type="button" data-plat="safari" class="${plat === 'safari' ? 'active' : ''}">iOS Safari</button>
+        <button type="button" data-plat="chrome" class="${plat === 'chrome' ? 'active' : ''}">iOS Chrome</button>
         <button type="button" data-plat="android" class="${plat === 'android' ? 'active' : ''}">Android</button>
       </div>
-      <div id="instPane">${plat === 'ios' ? iosSteps() : androidSteps()}</div>
+      <div id="instPane">${paneFor(plat)}</div>
       <div class="install-actions">
         <button type="button" class="btn btn-primary btn-block" id="instOk">Got it</button>
         ${!manual ? '<button type="button" class="btn btn-text btn-block" id="instNever">Don’t show again</button>' : ''}
@@ -562,7 +699,7 @@ window.App = (() => {
       m.querySelectorAll('[data-plat]').forEach(b => b.onclick = () => {
         SFX.tap(); plat = b.dataset.plat;
         m.querySelectorAll('[data-plat]').forEach(x => x.classList.toggle('active', x === b));
-        m.querySelector('#instPane').innerHTML = plat === 'ios' ? iosSteps() : androidSteps();
+        m.querySelector('#instPane').innerHTML = paneFor(plat);
         wireNative();
       });
       m.querySelector('#instOk').onclick = () => { try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { } UI.close(); };
@@ -621,11 +758,15 @@ window.App = (() => {
 
   function signOut() {
     if (!confirm('Sign out of this account on this device? Your cloud account stays saved when you sign back in with HAC.')) return;
+    syncEpoch++; syncing = false; resetViewsState();
     Store.reset(); location.hash = '#/home'; location.reload();
   }
 
   function init() {
     Store.load(); applyTheme(); buildNav(); setupMobileAppGuards();
+    const kbd = isMac() ? '⌘K' : 'Ctrl+K';
+    const kEl = document.getElementById('spKbd'); if (kEl) kEl.textContent = kbd;
+    const sBtn = document.getElementById('searchBtn'); if (sBtn) sBtn.title = `Search (${kbd})`;
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
       navigator.serviceWorker.addEventListener('message', e => {
@@ -666,7 +807,7 @@ window.App = (() => {
     }
   }
 
-  return { init, render, refresh, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, sync, signOut, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

@@ -1,7 +1,8 @@
 /* =========================================================================
-   DeetWiz v5 — Study (Subject Folders → Fast AI Packs → Smart Study /
-   Flashcards / Quiz / Match) & Unified Apple Calendar with Absence Counter
-   + In-App FISD Report an Absence Sheet
+   DeetWiz v7 — Thea-Style Study (Estimated Generation Time · Visual Concept
+   Diagram · Why Right & Why Each Wrong Choice Is Wrong From Your Source)
+   & Unified Apple Calendar (Month-Clamped Selection · Disconnected Canvas
+   State · Absence Counter + In-App FISD Report Sheet)
    ========================================================================= */
 window.Views = window.Views || {};
 
@@ -28,9 +29,100 @@ function parseLines(text) {
   return out;
 }
 
-/* ---------- Study Pack Creator (YouTube · File Drop · Notes) ---------- */
+/* ---------- Thea-Style Visual Concept Diagram (Crisp Apple SVG) ---------- */
+function buildConceptMap(p) {
+  if (p.conceptMap?.branches?.length >= 2) return p.conceptMap;
+  const src = (p.cards || []).slice(0, 6);
+  if (src.length < 2) return null;
+  return {
+    center: p.title || 'Core Topic',
+    branches: src.map(c => ({ label: String(c.front || '').slice(0, 28), detail: String(c.back || '').slice(0, 64) })),
+  };
+}
+function svgTrunc(str, max) {
+  const s = String(str || '').replace(/\s+/g, ' ').trim();
+  return s.length > max ? s.slice(0, max - 1) + '…' : s;
+}
+function renderConceptDiagram(p) {
+  const cm = buildConceptMap(p);
+  if (!cm) return '';
+  const branches = cm.branches.slice(0, 6);
+  const cols = ['#0066cc', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#32ade6'];
+  const left = branches.filter((_, i) => i % 2 === 0);
+  const right = branches.filter((_, i) => i % 2 === 1);
+  const rows = Math.max(left.length, right.length, 1);
+  const H = Math.max(204, rows * 78 + 32), cy = H / 2, cx = 320;
+
+  const drawSide = (items, isRight) => items.map((b, idx) => {
+    const step = H / (items.length + 1);
+    const y = Math.round(step * (idx + 1));
+    const xBox = isRight ? 436 : 14;
+    const xEdge = isRight ? 436 : 204;
+    const xMid = isRight ? 392 : 248;
+    const cEdge = isRight ? cx + 68 : cx - 68;
+    const col = cols[(idx * 2 + (isRight ? 1 : 0)) % cols.length];
+    return `
+      <path d="M ${cEdge} ${cy} C ${xMid} ${cy}, ${xMid} ${y}, ${xEdge} ${y}" fill="none" stroke="${col}" stroke-width="2" stroke-opacity="0.55"/>
+      <circle cx="${xEdge}" cy="${y}" r="3.5" fill="${col}"/>
+      <rect x="${xBox}" y="${y - 26}" width="190" height="52" rx="12" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+      <rect x="${xBox}" y="${y - 26}" width="4.5" height="52" rx="2" fill="${col}"/>
+      <text x="${xBox + 13}" y="${y - 6}" fill="var(--text)" font-size="11.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(b.label, 24))}</text>
+      <text x="${xBox + 13}" y="${y + 12}" fill="var(--muted)" font-size="10" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(b.detail, 28))}</text>`;
+  }).join('');
+
+  return `<div class="card concept-map-card">
+    <div class="card-head"><h3>Visual Concept Map</h3><span class="tag tag-blue">From Your Source</span></div>
+    <div class="concept-svg-wrap">
+      <svg viewBox="0 0 640 ${H}" class="concept-svg" role="img" aria-label="Visual concept diagram for ${U.esc(cm.center)}">
+        ${drawSide(left, false)}
+        ${drawSide(right, true)}
+        <rect x="${cx - 72}" y="${cy - 30}" width="144" height="60" rx="16" fill="var(--blue)" />
+        <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(cm.center, 18))}</text>
+        <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="rgba(255,255,255,0.82)" font-size="10" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${branches.length} Core Concepts</text>
+      </svg>
+    </div>
+  </div>`;
+}
+
+/* ---------- Thea-Style Answer Breakdown (Why Right + Why Every Other Choice Is Wrong) ---------- */
+function renderAnswerBreakdown(q, pickedIdx) {
+  const letters = 'ABCDE';
+  const correctTxt = q.choices[q.answer] || '';
+  const wrongIdxs = q.choices.map((_, idx) => idx).filter(idx => idx !== q.answer);
+  // Put the user's incorrect choice first so they immediately see why their pick wasn't right
+  if (pickedIdx != null && pickedIdx !== q.answer && wrongIdxs.includes(pickedIdx)) {
+    wrongIdxs.sort((a, b) => (a === pickedIdx ? -1 : b === pickedIdx ? 1 : a - b));
+  }
+  const reasonFor = idx => {
+    const custom = Array.isArray(q.wrongReasons) ? q.wrongReasons[idx] : '';
+    if (custom && String(custom).trim()) return String(custom).trim();
+    return 'Does not match what your source states for this question.';
+  };
+
+  return `<div class="answer-breakdown">
+    <div class="ab-right">
+      <div class="ab-head"><span class="tag tag-good">✓ Why ${letters[q.answer]} is right</span></div>
+      <p class="ab-main"><b>${fmt(correctTxt)}</b>${q.explain ? ` — ${fmt(q.explain)}` : ''}</p>
+      ${q.sourceQuote ? `<blockquote class="ab-quote">From your source: “${U.esc(q.sourceQuote)}”</blockquote>` : ''}
+    </div>
+    <div class="ab-wrong">
+      <div class="ab-head"><span class="tag tag-bad">✕ Why the other choices are wrong</span></div>
+      <ul class="ab-list">${wrongIdxs.map(idx => `<li class="${idx === pickedIdx ? 'picked' : ''}">
+        <span class="ab-opt"><b>${letters[idx]}.</b> ${fmt(q.choices[idx])}${idx === pickedIdx ? ' <span class="tag tag-bad">Your pick</span>' : ''}</span>
+        <small class="muted block">${fmt(reasonFor(idx))}</small>
+      </li>`).join('')}</ul>
+    </div>
+  </div>`;
+}
+
+/* ---------- Study Pack Creator (YouTube · File Drop · Notes + Estimated Time) ---------- */
 const Creator = {
   tab: 'youtube', file: null, folderCtx: '', ctrl: null,
+  estRange(tab = this.tab, file = this.file) {
+    if (tab === 'youtube') return '~8–18 sec';
+    if (tab === 'file') return file && file.size > 2 * 1024 * 1024 ? '~10–20 sec' : '~6–14 sec';
+    return '~4–8 sec';
+  },
   reset(folderId = '') {
     if (this.ctrl) { try { this.ctrl.abort(); } catch { } this.ctrl = null; }
     if (this.folderCtx !== (folderId || '')) { this.file = null; this.folderCtx = folderId || ''; }
@@ -39,31 +131,40 @@ const Creator = {
     this.reset(folderId);
     const s = Store.s, locked = folderId ? folderById(folderId) : null;
     return `<div class="card creator" id="creator">
-      <div class="card-head"><div><h3>Create Study Pack</h3><p class="muted small">Drop a file, paste a YouTube link, or paste notes — DeetWiz builds your summary, flashcards, and quiz.</p></div></div>
+      <div class="card-head">
+        <div><h3>Create Study Pack</h3><p class="muted small">Drop a file, paste a YouTube link, or paste notes — DeetWiz builds your visual concept map, summary, flashcards, and Thea-style quiz.</p></div>
+        <span class="est-badge" id="estBadge">Est. ${this.estRange()}</span>
+      </div>
       <div class="segmented full" role="tablist">
         <button role="tab" class="${this.tab === 'youtube' ? 'active' : ''}" data-tab="youtube">${Ico.video()} YouTube</button>
         <button role="tab" class="${this.tab === 'file' ? 'active' : ''}" data-tab="file">${Ico.file()} File Drop</button>
         <button role="tab" class="${this.tab === 'text' ? 'active' : ''}" data-tab="text">${Ico.note()} Notes</button>
       </div>
       <div class="src-body">
-        <div data-pane="youtube" ${this.tab !== 'youtube' ? 'hidden' : ''}><input id="ytUrl" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" /></div>
+        <div data-pane="youtube" ${this.tab !== 'youtube' ? 'hidden' : ''}><input id="ytUrl" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" aria-label="YouTube link" /></div>
         <div data-pane="file" ${this.tab !== 'file' ? 'hidden' : ''}>
           <label class="dropzone ${this.file ? 'has' : ''}" id="dropzone"><input type="file" id="fileIn" accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,.heic,.mp3,.m4a,.wav" hidden/>
             ${Ico.file()}<b id="dzLabel">${this.file ? U.esc(this.file.name) : 'Drop a file or tap to browse'}</b><small class="muted">PDF, Word, PowerPoint, photos of notes, audio, or text (max 15 MB)</small></label>
         </div>
-        <div data-pane="text" ${this.tab !== 'text' ? 'hidden' : ''}><textarea id="srcText" rows="5" placeholder="Paste lecture notes, study guides, or term – definition lines…"></textarea></div>
+        <div data-pane="text" ${this.tab !== 'text' ? 'hidden' : ''}><textarea id="srcText" rows="5" placeholder="Paste lecture notes, study guides, or term – definition lines…" aria-label="Study notes"></textarea></div>
         ${locked
           ? `<div class="saving-row"><span class="saving-pill"><span class="dot" style="background:${locked.color || 'var(--blue)'}"></span>Saving into <b>${U.esc(locked.name)}</b></span><label class="grow" style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`
-          : `<div class="grid2"><label>Subject<select id="srcClass"><option value="">Auto-detect subject</option>${s.classes.map(c => `<option value="${c.id}">${U.esc(U.cleanClassName(c.name))}</option>`).join('')}${s.folders.filter(f => !s.classes.some(c => App.folderKey(c.subject) === f.key)).map(f => `<option value="folder:${f.id}">${U.esc(f.name)}</option>`).join('')}</select></label><label>Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`}
-        <button class="btn btn-primary btn-block" id="makePack" data-folder="${locked ? locked.id : ''}">${Ico.spark()} Generate Study Pack</button>
+          : `<div class="grid2"><label>Subject<select id="srcClass"><option value="">Auto-detect subject</option>${s.classes.filter(c => !c.isWaiver).map(c => `<option value="${c.id}">${U.esc(U.cleanClassName(c.name))}</option>`).join('')}${s.folders.filter(f => !s.classes.some(c => !c.isWaiver && App.folderKey(c.subject) === f.key)).map(f => `<option value="folder:${f.id}">${U.esc(f.name)}</option>`).join('')}</select></label><label>Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`}
+        <button class="btn btn-primary btn-block" id="makePack" data-folder="${locked ? locked.id : ''}">${Ico.spark()} Generate Study Pack · <span id="estBtn">${this.estRange()}</span></button>
         <div id="makeStatus"></div>
       </div></div>`;
   },
   bind(root) {
     const el = root.querySelector('#creator'); if (!el) return;
-    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); this.tab = b.dataset.tab; el.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b)); el.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== this.tab); });
+    const syncEst = () => {
+      const r = this.estRange();
+      const b = el.querySelector('#estBadge'), b2 = el.querySelector('#estBtn');
+      if (b) b.textContent = `Est. ${r}`;
+      if (b2) b2.textContent = r;
+    };
+    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); this.tab = b.dataset.tab; el.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b)); el.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== this.tab); syncEst(); });
     const fileIn = el.querySelector('#fileIn'), dz = el.querySelector('#dropzone');
-    const setFile = f => { if (!f) return; if (f.size > 15 * 1024 * 1024) { fileIn.value = ''; return UI.toast('File exceeds 15 MB.', 'error'); } this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has'); };
+    const setFile = f => { if (!f) return; if (f.size > 15 * 1024 * 1024) { fileIn.value = ''; return UI.toast('File exceeds 15 MB.', 'error'); } this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has'); syncEst(); };
     fileIn.onchange = () => { setFile(fileIn.files[0]); fileIn.value = ''; };
     ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
@@ -90,30 +191,33 @@ const Creator = {
     else if (clsVal.startsWith('folder:')) folder = folderById(clsVal.slice(7));
     else if (clsVal) { cls = s.classes.find(c => c.id === clsVal); folder = App.ensureFolder(App.folderKey(cls.subject)); }
     body.subjects = s.folders.map(f => f.name);
-    body.classes = s.classes.map(c => U.cleanClassName(c.name)).join(', ');
+    body.classes = s.classes.filter(c => !c.isWaiver).map(c => U.cleanClassName(c.name)).join(', ');
     if (folder) body.lockedSubject = folder.name;
     body.hint = [hint, cls ? `Class: ${U.cleanClassName(cls.name)}.` : '', folder ? `Subject: ${folder.name}.` : ''].filter(Boolean).join(' ');
 
     if (this.ctrl) { try { this.ctrl.abort(); } catch { } }
     const ctrl = new AbortController(); this.ctrl = ctrl;
     btn.disabled = true;
-    const steps = ['Reading your source…', 'Extracting key ideas…', 'Building flashcards…', 'Creating practice quiz…'];
-    let i = 0, slow = false;
+    const est = this.estRange();
+    const steps = ['Reading your source…', 'Mapping key concepts…', 'Building flashcards…', 'Writing Thea-style answer explanations…'];
+    const startedAt = Date.now();
     const drawProgress = () => {
-      status.innerHTML = `<div class="making"><div class="grow"><b>${slow ? 'Taking longer than usual…' : steps[Math.min(i, steps.length - 1)]}</b>${UI.bar(Math.min(94, (i + 1) * 23), 'var(--blue)')}</div><button type="button" class="btn btn-sm btn-secondary" id="cancelGen">${slow ? 'Cancel & Retry' : 'Cancel'}</button></div>`;
+      const sec = Math.floor((Date.now() - startedAt) / 1000);
+      const stepIdx = Math.min(Math.floor(sec / 3), steps.length - 1);
+      const slow = sec >= 25;
+      status.innerHTML = `<div class="making"><div class="grow"><div class="row-between"><b>${slow ? 'Taking longer than usual…' : steps[stepIdx]}</b><small class="muted">Est. ${est} · ${sec}s</small></div>${UI.bar(Math.min(94, 18 + sec * 6), 'var(--blue)')}</div><button type="button" class="btn btn-sm btn-secondary" id="cancelGen">${slow ? 'Cancel & Retry' : 'Cancel'}</button></div>`;
       status.querySelector('#cancelGen')?.addEventListener('click', () => { ctrl.abort(); });
     };
-    drawProgress(); i++;
-    const iv = setInterval(() => { drawProgress(); i++; }, 4000);
-    const slowTo = setTimeout(() => { slow = true; drawProgress(); }, 30000);
+    drawProgress();
+    const iv = setInterval(drawProgress, 1000);
     try {
       const { pack } = await App.api('/api/study/generate', body, { signal: ctrl.signal });
-      clearInterval(iv); clearTimeout(slowTo); this.ctrl = null;
+      clearInterval(iv); this.ctrl = null;
       const src = body.kind === 'youtube' ? { type: 'youtube', label: 'YouTube', url: body.url } : body.kind === 'file' ? { type: 'file', label: body.name } : { type: 'text', label: 'Notes' };
       this.file = null; const fi = el.querySelector('#fileIn'); if (fi) fi.value = '';
       this.save(pack, folder, src);
     } catch (e) {
-      clearInterval(iv); clearTimeout(slowTo); this.ctrl = null; btn.disabled = false;
+      clearInterval(iv); this.ctrl = null; btn.disabled = false;
       if (e?.name === 'AbortError') { status.innerHTML = '<div class="making"><span class="muted small">Generation cancelled. Ready to try again.</span></div>'; return; }
       const fallback = body.kind === 'text' && parseLines(body.text).length >= 3;
       status.innerHTML = `<div class="err-box">${U.esc(e.message)}${fallback ? '<br><button class="btn btn-sm btn-secondary" id="localMake" style="margin-top:8px">Build from “term – definition” lines instead</button>' : ''}</div>`;
@@ -123,7 +227,14 @@ const Creator = {
   save(pack, folder, source) {
     const s = Store.s;
     if (!folder) folder = s.folders.find(f => f.name.toLowerCase() === String(pack.subject || '').toLowerCase()) || App.ensureFolder(Object.entries(App.SUBJECT_META).find(([, m]) => m.name === pack.subject)?.[0] || 'other');
-    const p = { id: U.uid(), folderId: folder.id, title: pack.title || 'Study Pack', summary: pack.summary || '', keyPoints: pack.keyPoints || [], source, created: Date.now(), cards: pack.cards.map(c => ({ id: U.uid(), front: c.front, back: c.back })), questions: pack.questions || [] };
+    const p = {
+      id: U.uid(), folderId: folder.id, title: pack.title || 'Study Pack',
+      summary: pack.summary || '', keyPoints: pack.keyPoints || [],
+      conceptMap: pack.conceptMap || null,
+      source, created: Date.now(),
+      cards: pack.cards.map(c => ({ id: U.uid(), front: c.front, back: c.back })),
+      questions: pack.questions || [],
+    };
     s.packs.push(p); s.game.stats.packs++; Game.markActive(); SFX.ring(); Store.save();
     UI.toast(`Saved “${U.esc(p.title)}” in ${U.esc(folder.name)}.`, 'success');
     location.hash = `#/study/pack/${p.id}`;
@@ -204,10 +315,11 @@ Views.study = {
         </div>
       </div>
     </div>
+    ${renderConceptDiagram(p)}
     ${p.summary || p.keyPoints?.length ? `<div class="card"><h3>Summary</h3>${p.summary ? `<p>${fmt(p.summary)}</p>` : ''}${p.keyPoints?.length ? `<h4>Key Points</h4><ul class="bullet-list">${p.keyPoints.map(k => `<li>${fmt(k)}</li>`).join('')}</ul>` : ''}</div>` : ''}
     <details class="card"><summary class="row-between"><b>Cards (${p.cards.length})</b><span class="muted small">Edit or add</span></summary>
       <form class="add-card" data-a="addCard"><textarea name="front" placeholder="Term or question" rows="2" required></textarea><textarea name="back" placeholder="Answer or definition" rows="2" required></textarea><button class="btn btn-primary">Add</button></form>
-      <div class="card-list">${p.cards.map(c => `<div class="card-ed"><textarea data-a="edit" data-k="front" data-id="${c.id}" rows="1">${U.esc(c.front)}</textarea><textarea data-a="edit" data-k="back" data-id="${c.id}" rows="1">${U.esc(c.back)}</textarea><button class="icon-btn sm" data-a="delCard" data-id="${c.id}">${Ico.trash()}</button></div>`).join('')}</div>
+      <div class="card-list">${p.cards.map(c => `<div class="card-ed"><textarea data-a="edit" data-k="front" data-id="${c.id}" rows="1">${U.esc(c.front)}</textarea><textarea data-a="edit" data-k="back" data-id="${c.id}" rows="1">${U.esc(c.back)}</textarea><button class="icon-btn sm" data-a="delCard" data-id="${c.id}" aria-label="Delete card">${Ico.trash()}</button></div>`).join('')}</div>
     </details>
     <div class="card row gap wrap-row">
       <label class="inline-lbl">Folder<select data-a="move">${Store.s.folders.map(x => `<option value="${x.id}" ${x.id === p.folderId ? 'selected' : ''}>${U.esc(x.name)}</option>`).join('')}</select></label>
@@ -239,7 +351,7 @@ function packRow(p) {
   return `<a class="list-row" href="#/study/pack/${p.id}"><span class="dot" style="background:${f?.color || 'var(--blue)'}"></span><div class="grow"><b class="ellipsis block">${U.esc(p.title)}</b><small class="muted">${f ? `${U.esc(f.name)} · ` : ''}${st.total} cards · ${st.pct}% mastered</small></div>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : '<span class="tag tag-good">Done</span>'}${Ico.chev()}</a>`;
 }
 
-/* ---------- Smart Study · Flashcards · Quiz · Match ---------- */
+/* ---------- Smart Study · Flashcards · Thea-Style Quiz · Match ---------- */
 let _keyHandler = null;
 function keys(fn) {
   if (_keyHandler) removeEventListener('keydown', _keyHandler);
@@ -275,10 +387,26 @@ const Smart = {
       Store.save();
     };
     const mc = (head, label, item, src) => {
-      const c = item.c, opts = U.shuffle([ans(c), ...U.shuffle([...new Set(src.filter(x => ans(x) !== ans(c)).map(ans))]).slice(0, 3)]);
+      const c = item.c;
+      const distractors = U.shuffle(src.filter(x => ans(x) !== ans(c))).filter((x, idx, arr) => arr.findIndex(y => ans(y) === ans(x)) === idx).slice(0, 3);
+      const optCards = U.shuffle([c, ...distractors]);
+      const opts = optCards.map(ans);
+      const correctIdx = optCards.indexOf(c);
       el.innerHTML = `${head}<div class="card session-card"><div class="row gap">${label}<small class="muted">Select the match</small></div><div class="prompt">${fmt(ask(c))}</div>
         <div class="mc-grid">${opts.map((o, i) => `<button class="mc-opt" data-i="${i}"><span class="mc-k">${i + 1}</span><span>${fmt(o)}</span></button>`).join('')}</div><button class="btn btn-text dunno">Skip</button></div>`;
-      const pick = i => { const ok = i != null && opts[i] === ans(c); el.querySelectorAll('.mc-opt').forEach((b, j) => { b.disabled = true; if (opts[j] === ans(c)) b.classList.add('right'); else if (j === i) b.classList.add('wrong'); }); result(item, ok); feedback(ok); };
+      const pick = i => {
+        const ok = i != null && i === correctIdx;
+        el.querySelectorAll('.mc-opt').forEach((b, j) => { b.disabled = true; if (j === correctIdx) b.classList.add('right'); else if (j === i) b.classList.add('wrong'); });
+        el.querySelector('.dunno')?.remove();
+        const qObj = {
+          choices: opts,
+          answer: correctIdx,
+          explain: `Directly defines “${ask(c)}” from your study source.`,
+          wrongReasons: optCards.map((oc, j) => j === correctIdx ? '' : `Actually describes “${ask(oc)}”, not “${ask(c)}”.`),
+        };
+        el.querySelector('.session-card').insertAdjacentHTML('beforeend', renderAnswerBreakdown(qObj, i));
+        result(item, ok); feedback(ok);
+      };
       el.querySelectorAll('.mc-opt').forEach(b => b.onclick = () => pick(Number(b.dataset.i))); el.querySelector('.dunno').onclick = () => pick(null);
       keys(e => { const n = Number(e.key); if (n >= 1 && n <= opts.length && !el.querySelector('.mc-opt:disabled')) pick(n - 1); });
     };
@@ -360,7 +488,19 @@ const Quiz = {
   start(el, scope) {
     const p = packById(scope), cards = cardsFor(scope);
     let qs = (p?.questions || []).map(q => ({ ...q }));
-    if (qs.length < 4 && cards.length >= 4) qs = qs.concat(U.shuffle(cards).slice(0, 10).map(c => { const opts = U.shuffle([c.back, ...U.shuffle(cards.filter(x => x !== c)).slice(0, 3).map(x => x.back)]); return { q: c.front, choices: opts, answer: opts.indexOf(c.back), explain: '' }; }));
+    if (qs.length < 4 && cards.length >= 4) qs = qs.concat(U.shuffle(cards).slice(0, 10).map(c => {
+      const distractors = U.shuffle(cards.filter(x => x !== c)).slice(0, 3);
+      const optCards = U.shuffle([c, ...distractors]);
+      const answer = optCards.indexOf(c);
+      return {
+        q: c.front,
+        choices: optCards.map(x => x.back),
+        answer,
+        explain: `Your source directly defines “${c.front}” this way.`,
+        sourceQuote: c.back,
+        wrongReasons: optCards.map((oc, idx) => idx === answer ? '' : `This describes “${oc.front}”, not “${c.front}”.`),
+      };
+    }));
     if (!qs.length) { el.innerHTML = `<div class="card">${UI.empty('', 'Need at least 4 cards', '')}</div>`; return; }
     qs = U.shuffle(qs).slice(0, 15); let i = 0, score = 0; const wrong = [];
     const draw = () => {
@@ -369,10 +509,11 @@ const Quiz = {
       el.innerHTML = `<div class="session-top"><div class="grow">${UI.bar(i / qs.length * 100, 'var(--blue)')}</div><small class="muted">${i + 1} / ${qs.length}</small></div>
         <div class="card session-card"><div class="prompt sm">${fmt(q.q)}</div><div class="mc-grid one">${q.choices.map((o, j) => `<button class="mc-opt" data-j="${j}"><span class="mc-k">${'ABCDE'[j]}</span><span>${fmt(o)}</span></button>`).join('')}</div></div>`;
       el.querySelectorAll('.mc-opt').forEach(b => b.onclick = () => {
-        const j = Number(b.dataset.j), ok = j === q.answer; if (ok) { score++; SFX.good(); } else { wrong.push(q); SFX.bad(); }
+        const j = Number(b.dataset.j), ok = j === q.answer;
+        if (ok) { score++; SFX.good(); } else { wrong.push({ q, picked: j }); SFX.bad(); }
         el.querySelectorAll('.mc-opt').forEach((x, k) => { x.disabled = true; if (k === q.answer) x.classList.add('right'); else if (k === j) x.classList.add('wrong'); });
         const card = el.querySelector('.session-card');
-        card.insertAdjacentHTML('beforeend', `${q.explain ? `<p class="explain">${fmt(q.explain)}</p>` : ''}<button class="btn btn-primary btn-block" id="nx">${i + 1 < qs.length ? 'Next' : 'Finish Quiz'}</button>`);
+        card.insertAdjacentHTML('beforeend', `${renderAnswerBreakdown(q, j)}<button class="btn btn-primary btn-block" id="nx">${i + 1 < qs.length ? 'Next Question' : 'Finish Quiz'}</button>`);
         card.querySelector('#nx').onclick = () => { i++; draw(); }; Game.logCard(1);
       });
     };
@@ -380,7 +521,7 @@ const Quiz = {
       const pct = Math.round(score / qs.length * 100); SFX.ring();
       el.innerHTML = `<div class="card center session-card"><h2>${pct}%</h2><p class="muted">${score} of ${qs.length} correct</p>
         <div class="btn-row center"><button class="btn btn-primary" id="retake">Retake</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>
-        ${wrong.map(q => `<div class="card"><b>${fmt(q.q)}</b><p class="good small">${fmt(q.choices[q.answer])}</p>${q.explain ? `<p class="muted small">${fmt(q.explain)}</p>` : ''}</div>`).join('')}`;
+        ${wrong.map(({ q, picked }) => `<div class="card"><b>${fmt(q.q)}</b>${renderAnswerBreakdown(q, picked)}</div>`).join('')}`;
       el.querySelector('#retake').onclick = () => this.start(el, scope);
     };
     draw();
@@ -418,6 +559,16 @@ const Match = {
 /* ================================ UNIFIED APPLE CALENDAR + ABSENCE REPORTING ================================ */
 Views.calendar = {
   month: null, selected: null,
+  shiftMonth(delta) {
+    // DW-09: Always clamp selected day into the newly displayed month (handles Jan 31 -> Feb 28/29)
+    let y = this.month.y, m = this.month.m + delta;
+    if (m < 0) { m = 11; y--; }
+    if (m > 11) { m = 0; y++; }
+    this.month = { y, m };
+    const oldDay = this.selected ? Number(this.selected.split('-')[2]) || 1 : 1;
+    const maxDay = new Date(y, m + 1, 0).getDate();
+    this.selected = `${y}-${U.pad(m + 1)}-${U.pad(Math.min(oldDay, maxDay))}`;
+  },
   absenceOn(k) {
     return (Store.s.hac.attendance?.records || []).find(r => r.kind === 'absence' && r.date === k) || null;
   },
@@ -432,7 +583,7 @@ Views.calendar = {
       ...attRecs.map(r => {
         const rep = this.isReported(r);
         return {
-          title: r.kind === 'absence' ? (rep ? `${r.label} (${r.excused ? 'Excused' : 'Reported'})` : `Unreported Absence`) : r.label,
+          title: r.kind === 'absence' ? (rep ? `${r.label} (${r.excused ? 'Excused' : 'Reported'})` : 'Unreported Absence') : r.label,
           sub: r.kind === 'absence' ? (rep ? 'Attendance · Cleared' : 'Tap to report on your school’s website') : 'Attendance · HAC',
           kind: r.kind === 'absence' ? 'absence' : 'tardy',
           reported: rep,
@@ -473,7 +624,8 @@ Views.calendar = {
       for (const e of this.eventsFor(k)) if (['canvas', 'hac', 'personal', 'deadline'].includes(e.kind) || e.mine) soon.push({ ...e, date: k });
     }
 
-    const att = Store.s.hac.attendance || { absences: 0, tardies: 0, records: [] };
+    const s = Store.s;
+    const att = s.hac.attendance || { absences: 0, tardies: 0, records: [] };
     const absRecs = (att.records || []).filter(r => r.kind === 'absence');
     const totalAbs = Math.max(att.absences || 0, absRecs.length);
     const unrep = Notif.unreportedAbsences();
@@ -494,8 +646,8 @@ Views.calendar = {
           <h3>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
           <div class="btn-row">
             <button class="btn btn-sm btn-secondary" data-a="today">Today</button>
-            <button class="icon-btn sm" data-a="prev" aria-label="Previous">${Ico.back()}</button>
-            <button class="icon-btn sm" data-a="next" aria-label="Next">${Ico.chev()}</button>
+            <button class="icon-btn sm" data-a="prev" aria-label="Previous month">${Ico.back()}</button>
+            <button class="icon-btn sm" data-a="next" aria-label="Next month">${Ico.chev()}</button>
           </div>
         </div>
         <div class="c-grid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span class="c-dow">${x}</span>`).join('')}${cells.join('')}</div>
@@ -510,7 +662,7 @@ Views.calendar = {
       <div class="stack">
         <div class="card">
           <div class="card-head"><h3>${U.fmtDate(sel, { weekday: 'long', month: 'short', day: 'numeric' })}</h3><button class="btn btn-sm btn-primary" data-a="add">${Ico.plus()} Add</button></div>
-          <form class="inline-add" data-a="quick"><input name="title" placeholder="Add reminder for ${U.fmtDate(sel)}…" required/><button class="btn btn-sm btn-secondary">Add</button></form>
+          <form class="inline-add" data-a="quick"><input name="title" placeholder="Add reminder for ${U.fmtDate(sel)}…" aria-label="Add reminder for ${U.fmtDate(sel)}" required/><button class="btn btn-sm btn-secondary">Add</button></form>
           ${dayItems.length ? `<div class="inset-list">${dayItems.map(e => {
             if (e.kind === 'absence') return `<div class="list-row abs-row" data-a="report" data-date="${U.esc(e.rec.date || sel)}" style="cursor:pointer">
               <span class="dot" style="background:${e.dot}"></span>
@@ -518,10 +670,10 @@ Views.calendar = {
               <button type="button" class="btn btn-sm ${e.reported ? 'btn-secondary' : 'btn-danger'}" data-a="report" data-date="${U.esc(e.rec.date || sel)}">${e.reported ? 'Details' : 'Report'}</button>
             </div>`;
             return `<div class="list-row ${e.done ? 'is-done' : ''}">
-              ${e.kind === 'personal' ? `<button class="check-circle ${e.done ? 'checked' : ''}" data-a="toggle" data-id="${e.id}" aria-label="Toggle">${e.done ? Ico.check() : ''}</button>` : `<span class="dot" style="background:${e.dot}"></span>`}
+              ${e.kind === 'personal' ? `<button class="check-circle ${e.done ? 'checked' : ''}" data-a="toggle" data-id="${e.id}" aria-label="Toggle ${U.esc(e.title)}">${e.done ? Ico.check() : ''}</button>` : `<span class="dot" style="background:${e.dot}"></span>`}
               <div class="grow"><b class="block">${U.esc(e.title)}</b><small class="muted">${U.esc(e.sub)}</small></div>
-              ${e.url ? `<a class="icon-btn sm" href="${U.esc(e.url)}" target="_blank" rel="noopener" aria-label="Open">${Ico.ext()}</a>` : e.href ? `<a class="icon-btn sm" href="${e.href}">${Ico.chev()}</a>` : ''}
-              ${e.kind === 'personal' ? `<button class="icon-btn sm" data-a="del" data-id="${e.id}" aria-label="Delete">${Ico.trash()}</button>` : ''}
+              ${e.url ? `<a class="icon-btn sm" href="${U.esc(e.url)}" target="_blank" rel="noopener" aria-label="Open">${Ico.ext()}</a>` : e.href ? `<a class="icon-btn sm" href="${e.href}" aria-label="View class">${Ico.chev()}</a>` : ''}
+              ${e.kind === 'personal' ? `<button class="icon-btn sm" data-a="del" data-id="${e.id}" aria-label="Delete ${U.esc(e.title)}">${Ico.trash()}</button>` : ''}
             </div>`;
           }).join('')}</div>` : '<p class="muted small">Nothing scheduled for this day.</p>'}
         </div>
@@ -530,7 +682,11 @@ Views.calendar = {
           <h3>Next 14 Days</h3>
           ${soon.length ? `<div class="inset-list">${soon.slice(0, 8).map(e => `<div class="list-row ${e.done ? 'is-done' : ''}" data-a="pick" data-k="${e.date}" style="cursor:pointer">
             <span class="dot" style="background:${e.dot}"></span><div class="grow"><b class="ellipsis block">${U.esc(e.title)}</b><small class="muted">${U.esc(e.sub)}</small></div><small class="muted nowrap">${U.relDay(e.date)}</small>
-          </div>`).join('')}</div>` : '<p class="muted small">Nothing due in the next two weeks.</p>'}
+          </div>`).join('')}</div>
+          ${!s.canvas.connected ? '<p class="tiny muted" style="margin-top:12px">Canvas disconnected — <a class="text-link tiny" href="#/account">connect Canvas</a> to include Canvas due dates.</p>' : ''}`
+          : (!s.canvas.connected
+            ? `<div class="canvas-disc-box"><p class="muted small" style="margin:0">No local reminders. Connect Canvas to check upcoming assignments.</p><a class="btn btn-sm btn-secondary" href="#/account">Connect Canvas</a></div>`
+            : `<p class="muted small">Nothing due in the next two weeks.${s.canvas.fetchedAt ? ` Canvas synced ${U.ago(s.canvas.fetchedAt)}.` : ''}</p>`)}
         </div>
       </div>
     </div>`;
@@ -550,7 +706,7 @@ Views.calendar = {
     const m = UI.modal(`<h2>Report Absence</h2>
       <p class="muted small">${U.esc(fmtDay)} · ${U.esc(schoolName)}</p>
       <div class="abs-policy ${rec.excused || reported ? 'ok' : daysLeft > 0 ? 'warn' : 'bad'}">
-        ${rec.excused ? `<b>Excused in HAC</b> — no further action needed.`
+        ${rec.excused ? '<b>Excused in HAC</b> — no further action needed.'
         : reported ? `<b>Marked as Reported</b> (${U.ago(reported.at)} · ${U.esc(reported.reason)}). HAC updates after campus attendance processes it.`
         : `<b>FISD 3-School-Day Rule:</b> Submit within ${daysLeft > 0 ? `${daysLeft} school day${daysLeft === 1 ? '' : 's'}` : '3 school days of returning'} so this absence doesn’t stay unexcused.`}
       </div>
@@ -610,7 +766,7 @@ Views.calendar = {
     const m = UI.modal(`<h2>New Calendar Item</h2><form id="ef">
       <label>Title<input name="title" placeholder="Lab report, quiz review…" required/></label>
       <div class="grid2"><label>Date<input type="date" name="date" value="${date}" required/></label>
-      <label>Class (optional)<select name="classId"><option value="">None</option>${s.classes.map(c => `<option value="${c.id}">${U.esc(U.cleanClassName(c.name))}</option>`).join('')}</select></label></div>
+      <label>Class (optional)<select name="classId"><option value="">None</option>${s.classes.filter(c => !c.isWaiver).map(c => `<option value="${c.id}">${U.esc(U.cleanClassName(c.name))}</option>`).join('')}</select></label></div>
       <button class="btn btn-primary btn-block">Add to Calendar</button></form>`);
     m.querySelector('#ef').onsubmit = e => {
       e.preventDefault(); const f = new FormData(e.target);
@@ -636,8 +792,8 @@ Views.calendar = {
         },
         report: t => { SFX.tap(); this.reportAbsenceModal(t.dataset.date || this.selected || U.dateKey()); },
         today: () => { SFX.tap(); this.selected = U.dateKey(); this.month = null; App.refresh(); },
-        prev: () => { this.month.m--; if (this.month.m < 0) { this.month.m = 11; this.month.y--; } App.refresh(); },
-        next: () => { this.month.m++; if (this.month.m > 11) { this.month.m = 0; this.month.y++; } App.refresh(); },
+        prev: () => { SFX.tap(); this.shiftMonth(-1); App.refresh(); },
+        next: () => { SFX.tap(); this.shiftMonth(1); App.refresh(); },
         add: () => this.addModal(this.selected || U.dateKey()),
         toggle: t => { const e = s.events.find(x => x.id === t.dataset.id); if (e) { e.done = !e.done; if (e.done) { SFX.good(); Game.logCheck(); } else SFX.tap(); Store.save(); App.refresh(); } },
         del: t => { s.events = s.events.filter(x => x.id !== t.dataset.id); SFX.tap(); Store.save(); App.refresh(); },

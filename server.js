@@ -479,13 +479,17 @@ async function hacSync(username, password) {
   ]);
   if (!asg || /LogOnDetails/i.test(asg)) throw httpErr(401, 'HAC signed you out — please sign in again.');
 
+  const cleanRegVal = (val, lblRe) => {
+    const v = String(val || '').replace(lblRe, '').replace(/^[:\-\s]+/, '').trim();
+    return v && !/^(n\/a|none|unknown|homeroom|locker)$/i.test(v) ? v : '';
+  };
   const student = {
     name: byId(reg, 'lblRegStudentName') || byId(reg, 'StudentName') || text(asg.match(/class="sg-banner-chooser"[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ''),
     grade: num(byId(reg, 'lblGrade')),
     building: byId(reg, 'lblBuildingName') || byId(reg, 'Building'),
-    homeroom: byId(reg, 'lblHomeroom') || '',
-    locker: byId(reg, 'lblLocker') || '',
-    language: byId(reg, 'lblLanguage') || '',
+    homeroom: cleanRegVal(byId(reg, 'lblHomeroom'), /^homeroom\s*:?\s*/i),
+    locker: cleanRegVal(byId(reg, 'lblLocker'), /^locker\s*:?\s*/i),
+    language: cleanRegVal(byId(reg, 'lblLanguage'), /^language\s*:?\s*/i),
   };
 
   const runs = selectOptions(asg, /ReportCardRuns/i);
@@ -666,15 +670,16 @@ function officeText(buf, ext) {
 }
 
 /* ---------------- AI study packs (Gemini + Fast YouTube + Local Fallback) ---------------- */
-const PACK_PROMPT = (subjects, lockedSubject) => `You are an expert high-school study coach for Frisco ISD (Texas). Build a crisp, high-yield study pack from the provided material.
+const PACK_PROMPT = (subjects, lockedSubject) => `You are an expert high-school study coach for Frisco ISD (Texas). Build a crisp, high-yield Thea-style study pack grounded strictly in the provided source material.
 Return ONLY valid JSON with this exact shape:
 {"title": "short topic name, 2-6 words (e.g. 'Cellular Respiration')",
  "subject": ${lockedSubject ? JSON.stringify(lockedSubject) : `"exactly one of: ${subjects.join(', ')}"`},
- "summary": "3-4 sentence plain-English summary a high schooler understands immediately",
- "keyPoints": ["6-8 concise must-know points"],
+ "summary": "3-4 sentence plain-English summary grounded in the source",
+ "keyPoints": ["6-8 concise must-know points directly from the source"],
+ "conceptMap": {"center": "Main Topic", "branches": [{"label": "Subtopic/Stage (2-4 words)", "detail": "Key takeaway (4-9 words)"}]},
  "cards": [{"front": "term or question", "back": "concise definition/answer (max ~18 words)"}],
- "questions": [{"q": "exam-style multiple choice question", "choices": ["A","B","C","D"], "answer": 0, "explain": "1 concise sentence explanation"}]}
-Rules: 12-18 high-yield cards covering every core concept; 6-10 questions mixing recall and application (STAAR/AP style when relevant); 4 concise plausible choices each; "answer" is the 0-based index; vary the correct index.`;
+ "questions": [{"q": "exam-style multiple choice question", "choices": ["A","B","C","D"], "answer": 0, "explain": "1-2 sentences explaining WHY the right answer is correct using evidence from the source", "wrongReasons": ["", "Why choice B is wrong based on the source", "Why choice C is wrong based on the source", "Why choice D is wrong based on the source"], "sourceQuote": "Short key fact or quote from the source supporting the answer"}]}
+Rules: 12-18 high-yield cards; 6-10 questions mixing recall and application; 4 concise plausible choices each; "answer" is the 0-based index; "wrongReasons" MUST have 4 entries matching choices (empty string for the correct answer index, concise specific reason why each distractor is wrong using the source); 4-6 conceptMap branches; vary the correct index.`;
 
 function extractBalancedObject(str, startIdx) {
   let depth = 0, inStr = false, esc = false;
@@ -1112,11 +1117,27 @@ function localPackFromText(rawText, label, subjects, forcedSubject) {
         : card.front.endsWith('?')
           ? card.front
           : `Which best describes "${card.front}"?`;
-      questions.push({ q, choices, answer: ansIdx, explain: `${card.front}: ${card.back}`.slice(0, 220) });
+      const wrongReasons = choices.map((ch, idx) => {
+        if (idx === ansIdx) return '';
+        const other = finalCards.find(c => normKey(reverse ? c.front : c.back) === normKey(ch));
+        return other
+          ? `"${ch.slice(0, 60)}" refers to ${reverse ? other.back : other.front} in your source, not ${reverse ? card.back.slice(0, 50) : card.front}.`
+          : `Does not match what the source states for ${card.front}.`;
+      });
+      questions.push({
+        q, choices, answer: ansIdx,
+        explain: `According to your source, ${card.front} is defined as: ${card.back}`.slice(0, 240),
+        wrongReasons,
+        sourceQuote: `${card.front}: ${card.back}`.slice(0, 180),
+      });
     }
   }
 
-  return { title, subject, summary, keyPoints, cards: finalCards, questions };
+  const conceptMap = {
+    center: title,
+    branches: finalCards.slice(0, 6).map(c => ({ label: c.front.slice(0, 32), detail: c.back.slice(0, 64) })),
+  };
+  return { title, subject, summary, keyPoints, conceptMap, cards: finalCards, questions };
 }
 
 const RETRY_STATUSES = new Set([400, 403, 404, 429, 500, 502, 503]);
@@ -1212,7 +1233,35 @@ async function gemini(parts) {
 
 function mockPack(label) {
   const cards = [['Mitochondria', 'Organelle where cellular respiration makes ATP'], ['Glycolysis', 'First step; splits glucose in the cytoplasm'], ['Krebs cycle', 'Second step; happens in the mitochondrial matrix'], ['Electron transport chain', 'Final step; makes most ATP using oxygen'], ['ATP', 'Energy currency of the cell'], ['Aerobic', 'Requires oxygen'], ['Anaerobic', 'Does not require oxygen'], ['Fermentation', 'Anaerobic pathway regenerating NAD+']];
-  return { title: 'Cellular Respiration', subject: 'Science', summary: `Study pack generated from “${String(label).slice(0, 60)}”. Cellular respiration converts glucose and oxygen into ATP, carbon dioxide, and water across three stages.`, keyPoints: ['Glycolysis occurs in the cytoplasm', 'Krebs cycle occurs in the matrix', 'ETC generates the most ATP', 'Oxygen is the final electron acceptor'], cards: cards.map(([front, back]) => ({ front, back })), questions: [{ q: 'Where does glycolysis occur?', choices: ['Cytoplasm', 'Nucleus', 'Mitochondrial matrix', 'Ribosome'], answer: 0, explain: 'Glycolysis occurs in the cytoplasm.' }, { q: 'Which stage produces the most ATP?', choices: ['Glycolysis', 'Krebs cycle', 'Electron transport chain', 'Fermentation'], answer: 2, explain: 'The ETC produces ~34 ATP.' }] };
+  return {
+    title: 'Cellular Respiration', subject: 'Science',
+    summary: `Study pack generated from “${String(label).slice(0, 60)}”. Cellular respiration converts glucose and oxygen into ATP, carbon dioxide, and water across three main stages.`,
+    keyPoints: ['Glycolysis splits glucose in the cytoplasm (2 ATP)', 'Krebs cycle occurs in the mitochondrial matrix', 'Electron transport chain generates the most ATP (~34 ATP)', 'Oxygen acts as the final electron acceptor'],
+    conceptMap: {
+      center: 'Cellular Respiration',
+      branches: [
+        { label: 'Glycolysis', detail: 'Splits glucose in cytoplasm · 2 ATP' },
+        { label: 'Krebs Cycle', detail: 'Matrix reactions · NADH & CO₂' },
+        { label: 'Electron Transport', detail: 'Inner membrane · ~34 ATP via O₂' },
+        { label: 'Fermentation', detail: 'Anaerobic backup · regenerates NAD+' },
+      ],
+    },
+    cards: cards.map(([front, back]) => ({ front, back })),
+    questions: [
+      {
+        q: 'Where does glycolysis occur?', choices: ['Cytoplasm', 'Nucleus', 'Mitochondrial matrix', 'Ribosome'], answer: 0,
+        explain: 'The source states glycolysis is the first stage of respiration and splits glucose directly in the cytoplasm before pyruvate enters the mitochondria.',
+        wrongReasons: ['', 'The nucleus stores DNA and does not run cellular respiration.', 'The mitochondrial matrix is where the Krebs cycle happens, not glycolysis.', 'Ribosomes build proteins rather than breaking down glucose.'],
+        sourceQuote: 'Glycolysis is the first step and splits glucose in the cytoplasm.',
+      },
+      {
+        q: 'Which stage produces the most ATP?', choices: ['Glycolysis', 'Krebs cycle', 'Electron transport chain', 'Fermentation'], answer: 2,
+        explain: 'The electron transport chain uses oxygen as the final electron acceptor to produce the vast majority of ATP (~34 ATP).',
+        wrongReasons: ['Glycolysis only nets 2 ATP in the cytoplasm.', 'The Krebs cycle generates electron carriers (NADH/FADH2) and only 2 ATP.', '', 'Fermentation is an anaerobic pathway that yields far less ATP than aerobic ETC.'],
+        sourceQuote: 'The electron transport chain is the final step and makes most ATP using oxygen.',
+      },
+    ],
+  };
 }
 
 async function generatePack(body) {
@@ -1287,20 +1336,28 @@ async function generatePack(body) {
   }
 
   const cards = (out.cards || []).filter(c => c && c.front && c.back).slice(0, 60).map(c => ({ front: String(c.front).slice(0, 400), back: String(c.back).slice(0, 600) }));
-  const questions = (out.questions || []).filter(q => q && q.q && Array.isArray(q.choices) && q.choices.length >= 2).slice(0, 30).map(q => ({ q: String(q.q), choices: q.choices.slice(0, 5).map(String), answer: Math.max(0, Math.min(q.choices.length - 1, Number(q.answer) || 0)), explain: String(q.explain || '') }));
+  const questions = (out.questions || []).filter(q => q && q.q && Array.isArray(q.choices) && q.choices.length >= 2).slice(0, 30).map(q => {
+    const ch = q.choices.slice(0, 5).map(String);
+    const ans = Math.max(0, Math.min(ch.length - 1, Number(q.answer) || 0));
+    const wr = Array.isArray(q.wrongReasons) ? ch.map((_, i) => i === ans ? '' : String(q.wrongReasons[i] || '').slice(0, 260)) : ch.map(() => '');
+    return { q: String(q.q), choices: ch, answer: ans, explain: String(q.explain || ''), wrongReasons: wr, sourceQuote: String(q.sourceQuote || '').slice(0, 240) };
+  });
   if (cards.length < 3) {
     if (extractedText && extractedText.trim().length >= 20) {
       return { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
     }
     throw httpErr(502, 'Couldn’t extract enough concepts from that source.');
   }
+  const conceptMap = out.conceptMap?.branches?.length
+    ? { center: String(out.conceptMap.center || out.title || 'Overview').slice(0, 50), branches: out.conceptMap.branches.slice(0, 6).map(b => ({ label: String(b.label || '').slice(0, 40), detail: String(b.detail || '').slice(0, 80) })).filter(b => b.label) }
+    : { center: String(out.title || 'Overview').slice(0, 50), branches: cards.slice(0, 6).map(c => ({ label: c.front.slice(0, 32), detail: c.back.slice(0, 64) })) };
   return {
     title: String(out.title || 'Study Pack').slice(0, 80),
     subject: lockedSubject || (subjects.includes(out.subject) ? out.subject : subjects[subjects.length - 1]),
     summary: String(out.summary || ''),
     keyPoints: (out.keyPoints || []).map(String).slice(0, 15),
-    cards,
-    questions,
+    conceptMap,
+    cards, questions,
   };
 }
 

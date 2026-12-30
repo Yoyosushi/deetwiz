@@ -16,15 +16,15 @@ Views.service = {
     const total = U.sum(list.map(x => Number(x.hours) || 0));
     const logged = U.sum(list.filter(x => x.xello).map(x => Number(x.hours) || 0));
     const pending = U.round(total - logged, 1);
-    const deadline = s.profile.gradYear ? `${s.profile.gradYear}-04-01` : '2027-04-01';
-    const daysLeft = U.daysBetween(new Date(), U.parseDate(deadline));
+    const deadline = s.profile.gradYear ? `${s.profile.gradYear}-04-01` : null;
+    const daysLeft = deadline ? U.daysBetween(new Date(), U.parseDate(deadline)) : null;
 
     return `
     <div class="card hero-apple">
       <div class="hero-copy">
         <p class="subhead">FISD Community Service Cord · 100 Hours</p>
         <h2>${U.fix(total, 1)} of 100 Hours</h2>
-        <p class="muted">${logged ? `${U.fix(logged, 1)}h verified in Xello` : 'Log hours below, then submit through the Frisco ISD Portal → Xello.'}${pending > 0 ? ` · ${U.fix(pending, 1)}h pending Xello` : ''}${daysLeft > 0 ? ` · ${daysLeft} days until Apr 1, ${deadline.slice(0, 4)}` : ''}</p>
+        <p class="muted">${logged ? `${U.fix(logged, 1)}h marked submitted in Xello` : 'Personal tracker — log hours below, then submit officially in Frisco ISD Portal → Xello.'}${pending > 0 ? ` · ${U.fix(pending, 1)}h pending Xello` : ''}${daysLeft != null && daysLeft > 0 ? ` · ${daysLeft} days until Apr 1, ${deadline.slice(0, 4)}` : ''}</p>
         <div class="hero-actions">
           <button class="btn btn-primary" data-a="add">${Ico.plus()} Log Service Hours</button>
           <a class="btn btn-secondary" href="${PORTAL_URL}" target="_blank" rel="noopener">Open FISD Portal ${Ico.ext()}</a>
@@ -187,7 +187,7 @@ Views.account = {
       <div class="grow">
         <h2>${U.esc(s.profile.name || 'Student')}</h2>
         <p class="muted">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''}</p>
-        <small class="muted">Student ID ${U.esc(s.auth.user || '—')}${s.profile.homeroom ? ` · Homeroom ${U.esc(s.profile.homeroom)}` : ''}${s.profile.locker ? ` · Locker ${U.esc(s.profile.locker)}` : ''}</small>
+        <small class="muted">Student ID ${U.esc(s.auth.user || '—')}${s.profile.homeroom && !/^homeroom:?$/i.test(s.profile.homeroom.trim()) ? ` · Homeroom ${U.esc(s.profile.homeroom)}` : ''}${s.profile.locker && !/^locker:?$/i.test(s.profile.locker.trim()) ? ` · Locker ${U.esc(s.profile.locker)}` : ''}</small>
       </div>
     </div>
 
@@ -207,7 +207,7 @@ Views.account = {
         <h3>Connected Services</h3>
         <div class="inset-list">
           <div class="list-row"><div class="grow"><b>Home Access Center</b><small class="muted block">Synced ${s.auth.lastSync ? U.ago(s.auth.lastSync) : '—'}</small></div><span class="tag tag-good">Connected</span></div>
-          <div class="list-row"><div class="grow"><b>Canvas (fisd.instructure.com)</b><small class="muted block">${cv.connected ? `${cv.courses.length} courses · ${cv.items.length} planner items` : 'Portal SSO — 2-step quick connect'}</small></div>${cv.connected ? '<span class="tag tag-good">Connected</span>' : '<button class="btn btn-sm btn-primary" data-a="canvasTok">Connect</button>'}</div>
+          <div class="list-row"><div class="grow"><b>Canvas (fisd.instructure.com)</b><small class="muted block">${cv.connected ? `${cv.courses.length} courses · ${cv.items.length} items${cv.fetchedAt ? ` · Synced ${U.ago(cv.fetchedAt)}` : ''}` : 'Not connected — connect in 2 steps to sync due dates'}</small></div>${cv.connected ? '<span class="tag tag-good">Connected</span>' : '<button class="btn btn-sm btn-primary" data-a="canvasTok">Connect</button>'}</div>
           <div class="list-row"><div class="grow"><b>Xello (Frisco ISD Portal)</b><small class="muted block">portal.friscoisd.org · Uses HAC + school email</small></div><button class="btn btn-sm btn-secondary" data-a="xelloGuide">Connect Guide</button></div>
           <div class="list-row"><div class="grow"><b>DeetWiz Cloud Account</b><small class="muted block">${s.auth.cloudSavedAt ? `Backed up ${U.ago(s.auth.cloudSavedAt)}` : 'Encrypted & synced automatically'}</small></div><span class="tag tag-good">Active</span></div>
         </div>
@@ -244,6 +244,7 @@ Views.account = {
       <div class="btn-row">
         <button class="btn btn-sm btn-secondary" data-a="export">Export Backup</button>
         <label class="btn btn-sm btn-secondary">Import Backup<input type="file" accept=".json" data-a="import" hidden/></label>
+        <button class="btn btn-sm btn-secondary" data-a="privacy">Privacy</button>
       </div>
       <button class="btn btn-sm btn-danger" data-a="signout">Sign Out</button>
     </div>`;
@@ -325,6 +326,7 @@ Views.account = {
         install: () => App.installGuide({ manual: true }),
         replayIntro: () => window.Intro?.play(),
         faq: () => this.faqModal(),
+        privacy: () => App.privacyModal(),
         signout: () => App.signOut(),
         appear: t => { s.profile.appearance = t.dataset.v; SFX.tap(); Store.save(); App.applyTheme(); App.refresh(); },
         export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `deetwiz-account-${U.dateKey()}.json`; a.click(); },
