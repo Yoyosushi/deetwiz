@@ -365,7 +365,7 @@ window.FISD = (() => {
     { group: 'College', name: 'Common App', url: 'https://www.commonapp.org', desc: '1,000+ colleges' },
     { group: 'College', name: 'FAFSA', url: 'https://studentaid.gov/h/apply-for-aid/fafsa', desc: 'Required to graduate (or TASFA/opt-out)' },
     { group: 'College', name: 'Parchment', url: 'https://www.parchment.com', desc: 'Send official FISD transcripts' },
-    { group: 'College', name: 'College for All Texans', url: 'https://www.collegeforalltexans.com', desc: 'Top 10%, TEXAS Grant, TSI' },
+    { group: 'College', name: 'My Texas Future', url: 'https://www.mytexasfuture.org/', desc: 'Top 10%, TEXAS Grant, TSI (formerly College for All Texans)' },
     { group: 'College', name: 'AP Credit Policy Search', url: 'https://apstudents.collegeboard.org/getting-credit-placement/search-policies', desc: 'Which colleges give AP credit' },
     { group: 'College', name: 'Collin College', url: 'https://www.collin.edu', desc: 'Dual credit & Collin EDGE partner' },
     { group: 'College', name: 'NCAA Eligibility Center', url: 'https://web3.ncaa.org/ecwr3/', desc: 'Register if you may play in college' },
