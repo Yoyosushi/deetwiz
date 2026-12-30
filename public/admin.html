@@ -2,25 +2,129 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>DeetWiz — Admin & Live Analytics</title>
-  <link rel="icon" href="/icon-192.png" type="image/png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>DeetWiz Admin — Live Analytics</title>
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="DW Admin" />
+  <link rel="manifest" href="/admin.webmanifest" />
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <link rel="stylesheet" href="/css/styles.css" />
   <style>
-    .adm-shell { max-width: 1180px; margin: 0 auto; padding: 26px 20px 64px; display: flex; flex-direction: column; gap: 18px; }
-    .adm-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-    .adm-brand { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
+    .adm-shell {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: calc(env(safe-area-inset-top, 0px) + 20px) calc(env(safe-area-inset-right, 0px) + 18px) 64px calc(env(safe-area-inset-left, 0px) + 18px);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .adm-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .adm-brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
     .adm-brand > div { min-width: 0; }
+    .adm-brand h1 { font-size: 24px; line-height: 1.15; }
     .adm-brand small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-    .adm-brand img { width: 42px; height: 42px; border-radius: 12px; object-fit: cover; box-shadow: var(--shadow-sm); }
-    .adm-gate { max-width: 420px; width: 100%; margin: 10vh auto 0; display: flex; flex-direction: column; gap: 16px; }
-    .adm-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    .adm-filters input { flex: 1; min-width: 190px; }
-    .adm-filters select { width: auto; min-width: 136px; }
+    .adm-logo-wrap {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+    }
+    .adm-logo-wrap::before {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 18px;
+      background: radial-gradient(circle, rgba(10, 132, 255, 0.36) 0%, rgba(191, 90, 242, 0.22) 48%, transparent 74%);
+      pointer-events: none;
+    }
+    .adm-logo-wrap img {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      object-fit: cover;
+      border: 1px solid rgba(165, 198, 255, 0.35);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+    }
+
+    .adm-gate { max-width: 420px; width: 100%; margin: 6vh auto 0; display: flex; flex-direction: column; gap: 18px; }
+    .adm-hero-top {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .adm-hero-live {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .adm-hero-num {
+      font-size: 46px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .adm-hero-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .adm-kpi-pill {
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--sep);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .adm-kpi-pill span { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+    .adm-kpi-pill b { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+    .adm-kpi-pill small { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .adm-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .adm-filters input { flex: 1; min-width: 180px; }
+    .adm-filters select { width: auto; min-width: 130px; }
     .adm-school-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     .adm-row { cursor: pointer; }
     .adm-row:hover td { background: var(--surface-2); }
-    .adm-note { padding: 12px 15px; border-radius: 14px; background: var(--orange-soft); color: var(--orange-text); font-size: 13px; line-height: 1.45; }
+    .adm-note {
+      padding: 13px 16px;
+      border-radius: 16px;
+      background: var(--orange-soft);
+      color: var(--orange-text);
+      font-size: 13px;
+      line-height: 1.48;
+      border: 1px solid rgba(255, 159, 10, 0.25);
+    }
+    .adm-note.bad {
+      background: var(--red-soft);
+      color: var(--red-text);
+      border-color: rgba(255, 69, 58, 0.28);
+    }
+    .adm-ok-bar {
+      padding: 12px 16px;
+      border-radius: 16px;
+      border-color: rgba(48, 209, 88, 0.30);
+    }
 
     /* Live pulsing indicator */
     .live-dot {
@@ -33,6 +137,7 @@
       animation: livePulse 2s ease-out infinite;
       flex-shrink: 0;
     }
+    .live-dot.lg { width: 12px; height: 12px; }
     .live-dot.idle { background: var(--muted); box-shadow: none; animation: none; }
     @keyframes livePulse {
       0% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.65); }
@@ -40,25 +145,25 @@
       100% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0); }
     }
     .live-pill { display: inline-flex; align-items: center; gap: 7px; }
-    .live-val { display: flex; align-items: center; gap: 10px; }
 
-    /* 14-day Growth Chart */
-    .chart-wrap { width: 100%; margin-top: 12px; }
-    .chart-bars { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 6px; align-items: end; height: 148px; padding-top: 18px; }
-    .chart-col { display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
+    /* Growth Chart */
+    .chart-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .chart-wrap { width: 100%; margin-top: 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .chart-bars { display: flex; gap: 5px; align-items: flex-end; height: 148px; padding-top: 18px; min-width: 100%; }
+    .chart-col { flex: 1 0 18px; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
     .chart-bar-track { width: 100%; flex: 1; display: flex; align-items: flex-end; justify-content: center; }
     .chart-bar {
-      width: min(100%, 26px);
+      width: min(100%, 24px);
       min-height: 4px;
       border-radius: 7px 7px 3px 3px;
-      background: var(--ios-blue);
+      background: linear-gradient(180deg, #409cff 0%, var(--ios-blue) 100%);
       transition: height 0.35s var(--ease);
     }
     .chart-bar.zero { background: var(--surface-2); }
-    .chart-bar.green { background: var(--green); }
-    .chart-bar.purple { background: var(--purple); }
-    .chart-val { font-size: 10.5px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; line-height: 1; }
-    .chart-lbl { font-size: 10px; color: var(--muted); white-space: nowrap; }
+    .chart-bar.green { background: linear-gradient(180deg, #5ef082 0%, var(--green) 100%); }
+    .chart-bar.purple { background: linear-gradient(180deg, #d78dff 0%, var(--purple) 100%); }
+    .chart-val { font-size: 10px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; line-height: 1; }
+    .chart-lbl { font-size: 9.5px; color: var(--muted); white-space: nowrap; }
 
     /* Breakdown bars */
     .bk-list { display: flex; flex-direction: column; gap: 11px; margin-top: 6px; }
@@ -66,14 +171,85 @@
     .bk-top { display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; gap: 10px; }
 
     /* Live Sessions List */
-    .live-list { max-height: 224px; overflow-y: auto; }
+    .live-list { max-height: 230px; overflow-y: auto; }
     .usr-name-cell { display: flex; align-items: center; gap: 8px; }
     .tag-app { background: var(--blue-soft); color: var(--ios-blue); }
     .adm-shell .segmented > .active { background: var(--glass-lens); box-shadow: var(--shadow-sm); border-radius: 8px; }
 
-    @media (max-width: 640px) {
-      .chart-bars { gap: 4px; height: 128px; }
-      .chart-lbl { font-size: 9px; }
+    /* Mobile-native user cards & floating PWA tab bar */
+    .adm-mob-users { display: none; }
+    .adm-mob-dock { display: none; }
+    .adm-desk-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .adm-mob-actions { display: none; gap: 6px; align-items: center; }
+
+    @media (max-width: 780px) {
+      .adm-shell {
+        padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
+        padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+        gap: 14px;
+      }
+      .adm-desk-tools { display: none; }
+      .adm-mob-actions { display: flex; }
+      .adm-brand h1 { font-size: 20px; }
+      .adm-hero-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .adm-hero-num { font-size: 38px; }
+      .adm-table-wrap { display: none; }
+      .adm-mob-users { display: block; }
+      .adm-filters select { flex: 1 1 45%; min-width: 0; }
+      .adm-filters input { flex: 1 1 100%; min-width: 0; }
+
+      .adm-mob-dock {
+        position: fixed;
+        left: max(12px, env(safe-area-inset-left, 0px));
+        right: max(12px, env(safe-area-inset-right, 0px));
+        bottom: max(10px, env(safe-area-inset-bottom, 0px));
+        z-index: 60;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        padding: 5px;
+        border-radius: 28px;
+        background: var(--glass-dock);
+        backdrop-filter: saturate(215%) blur(34px);
+        -webkit-backdrop-filter: saturate(215%) blur(34px);
+        border: 1px solid var(--glass-border);
+        box-shadow: inset 0 1.5px 0.5px var(--glass-rim), 0 18px 44px rgba(0, 0, 0, 0.28);
+      }
+      .adm-mob-dock button {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        padding: 7px 4px;
+        border-radius: 22px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 600;
+        transition: background 0.16s var(--ease), color 0.16s var(--ease), transform 0.16s var(--spring);
+      }
+      .adm-mob-dock button:active { transform: scale(0.9); }
+      .adm-mob-dock button.active {
+        background: var(--glass-lens);
+        color: var(--ios-blue);
+        box-shadow: var(--shadow-sm);
+      }
+      .adm-mob-dock .ico { width: 19px; height: 19px; }
+      .adm-mob-dock .badge-dot {
+        position: absolute;
+        top: 2px;
+        right: 16px;
+        min-width: 15px;
+        height: 15px;
+        font-size: 9.5px;
+        padding: 0 4px;
+      }
+    }
+
+    @media (display-mode: standalone), (display-mode: fullscreen) {
+      .adm-shell {
+        padding-top: calc(env(safe-area-inset-top, 0px) + 22px);
+      }
     }
   </style>
 </head>
@@ -100,9 +276,27 @@
       const d = new Date(ts);
       return isNaN(d) ? '—' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     };
+    const fmtDateFull = ts => {
+      if (!ts) return 'Today';
+      const d = new Date(ts);
+      return isNaN(d) ? 'Today' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    };
     const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '—';
     const platLabel = p => p === 'ios' ? 'iPhone / iPad' : p === 'android' ? 'Android' : p === 'desktop' ? 'Desktop' : 'Unknown';
     const srcLabel = s => ({ snapchat: 'Snapchat', instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook', x: 'X / Twitter', discord: 'Discord', direct: 'Direct / Link', other: 'Other Link' }[s] || cap(s || 'direct'));
+    const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const isAndroid = () => /Android/i.test(navigator.userAgent);
+
+    const ico = d => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    const I = {
+      live: ico('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/>'),
+      growth: ico('<rect x="3" y="12" width="4" height="9" rx="1.2"/><rect x="10" y="7" width="4" height="14" rx="1.2"/><rect x="17" y="3" width="4" height="18" rx="1.2"/>'),
+      users: ico('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
+      tools: ico('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
+      sync: ico('<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>'),
+      phone: ico('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/>'),
+      lock: ico('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+    };
 
     function toast(msg, type = 'info') {
       const h = $('#toasts'), t = document.createElement('div');
@@ -117,18 +311,25 @@
       return d;
     }
 
-    let adminToken = sessionStorage.getItem('deetwiz-admin-tok') || '';
+    const TOK_KEY = 'deetwiz-admin-tok-v2';
+    let adminToken = localStorage.getItem(TOK_KEY) || sessionStorage.getItem('deetwiz-admin-tok') || '';
+    if (adminToken && !localStorage.getItem(TOK_KEY)) { try { localStorage.setItem(TOK_KEY, adminToken); } catch {} }
     let db = null, q = '', schoolFilter = '', gradeFilter = '', statusFilter = '', sortBy = 'active';
-    let chartMetric = 'signups', liveAuto = true, pollTimer = null, lastLoadedAt = 0;
+    let chartMetric = 'signups', chartRange = 'all', mobTab = 'live';
+    let liveAuto = true, pollTimer = null, lastLoadedAt = 0, deferredInstall = null;
+
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
 
     function applyTheme() {
       const saved = localStorage.getItem('deetwiz-admin-theme') || 'dark';
       document.documentElement.dataset.theme = saved;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', saved === 'dark' ? '#000000' : '#f4f4f6');
     }
     function toggleTheme() {
       const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       localStorage.setItem('deetwiz-admin-theme', next);
-      document.documentElement.dataset.theme = next;
+      applyTheme();
     }
 
     function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
@@ -142,24 +343,108 @@
       }, 10000);
     }
 
+    function openSheet(html, wide = true) {
+      document.getElementById('modal')?.remove();
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-wrap'; wrap.id = 'modal';
+      wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true">
+        <div class="sheet-grabber"></div>
+        <button class="modal-x" id="mClose" aria-label="Close">✕</button>
+        ${html}
+      </div>`;
+      const close = () => { wrap.remove(); document.body.classList.remove('modal-open'); };
+      wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
+      document.body.appendChild(wrap); document.body.classList.add('modal-open');
+      requestAnimationFrame(() => wrap.classList.add('show'));
+      wrap.querySelector('#mClose').onclick = close;
+      return { wrap, close };
+    }
+
+    function openInstallGuide() {
+      const ios = !isAndroid();
+      const { wrap, close } = openSheet(`
+        <h2>Add Admin to Home Screen</h2>
+        <p class="muted small">Install <b>DW Admin</b> on your phone so you can check live users, downloads, and signups like a native iOS app.</p>
+        ${deferredInstall ? `<button type="button" class="btn btn-primary btn-lg btn-block" id="instNative" style="margin:12px 0">Install DW Admin App</button>` : ''}
+        <div class="inset-list" style="margin:12px 0 14px">
+          ${ios ? `
+            <div class="list-row"><span class="step-num">1</span><div class="grow"><b>Open <code>/admin</code> in Safari</b><small class="muted block">Make sure you’re in Safari, not an in-app browser</small></div></div>
+            <div class="list-row"><span class="step-num">2</span><div class="grow"><b>Tap Share (↑) → More → Add to Home Screen</b><small class="muted block">Scroll down in the Share sheet if needed</small></div></div>
+            <div class="list-row"><span class="step-num">3</span><div class="grow"><b>Tap Add</b><small class="muted block">Your admin login stays saved for 14 days on your phone</small></div></div>
+          ` : `
+            <div class="list-row"><span class="step-num">1</span><div class="grow"><b>Tap the Chrome Menu (⋮)</b><small class="muted block">Top-right corner of Chrome</small></div></div>
+            <div class="list-row"><span class="step-num">2</span><div class="grow"><b>Tap Install app or Add to Home screen</b><small class="muted block">Creates the standalone DW Admin app icon</small></div></div>
+          `}
+        </div>
+        <button type="button" class="btn btn-secondary btn-block" id="instDone">Done</button>`);
+      wrap.querySelector('#instDone').onclick = close;
+      wrap.querySelector('#instNative')?.addEventListener('click', async () => {
+        try { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; close(); } catch {}
+      });
+    }
+
+    function openToolsSheet() {
+      const { wrap, close } = openSheet(`
+        <h2>Admin Tools</h2>
+        <p class="muted small">Export backups, restore historical stats, install on your phone, or change appearance.</p>
+        <div class="inset-list" style="margin:12px 0 14px">
+          <button type="button" class="list-row" id="tInstall" style="width:100%;text-align:left"><span class="grow"><b>Install DW Admin on Phone</b><small class="muted block">Add as a standalone Home Screen app</small></span><span class="tag tag-app">PWA</span></button>
+          <button type="button" class="list-row" id="tCsv" style="width:100%;text-align:left"><span class="grow"><b>Export Users CSV</b><small class="muted block">Spreadsheet of all filtered student accounts</small></span><span class="tag">CSV</span></button>
+          <button type="button" class="list-row" id="tJson" style="width:100%;text-align:left"><span class="grow"><b>Export Full Analytics Backup</b><small class="muted block">Day-1 analytics + accounts JSON snapshot</small></span><span class="tag">JSON</span></button>
+          <label class="list-row" style="width:100%;cursor:pointer"><span class="grow"><b>Restore / Merge Backup JSON</b><small class="muted block">Merges historical Day-1 stats without losing current data</small></span><span class="tag tag-good">Import</span><input type="file" accept=".json" id="tImport" hidden /></label>
+          <button type="button" class="list-row" id="tTheme" style="width:100%;text-align:left"><span class="grow"><b>Switch Appearance</b><small class="muted block">Toggle Dark OLED / Light Glass</small></span><span class="tag">${document.documentElement.dataset.theme === 'dark' ? 'Dark' : 'Light'}</span></button>
+          <a class="list-row" href="/"><span class="grow"><b>Open Main DeetWiz App</b><small class="muted block">Go to student dashboard</small></span><span class="tag">App</span></a>
+        </div>
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-danger btn-block" id="tLock">Lock Admin Console</button>
+          <button type="button" class="btn btn-secondary btn-block" id="tDone">Close</button>
+        </div>`);
+      wrap.querySelector('#tInstall').onclick = () => { close(); openInstallGuide(); };
+      wrap.querySelector('#tCsv').onclick = () => { close(); exportCSV(); };
+      wrap.querySelector('#tJson').onclick = () => { close(); exportJSON(); };
+      wrap.querySelector('#tTheme').onclick = () => { toggleTheme(); close(); };
+      wrap.querySelector('#tLock').onclick = () => { close(); lockOut(); };
+      wrap.querySelector('#tDone').onclick = close;
+      wrap.querySelector('#tImport').onchange = async e => {
+        const f = e.target.files?.[0]; if (!f) return;
+        try {
+          const snap = JSON.parse(await f.text());
+          const r = await api('/api/admin/restore', { adminToken, snapshot: snap });
+          close(); toast(`Merged ${r.mergedDays} days into permanent cloud analytics.`, 'success');
+          await loadDb();
+        } catch (ex) { toast(ex.message || 'Invalid backup file.', 'error'); }
+      };
+    }
+
+    function lockOut() {
+      stopPolling();
+      adminToken = '';
+      localStorage.removeItem(TOK_KEY);
+      sessionStorage.removeItem('deetwiz-admin-tok');
+      renderGate();
+    }
+
     function renderGate(errMsg = '') {
       stopPolling();
       $('#admRoot').innerHTML = `
         <div class="adm-gate">
           <div class="gate-head">
-            <div class="app-icon"><img src="/logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
+            <div class="gate-icon-stage">
+              <div class="gate-halo" aria-hidden="true"></div>
+              <div class="app-icon"><img src="/logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
+            </div>
             <h1>Admin Console</h1>
-            <p class="eyebrow" style="margin:4px 0 6px">DeetWiz Live Analytics & Users</p>
-            <p class="muted small">Enter your server <code>ADMIN_KEY</code> to view live concurrent users, app downloads, signups, and student accounts.</p>
+            <p class="eyebrow wiz-eyebrow" style="margin:4px auto 6px;justify-content:center"><span class="wiz-glyph" aria-hidden="true">✦</span> DeetWiz Live Analytics & Day-1 Data</p>
+            <p class="muted small">Enter your server <code>ADMIN_KEY</code> to view live users, Day-1 growth, app downloads, and student accounts.</p>
           </div>
-          <form class="card gate-card" id="admLogin">
+          <form class="card gate-card hero-magic" id="admLogin">
             <div class="gate-field">
               <label for="admKey">Admin Key</label>
               <div class="pw-wrap"><input id="admKey" type="password" placeholder="Enter ADMIN_KEY" autocomplete="current-password" required autofocus /><button type="button" class="pw-btn" id="admEye">Show</button></div>
             </div>
             <button class="btn btn-primary btn-lg btn-block" id="admGo">Unlock Dashboard</button>
             <p class="tiny danger center" id="admErr">${esc(errMsg)}</p>
-            <p class="tiny muted center" style="margin:0">Passwords and Canvas tokens are never stored or displayed here. <a href="/" class="text-link tiny" style="font-size:12px">Back to DeetWiz</a></p>
+            <p class="tiny muted center" style="margin:0">Stays signed in on this device for 14 days until locked. <a href="/" class="text-link tiny" style="font-size:12px">Back to DeetWiz</a></p>
           </form>
         </div>`;
       $('#admEye').onclick = e => { const i = $('#admKey'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; };
@@ -170,7 +455,7 @@
         try {
           const r = await api('/api/admin/login', { key: $('#admKey').value });
           adminToken = r.adminToken;
-          sessionStorage.setItem('deetwiz-admin-tok', adminToken);
+          try { localStorage.setItem(TOK_KEY, adminToken); } catch {}
           await loadDb();
           startPolling();
         } catch (ex) {
@@ -187,7 +472,7 @@
         renderDashboard();
       } catch (ex) {
         if (ex.status === 401) {
-          adminToken = ''; sessionStorage.removeItem('deetwiz-admin-tok');
+          adminToken = ''; localStorage.removeItem(TOK_KEY); sessionStorage.removeItem('deetwiz-admin-tok');
           return renderGate(ex.message);
         }
         if (!silent) toast(ex.message, 'error');
@@ -232,16 +517,11 @@
     function exportJSON() {
       const rows = filteredUsers();
       download(`deetwiz-analytics-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), live: db.live, analytics: db.analytics, stats: db.stats, count: rows.length, users: rows }, null, 2), 'application/json');
-      toast(`Exported analytics & ${rows.length} users as JSON.`, 'success');
+      toast(`Exported Day-1 analytics & ${rows.length} users as JSON.`, 'success');
     }
 
     function openDetail(u) {
-      document.getElementById('modal')?.remove();
-      const wrap = document.createElement('div');
-      wrap.className = 'modal-wrap'; wrap.id = 'modal';
-      wrap.innerHTML = `<div class="modal modal-wide" role="dialog" aria-modal="true">
-        <div class="sheet-grabber"></div>
-        <button class="modal-x" id="mClose" aria-label="Close">✕</button>
+      const { wrap, close } = openSheet(`
         <div class="row gap" style="padding-right:34px">
           ${u.isOnline ? '<span class="live-dot" title="Online right now"></span>' : ''}
           <h2>${esc(u.name)}</h2>
@@ -270,13 +550,7 @@
         <div class="sheet-actions">
           <button type="button" class="btn btn-danger btn-block" id="delUsr">Delete Encrypted Account</button>
           <button type="button" class="btn btn-secondary btn-block" id="mDone">Close</button>
-        </div>
-      </div>`;
-      const close = () => { wrap.remove(); document.body.classList.remove('modal-open'); };
-      wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
-      document.body.appendChild(wrap); document.body.classList.add('modal-open');
-      requestAnimationFrame(() => wrap.classList.add('show'));
-      wrap.querySelector('#mClose').onclick = close;
+        </div>`);
       wrap.querySelector('#mDone').onclick = close;
       wrap.querySelector('#delUsr').onclick = async () => {
         const b = wrap.querySelector('#delUsr');
@@ -293,23 +567,26 @@
       };
     }
 
-    function renderGrowthChart(history) {
-      const vals = history.map(h => h[chartMetric] || 0);
+    function renderGrowthChart(an) {
+      const series = chartRange === 'all' ? (an.historyAll || an.history || []) : chartRange === '30d' ? (an.history30 || an.history || []) : (an.history || []);
+      const vals = series.map(h => h[chartMetric] || 0);
       const max = Math.max(1, ...vals);
       const sum = vals.reduce((a, b) => a + b, 0);
       const colorCls = chartMetric === 'installs' ? 'green' : chartMetric === 'visitors' ? 'purple' : '';
+      const rangeLbl = chartRange === 'all' ? `Day 1 (${series.length}d)` : chartRange === '30d' ? '30-day' : '14-day';
+      const stepLbl = series.length > 20 ? Math.ceil(series.length / 10) : 1;
       return `
         <div class="row-between wrap-row" style="margin-bottom:4px">
-          <small class="muted">14-day total: <b style="color:var(--text)">${sum}</b></small>
+          <small class="muted">${rangeLbl} total: <b style="color:var(--text)">${sum}</b></small>
           <small class="muted">Peak day: <b style="color:var(--text)">${Math.max(0, ...vals)}</b></small>
         </div>
         <div class="chart-wrap">
-          <div class="chart-bars">${history.map(h => {
+          <div class="chart-bars">${series.map((h, idx) => {
             const v = h[chartMetric] || 0;
             const pct = v > 0 ? Math.max(8, Math.round((v / max) * 100)) : 3;
-            const lbl = h.date.slice(5).replace(/^0/, '');
+            const lbl = (idx % stepLbl === 0 || idx === series.length - 1) ? h.date.slice(5).replace(/^0/, '') : '';
             return `<div class="chart-col" title="${esc(h.date)}: ${v}">
-              <span class="chart-val">${v > 0 ? v : ''}</span>
+              <span class="chart-val">${v > 0 && (series.length <= 16 || v === max || idx === series.length - 1) ? v : ''}</span>
               <div class="chart-bar-track"><div class="chart-bar ${v === 0 ? 'zero' : colorCls}" style="height:${pct}%"></div></div>
               <span class="chart-lbl">${lbl}</span>
             </div>`;
@@ -320,7 +597,7 @@
     function renderBreakdown(entries, total, color = 'var(--ios-blue)') {
       if (!entries.length || !total) return '<p class="muted small">Waiting for visits to populate…</p>';
       return `<div class="bk-list">${entries.map(([lbl, n]) => {
-        const pct = Math.round((n / total) * 100);
+        const pct = Math.min(100, Math.round((n / total) * 100));
         return `<div class="bk-row">
           <div class="bk-top"><span>${esc(lbl)}</span><small class="muted"><b style="color:var(--text)">${n}</b> (${pct}%)</small></div>
           <div class="bar"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>
@@ -328,9 +605,28 @@
       }).join('')}</div>`;
     }
 
+    function renderStorageBanner(storage) {
+      if (storage.permanent && storage.verified && !storage.unreadableAccounts) {
+        return `<div class="card adm-ok-bar"><div class="row-between wrap-row"><span class="good small"><b>✓ Permanent Cloud Database Verified</b> — ${esc(storage.dir)}</span><span class="tag tag-good">Day-1 History Protected Across Deploys</span></div></div>`;
+      }
+      if (storage.permanent && !storage.verified) {
+        return `<div class="adm-note bad">
+          <b>Cloud Database Connection Failed (${esc(storage.mode)}):</b> ${esc(storage.error || 'Could not reach database')}. Check <code>UPSTASH_REDIS_REST_URL</code> & <code>UPSTASH_REDIS_REST_TOKEN</code> in Render → Environment (no extra spaces or quotes). Writes are currently only local until fixed.
+        </div>`;
+      }
+      if (storage.unreadableAccounts > 0) {
+        return `<div class="adm-note bad">
+          <b>${storage.unreadableAccounts} Cloud Account${storage.unreadableAccounts === 1 ? '' : 's'} Could Not Be Decrypted:</b> This happens if <code>TOKEN_SECRET</code> changed in Render → Environment. Keep <code>TOKEN_SECRET</code> fixed across deploys so all encrypted Day-1 accounts remain readable.
+        </div>`;
+      }
+      return `<div class="adm-note">
+        <b>Local Storage Mode (Wipes on Render Redeploy!):</b> Add <code>UPSTASH_REDIS_REST_URL</code> + <code>UPSTASH_REDIS_REST_TOKEN</code> (and keep <code>TOKEN_SECRET</code> fixed) in Render → Environment → Save & Deploy so all accounts and Day-1 analytics persist permanently across every push.
+      </div>`;
+    }
+
     function renderDashboard() {
       const st = db.stats || {}, live = db.live || { onlineNow: 0, onlineSignedIn: 0, onlineGuests: 0, onlineInstalled: 0, peakToday: 0, peakAllTime: 0, sessions: [] };
-      const an = db.analytics || { uniqueVisitors: 0, visitorsToday: 0, visitsToday: 0, totalVisits: 0, totalInstalls: 0, installsToday: 0, installs7d: 0, installRate: 0, usersWithApp: 0, notifDevices: 0, platforms: {}, installPlatforms: {}, sources: {}, history: [] };
+      const an = db.analytics || { firstSeenAt: Date.now(), daysLive: 1, uniqueVisitors: 0, visitorsToday: 0, visitsToday: 0, totalVisits: 0, totalInstalls: 0, installsToday: 0, installs7d: 0, installRate: 0, usersWithApp: 0, notifDevices: 0, platforms: {}, installPlatforms: {}, sources: {}, history: [], history30: [], historyAll: [] };
       const list = filteredUsers();
       const schools = Object.entries(st.schools || {}).sort((a, b) => b[1] - a[1]);
       const srcEntries = Object.entries(an.sources || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [srcLabel(k), v]);
@@ -338,81 +634,99 @@
       const platEntries = [['iPhone / iPad', an.platforms.ios || 0], ['Android', an.platforms.android || 0], ['Desktop', an.platforms.desktop || 0]].filter(([, v]) => v > 0);
       const instIOS = an.installPlatforms?.ios || 0;
       const instOther = (an.installPlatforms?.android || 0) + (an.installPlatforms?.desktop || 0);
+      const allTimeSignups = Math.max(st.totalUsers || 0, st.allTimeSignups || 0);
 
       $('#admRoot').innerHTML = `
-        <div class="adm-top">
+        <div class="adm-top" id="secLive">
           <div class="adm-brand">
-            <img src="/logo.jpg" alt="DeetWiz" />
+            <div class="adm-logo-wrap"><img src="/logo.jpg" alt="DeetWiz" /></div>
             <div>
               <h1>DeetWiz Admin</h1>
               <small class="muted">${esc(db.storage.dir)} · Updated ${fmtTime(lastLoadedAt)}</small>
             </div>
           </div>
-          <div class="btn-row">
+          <div class="adm-desk-tools">
             <button class="btn btn-sm ${liveAuto ? 'btn-good' : 'btn-secondary'} live-pill" id="admLive" title="Toggle 10s live auto-refresh"><span class="live-dot ${liveAuto ? '' : 'idle'}"></span>${liveAuto ? 'Live · 10s' : 'Paused'}</button>
             <button class="btn btn-sm btn-secondary" id="admRefresh">Refresh</button>
-            <button class="btn btn-sm btn-secondary" id="admCsv">CSV</button>
-            <button class="btn btn-sm btn-secondary" id="admJson">JSON</button>
-            <button class="btn btn-sm btn-secondary" id="admTheme">Theme</button>
+            <button class="btn btn-sm btn-secondary" id="admInstall">${I.phone} Phone App</button>
+            <button class="btn btn-sm btn-secondary" id="admTools">Backup & Tools</button>
             <a class="btn btn-sm btn-secondary" href="/">App</a>
             <button class="btn btn-sm btn-danger" id="admOut">Lock</button>
           </div>
-        </div>
-
-        ${db.storage.permanent
-          ? `<div class="card" style="padding:12px 18px;border-color:rgba(48,209,88,0.30)"><div class="row-between wrap-row"><span class="good small"><b>✓ Permanent Cloud Database Active</b> — ${esc(db.storage.dir)}</span><span class="tag tag-good">Users & Analytics Persist Across Deploys</span></div></div>`
-          : `<div class="adm-note">
-              <b>Local Storage Mode:</b> Render’s free plan resets local files on redeploys. Set <code>UPSTASH_REDIS_REST_URL</code> + <code>UPSTASH_REDIS_REST_TOKEN</code> in Render → Environment for free permanent storage of all accounts and analytics.
-            </div>`}
-
-        <!-- Primary Launch KPIs -->
-        <div class="metrics-4">
-          <div class="metric card">
-            <span class="m-label">Online Now (Concurrent)</span>
-            <b class="m-val live-val"><span class="live-dot ${live.onlineNow ? '' : 'idle'}"></span>${live.onlineNow}</b>
-            <span class="m-sub">${live.onlineSignedIn} signed in · ${live.onlineGuests} browsing</span>
-            <span class="m-sub">Peak today ${live.peakToday} · All-time ${live.peakAllTime}</span>
-          </div>
-          <div class="metric card">
-            <span class="m-label">Signed Up Users</span>
-            <b class="m-val">${st.totalUsers}</b>
-            <span class="m-sub"><span class="good">+${st.signupsToday || 0} today</span> · +${st.signups7d || 0} this week</span>
-            <span class="m-sub">${st.active24h} active 24h · ${st.active7d} active 7d</span>
-          </div>
-          <div class="metric card">
-            <span class="m-label">App Downloads (PWA)</span>
-            <b class="m-val">${an.totalInstalls}</b>
-            <span class="m-sub"><span class="good">+${an.installsToday} today</span> · ${an.installRate}% of visitors</span>
-            <span class="m-sub">${instIOS} iPhone · ${instOther} Android/Desktop</span>
-          </div>
-          <div class="metric card">
-            <span class="m-label">Unique Visitors</span>
-            <b class="m-val">${an.uniqueVisitors}</b>
-            <span class="m-sub">${an.visitorsToday} unique today · ${an.visitsToday} opens</span>
-            <span class="m-sub">${an.totalVisits} total opens all-time</span>
+          <div class="adm-mob-actions">
+            <button class="btn btn-sm ${liveAuto ? 'btn-good' : 'btn-secondary'} live-pill" id="admLiveMob"><span class="live-dot ${liveAuto ? '' : 'idle'}"></span>${liveAuto ? 'Live' : 'Off'}</button>
+            <button class="icon-btn" id="admRefreshMob" aria-label="Refresh">${I.sync}</button>
+            ${!isStandalone() ? `<button class="icon-btn" id="admInstallMob" aria-label="Install Admin App">${I.phone}</button>` : ''}
+            <button class="icon-btn" id="admOutMob" aria-label="Lock Admin">${I.lock}</button>
           </div>
         </div>
 
-        <!-- Secondary Engagement KPIs -->
-        <div class="metrics-4">
-          <div class="metric card"><span class="m-label">Study Packs</span><b class="m-val">${st.totalPacks}</b><span class="m-sub">${st.totalCards} flashcards created</span></div>
-          <div class="metric card"><span class="m-label">Service Logged</span><b class="m-val">${st.totalServiceHours}<small>h</small></b><span class="m-sub">Across all accounts</span></div>
-          <div class="metric card"><span class="m-label">Canvas Connected</span><b class="m-val">${st.canvasConnected}</b><span class="m-sub">of ${st.totalUsers} students</span></div>
-          <div class="metric card"><span class="m-label">Push Alerts Enabled</span><b class="m-val">${an.notifDevices}</b><span class="m-sub">${an.usersWithApp} signed-in users on App</span></div>
+        ${renderStorageBanner(db.storage)}
+
+        <!-- Celestial Day-1 Live Hero Card -->
+        <div class="card hero-magic">
+          <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
+          <div class="adm-hero-top">
+            <div>
+              <p class="eyebrow wiz-eyebrow" style="margin-bottom:6px;padding-right:58px"><span class="wiz-glyph" aria-hidden="true">✦</span> DAY 1 TRACKING · SINCE ${esc(fmtDateFull(an.firstSeenAt).toUpperCase())} (${an.daysLive}D)</p>
+              <div class="adm-hero-live">
+                <span class="live-dot lg ${live.onlineNow ? '' : 'idle'}"></span>
+                <b class="adm-hero-num">${live.onlineNow}</b>
+                <div>
+                  <b class="block" style="font-size:15px">Online Right Now</b>
+                  <small class="muted block">${live.onlineSignedIn} signed in · ${live.onlineGuests} browsing · Peak ${live.peakAllTime} all-time (${live.peakToday} today)</small>
+                </div>
+              </div>
+            </div>
+            <div class="btn-row">
+              <span class="tag tag-good">+${st.signupsToday || 0} signups today</span>
+              <span class="tag tag-app">+${an.installsToday || 0} installs today</span>
+            </div>
+          </div>
+
+          <div class="adm-hero-kpis">
+            <div class="adm-kpi-pill">
+              <span>All-Time Signups</span>
+              <b>${allTimeSignups}</b>
+              <small>${st.active24h} active 24h · ${st.active7d} in 7d</small>
+            </div>
+            <div class="adm-kpi-pill">
+              <span>App Downloads</span>
+              <b>${an.totalInstalls}</b>
+              <small>${instIOS} iPhone · ${instOther} Other (${an.installRate}%)</small>
+            </div>
+            <div class="adm-kpi-pill">
+              <span>Day-1 Visitors</span>
+              <b>${an.uniqueVisitors}</b>
+              <small>${an.visitorsToday} today · ${an.totalVisits} total opens</small>
+            </div>
+            <div class="adm-kpi-pill">
+              <span>Study Packs</span>
+              <b>${st.totalPacks}</b>
+              <small>${st.totalCards} cards · ${st.totalServiceHours}h · ${st.canvasConnected} Canvas</small>
+            </div>
+          </div>
         </div>
 
         <!-- Growth Chart + Right Now Live Sessions -->
-        <div class="grid-2">
+        <div class="grid-2" id="secGrowth">
           <div class="card">
             <div class="card-head">
-              <h3>14-Day Growth</h3>
-              <div class="segmented sm">
-                <button type="button" data-cm="signups" class="${chartMetric === 'signups' ? 'active' : ''}">Signups</button>
-                <button type="button" data-cm="installs" class="${chartMetric === 'installs' ? 'active' : ''}">Downloads</button>
-                <button type="button" data-cm="visitors" class="${chartMetric === 'visitors' ? 'active' : ''}">Visitors</button>
+              <h3>Growth Since Day 1</h3>
+              <div class="chart-controls">
+                <div class="segmented sm">
+                  <button type="button" data-cr="14d" class="${chartRange === '14d' ? 'active' : ''}">14D</button>
+                  <button type="button" data-cr="30d" class="${chartRange === '30d' ? 'active' : ''}">30D</button>
+                  <button type="button" data-cr="all" class="${chartRange === 'all' ? 'active' : ''}">Day 1</button>
+                </div>
+                <div class="segmented sm">
+                  <button type="button" data-cm="signups" class="${chartMetric === 'signups' ? 'active' : ''}">Signups</button>
+                  <button type="button" data-cm="installs" class="${chartMetric === 'installs' ? 'active' : ''}">Apps</button>
+                  <button type="button" data-cm="visitors" class="${chartMetric === 'visitors' ? 'active' : ''}">Visitors</button>
+                </div>
               </div>
             </div>
-            ${renderGrowthChart(an.history || [])}
+            ${renderGrowthChart(an)}
           </div>
 
           <div class="card">
@@ -440,7 +754,7 @@
             ${renderBreakdown(srcEntries, an.uniqueVisitors, 'var(--ios-blue)')}
           </div>
           <div class="card">
-            <div class="card-head"><h3>Devices & App Adoption</h3><span class="muted small">${an.totalInstalls} / ${an.uniqueVisitors} installed</span></div>
+            <div class="card-head"><h3>Devices & Push Alerts</h3><span class="muted small">${an.notifDevices} push enabled · ${an.usersWithApp} users on app</span></div>
             ${renderBreakdown(platEntries, platTotal, 'var(--green)')}
           </div>
         </div>
@@ -450,11 +764,11 @@
           <div class="adm-school-pills">${schools.map(([name, count]) => `<button type="button" class="tag ${schoolFilter === name ? 'tag-good' : ''}" data-sc="${esc(name)}">${esc(name)} · <b>${count}</b></button>`).join('')}</div>
         </div>` : ''}
 
-        <!-- Signed-Up Student Accounts Table -->
-        <div class="card">
+        <!-- Signed-Up Student Accounts (Desktop Table + Native Mobile List) -->
+        <div class="card" id="secUsers">
           <div class="card-head">
             <h3>Signed-Up Users (${list.length})</h3>
-            <span class="muted small">Tap any student to inspect or manage</span>
+            <span class="muted small">Tap any student to inspect</span>
           </div>
           <div class="adm-filters" style="margin-bottom:14px">
             <input id="admQ" placeholder="Search name, student ID, campus, or source…" value="${esc(q)}" />
@@ -474,42 +788,72 @@
               <option value="service" ${sortBy === 'service' ? 'selected' : ''}>Sort: Service Hours</option>
             </select>
           </div>
-          ${list.length ? `<div class="table-wrap"><table class="table">
-            <thead><tr><th>Student</th><th>Campus</th><th class="center">Grade</th><th class="center">App</th><th class="center">Classes</th><th class="center">Packs</th><th class="center">Service</th><th>Source</th><th>Signed Up</th><th>Last Active</th></tr></thead>
-            <tbody>${list.map(u => `<tr class="adm-row" data-uid="${esc(u.id)}">
-              <td>
-                <div class="usr-name-cell">
-                  ${u.isOnline ? '<span class="live-dot" title="Online now"></span>' : ''}
-                  <div><b class="block">${esc(u.name)}</b><small class="muted">ID ${esc(u.username)}</small></div>
+          ${list.length ? `
+            <div class="table-wrap adm-table-wrap"><table class="table">
+              <thead><tr><th>Student</th><th>Campus</th><th class="center">Grade</th><th class="center">App</th><th class="center">Classes</th><th class="center">Packs</th><th class="center">Service</th><th>Source</th><th>Signed Up</th><th>Last Active</th></tr></thead>
+              <tbody>${list.map(u => `<tr class="adm-row" data-uid="${esc(u.id)}">
+                <td><div class="usr-name-cell">${u.isOnline ? '<span class="live-dot" title="Online now"></span>' : ''}<div><b class="block">${esc(u.name)}</b><small class="muted">ID ${esc(u.username)}</small></div></div></td>
+                <td>${esc(u.schoolName)}</td>
+                <td class="center">${u.grade ?? '—'}</td>
+                <td class="center">${u.installedApp ? '<span class="tag tag-app">App</span>' : '<span class="tag">Web</span>'}</td>
+                <td class="center">${u.classCount}</td>
+                <td class="center">${u.packCount}</td>
+                <td class="center">${u.serviceHours}h</td>
+                <td><small class="muted">${srcLabel(u.source)}</small></td>
+                <td class="nowrap"><small class="muted">${fmtDate(u.createdAt)}</small></td>
+                <td class="nowrap"><small class="${u.isOnline ? 'good' : 'muted'}">${u.isOnline ? 'Online' : fmtTime(u.updatedAt)}</small></td>
+              </tr>`).join('')}</tbody>
+            </table></div>
+            <div class="inset-list adm-mob-users">${list.map(u => `
+              <div class="list-row" data-uid="${esc(u.id)}" style="cursor:pointer">
+                <span class="live-dot ${u.isOnline ? '' : 'idle'}"></span>
+                <div class="grow">
+                  <b class="block ellipsis">${esc(u.name)}</b>
+                  <small class="muted block ellipsis">${esc(u.schoolName)}${u.grade ? ` · Gr ${u.grade}` : ''} · ${u.packCount} packs · ${u.serviceHours}h</small>
+                  <small class="tiny muted block">Joined ${fmtDate(u.createdAt)} · ${srcLabel(u.source)}</small>
                 </div>
-              </td>
-              <td>${esc(u.schoolName)}</td>
-              <td class="center">${u.grade ?? '—'}</td>
-              <td class="center">${u.installedApp ? '<span class="tag tag-app">App</span>' : '<span class="tag">Web</span>'}</td>
-              <td class="center">${u.classCount}</td>
-              <td class="center">${u.packCount}</td>
-              <td class="center">${u.serviceHours}h</td>
-              <td><small class="muted">${srcLabel(u.source)}</small></td>
-              <td class="nowrap"><small class="muted">${fmtDate(u.createdAt)}</small></td>
-              <td class="nowrap"><small class="${u.isOnline ? 'good' : 'muted'}">${u.isOnline ? 'Online' : fmtTime(u.updatedAt)}</small></td>
-            </tr>`).join('')}</tbody>
-          </table></div>` : `<div class="empty"><h3>No student accounts match</h3><p>Accounts appear here automatically as students sign in with HAC.</p></div>`}
-        </div>`;
+                <div style="text-align:right;flex-shrink:0">
+                  ${u.installedApp ? '<span class="tag tag-app">App</span>' : '<span class="tag">Web</span>'}
+                  <small class="block tiny ${u.isOnline ? 'good' : 'muted'}" style="margin-top:4px">${u.isOnline ? 'Online' : fmtTime(u.updatedAt)}</small>
+                </div>
+              </div>`).join('')}</div>`
+          : `<div class="empty"><h3>No student accounts match</h3><p>Accounts appear here automatically as students sign in with HAC.</p></div>`}
+        </div>
 
-      $('#admLive').onclick = () => { liveAuto = !liveAuto; if (liveAuto) startPolling(); else stopPolling(); renderDashboard(); };
-      $('#admRefresh').onclick = () => loadDb();
-      $('#admCsv').onclick = () => exportCSV();
-      $('#admJson').onclick = () => exportJSON();
-      $('#admTheme').onclick = () => toggleTheme();
-      $('#admOut').onclick = () => { stopPolling(); adminToken = ''; sessionStorage.removeItem('deetwiz-admin-tok'); renderGate(); };
+        <nav class="adm-mob-dock" aria-label="Admin navigation">
+          <button type="button" data-mtab="live" class="${mobTab === 'live' ? 'active' : ''}">${I.live}<span>Live</span>${live.onlineNow ? `<span class="badge-dot" style="background:var(--green)">${live.onlineNow}</span>` : ''}</button>
+          <button type="button" data-mtab="growth" class="${mobTab === 'growth' ? 'active' : ''}">${I.growth}<span>Growth</span></button>
+          <button type="button" data-mtab="users" class="${mobTab === 'users' ? 'active' : ''}">${I.users}<span>Users</span></button>
+          <button type="button" data-mtab="tools">${I.tools}<span>Tools</span></button>
+        </nav>`;
+
+      const toggleLive = () => { liveAuto = !liveAuto; if (liveAuto) startPolling(); else stopPolling(); renderDashboard(); };
+      $('#admLive')?.addEventListener('click', toggleLive);
+      $('#admLiveMob')?.addEventListener('click', toggleLive);
+      $('#admRefresh')?.addEventListener('click', () => loadDb());
+      $('#admRefreshMob')?.addEventListener('click', () => loadDb());
+      $('#admInstall')?.addEventListener('click', openInstallGuide);
+      $('#admInstallMob')?.addEventListener('click', openInstallGuide);
+      $('#admTools')?.addEventListener('click', openToolsSheet);
+      $('#admOut')?.addEventListener('click', lockOut);
+      $('#admOutMob')?.addEventListener('click', lockOut);
       $('#admQ').oninput = e => { q = e.target.value; renderDashboard(); const i = $('#admQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
       $('#admStatus').onchange = e => { statusFilter = e.target.value; renderDashboard(); };
       $('#admSchool').onchange = e => { schoolFilter = e.target.value; renderDashboard(); };
       $('#admGrade').onchange = e => { gradeFilter = e.target.value; renderDashboard(); };
       $('#admSort').onchange = e => { sortBy = e.target.value; renderDashboard(); };
       document.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { chartMetric = b.dataset.cm; renderDashboard(); });
+      document.querySelectorAll('[data-cr]').forEach(b => b.onclick = () => { chartRange = b.dataset.cr; renderDashboard(); });
       document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { schoolFilter = schoolFilter === b.dataset.sc ? '' : b.dataset.sc; renderDashboard(); });
       document.querySelectorAll('[data-uid]').forEach(r => r.onclick = () => { const u = db.users.find(x => x.id === r.dataset.uid); if (u) openDetail(u); });
+      document.querySelectorAll('[data-mtab]').forEach(b => b.onclick = () => {
+        const t = b.dataset.mtab;
+        if (t === 'tools') return openToolsSheet();
+        mobTab = t;
+        document.querySelectorAll('[data-mtab]').forEach(x => x.classList.toggle('active', x.dataset.mtab === t));
+        const map = { live: '#secLive', growth: '#secGrowth', users: '#secUsers' };
+        document.querySelector(map[t])?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
     }
 
     applyTheme();

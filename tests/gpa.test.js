@@ -454,6 +454,47 @@ t('Cleared notifications stay permanently dismissed across Notif.evaluate(), HAC
   assert.equal(Store.s.classes[0].tier, 2, 'Class overrides sync across devices');
   Store.removeAccount('notif-persist-1');
 });
+t('Day-1 admin telemetry monotonic union merge never wipes or shrinks historical data across deploys', async () => {
+  const day1Ts = Date.parse('2026-10-01T14:00:00Z');
+  const day45Ts = Date.parse('2026-11-15T18:00:00Z');
+  const remoteHistory = {
+    version: 2,
+    firstVisitAt: day1Ts,
+    peakConcurrentAllTime: 42,
+    peakConcurrentAt: day1Ts + 3600000,
+    totals: { visits: 320, uniqueVisitors: 85, installs: 49, signups: 61, syncs: 500, packs: 120 },
+    devices: {
+      'dev-first-user': { firstSeen: day1Ts, lastSeen: day1Ts + 60000, visits: 4, platform: 'ios', source: 'snapchat', installed: true, installedAt: day1Ts + 120000, notif: true },
+    },
+    daily: {
+      '2026-10-01': { visits: 50, uniqueCount: 24, signups: 18, installs: 12, peakConcurrent: 42 },
+      '2026-11-15': { visits: 30, uniqueCount: 15, signups: 8, installs: 6, peakConcurrent: 14 },
+    },
+  };
+  // Simulate a fresh container booting up after a Render deploy with only 1 brand-new visitor in memory!
+  const freshContainer = {
+    version: 2,
+    firstVisitAt: day45Ts,
+    peakConcurrentAllTime: 1,
+    totals: { visits: 1, uniqueVisitors: 1, installs: 0, signups: 0, syncs: 0, packs: 0 },
+    devices: {
+      'dev-new-deploy': { firstSeen: day45Ts, lastSeen: day45Ts, visits: 1, platform: 'android', source: 'tiktok', installed: false },
+    },
+    daily: {
+      '2026-12-30': { visits: 1, uniqueCount: 1, signups: 1, installs: 0, peakConcurrent: 1, visitorIds: ['dev-new-deploy'] },
+    },
+  };
+  const merged = srv.mergeTelemetry(remoteHistory, freshContainer);
+  assert.equal(merged.firstVisitAt, day1Ts, 'Must preserve exact Day-1 launch timestamp');
+  assert.equal(merged.peakConcurrentAllTime, 42, 'Must never shrink all-time peak concurrent');
+  assert.equal(merged.totals.visits, 320, 'Must never shrink all-time visits');
+  assert.equal(merged.totals.installs, 49, 'Must never shrink all-time installs');
+  assert.equal(merged.totals.signups, 61, 'Must never shrink all-time signups');
+  assert.ok(merged.daily['2026-10-01'], 'Must NEVER prune Day-1 historical days older than 35 days');
+  assert.equal(merged.daily['2026-10-01'].uniqueCount, 24);
+  assert.ok(merged.daily['2026-12-30'], 'Must include new container day');
+  assert.ok(merged.devices['dev-first-user'] && merged.devices['dev-new-deploy'], 'Must union devices from both snapshots');
+});
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }
   console.log(`\n  ${n} tests passed\n`);

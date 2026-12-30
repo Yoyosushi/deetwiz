@@ -20,20 +20,22 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
+const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
-const DATA_DIR = path.join(process.env.DATA_DIR || path.join(__dirname, 'data'), 'accounts');
-const HAC = (process.env.HAC_BASE || 'https://hac.friscoisd.org').replace(/\/$/, '');
-const CANVAS = (process.env.CANVAS_BASE || 'https://fisd.instructure.com').replace(/\/$/, '');
-const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
-const AI_MOCK = process.env.AI_MOCK === '1';
-const ADMIN_KEY = process.env.ADMIN_KEY || '';
-const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
-const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
-const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
+const DATA_DIR = path.join(cleanEnv(process.env.DATA_DIR) || path.join(__dirname, 'data'), 'accounts');
+const HAC = (cleanEnv(process.env.HAC_BASE) || 'https://hac.friscoisd.org').replace(/\/$/, '');
+const CANVAS = (cleanEnv(process.env.CANVAS_BASE) || 'https://fisd.instructure.com').replace(/\/$/, '');
+const GEMINI_KEY = cleanEnv(process.env.GEMINI_API_KEY);
+const GEMINI_MODEL = cleanEnv(process.env.GEMINI_MODEL) || 'gemini-3.5-flash-lite';
+const AI_MOCK = cleanEnv(process.env.AI_MOCK) === '1';
+const ADMIN_KEY = cleanEnv(process.env.ADMIN_KEY);
+const UPSTASH_URL = cleanEnv(process.env.UPSTASH_REDIS_REST_URL).replace(/\/$/, '');
+const UPSTASH_TOKEN = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
+const SUPABASE_URL = cleanEnv(process.env.SUPABASE_URL).replace(/\/$/, '');
+const SUPABASE_KEY = cleanEnv(process.env.SUPABASE_SERVICE_KEY);
 const STORAGE_MODE = (UPSTASH_URL && UPSTASH_TOKEN) ? 'upstash' : (SUPABASE_URL && SUPABASE_KEY) ? 'supabase' : 'local';
+const storageHealth = { verified: STORAGE_MODE === 'local', lastOkAt: null, lastError: null, unreadableAccounts: 0 };
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -52,7 +54,8 @@ const MIME = {
 
 /* ---------------- Encryption & DeetWiz Cloud Accounts ---------------- */
 function loadSecret() {
-  if (process.env.TOKEN_SECRET) return crypto.createHash('sha256').update(process.env.TOKEN_SECRET).digest();
+  const envSec = cleanEnv(process.env.TOKEN_SECRET);
+  if (envSec) return crypto.createHash('sha256').update(envSec).digest();
   const f = path.join(__dirname, '.deetwiz-secret');
   try { const k = Buffer.from(fs.readFileSync(f, 'utf8').trim(), 'hex'); if (k.length === 32) return k; } catch { }
   const k = crypto.randomBytes(32); try { fs.writeFileSync(f, k.toString('hex')); } catch { } return k;
@@ -76,6 +79,7 @@ function accountPath(id) { fs.mkdirSync(DATA_DIR, { recursive: true }); return p
    Zero npm dependencies — falls back transparently to local encrypted files. */
 const UPSTASH_HASH = 'deetwiz:accounts';
 const UPSTASH_TEL_KEY = 'deetwiz:telemetry';
+const UPSTASH_TEL_BACKUP = 'deetwiz:telemetry:backup';
 const TELEMETRY_FILE = path.join(path.dirname(DATA_DIR), 'telemetry.enc');
 const LIVE_TTL_MS = 90000;
 const dayKeyCT = (ts = Date.now()) => {
@@ -89,26 +93,126 @@ const cleanId = (v, min = 4, max = 48) => {
 const liveSessions = new Map();
 let telState = null;
 let telLoaded = false;
+let telLoadPromise = null;
+let telCloudReadFailed = false;
 let telSaveTimer = null;
+let telFlushing = false;
 
 function freshTelemetry() {
   return {
-    version: 1,
+    version: 2,
     createdAt: Date.now(),
+    firstVisitAt: null,
     updatedAt: Date.now(),
     peakConcurrentAllTime: 0,
     peakConcurrentAt: 0,
-    totals: { visits: 0, installs: 0, signups: 0, syncs: 0, packs: 0 },
+    totals: { visits: 0, uniqueVisitors: 0, installs: 0, signups: 0, syncs: 0, packs: 0 },
     devices: {},
     daily: {},
   };
 }
+function normalizeTelemetry(raw) {
+  const base = freshTelemetry();
+  if (!raw || typeof raw !== 'object') return base;
+  const out = Object.assign(base, raw);
+  out.totals = Object.assign({ visits: 0, uniqueVisitors: 0, installs: 0, signups: 0, syncs: 0, packs: 0 }, raw.totals || {});
+  out.devices = (raw.devices && typeof raw.devices === 'object') ? { ...raw.devices } : {};
+  out.daily = (raw.daily && typeof raw.daily === 'object') ? { ...raw.daily } : {};
+  return out;
+}
+function compactOldDaily(st, today = dayKeyCT()) {
+  const cutoff = dayKeyCT(Date.now() - 2 * 864e5);
+  for (const [dk, b] of Object.entries(st.daily || {})) {
+    if (!b || typeof b !== 'object') continue;
+    if (Array.isArray(b.visitorIds)) {
+      b.uniqueCount = Math.max(b.uniqueCount || 0, b.visitorIds.length);
+      if (dk < cutoff && dk !== today) delete b.visitorIds;
+    }
+  }
+}
 function ensureDaily(st, day = dayKeyCT()) {
-  if (!st.daily[day]) st.daily[day] = { visits: 0, signups: 0, installs: 0, syncs: 0, packs: 0, peakConcurrent: 0, visitorIds: [] };
-  // Keep rolling 35 days so storage stays compact forever
-  const keys = Object.keys(st.daily).sort();
-  if (keys.length > 35) for (const k of keys.slice(0, keys.length - 35)) delete st.daily[k];
+  if (!st.daily[day]) st.daily[day] = { visits: 0, uniqueCount: 0, signups: 0, installs: 0, syncs: 0, packs: 0, peakConcurrent: 0, visitorIds: [] };
+  if (!Array.isArray(st.daily[day].visitorIds)) st.daily[day].visitorIds = [];
+  compactOldDaily(st, day);
   return st.daily[day];
+}
+/** Monotonic Day-1 union merge so deploys, cold boots, or concurrent containers can NEVER wipe or shrink history */
+function mergeTelemetry(remoteRaw, localRaw) {
+  const r = normalizeTelemetry(remoteRaw), l = normalizeTelemetry(localRaw);
+  const out = freshTelemetry();
+  const minPos = (...vals) => {
+    const valid = vals.filter(v => typeof v === 'number' && v > 0);
+    return valid.length ? Math.min(...valid) : null;
+  };
+  out.createdAt = minPos(r.createdAt, l.createdAt) || Date.now();
+  out.firstVisitAt = minPos(r.firstVisitAt, l.firstVisitAt);
+  out.updatedAt = Math.max(r.updatedAt || 0, l.updatedAt || 0, Date.now());
+  if ((r.peakConcurrentAllTime || 0) >= (l.peakConcurrentAllTime || 0)) {
+    out.peakConcurrentAllTime = r.peakConcurrentAllTime || 0;
+    out.peakConcurrentAt = r.peakConcurrentAt || l.peakConcurrentAt || 0;
+  } else {
+    out.peakConcurrentAllTime = l.peakConcurrentAllTime || 0;
+    out.peakConcurrentAt = l.peakConcurrentAt || r.peakConcurrentAt || 0;
+  }
+
+  // Union all devices ever seen (keep earliest firstSeen, sticky installed/notif, max visits)
+  out.devices = {};
+  const devIds = new Set([...Object.keys(r.devices || {}), ...Object.keys(l.devices || {})]);
+  for (const id of devIds) {
+    const a = r.devices?.[id], b = l.devices?.[id];
+    if (!a) { out.devices[id] = { ...b }; continue; }
+    if (!b) { out.devices[id] = { ...a }; continue; }
+    const newer = (b.lastSeen || 0) >= (a.lastSeen || 0) ? b : a;
+    out.devices[id] = {
+      ...newer,
+      firstSeen: minPos(a.firstSeen, b.firstSeen) || newer.firstSeen || Date.now(),
+      lastSeen: Math.max(a.lastSeen || 0, b.lastSeen || 0),
+      visits: Math.max(a.visits || 0, b.visits || 0),
+      source: (a.source && a.source !== 'direct') ? a.source : (b.source || 'direct'),
+      installed: !!(a.installed || b.installed),
+      installedAt: minPos(a.installedAt, b.installedAt),
+      installPlatform: a.installPlatform || b.installPlatform || newer.platform,
+      notif: !!(a.notif || b.notif),
+      accountId: b.accountId || a.accountId || null,
+    };
+  }
+  const allDevVals = Object.values(out.devices);
+  const earliestDev = minPos(...allDevVals.map(d => d.firstSeen));
+  out.firstVisitAt = minPos(out.firstVisitAt, earliestDev);
+
+  // Union EVERY daily bucket from Day 1 forever (never drop old days!)
+  out.daily = {};
+  const days = new Set([...Object.keys(r.daily || {}), ...Object.keys(l.daily || {})]);
+  for (const dk of days) {
+    const a = r.daily?.[dk] || {}, b = l.daily?.[dk] || {};
+    const ids = new Set([...(Array.isArray(a.visitorIds) ? a.visitorIds : []), ...(Array.isArray(b.visitorIds) ? b.visitorIds : [])]);
+    const uniqueCount = Math.max(a.uniqueCount || 0, b.uniqueCount || 0, ids.size);
+    const mergedDay = {
+      visits: Math.max(a.visits || 0, b.visits || 0),
+      uniqueCount,
+      signups: Math.max(a.signups || 0, b.signups || 0),
+      installs: Math.max(a.installs || 0, b.installs || 0),
+      syncs: Math.max(a.syncs || 0, b.syncs || 0),
+      packs: Math.max(a.packs || 0, b.packs || 0),
+      peakConcurrent: Math.max(a.peakConcurrent || 0, b.peakConcurrent || 0),
+    };
+    if (ids.size) mergedDay.visitorIds = [...ids].slice(0, 10000);
+    out.daily[dk] = mergedDay;
+  }
+  compactOldDaily(out);
+
+  // Monotonic all-time totals (never go backward!)
+  const devVisitsSum = allDevVals.reduce((acc, d) => acc + (d.visits || 0), 0);
+  const devInstallsSum = allDevVals.filter(d => d.installed).length;
+  out.totals = {
+    visits: Math.max(r.totals?.visits || 0, l.totals?.visits || 0, devVisitsSum),
+    uniqueVisitors: Math.max(r.totals?.uniqueVisitors || 0, l.totals?.uniqueVisitors || 0, allDevVals.length),
+    installs: Math.max(r.totals?.installs || 0, l.totals?.installs || 0, devInstallsSum),
+    signups: Math.max(r.totals?.signups || 0, l.totals?.signups || 0),
+    syncs: Math.max(r.totals?.syncs || 0, l.totals?.syncs || 0),
+    packs: Math.max(r.totals?.packs || 0, l.totals?.packs || 0),
+  };
+  return out;
 }
 function loadTelemetryLocal() {
   try { return unseal(fs.readFileSync(TELEMETRY_FILE, 'utf8')); } catch { return null; }
@@ -121,49 +225,99 @@ function saveTelemetryLocal(sealedStr) {
     fs.renameSync(tmp, TELEMETRY_FILE);
   } catch (e) { console.error('Local telemetry save failed:', e.message); }
 }
-async function ensureTelemetryLoaded() {
-  if (telLoaded && telState) return telState;
-  let loaded = null;
+async function readCloudTelemetry() {
   if (STORAGE_MODE === 'upstash') {
-    try { const s = await upstashCmd(['GET', UPSTASH_TEL_KEY]); if (s) loaded = unseal(s); }
-    catch (e) { console.error('Upstash telemetry load fallback:', e.message); }
-  } else if (STORAGE_MODE === 'supabase') {
-    try {
-      const rows = await supaReq(`deetwiz_accounts?id=eq.__telemetry__&select=payload`);
-      if (Array.isArray(rows) && rows[0]?.payload) loaded = unseal(rows[0].payload);
-    } catch (e) { console.error('Supabase telemetry load fallback:', e.message); }
+    const primary = await upstashCmd(['GET', UPSTASH_TEL_KEY]);
+    let parsed = primary ? unseal(primary) : null;
+    if (!parsed) {
+      const backup = await upstashCmd(['GET', UPSTASH_TEL_BACKUP]).catch(() => null);
+      if (backup) parsed = unseal(backup);
+    }
+    return { ok: true, data: parsed };
   }
-  if (!loaded) loaded = loadTelemetryLocal();
-  telState = Object.assign(freshTelemetry(), loaded || {});
-  telState.totals = Object.assign({ visits: 0, installs: 0, signups: 0, syncs: 0, packs: 0 }, telState.totals || {});
-  telState.devices ||= {};
-  telState.daily ||= {};
-  telLoaded = true;
-  return telState;
+  if (STORAGE_MODE === 'supabase') {
+    const rows = await supaReq(`deetwiz_accounts?id=eq.__telemetry__&select=payload`);
+    const parsed = (Array.isArray(rows) && rows[0]?.payload) ? unseal(rows[0].payload) : null;
+    return { ok: true, data: parsed };
+  }
+  return { ok: true, data: null };
+}
+async function ensureTelemetryLoaded() {
+  if (telLoaded && telState && !telCloudReadFailed) return telState;
+  if (telLoadPromise) return telLoadPromise;
+  telLoadPromise = (async () => {
+    let remote = null;
+    if (STORAGE_MODE !== 'local') {
+      try {
+        const res = await readCloudTelemetry();
+        remote = res.data;
+        telCloudReadFailed = false;
+      } catch (e) {
+        telCloudReadFailed = true;
+        console.error(`${STORAGE_MODE} telemetry load failed (will retry before cloud write):`, e.message);
+      }
+    }
+    const local = loadTelemetryLocal();
+    const prev = telState;
+    let merged = freshTelemetry();
+    if (local) merged = mergeTelemetry(merged, local);
+    if (remote) merged = mergeTelemetry(remote, merged);
+    if (prev) merged = mergeTelemetry(merged, prev);
+    telState = merged;
+    telLoaded = true;
+    return telState;
+  })();
+  try { return await telLoadPromise; }
+  finally { telLoadPromise = null; }
 }
 async function flushTelemetry() {
   clearTimeout(telSaveTimer); telSaveTimer = null;
-  if (!telState) return;
-  telState.updatedAt = Date.now();
-  // Cap devices map to most recent 5000 if ever exceeded
-  const devKeys = Object.keys(telState.devices);
-  if (devKeys.length > 5000) {
-    devKeys.sort((a, b) => (telState.devices[a].lastSeen || 0) - (telState.devices[b].lastSeen || 0));
-    for (const k of devKeys.slice(0, devKeys.length - 5000)) delete telState.devices[k];
-  }
-  const sealed = seal(telState);
-  saveTelemetryLocal(sealed);
-  if (STORAGE_MODE === 'upstash') {
-    try { await upstashCmd(['SET', UPSTASH_TEL_KEY, sealed]); }
-    catch (e) { console.error('Upstash telemetry save failed:', e.message); }
-  } else if (STORAGE_MODE === 'supabase') {
-    try {
-      await supaReq('deetwiz_accounts', {
-        method: 'POST',
-        headers: { Prefer: 'resolution=merge-duplicates' },
-        body: JSON.stringify({ id: '__telemetry__', payload: sealed, updated_at: new Date().toISOString() }),
-      });
-    } catch (e) { console.error('Supabase telemetry save failed:', e.message); }
+  if (!telState || telFlushing) return;
+  telFlushing = true;
+  try {
+    compactOldDaily(telState);
+    // Cap devices map to most recent 10000 while keeping totals.uniqueVisitors monotonic forever
+    const devKeys = Object.keys(telState.devices);
+    telState.totals.uniqueVisitors = Math.max(telState.totals.uniqueVisitors || 0, devKeys.length);
+    if (devKeys.length > 10000) {
+      devKeys.sort((a, b) => (telState.devices[a].lastSeen || 0) - (telState.devices[b].lastSeen || 0));
+      for (const k of devKeys.slice(0, devKeys.length - 10000)) delete telState.devices[k];
+    }
+
+    // Before writing to cloud, ALWAYS merge with latest remote snapshot so deploys/races can NEVER wipe history!
+    if (STORAGE_MODE !== 'local') {
+      try {
+        const res = await readCloudTelemetry();
+        telCloudReadFailed = false;
+        if (res.data) telState = mergeTelemetry(res.data, telState);
+      } catch (e) {
+        // Cloud read failed — save locally ONLY, NEVER overwrite remote with potentially incomplete memory state!
+        telCloudReadFailed = true;
+        console.error(`${STORAGE_MODE} pre-write merge read failed (skipping overwrite to protect history):`, e.message);
+        saveTelemetryLocal(seal(telState));
+        return;
+      }
+    }
+
+    telState.updatedAt = Date.now();
+    const sealed = seal(telState);
+    saveTelemetryLocal(sealed);
+    if (STORAGE_MODE === 'upstash') {
+      try {
+        await upstashCmd(['SET', UPSTASH_TEL_KEY, sealed]);
+        await upstashCmd(['SET', UPSTASH_TEL_BACKUP, sealed]).catch(() => {});
+      } catch (e) { console.error('Upstash telemetry save failed:', e.message); }
+    } else if (STORAGE_MODE === 'supabase') {
+      try {
+        await supaReq('deetwiz_accounts', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates' },
+          body: JSON.stringify({ id: '__telemetry__', payload: sealed, updated_at: new Date().toISOString() }),
+        });
+      } catch (e) { console.error('Supabase telemetry save failed:', e.message); }
+    }
+  } finally {
+    telFlushing = false;
   }
 }
 function scheduleTelemetrySave(immediate = false) {
@@ -227,6 +381,8 @@ async function recordTelemetryPing(body = {}) {
     if (!dev) {
       dev = { firstSeen: now, lastSeen: now, visits: 0, platform, browser, source, installed: false, installedAt: null, notif, accountId };
       st.devices[deviceId] = dev;
+      if (!st.firstVisitAt || now < st.firstVisitAt) st.firstVisitAt = now;
+      st.totals.uniqueVisitors = Math.max(st.totals.uniqueVisitors || 0, Object.keys(st.devices).length);
       urgentSave = true;
     }
     dev.lastSeen = now;
@@ -240,7 +396,10 @@ async function recordTelemetryPing(body = {}) {
       st.totals.visits++;
       d.visits++;
     }
-    if (d.visitorIds.length < 10000 && !d.visitorIds.includes(deviceId)) d.visitorIds.push(deviceId);
+    if (d.visitorIds.length < 10000 && !d.visitorIds.includes(deviceId)) {
+      d.visitorIds.push(deviceId);
+      d.uniqueCount = Math.max(d.uniqueCount || 0, d.visitorIds.length);
+    }
     if ((event === 'install' || standalone) && !dev.installed) {
       dev.installed = true;
       dev.installedAt = now;
@@ -257,6 +416,9 @@ function resetTelemetryForTests() {
   liveSessions.clear();
   telState = freshTelemetry();
   telLoaded = true;
+  telLoadPromise = null;
+  telCloudReadFailed = false;
+  telFlushing = false;
   clearTimeout(telSaveTimer); telSaveTimer = null;
 }
 async function upstashCmd(args) {
@@ -271,7 +433,14 @@ async function upstashCmd(args) {
     if (!r.ok) throw new Error(`Upstash HTTP ${r.status}`);
     const d = await r.json();
     if (d.error) throw new Error(d.error);
+    storageHealth.verified = true;
+    storageHealth.lastOkAt = Date.now();
+    storageHealth.lastError = null;
     return d.result;
+  } catch (e) {
+    storageHealth.verified = false;
+    storageHealth.lastError = e.message;
+    throw e;
   } finally { clearTimeout(to); }
 }
 async function supaReq(ep, opts = {}) {
@@ -288,9 +457,16 @@ async function supaReq(ep, opts = {}) {
       },
     });
     if (!r.ok) throw new Error(`Supabase HTTP ${r.status}`);
+    storageHealth.verified = true;
+    storageHealth.lastOkAt = Date.now();
+    storageHealth.lastError = null;
     if (r.status === 204) return null;
     const txt = await r.text();
     return txt ? JSON.parse(txt) : null;
+  } catch (e) {
+    storageHealth.verified = false;
+    storageHealth.lastError = e.message;
+    throw e;
   } finally { clearTimeout(to); }
 }
 
@@ -401,6 +577,7 @@ function summarizeAccount(id, raw, sizeBytes = 0, fallbackTime = Date.now()) {
 }
 async function listAccounts() {
   const byId = new Map();
+  let unreadable = 0;
   if (STORAGE_MODE === 'upstash') {
     try {
       const all = await upstashCmd(['HGETALL', UPSTASH_HASH]);
@@ -408,11 +585,13 @@ async function listAccounts() {
         for (let i = 0; i < all.length; i += 2) {
           const id = all[i], sealed = all[i + 1], raw = unseal(sealed);
           if (raw) byId.set(id, summarizeAccount(id, raw, Buffer.byteLength(String(sealed), 'utf8')));
+          else unreadable++;
         }
       } else if (all && typeof all === 'object') {
         for (const [id, sealed] of Object.entries(all)) {
           const raw = unseal(sealed);
           if (raw) byId.set(id, summarizeAccount(id, raw, Buffer.byteLength(String(sealed), 'utf8')));
+          else unreadable++;
         }
       }
     } catch (e) { console.error('Upstash list failed:', e.message); }
@@ -423,9 +602,11 @@ async function listAccounts() {
         if (!/^[a-f0-9]{16,64}$/i.test(String(r.id || ''))) continue;
         const raw = unseal(r.payload);
         if (raw) byId.set(r.id, summarizeAccount(r.id, raw, Buffer.byteLength(String(r.payload), 'utf8')));
+        else unreadable++;
       }
     } catch (e) { console.error('Supabase list failed:', e.message); }
   }
+  storageHealth.unreadableAccounts = unreadable;
   fs.mkdirSync(DATA_DIR, { recursive: true });
   for (const f of fs.readdirSync(DATA_DIR).filter(x => x.endsWith('.enc'))) {
     const id = f.slice(0, -4);
@@ -505,30 +686,59 @@ async function listAccounts() {
     if (d.notif) notifDevices++;
   }
 
-  // Last 14 days time-series (in Frisco ISD Central Time)
-  const history = [];
-  for (let i = 13; i >= 0; i--) {
-    const dk = dayKeyCT(now - i * day);
+  // Determine true Day-1 launch timestamp across first visitor, first device, earliest daily bucket, and earliest user signup
+  const dayKeys = Object.keys(st.daily || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  const tsCandidates = [
+    st.firstVisitAt,
+    ...devices.map(d => d.firstSeen),
+    ...users.map(u => u.createdAt),
+    dayKeys.length ? Date.parse(`${dayKeys[0]}T12:00:00Z`) : null,
+  ].filter(v => typeof v === 'number' && v > 0 && !isNaN(v));
+  const firstSeenAt = tsCandidates.length ? Math.min(...tsCandidates) : (st.createdAt || now);
+  if (!st.firstVisitAt || firstSeenAt < st.firstVisitAt) st.firstVisitAt = firstSeenAt;
+
+  // Build Day-1 -> Today complete daily history (Central Time), backfilling any account signup dates
+  const signupsByDay = {};
+  for (const u of users) {
+    if (!u.createdAt) continue;
+    const dk = dayKeyCT(u.createdAt);
+    signupsByDay[dk] = (signupsByDay[dk] || 0) + 1;
+  }
+  const makeDayRow = dk => {
     const b = st.daily[dk] || {};
-    const acctSignups = users.filter(u => u.createdAt && dayKeyCT(u.createdAt) === dk).length;
-    history.push({
+    const uniq = Math.max(b.uniqueCount || 0, Array.isArray(b.visitorIds) ? b.visitorIds.length : 0);
+    const acctSignups = signupsByDay[dk] || 0;
+    const signups = Math.max(b.signups || 0, acctSignups);
+    return {
       date: dk,
-      visitors: Array.isArray(b.visitorIds) ? b.visitorIds.length : 0,
-      visits: b.visits || 0,
-      signups: Math.max(b.signups || 0, acctSignups),
+      visitors: Math.max(uniq, signups),
+      visits: Math.max(b.visits || 0, uniq, signups),
+      signups,
       installs: b.installs || 0,
       packs: b.packs || 0,
       peakConcurrent: b.peakConcurrent || 0,
-    });
-  }
+    };
+  };
+  const firstDayKey = dayKeyCT(firstSeenAt);
+  const daysSinceLaunch = Math.max(1, Math.min(400, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${firstDayKey}T12:00:00Z`)) / day) + 1));
+  const historyAll = [];
+  for (let i = daysSinceLaunch - 1; i >= 0; i--) historyAll.push(makeDayRow(dayKeyCT(now - i * day)));
+  const history30 = [];
+  for (let i = 29; i >= 0; i--) history30.push(makeDayRow(dayKeyCT(now - i * day)));
+  const history = history30.slice(-14);
+
   const todayBucket = history[history.length - 1] || { visitors: 0, visits: 0, signups: 0, installs: 0, peakConcurrent: 0 };
   const signups7d = history.slice(-7).reduce((a, x) => a + x.signups, 0);
   const installs7d = history.slice(-7).reduce((a, x) => a + x.installs, 0);
+  const uniqueVisitors = Math.max(devices.length, st.totals?.uniqueVisitors || 0, users.length);
+  const totalInstalls = Math.max(installedDevs.length, st.totals?.installs || 0);
+  const totalVisits = Math.max(st.totals?.visits || 0, uniqueVisitors);
 
   return {
     users,
     stats: {
       totalUsers: users.length,
+      allTimeSignups: Math.max(users.length, st.totals?.signups || 0),
       signupsToday: todayBucket.signups,
       signups7d,
       active24h: users.filter(u => now - (u.updatedAt || 0) < day).length,
@@ -550,14 +760,16 @@ async function listAccounts() {
       sessions: liveList,
     },
     analytics: {
-      uniqueVisitors: devices.length,
+      firstSeenAt,
+      daysLive: daysSinceLaunch,
+      uniqueVisitors,
       visitorsToday: todayBucket.visitors,
       visitsToday: todayBucket.visits,
-      totalVisits: st.totals?.visits || 0,
-      totalInstalls: Math.max(installedDevs.length, st.totals?.installs || 0),
+      totalVisits,
+      totalInstalls,
       installsToday: todayBucket.installs,
       installs7d,
-      installRate: devices.length ? Math.round((installedDevs.length / devices.length) * 100) : 0,
+      installRate: uniqueVisitors ? Math.min(100, Math.round((totalInstalls / uniqueVisitors) * 100)) : 0,
       usersWithApp: users.filter(u => u.installedApp).length,
       notifDevices,
       totalSyncs: st.totals?.syncs || 0,
@@ -565,10 +777,15 @@ async function listAccounts() {
       installPlatforms,
       sources,
       history,
+      history30,
+      historyAll,
     },
     storage: {
       mode: STORAGE_MODE,
       permanent: STORAGE_MODE !== 'local',
+      verified: STORAGE_MODE === 'local' ? true : storageHealth.verified,
+      error: storageHealth.lastError,
+      unreadableAccounts: unreadable,
       dir: STORAGE_MODE === 'upstash' ? 'Upstash Redis Cloud (Encrypted)' : STORAGE_MODE === 'supabase' ? 'Supabase Postgres Cloud (Encrypted)' : DATA_DIR,
       isRender: !!process.env.RENDER,
     },
@@ -1988,14 +2205,45 @@ const server = http.createServer(async (req, res) => {
         if (!ADMIN_KEY) return json(res, 503, { error: 'ADMIN_KEY is not configured on this server. Set ADMIN_KEY in Render → Environment (or locally before starting server.js) to unlock the User Database.' });
         const { key } = await readBody(req, 2000);
         if (!key || !safeEqual(String(key).trim(), ADMIN_KEY.trim())) return json(res, 401, { error: 'Invalid admin key.' });
-        const adminToken = seal({ admin: true, exp: Date.now() + 12 * 3600000 });
-        return json(res, 200, { adminToken, expiresAt: Date.now() + 12 * 3600000 });
+        const exp = Date.now() + 14 * 864e5;
+        const adminToken = seal({ admin: true, exp });
+        return json(res, 200, { adminToken, expiresAt: exp });
       }
       if (url.pathname === '/api/admin/users') {
         const { adminToken } = await readBody(req, 4000);
         const tok = unseal(adminToken);
         if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired. Sign in again.' });
         return json(res, 200, await listAccounts());
+      }
+      if (url.pathname === '/api/admin/restore') {
+        const { adminToken, snapshot } = await readBody(req, 5 * 1024 * 1024);
+        const tok = unseal(adminToken);
+        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired. Sign in again.' });
+        if (!snapshot || typeof snapshot !== 'object') return json(res, 400, { error: 'Invalid snapshot JSON.' });
+        const st = await ensureTelemetryLoaded();
+        const inc = freshTelemetry();
+        const an = snapshot.analytics || {};
+        inc.firstVisitAt = an.firstSeenAt || null;
+        inc.peakConcurrentAllTime = snapshot.live?.peakAllTime || 0;
+        inc.totals = {
+          visits: an.totalVisits || 0,
+          uniqueVisitors: an.uniqueVisitors || 0,
+          installs: an.totalInstalls || 0,
+          signups: Math.max(snapshot.stats?.allTimeSignups || 0, snapshot.stats?.totalUsers || 0),
+          syncs: an.totalSyncs || 0,
+          packs: snapshot.stats?.totalPacks || 0,
+        };
+        for (const row of (an.historyAll || an.history30 || an.history || [])) {
+          if (!row?.date || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) continue;
+          inc.daily[row.date] = {
+            visits: row.visits || 0, uniqueCount: row.visitors || 0,
+            signups: row.signups || 0, installs: row.installs || 0,
+            packs: row.packs || 0, peakConcurrent: row.peakConcurrent || 0,
+          };
+        }
+        telState = mergeTelemetry(st, inc);
+        await flushTelemetry();
+        return json(res, 200, { ok: true, mergedDays: Object.keys(inc.daily).length });
       }
       if (url.pathname === '/api/admin/user/delete') {
         const { adminToken, id } = await readBody(req, 4000);
@@ -2030,5 +2278,18 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-if (require.main === module) server.listen(PORT, () => console.log(`\n  DeetWiz running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}   DB: ${STORAGE_MODE}\n`));
-module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, safeEqual, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, MIME };
+if (require.main === module) {
+  server.listen(PORT, () => {
+    console.log(`\n  DeetWiz running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}   DB: ${STORAGE_MODE}\n`);
+    // Warm up Day-1 telemetry from permanent cloud storage on startup so live counters are ready immediately
+    ensureTelemetryLoaded().catch(() => {});
+  });
+  const gracefulShutdown = async sig => {
+    try { await flushTelemetry(); } catch { }
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  };
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+}
+module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, MIME };

@@ -146,10 +146,18 @@ Views.grades = {
     const have = k => s.classes.some(c => Book.quarterGrade(c, k) != null);
     const hasAnySim = App.hasAnyWhatIf();
     const avgs = s.classes.filter(c => !c.isWaiver).map(c => Book.quarterGrade(c, q, App.getWhatIf(this.key(c, q)))).filter(v => v != null);
+    const overallAvg = avgs.length ? U.sum(avgs) / avgs.length : null;
+    const aCount = avgs.filter(v => v >= 90).length;
     return `
-    <div class="toolbar">
-      <div class="segmented" role="tablist">${Book.QUARTERS.map(x => `<button role="tab" data-a="q" data-q="${x.key}" class="${x.key === q ? 'active' : ''}" ${have(x.key) || x.key === cq ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
-      <div class="muted small">Average <b class="${U.gradeClass(avgs.length ? U.sum(avgs) / avgs.length : null)}">${avgs.length ? U.fix(U.sum(avgs) / avgs.length, 2) : '—'}</b></div>
+    <div class="card grades-hero hero-magic">
+      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
+      <div class="grades-hero-left">
+        <p class="eyebrow wiz-eyebrow" style="margin-bottom:0"><span class="wiz-glyph" aria-hidden="true">✦</span> ${q.toUpperCase()} GRADEBOOK${avgs.length ? ` · ${aCount}/${avgs.length} A’S` : ''}</p>
+        <div class="segmented" role="tablist">${Book.QUARTERS.map(x => `<button role="tab" data-a="q" data-q="${x.key}" class="${x.key === q ? 'active' : ''}" ${have(x.key) || x.key === cq ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
+      </div>
+      <div class="grades-hero-stats">
+        <div class="grades-hero-stat"><small>Quarter Avg</small><span class="g-bubble lg ${U.gradeClass(overallAvg)}">${overallAvg != null ? U.fix(overallAvg, 1) : '—'}</span></div>
+      </div>
     </div>
     ${hasAnySim ? `<div class="whatif-gpa-banner">
       <div class="grow"><b>What-If Mode Active</b><small class="muted block">Simulated scores are also reflected in your What-If GPA.</small></div>
@@ -212,7 +220,8 @@ Views.grades = {
 
     return `
     <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} Grades</a><div class="btn-row">${c.teacherEmail ? `<a class="text-link" href="mailto:${U.esc(c.teacherEmail)}">${Ico.mail()} Email</a>` : ''}${c.canvasUrl ? `<a class="text-link" href="${U.esc(c.canvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}</div></div>
-    <div class="card class-banner">
+    <div class="card class-banner hero-magic">
+      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="grow">
         <div class="row gap wrap-row">${tierTag(c.tier, c.dual, c.isWaiver)}${c.code ? `<span class="tag">${U.esc(c.code)}</span>` : ''}${c.credits >= 1 ? '<span class="tag">2-Credit</span>' : ''}${c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : ''}${c.ipr?.mark != null ? `<span class="tag">IPR ${c.ipr.mark}</span>` : ''}${hasOv ? '<span class="tag tag-warn">What-If</span>' : ''}</div>
         <h2>${U.esc(cname)}</h2>

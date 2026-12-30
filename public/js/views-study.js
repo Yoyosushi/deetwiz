@@ -294,7 +294,7 @@ Views.study = {
     const s = Store.s, due = SRS.dueCount(), fresh = SRS.newCount();
     const recent = [...s.packs].sort((a, b) => (b.lastStudied || b.created) - (a.lastStudied || a.created)).slice(0, 4);
     return `
-    ${due || fresh ? `<a class="card review-bar" href="#/study/smart/all"><div class="grow"><b class="block">${due ? `${due} card${due > 1 ? 's' : ''} ready for review` : `${fresh} new card${fresh > 1 ? 's' : ''} to learn`}</b><small class="muted block">Smart Study across all subjects</small></div><span class="btn btn-primary btn-sm">Start</span></a>` : ''}
+    ${due || fresh ? `<a class="card review-bar hero-magic" href="#/study/smart/all"><div class="grow"><b class="block">${due ? `${due} card${due > 1 ? 's' : ''} ready for review` : `${fresh} new card${fresh > 1 ? 's' : ''} to learn`}</b><small class="muted block">Smart Study across all subjects</small></div><span class="btn btn-primary btn-sm">Start</span></a>` : ''}
     ${Creator.html()}
     <div class="section-hdr"><h3>Subjects</h3><button class="text-link" data-a="newFolder">New Folder</button></div>
     <div class="folder-grid">${s.folders.map(f => { const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f).map(U.cleanClassName); return `
@@ -311,7 +311,8 @@ Views.study = {
     const f = folderById(id); if (!f) return UI.empty('', 'Folder not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
     const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f).map(U.cleanClassName);
     return `<a class="back-link" href="#/study">${Ico.back()} Study</a>
-    <div class="card folder-banner">
+    <div class="card folder-banner hero-magic">
+      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="grow"><h2>${U.esc(f.name)}</h2><p class="muted small">${cls.length ? U.esc(cls.join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards</p></div>
       <div class="btn-row">${st.due || st.new ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">Smart Study</a>` : ''}<button class="btn btn-secondary btn-sm" data-a="renameFolder" data-id="${f.id}">Rename</button><button class="btn btn-danger btn-sm" data-a="delFolder" data-id="${f.id}">Delete</button></div>
     </div>
@@ -322,7 +323,8 @@ Views.study = {
     const p = packById(id); if (!p) return UI.empty('', 'Pack not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
     const f = folderById(p.folderId), st = SRS.stats(p.cards);
     return `<a class="back-link" href="#/study/folder/${p.folderId}">${Ico.back()} ${f ? U.esc(f.name) : 'Study'}</a>
-    <div class="card pack-banner">
+    <div class="card pack-banner hero-magic">
+      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
       ${UI.ring(st.pct, 96, 8, 'var(--blue)', `<b>${st.pct}%</b><small>Mastery</small>`)}
       <div class="grow">
         <input class="title-in" value="${U.esc(p.title)}" data-a="rename" aria-label="Pack name"/>
@@ -662,7 +664,8 @@ Views.calendar = {
     const cleared = Math.max(0, totalAbs - unrep.length);
 
     return `
-    <div class="card att-strip">
+    <div class="card att-strip hero-magic">
+      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="att-stat"><b>${totalAbs}</b><small>Absences</small></div>
       <div class="att-stat"><b class="${unrep.length ? 'danger' : 'good'}">${unrep.length}</b><small>Unreported</small></div>
       <div class="att-stat"><b class="good">${cleared}</b><small>Excused / Reported</small></div>

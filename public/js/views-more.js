@@ -188,9 +188,14 @@ Views.account = {
     const s = Store.s, cv = s.canvas || {}, accts = Store.listAccounts(), activeId = s.auth.accountId;
     const app = s.profile.appearance || 'auto', nPerm = Notif.permission();
     return `
-    <div class="card acct-hero">
-      <div class="avatar-lg">${U.esc(U.initials(s.profile.name || s.profile.firstName || 'DW'))}</div>
+    <div class="card acct-hero hero-magic">
+      <div class="wiz-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
+      <div class="avatar-stage">
+        <div class="avatar-halo" aria-hidden="true"></div>
+        <div class="avatar-lg">${U.esc(U.initials(s.profile.name || s.profile.firstName || 'DW'))}</div>
+      </div>
       <div class="grow">
+        <p class="eyebrow wiz-eyebrow" style="margin-bottom:4px"><span class="wiz-glyph" aria-hidden="true">✦</span> DEETWIZ STUDENT ACCOUNT</p>
         <h2>${U.esc(s.profile.name || 'Student')}</h2>
         <p class="muted">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''}</p>
         <small class="muted">Student ID ${U.esc(s.auth.user || '—')}${s.profile.homeroom && !/^homeroom:?$/i.test(s.profile.homeroom.trim()) ? ` · Homeroom ${U.esc(s.profile.homeroom)}` : ''}${s.profile.locker && !/^locker:?$/i.test(s.profile.locker.trim()) ? ` · Locker ${U.esc(s.profile.locker)}` : ''}</small>
