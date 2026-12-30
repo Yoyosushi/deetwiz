@@ -1,6 +1,7 @@
 /* =========================================================================
-   DeetWiz v3 — app shell: Apple navigation, DeetWiz Cloud Accounts via HAC,
-   Canvas integration, auto-computed graduation/EOCs
+   DeetWiz v5 — Apple Shell: 6-Tab Mobile Bar (incl. Service), Multi-User
+   Account Switcher, In-App + Mobile OS Notification Center, Spotlight (⌘K),
+   Pull-to-Sync, Auto-Connect HAC/Canvas, One-Time Grade Deltas
    ========================================================================= */
 window.Views = window.Views || {};
 
@@ -11,22 +12,20 @@ window.App = (() => {
     { id: 'gpa', icon: 'gpa', label: 'GPA' },
     { id: 'study', icon: 'study', label: 'Study' },
     { id: 'calendar', icon: 'calendar', label: 'Calendar' },
-  ];
-  const EXTRA = [
     { id: 'service', icon: 'service', label: 'Service' },
   ];
-  const ALL = [...TABS, ...EXTRA, { id: 'account', icon: 'home', label: 'Account' }];
+  const ALL = [...TABS, { id: 'account', icon: 'home', label: 'Account' }];
   const ALIAS = { planner: 'calendar', grad: 'gpa', college: 'gpa', resources: 'gpa', roadmap: 'gpa', me: 'account', focus: 'study' };
 
   const SUBJECT_META = {
-    science: { name: 'Science', color: '#10b981' }, math: { name: 'Math', color: '#7c5cff' },
-    english: { name: 'English', color: '#f59e0b' }, social: { name: 'Social Studies', color: '#f43f5e' },
-    lote: { name: 'World Language', color: '#a855f7' }, tech: { name: 'Computer Science', color: '#0ea5e9' },
-    finearts: { name: 'Fine Arts', color: '#ec4899' }, other: { name: 'Other', color: '#8e8e93' },
+    science: { name: 'Science', color: '#34c759' }, math: { name: 'Math', color: '#007aff' },
+    english: { name: 'English', color: '#ff9500' }, social: { name: 'Social Studies', color: '#ff3b30' },
+    lote: { name: 'World Language', color: '#af52de' }, tech: { name: 'Computer Science', color: '#5ac8fa' },
+    finearts: { name: 'Fine Arts', color: '#ff2d55' }, other: { name: 'Other', color: '#8e8e93' },
   };
   const folderKey = subject => SUBJECT_META[subject] ? subject : 'other';
-  const COLORS = ['#7c5cff', '#10b981', '#0ea5e9', '#f59e0b', '#f43f5e', '#a855f7', '#6366f1', '#14b8a6'];
-  let current = 'home', prevView = null, params = [], lastKey = '';
+  const COLORS = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#5856d6', '#8e8e93'];
+  let current = 'home', params = [], lastKey = '', prevView = null;
   let deferredInstall = null;
 
   const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -64,47 +63,47 @@ window.App = (() => {
   }
   function refresh() {
     const view = document.getElementById('view');
-    const y = scrollY;
-    const prevH = view ? view.offsetHeight : 0;
+    const y = scrollY, prevH = view ? view.offsetHeight : 0;
     if (view && prevH) view.style.minHeight = prevH + 'px';
     render(false);
     scrollTo({ top: y, behavior: 'instant' });
-    requestAnimationFrame(() => {
-      scrollTo({ top: y, behavior: 'instant' });
-      if (view) view.style.minHeight = '';
-    });
+    requestAnimationFrame(() => { scrollTo({ top: y, behavior: 'instant' }); if (view) view.style.minHeight = ''; });
   }
 
   function updateChrome() {
     const s = Store.s, initial = (s.profile.firstName || '?')[0].toUpperCase();
-    document.getElementById('streakBtn').innerHTML = `${Ico.flame()}<span>${s.game.streak}</span>`;
+    const accts = Store.listAccounts();
     document.getElementById('acctBtn').textContent = initial;
-    document.getElementById('sidebarAcct').innerHTML = `<span class="avatar-sm">${U.esc(initial)}</span><div class="grow"><b class="ellipsis block">${U.esc(s.profile.name || 'Account')}</b><small class="muted block">${U.esc(s.profile.schoolName || 'Frisco ISD')}</small></div>${Ico.chev()}`;
+    document.getElementById('sidebarAcct').innerHTML = `<span class="avatar-sm">${U.esc(initial)}</span><div class="grow"><b class="ellipsis block">${U.esc(s.profile.name || 'Account')}</b><small class="muted block">${accts.length > 1 ? `${accts.length} accounts · Switch` : U.esc(s.profile.schoolName || 'Frisco ISD')}</small></div>${Ico.chev()}`;
     const dark = isDark();
     document.getElementById('themeBtn').innerHTML = dark ? Ico.sun() : Ico.moon();
+    document.getElementById('searchBtn').innerHTML = Ico.search();
+    const unread = Notif.unreadCount();
+    document.getElementById('notifBtn').innerHTML = `${Ico.bell()}${unread ? `<span class="badge-dot">${unread > 9 ? '9+' : unread}</span>` : ''}`;
     const due = SRS.dueCount();
     document.querySelectorAll('[data-route="study"] .badge-dot').forEach(b => { b.textContent = due; b.hidden = !due; });
+    const unrep = Notif.unreportedAbsences().length;
+    document.querySelectorAll('[data-route="calendar"] .badge-dot').forEach(b => { b.textContent = unrep; b.hidden = !unrep; });
     const sb = document.getElementById('syncBtn');
     sb.innerHTML = `<span class="${syncing ? 'spin' : ''}">${Ico.sync()}</span><span class="hide-sm">${syncing ? 'Syncing' : s.auth.lastSync ? U.ago(s.auth.lastSync) : 'Sync'}</span>`;
     sb.classList.toggle('busy', syncing);
   }
   function buildNav() {
-    const item = r => `<a href="#/${r.id}" data-route="${r.id}">${Ico[r.icon]()}<span>${r.label}</span>${r.id === 'study' ? '<span class="badge-dot" hidden></span>' : ''}</a>`;
-    document.getElementById('nav').innerHTML = TABS.map(item).join('') + '<div class="nav-div"></div>' + EXTRA.map(item).join('');
-    document.getElementById('tabbar').innerHTML = TABS.map(r => `<a href="#/${r.id}" data-route="${r.id}"><span class="tb-ico">${Ico[r.icon]()}${r.id === 'study' ? '<span class="badge-dot" hidden></span>' : ''}</span><small>${r.label}</small></a>`).join('');
+    const badge = id => (id === 'study' || id === 'calendar') ? '<span class="badge-dot" hidden></span>' : '';
+    const item = r => `<a href="#/${r.id}" data-route="${r.id}">${Ico[r.icon]()}<span>${r.label}</span>${badge(r.id)}</a>`;
+    document.getElementById('nav').innerHTML = TABS.map(item).join('');
+    document.getElementById('tabbar').innerHTML = TABS.map(r => `<a href="#/${r.id}" data-route="${r.id}"><span class="tb-ico">${Ico[r.icon]()}${badge(r.id)}</span><small>${r.label}</small></a>`).join('');
   }
-  function isDark() {
-    return document.documentElement.dataset.theme === 'dark';
-  }
+  function isDark() { return document.documentElement.dataset.theme === 'dark'; }
   function applyTheme() {
     const a = Store.s.profile.appearance || 'auto';
     const dark = a === 'dark' || (a === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const col = dark ? '#000000' : '#f5f5f7';
-    document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = col; });
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
   }
 
-  /* ---------------- Merge HAC + Canvas data into DeetWiz Account ---------------- */
+  /* ---------------- Merge HAC + Canvas Data & Track One-Time Deltas ---------------- */
   const codeOf = x => String(x || '').split(/\s/)[0].toUpperCase();
   function applySyncedData(hac, canvas) {
     const s = Store.s, notes = [];
@@ -115,35 +114,63 @@ window.App = (() => {
         const endYear = Number(U.schoolYear().split('-')[1]);
         s.profile.gradYear = endYear + (12 - Math.min(12, Math.max(6, hac.student.grade)));
       }
-      if (hac.student?.building) { s.profile.schoolName = hac.student.building; const sc = FISD.SCHOOLS.find(x => U.normalize(hac.student.building).includes(U.normalize(x.name.replace(' High School', '')))); if (sc) s.profile.school = sc.code; }
-      if (hac.student?.counselor) s.profile.counselor = hac.student.counselor;
+      if (hac.student?.building) {
+        s.profile.schoolName = hac.student.building;
+        const sc = FISD.schoolByName(hac.student.building);
+        if (sc) s.profile.school = sc.code;
+      }
       s.hac.currentQuarter = hac.currentQuarter || s.hac.currentQuarter;
       s.hac.gpa = hac.transcript?.gpa || s.hac.gpa || {};
       s.hac.eocs = hac.testScores?.eocs || s.hac.eocs || {};
       s.hac.testScores = hac.testScores?.scores || s.hac.testScores || [];
-      s.hac.attendance = hac.attendance || s.hac.attendance || { absences: 0, tardies: 0 };
+      if (hac.attendance) {
+        s.hac.attendance = {
+          absences: hac.attendance.absences || 0,
+          excused: hac.attendance.excused || 0,
+          unexcused: hac.attendance.unexcused || 0,
+          tardies: hac.attendance.tardies || 0,
+          records: Array.isArray(hac.attendance.records) ? hac.attendance.records : [],
+        };
+      }
       s.hac.fetchedAt = hac.fetchedAt;
 
       const seen = new Set(), byKey = new Map(s.classes.map(c => [c.key, c]));
       for (const [q, list] of Object.entries(hac.quarters || {})) for (const hc of list) {
         const key = (hc.code || U.normalize(hc.title)).toUpperCase(); seen.add(key);
         let c = byKey.get(key);
-        const cleanName = U.cleanClassName(U.titleCase(hc.title));
+        const isBrandNewClass = !c;
         if (!c) {
-          const g = FISD.guessCourse(cleanName);
-          c = { id: U.uid(), key, code: hc.code, name: cleanName, tier: g.tier, dual: g.dual, subject: g.subject, credits: g.credits || 0.5, color: COLORS[s.classes.length % COLORS.length], q: {}, rc: {}, delta: {}, deltaAt: {}, goal: null, upcoming: [] };
+          const name = U.cleanClassName(U.titleCase(hc.title)), g = FISD.guessCourse(name);
+          c = { id: U.uid(), key, code: hc.code, name, tier: g.tier, dual: g.dual, subject: g.subject, credits: g.credits || 0.5, color: COLORS[s.classes.length % COLORS.length], q: {}, rc: {}, unseenDelta: {}, upcoming: [] };
           s.classes.push(c); byKey.set(key, c);
         } else {
-          c.name = U.cleanClassName(c.name || cleanName);
+          c.name = U.cleanClassName(c.name);
         }
+        const hadPrior = !isBrandNewClass && !!c.q?.[q];
+        const prevAvg = hadPrior ? Book.quarterGrade(c, q) : null;
         c.rawTitle = hc.title;
-        const prev = Book.quarterGrade(c, q);
         c.q[q] = { avg: hc.average, assignments: hc.assignments, categories: hc.categories };
-        const next = Book.quarterGrade(c, q);
-        if (prev != null && next != null && Math.abs(next - prev) >= 0.05) {
-          c.delta ||= {}; c.deltaAt ||= {};
-          c.delta[q] = U.round(next - prev, 1);
-          c.deltaAt[q] = Date.now();
+        const nextAvg = Book.quarterGrade(c, q);
+        c.unseenDelta ||= {};
+        if (hadPrior && prevAvg != null && nextAvg != null && Math.abs(nextAvg - prevAvg) >= 0.05) {
+          const diff = U.round(nextAvg - prevAvg, 1);
+          c.unseenDelta[q] = { delta: diff, label: 'New grade', at: Date.now(), seen: false, sessionId: null };
+          const sign = diff > 0 ? '+' : '';
+          Notif.push({
+            key: `grade:${c.key}:${q}:${nextAvg}`,
+            kind: diff > 0 ? 'grade-up' : 'grade-down',
+            title: `${c.name} (${sign}${U.fix(diff, 1)})`,
+            body: `${q.toUpperCase()} average moved to ${U.fix(nextAvg, 1)}.`,
+            route: `#/grades/${c.id}/${q}`,
+            os: true,
+          });
+          notes.push(`${c.name}: ${sign}${U.fix(diff, 1)} → ${U.fix(nextAvg, 1)}`);
+        } else if (!hadPrior && !c.unseenDelta[q]) {
+          // First time ever seeing this class/quarter: seed one-time delta from newest graded assignment impact
+          const imp = Book.latestImpact(c, q);
+          if (imp && Math.abs(imp.delta) >= 0.05) {
+            c.unseenDelta[q] = { delta: imp.delta, label: imp.name, at: Date.now(), seen: false, sessionId: null };
+          }
         }
       }
       if (seen.size) s.classes = s.classes.filter(c => seen.has(c.key));
@@ -154,15 +181,10 @@ window.App = (() => {
       const cq = hac.currentQuarter || Book.currentQuarter(), soon = U.dateKey(new Date(Date.now() - 14 * 864e5));
       for (const c of s.classes) {
         c.upcoming ||= [];
-        const graded = (c.q[cq]?.assignments || []).filter(a => a.score != null);
-        for (const u of c.upcoming.filter(u => !u.done)) {
-          const hit = graded.find(a => U.similarity(a.name, u.name) >= 0.7);
-          if (hit) { u.done = true; u.result = hit.score / hit.total * 100; notes.push(`${c.name}: “${hit.name}” graded (${U.fix(u.result, 0)}%)`); }
-        }
         for (const a of (c.q[cq]?.assignments || []).filter(a => a.score == null && !a.status && (!a.date || a.date >= soon))) {
           if (!c.upcoming.some(u => U.similarity(u.name, a.name) >= 0.8)) c.upcoming.push({ id: U.uid(), name: a.name, category: a.category, total: a.total || 100, date: a.date, source: 'hac' });
         }
-        c.upcoming = c.upcoming.filter(u => !u.done || (u.resolvedAt ||= Date.now()) > Date.now() - 30 * 864e5);
+        c.upcoming = c.upcoming.filter(u => !u.done);
       }
 
       if (hac.transcript?.years?.length) {
@@ -186,7 +208,6 @@ window.App = (() => {
         courses: canvas.courses || [], items: canvas.items || [], announcements: canvas.announcements || [], missing: canvas.missing || [],
         fetchedAt: canvas.fetchedAt || null,
       };
-      // Match Canvas courses & upcoming assignments into HAC classes automatically!
       for (const c of s.classes) {
         const match = (s.canvas.courses || []).find(cv => (c.code && cv.code && codeOf(cv.code) === codeOf(c.code)) || U.similarity(c.name, cv.name) >= 0.65);
         if (match) {
@@ -194,8 +215,7 @@ window.App = (() => {
           const today = U.dateKey();
           for (const it of (s.canvas.items || []).filter(i => i.courseId === match.id && !i.submitted && i.due && i.due >= today)) {
             if (!c.upcoming.some(u => U.similarity(u.name, it.title) >= 0.78)) {
-              const cats = Book.qData(c, Book.currentQuarter())?.categories || [];
-              c.upcoming.push({ id: U.uid(), name: it.title, category: /test|exam|quiz|essay|project/i.test(it.title) ? Book.mainCategory(cats) : (cats[1]?.name || Book.mainCategory(cats)), total: it.points || 100, date: it.due, source: 'canvas', url: it.url });
+              c.upcoming.push({ id: U.uid(), name: it.title, category: 'Canvas', total: it.points || 100, date: it.due, source: 'canvas', url: it.url });
             }
           }
         }
@@ -205,6 +225,8 @@ window.App = (() => {
     for (const c of s.classes) ensureFolder(folderKey(c.subject));
     ensureFolder('other');
     s.auth.lastSync = Date.now();
+    s.profile.onboarded = true;
+    Notif.evaluate();
     Store.saveNow();
     return notes;
   }
@@ -215,7 +237,7 @@ window.App = (() => {
   }
   const folderClasses = f => Store.s.classes.filter(c => folderKey(c.subject) === f.key).map(c => c.name);
 
-  /* ---------------- Auth & Cloud Sync API ---------------- */
+  /* ---------------- Auth, Multi-User Switching & Sync API ---------------- */
   let syncing = false;
   async function api(path, body, { signal } = {}) {
     let res;
@@ -230,7 +252,7 @@ window.App = (() => {
   }
   async function signIn(username, password) {
     const r = await api('/api/auth/login', { username, password });
-    Store.s.auth.token = r.token; Store.s.auth.accountId = r.accountId; Store.s.auth.user = username;
+    Store.startFreshForAccount(r.accountId, username, r.token);
     if (r.account) { Store.hydrateFromCloud(r.account); applyTheme(); }
     const notes = applySyncedData(r.data, r.canvas);
     return { isNew: r.isNew, restored: !!r.account, canvasConnected: !!r.canvas?.connected, notes };
@@ -241,13 +263,61 @@ window.App = (() => {
     try {
       const r = await api('/api/sync', { token: Store.s.auth.token });
       const notes = applySyncedData(r.data, r.canvas);
-      notes.forEach(n => UI.toast(U.esc(n), 'success', 4500));
-      if (!quiet) { SFX.good(); UI.toast(r.canvas?.connected ? 'Synced HAC, Canvas & DeetWiz Cloud.' : 'Synced HAC & DeetWiz Cloud.', 'success'); }
+      notes.forEach(n => UI.toast(U.esc(n), 'success', 4000));
+      if (!quiet) { SFX.good(); UI.toast(r.canvas?.connected ? 'Synced HAC, Canvas & Cloud.' : 'Synced HAC & Cloud.', 'success'); }
       syncing = false; refresh();
     } catch (e) {
       syncing = false; updateChrome();
       if (e.relogin) reloginModal(e.message); else if (!quiet) UI.toast(U.esc(e.message), 'error', 4500);
     }
+  }
+  function switchUser(accountId) {
+    if (accountId === Store.s.auth.accountId) { UI.close(); return; }
+    if (!Store.switchAccount(accountId)) return;
+    applyTheme(); UI.close(); SFX.good();
+    UI.toast(`Switched to ${U.esc(Store.s.profile.firstName || Store.s.auth.user)}.`, 'success');
+    location.hash = '#/home'; route();
+    setTimeout(() => sync({ quiet: true }), 400);
+  }
+  function addAccountModal() {
+    const m = UI.modal(`<h2>Add Student Account</h2>
+      <p class="muted small">Sign in with another Frisco ISD HAC account to switch between students anytime.</p>
+      <form id="addAcctF">
+        <div class="inset-fields" style="margin:12px 0">
+          <input name="u" placeholder="FISD Student ID" autocomplete="username" required />
+          <div class="pw"><input name="p" type="password" placeholder="HAC Password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="aaEye">Show</button></div>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" id="aaGo">Sign In & Switch</button>
+        <p class="tiny danger center" id="aaMsg"></p>
+      </form>`);
+    m.querySelector('#aaEye').onclick = e => { const i = m.querySelector('input[name=p]'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; };
+    m.querySelector('#addAcctF').onsubmit = async e => {
+      e.preventDefault(); const f = new FormData(e.target), b = m.querySelector('#aaGo'), msg = m.querySelector('#aaMsg');
+      b.disabled = true; b.textContent = 'Connecting HAC & Canvas…'; msg.textContent = '';
+      try {
+        await signIn(f.get('u').trim(), f.get('p'));
+        Game.markActive(); SFX.ring(); UI.close();
+        UI.toast(`Signed in as ${U.esc(Store.s.profile.firstName)}.`, 'success');
+        location.hash = '#/home'; route();
+      } catch (err) { SFX.bad(); msg.textContent = err.message; b.disabled = false; b.textContent = 'Sign In & Switch'; }
+    };
+  }
+  function accountSwitcher() {
+    const accts = Store.listAccounts(), activeId = Store.s.auth.accountId;
+    const m = UI.modal(`<h2>Accounts</h2>
+      <div class="inset-list" style="margin:10px 0 14px">${accts.map(a => `
+        <div class="list-row ${a.accountId === activeId ? 'acct-active' : ''}" data-sw="${a.accountId}" style="cursor:pointer">
+          <span class="avatar-sm">${U.esc((a.firstName || '?')[0].toUpperCase())}</span>
+          <div class="grow"><b class="block ellipsis">${U.esc(a.name)}</b><small class="muted block">${U.esc(a.schoolName || 'Frisco ISD')}${a.grade ? ` · Grade ${a.grade}` : ''}</small></div>
+          ${a.accountId === activeId ? `<span class="tag tag-blue">Active</span>` : `<span class="text-link small">Switch</span>`}
+        </div>`).join('')}</div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary grow" id="swAdd">${Ico.plus()} Add Student</button>
+        <a class="btn btn-secondary" href="#/account" id="swSettings">Account Settings</a>
+      </div>`);
+    m.querySelectorAll('[data-sw]').forEach(el => el.onclick = () => switchUser(el.dataset.sw));
+    m.querySelector('#swAdd').onclick = () => addAccountModal();
+    m.querySelector('#swSettings').onclick = () => UI.close();
   }
   function reloginModal(msg) {
     const m = UI.modal(`<h2>Sign in to HAC</h2><p class="muted">${U.esc(msg || 'Confirm your Frisco ISD credentials to continue syncing.')}</p>
@@ -261,17 +331,62 @@ window.App = (() => {
     };
   }
 
-  /* ---------------- Apple-style Sign-In & Goal Setup ---------------- */
+  /* ---------------- In-App Notification Center Sheet ---------------- */
+  function openNotifications() {
+    const list = Store.s.notifications || [], perm = Notif.permission();
+    const m = UI.modal(`<div class="row-between" style="padding-right:34px;margin-bottom:8px"><h2>Notifications</h2>${list.length ? '<button type="button" class="text-link small" id="nClear">Clear</button>' : ''}</div>
+      ${perm !== 'granted' && perm !== 'unsupported' ? `<div class="notif-banner"><div class="grow"><b class="block">Phone Notification Bar Alerts</b><small class="muted block">Get instant alerts for new grades, Canvas work, and unreported absences.</small></div><button type="button" class="btn btn-sm btn-primary" id="nEnable">Enable</button></div>` : ''}
+      ${list.length ? `<div class="inset-list" style="margin-top:10px">${list.map(n => `
+        <button type="button" class="list-row notif-row ${n.read ? '' : 'unread'}" data-nid="${n.id}" data-route-to="${U.esc(n.route || '#/home')}" style="text-align:left;width:100%">
+          <span class="dot" style="background:${n.kind === 'absence' || n.kind === 'grade-down' ? 'var(--red)' : n.kind === 'grade-up' ? 'var(--green)' : n.kind === 'canvas' ? 'var(--orange)' : 'var(--blue)'}"></span>
+          <div class="grow"><b class="block">${U.esc(n.title)}</b><small class="muted block">${U.esc(n.body)}</small><small class="tiny muted">${U.ago(n.at)}</small></div>
+          ${Ico.chev()}
+        </button>`).join('')}</div>`
+      : `<div class="empty" style="padding:24px 8px"><h3>All caught up</h3><p>New grades, unreported absences, and Canvas deadlines appear here.</p></div>`}`, { wide: true });
+    Notif.markAllRead();
+    m.querySelector('#nEnable')?.addEventListener('click', async () => { await Notif.request(); openNotifications(); });
+    m.querySelector('#nClear')?.addEventListener('click', () => { Notif.clearAll(); openNotifications(); });
+    m.querySelectorAll('[data-nid]').forEach(b => b.onclick = () => {
+      Notif.markRead(b.dataset.nid); UI.close();
+      location.hash = b.dataset.routeTo;
+    });
+  }
+
+  /* ---------------- Apple Spotlight Quick Search (⌘K) ---------------- */
+  function openSpotlight() {
+    const s = Store.s;
+    const m = UI.modal(`<h2>Quick Search</h2>
+      <div class="spotlight-in">${Ico.search()}<input id="spQ" placeholder="Classes, study packs, absences, FISD rules…" autocomplete="off"/></div>
+      <div id="spRes" class="inset-list" style="margin-top:10px"></div>`, { wide: true });
+    const renderRes = q => {
+      const term = q.trim().toLowerCase(), rows = [];
+      for (const c of s.classes) if (!term || c.name.toLowerCase().includes(term) || (c.teacher || '').toLowerCase().includes(term))
+        rows.push({ title: c.name, sub: `Class · ${U.fix(Book.quarterGrade(c, Book.currentQuarter()), 1)}`, href: `#/grades/${c.id}`, tag: 'Class' });
+      for (const p of s.packs) if (!term || p.title.toLowerCase().includes(term))
+        rows.push({ title: p.title, sub: `Study Pack · ${p.cards.length} cards`, href: `#/study/pack/${p.id}`, tag: 'Study' });
+      for (const ab of Notif.unreportedAbsences()) if (!term || 'absence report'.includes(term) || (ab.date || '').includes(term))
+        rows.push({ title: `Report Absence · ${ab.date ? U.fmtDate(ab.date) : ''}`, sub: ab.label, href: ab.date ? `#/calendar/absence/${ab.date}` : '#/calendar', tag: 'Action' });
+      if (term.length >= 2) {
+        for (const f of FISD.FAQ) if ((f.q + f.a).toLowerCase().includes(term))
+          rows.push({ title: f.q, sub: f.a.slice(0, 90) + '…', href: '#/account', tag: 'FISD' });
+      }
+      m.querySelector('#spRes').innerHTML = rows.slice(0, 8).map(r => `<a class="list-row" href="${r.href}" data-sp-go><div class="grow"><b class="block ellipsis">${U.esc(r.title)}</b><small class="muted block ellipsis">${U.esc(r.sub)}</small></div><span class="tag">${r.tag}</span>${Ico.chev()}</a>`).join('') || '<p class="muted small center" style="padding:16px">No matching items.</p>';
+      m.querySelectorAll('[data-sp-go]').forEach(a => a.onclick = () => UI.close());
+    };
+    renderRes('');
+    m.querySelector('#spQ').oninput = e => renderRes(e.target.value);
+  }
+
+  /* ---------------- Apple-style Sign-In Gate (Direct to Home!) ---------------- */
   function welcome() {
     document.body.classList.add('gate');
-    const view = document.getElementById('view'), s = Store.s;
-    if (s.auth.token && !s.profile.onboarded) return goalsStep();
+    const view = document.getElementById('view');
     view.innerHTML = `
       <div class="gate-wrap">
         <div class="gate-head">
           <div class="app-icon"><img src="logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
           <h1>DeetWiz</h1>
-          <p class="muted">Grades, Canvas, FISD GPA, and Smart Study — built for Frisco ISD.</p>
+          <p class="muted">Grades, Canvas, FISD GPA, Attendance & Smart Study — built for Frisco ISD.</p>
         </div>
         <form class="card gate-card" id="hacForm">
           <div class="inset-fields">
@@ -280,7 +395,7 @@ window.App = (() => {
           </div>
           <button class="btn btn-primary btn-lg btn-block" id="hacGo">Sign In with HAC</button>
           <p class="tiny danger center" id="hacMsg" role="alert"></p>
-          <p class="tiny muted center gate-note">${Ico.lock()} Creates your encrypted DeetWiz account automatically using your Frisco ISD HAC & Canvas login. Saved on this device.</p>
+          <p class="tiny muted center gate-note">${Ico.lock()} Uses your Frisco ISD HAC credentials to connect HAC, Canvas & your encrypted DeetWiz account automatically.</p>
         </form>
       </div>`;
     view.querySelector('#pwEye').onclick = e => { const i = view.querySelector('input[name=p]'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; };
@@ -290,43 +405,10 @@ window.App = (() => {
       try {
         const res = await signIn(f.get('u').trim(), f.get('p'));
         Game.markActive(); SFX.good();
-        if (res.restored && Store.s.profile.onboarded) {
-          UI.toast(`Welcome back, ${U.esc(Store.s.profile.firstName)}. Your DeetWiz account is synced.`, 'success');
-          location.hash = '#/home'; route();
-        } else goalsStep(res.canvasConnected);
+        UI.toast(`Welcome${res.restored ? ' back' : ''}, ${U.esc(Store.s.profile.firstName)}.`, 'success');
+        location.hash = '#/home'; route();
       } catch (err) { SFX.bad(); msg.textContent = err.message; btn.disabled = false; btn.textContent = 'Sign In with HAC'; }
     };
-  }
-  function goalsStep(canvasOk) {
-    const s = Store.s, view = document.getElementById('view'), cq = Book.currentQuarter(), gpa = gpaNow();
-    view.innerHTML = `
-      <div class="gate-wrap wide">
-        <div class="gate-head">
-          <p class="eyebrow">DeetWiz Account Created</p>
-          <h1>Welcome, ${U.esc(s.profile.firstName || 'there')}.</h1>
-          <p class="muted">Synced ${s.classes.length} classes from HAC${canvasOk ? ' and connected Canvas' : ''}. Set the averages you’re aiming for.</p>
-        </div>
-        <form class="card gate-card wide" id="goalForm">
-          <div class="inset-list">${s.classes.map(c => { const g = Book.quarterGrade(c, cq); return `
-            <div class="list-row"><span class="dot" style="background:var(--accent)"></span><div class="grow"><b class="ellipsis block">${U.esc(U.cleanClassName(c.name))}</b><small class="muted">Current ${U.fix(g, 1)}</small></div>
-            <div class="stepper"><button type="button" data-d="-1" aria-label="Lower">−</button><input type="number" name="g-${c.id}" value="${c.goal || (g != null && g >= 90 ? Math.min(100, Math.ceil(g / 5) * 5 > g ? Math.ceil(g / 5) * 5 : 95) : 90)}" min="50" max="100" step="1"/><button type="button" data-d="1" aria-label="Higher">+</button></div></div>`; }).join('')}
-            <div class="list-row"><span class="dot" style="background:var(--accent)"></span><div class="grow"><b class="block">FISD Weighted GPA</b><small class="muted">Current ${U.fix(gpa.weighted, 3)}</small></div>
-            <div class="stepper"><button type="button" data-d="-0.05">−</button><input type="number" name="gpa" value="${s.goals.gpa || (gpa.weighted ? Math.min(6, U.round(Math.ceil(gpa.weighted * 10 + 0.5) / 10, 1)) : 5)}" step="0.05" min="2" max="6"/><button type="button" data-d="0.05">+</button></div></div>
-          </div>
-          <div class="gate-actions">
-            <button class="btn btn-primary btn-lg btn-block">Continue to DeetWiz</button>
-            <button type="button" class="btn btn-text btn-block" id="skipGoals">Set up later</button>
-          </div>
-        </form>
-      </div>`;
-    view.querySelectorAll('.stepper button').forEach(b => b.onclick = () => { SFX.tap(); const i = b.parentElement.querySelector('input'); i.value = U.round(U.clamp(Number(i.value) + Number(b.dataset.d), Number(i.min), Number(i.max)), 2); });
-    const finish = save => {
-      if (save) { const f = new FormData(view.querySelector('#goalForm')); for (const c of s.classes) { const v = Number(f.get(`g-${c.id}`)); if (v) c.goal = v; } s.goals.gpa = Number(f.get('gpa')) || null; }
-      s.profile.onboarded = true; Store.saveNow(); SFX.ring();
-      location.hash = '#/home'; route();
-    };
-    view.querySelector('#goalForm').onsubmit = e => { e.preventDefault(); finish(true); };
-    view.querySelector('#skipGoals').onclick = () => finish(false);
   }
 
   /* ---------------- GPA & Auto-Graduation Helpers ---------------- */
@@ -347,9 +429,8 @@ window.App = (() => {
     const incl = opts.includeCurrent ?? Store.s.settings.includeCurrent;
     return GPA.calc(incl ? [...completedCourses(), ...currentAsCourses()] : completedCourses(), Store.s.profile.gradYear);
   }
-  /** 100% auto-computed credit progress from HAC transcript + current classes + manually added courses */
   function creditSummary() {
-    const s = Store.s, bySub = {};
+    const bySub = {};
     Object.keys(FISD.SUBJECTS).forEach(k => bySub[k] = { earned: 0, prog: 0 });
     const add = (c, kind, amt) => { (bySub[c.subject] || bySub.elective)[kind] += amt; };
     for (const c of completedCourses()) {
@@ -381,8 +462,8 @@ window.App = (() => {
               <rect x="6" y="8" width="308" height="52" rx="16" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
               <path d="M40 34l8-8m-8 8l8 8" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
               <path d="M98 26l8 8-8 8" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
-              <rect x="136" y="14" width="48" height="40" rx="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
-              <g transform="translate(148 22)" stroke="var(--accent)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="136" y="14" width="48" height="40" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+              <g transform="translate(148 22)" stroke="var(--blue)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 14V2"/><path d="M8 6l4-4 4 4"/><path d="M5 10v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10"/>
               </g>
               <g transform="translate(212 24)" stroke="var(--muted)" stroke-width="1.8" fill="none" opacity="0.55">
@@ -394,176 +475,174 @@ window.App = (() => {
             </svg>
           </div>
         </div>
-
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “Add to Home Screen”</b><small class="muted block">Scroll down slightly in the Share sheet</small></div></div>
+          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “Add to Home Screen”</b><small class="muted block">Scroll down the share sheet to find it</small></div></div>
           <div class="mock-frame" aria-hidden="true">
-            <svg viewBox="0 0 320 96" class="mock-svg">
-              <rect x="12" y="6" width="296" height="84" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-              <line x1="26" y1="34" x2="294" y2="34" stroke="var(--sep)" stroke-width="1"/>
-              <line x1="26" y1="64" x2="294" y2="64" stroke="var(--sep)" stroke-width="1"/>
-              <text x="26" y="24" fill="var(--muted)" font-size="11.5" font-family="-apple-system,Inter,sans-serif" opacity="0.65">Copy Link</text>
-              <rect x="16" y="36" width="288" height="27" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
-              <text x="28" y="54" fill="var(--accent)" font-size="12.5" font-weight="600" font-family="-apple-system,Inter,sans-serif">Add to Home Screen</text>
-              <g transform="translate(274 41)" stroke="var(--accent)" stroke-width="1.9" fill="none" stroke-linecap="round">
-                <rect x="0.5" y="0.5" width="16" height="16" rx="4"/><path d="M8.5 4.5v8M4.5 8.5h8"/>
-              </g>
-              <text x="26" y="81" fill="var(--muted)" font-size="11.5" font-family="-apple-system,Inter,sans-serif" opacity="0.65">Add Bookmark</text>
+            <svg viewBox="0 0 320 56" class="mock-svg">
+              <rect x="6" y="6" width="308" height="44" rx="13" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.6"/>
+              <text x="22" y="33" fill="var(--text)" font-size="14" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Add to Home Screen</text>
+              <rect x="272" y="15" width="26" height="26" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.6"/>
+              <path d="M285 22v12M279 28h12" stroke="var(--blue)" stroke-width="2.2" stroke-linecap="round"/>
             </svg>
           </div>
         </div>
-
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">3</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">DeetWiz opens full-screen from your Home Screen</small></div></div>
-          <div class="mock-confirm" aria-hidden="true">
-            <div class="mock-confirm-bar">
-              <span class="muted tiny">Cancel</span>
-              <b class="tiny">Add to Home Screen</b>
+          <div class="step-meta"><span class="step-num">3</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">Enables full-screen app mode & iPhone notifications</small></div></div>
+          <div class="mock-frame mock-confirm">
+            <div class="mock-app-preview">
+              <img src="logo.jpg" alt="" class="mock-app-icon" />
+              <div class="grow"><b class="block">DeetWiz</b><small class="muted">Full-Screen App</small></div>
               <span class="mock-add-pill">Add</span>
-            </div>
-            <div class="mock-confirm-row">
-              <span class="mock-app-ico"><img src="logo.jpg" alt="" class="brand-logo" /></span>
-              <div class="grow">
-                <b class="block small">DeetWiz</b>
-                <small class="muted tiny">deetwiz.onrender.com</small>
-              </div>
             </div>
           </div>
         </div>
       </div>`;
-
     const androidSteps = () => `
-      ${deferredInstall ? `<button type="button" class="btn btn-primary btn-lg btn-block" id="instNative" style="margin-bottom:12px">${Ico.download()} Install DeetWiz Now</button>` : ''}
       <div class="install-steps">
+        ${deferredInstall ? `<button type="button" class="btn btn-primary btn-lg btn-block" id="nativeInstallBtn">Install DeetWiz App Now</button>` : ''}
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap the 3-dot menu (⋮)</b><small class="muted block">Top-right corner of Chrome</small></div></div>
+          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap Chrome’s Menu (⋮)</b><small class="muted block">In the top-right corner of your browser</small></div></div>
           <div class="mock-frame" aria-hidden="true">
             <svg viewBox="0 0 320 56" class="mock-svg">
-              <rect x="6" y="6" width="308" height="44" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-              <rect x="18" y="14" width="236" height="28" rx="14" fill="var(--surface-2)"/>
-              <text x="34" y="32" fill="var(--muted)" font-size="11.5" font-family="-apple-system,Inter,sans-serif">deetwiz.onrender.com</text>
-              <rect x="266" y="11" width="38" height="34" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.6"/>
-              <circle cx="285" cy="21" r="2.1" fill="var(--accent)"/>
-              <circle cx="285" cy="28" r="2.1" fill="var(--accent)"/>
-              <circle cx="285" cy="35" r="2.1" fill="var(--accent)"/>
+              <rect x="6" y="6" width="308" height="44" rx="13" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <rect x="18" y="15" width="218" height="26" rx="13" fill="var(--surface-2)"/>
+              <text x="34" y="32" fill="var(--muted)" font-size="12" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">deetwiz.onrender.com</text>
+              <rect x="272" y="12" width="32" height="32" rx="10" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.6"/>
+              <circle cx="288" cy="21" r="2.2" fill="var(--blue)"/><circle cx="288" cy="28" r="2.2" fill="var(--blue)"/><circle cx="288" cy="35" r="2.2" fill="var(--blue)"/>
             </svg>
           </div>
         </div>
-
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “Install app”</b><small class="muted block">Or “Add to Home screen”</small></div></div>
-          <div class="mock-frame" aria-hidden="true">
-            <svg viewBox="0 0 320 84" class="mock-svg">
-              <rect x="12" y="6" width="296" height="72" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-              <text x="26" y="25" fill="var(--muted)" font-size="11.5" font-family="-apple-system,Inter,sans-serif" opacity="0.65">Share…</text>
-              <rect x="16" y="33" width="288" height="30" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
-              <g transform="translate(26 39)" stroke="var(--accent)" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="4" y="1" width="10" height="16" rx="2"/><path d="M9 5v6m-2.5-2.5L9 11l2.5-2.5"/>
-              </g>
-              <text x="52" y="52" fill="var(--accent)" font-size="12.5" font-weight="600" font-family="-apple-system,Inter,sans-serif">Install app</text>
-            </svg>
-          </div>
-        </div>
-
-        <div class="install-step">
-          <div class="step-meta"><span class="step-num">3</span><div class="grow"><b>Tap “Install” to confirm</b><small class="muted block">Adds DeetWiz right to your Home Screen</small></div></div>
-          <div class="mock-confirm" aria-hidden="true">
-            <div class="mock-confirm-row">
-              <span class="mock-app-ico"><img src="logo.jpg" alt="" class="brand-logo" /></span>
-              <div class="grow">
-                <b class="block small">Install DeetWiz?</b>
-                <small class="muted tiny">deetwiz.onrender.com</small>
-              </div>
+          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “Install app” or “Add to Home screen”</b><small class="muted block">Then tap Install to add DeetWiz to your apps</small></div></div>
+          <div class="mock-frame mock-confirm">
+            <div class="mock-app-preview">
+              <img src="logo.jpg" alt="" class="mock-app-icon" />
+              <div class="grow"><b class="block">DeetWiz</b><small class="muted">Opens like a native app</small></div>
               <span class="mock-add-pill">Install</span>
             </div>
           </div>
         </div>
       </div>`;
-
-    const m = UI.modal(`
+    const renderBody = () => `
       <div class="install-head">
-        <div class="install-icon"><img src="logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
-        <div class="grow">
-          <h2>Add DeetWiz to Your Home Screen</h2>
-          <p class="muted small">Full-screen native feel, instant open, zero browser clutter.</p>
-        </div>
+        <img src="logo.jpg" alt="DeetWiz" class="install-logo" />
+        <div class="grow"><h2>Add DeetWiz to Home Screen</h2><p class="muted small">Full-screen Apple app feel + mobile notification bar alerts.</p></div>
       </div>
-      <div class="segmented sm full" id="instTabs" style="margin:12px 0">
+      <div class="segmented full sm" style="margin:12px 0">
         <button type="button" data-plat="ios" class="${plat === 'ios' ? 'active' : ''}">iPhone / iPad</button>
         <button type="button" data-plat="android" class="${plat === 'android' ? 'active' : ''}">Android</button>
       </div>
-      <div id="instBody"></div>
+      <div id="instPane">${plat === 'ios' ? iosSteps() : androidSteps()}</div>
       <div class="install-actions">
-        <button type="button" class="btn btn-primary btn-lg btn-block" id="instOk">Got it</button>
-        ${manual ? '' : '<button type="button" class="btn btn-text btn-block" id="instNever">Don’t show again</button>'}
-      </div>`, { wide: true });
-
-    const drawBody = () => {
-      m.querySelector('#instBody').innerHTML = plat === 'android' ? androidSteps() : iosSteps();
-      const nat = m.querySelector('#instNative');
-      if (nat) nat.onclick = async () => {
+        <button type="button" class="btn btn-primary btn-block" id="instOk">Got it</button>
+        ${!manual ? '<button type="button" class="btn btn-text btn-block" id="instNever">Don’t show again</button>' : ''}
+      </div>`;
+    const m = UI.modal(renderBody(), { wide: true });
+    const wire = () => {
+      m.querySelectorAll('[data-plat]').forEach(b => b.onclick = () => {
+        SFX.tap(); plat = b.dataset.plat;
+        m.querySelectorAll('[data-plat]').forEach(x => x.classList.toggle('active', x === b));
+        m.querySelector('#instPane').innerHTML = plat === 'ios' ? iosSteps() : androidSteps();
+        wireNative();
+      });
+      m.querySelector('#instOk').onclick = () => { try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { } UI.close(); };
+      m.querySelector('#instNever')?.addEventListener('click', () => { try { localStorage.setItem('deetwiz-install-dismissed', '1'); } catch { } UI.close(); });
+      wireNative();
+    };
+    const wireNative = () => {
+      m.querySelector('#nativeInstallBtn')?.addEventListener('click', async () => {
         if (!deferredInstall) return;
         deferredInstall.prompt();
-        const choice = await deferredInstall.userChoice.catch(() => ({}));
+        const choice = await deferredInstall.userChoice.catch(() => null);
+        if (choice?.outcome === 'accepted') { try { localStorage.setItem('deetwiz-install-dismissed', '1'); } catch { } UI.close(); }
         deferredInstall = null;
-        if (choice.outcome === 'accepted') { SFX.ring(); UI.toast('DeetWiz is installing!', 'success'); UI.close(); }
-        else drawBody();
-      };
+      });
     };
-    drawBody();
-    m.querySelectorAll('#instTabs button').forEach(b => b.onclick = () => {
-      SFX.tap(); plat = b.dataset.plat;
-      m.querySelectorAll('#instTabs button').forEach(x => x.classList.toggle('active', x === b));
-      drawBody();
-    });
-    m.querySelector('#instOk').onclick = () => { SFX.tap(); try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { } UI.close(); };
-    m.querySelector('#instNever')?.addEventListener('click', () => { SFX.tap(); try { localStorage.setItem('deetwiz-install-dismissed', '1'); } catch { } UI.close(); });
+    wire();
+  }
+  function maybeShowInstallGuide() {
+    if (!isMobile() || isStandalone()) return;
+    try { if (localStorage.getItem('deetwiz-install-dismissed') === '1' || sessionStorage.getItem('deetwiz-install-seen') === '1') return; } catch { }
+    setTimeout(() => { if (!document.getElementById('modal')) installGuide({ manual: false }); }, 800);
+  }
+
+  function setupMobileAppGuards() {
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+    document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    let lastTap = 0;
+    document.addEventListener('touchend', e => {
+      const now = Date.now();
+      if (now - lastTap <= 280 && !e.target.closest('input,textarea,select,[contenteditable]')) e.preventDefault();
+      lastTap = now;
+    }, { passive: false });
+
+    // Apple-style gentle Pull-to-Sync on mobile when scrolled to top
+    let startY = null, pulling = false;
+    const pill = document.getElementById('pullSync');
+    document.addEventListener('touchstart', e => {
+      if (scrollY <= 0 && e.touches.length === 1 && !document.body.classList.contains('modal-open') && Store.s?.auth?.token) {
+        startY = e.touches[0].clientY; pulling = false;
+      } else startY = null;
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      if (startY == null) return;
+      const dy = e.touches[0].clientY - startY;
+      if (dy > 24 && scrollY <= 0) {
+        pulling = dy > 72;
+        if (pill) { pill.classList.add('show'); pill.textContent = pulling ? 'Release to sync HAC & Canvas' : 'Pull down to sync…'; }
+      } else if (pill && dy <= 10) pill.classList.remove('show');
+    }, { passive: true });
+    document.addEventListener('touchend', () => {
+      if (pill) pill.classList.remove('show');
+      if (pulling && !syncing) sync();
+      startY = null; pulling = false;
+    }, { passive: true });
   }
 
   function signOut() {
-    if (!confirm('Sign out of DeetWiz on this device? Your cloud account stays saved when you sign back in with HAC.')) return;
+    if (!confirm('Sign out of this account on this device? Your cloud account stays saved when you sign back in with HAC.')) return;
     Store.reset(); location.hash = '#/home'; location.reload();
   }
 
   function init() {
-    Store.load(); applyTheme(); buildNav();
+    Store.load(); applyTheme(); buildNav(); setupMobileAppGuards();
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('message', e => {
+        if (e.data?.type === 'deetwiz-open' && e.data.url) {
+          const hash = e.data.url.includes('#') ? e.data.url.slice(e.data.url.indexOf('#')) : '#/home';
+          location.hash = hash;
+        }
+      });
     }
     addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
-    document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
-    document.addEventListener('gesturechange', e => e.preventDefault(), { passive: false });
-    document.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
-    document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
-    let lastTouchEnd = 0;
-    document.addEventListener('touchend', e => {
-      const now = Date.now();
-      if (now - lastTouchEnd <= 300 && !e.target.closest('a, button, input, textarea, select, label, .flipper, .c-day, .tile, .mc-opt, summary')) {
-        e.preventDefault();
-      }
-      lastTouchEnd = now;
-    }, { passive: false });
-
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); updateChrome(); });
     document.getElementById('themeBtn').onclick = () => {
       Store.s.profile.appearance = isDark() ? 'light' : 'dark';
       Store.save(); applyTheme(); updateChrome(); SFX.tap();
     };
     document.getElementById('syncBtn').onclick = () => sync();
+    document.getElementById('notifBtn').onclick = () => { SFX.tap(); openNotifications(); };
+    document.getElementById('searchBtn').onclick = () => { SFX.tap(); openSpotlight(); };
+    document.getElementById('sidebarSearch')?.addEventListener('click', () => { SFX.tap(); openSpotlight(); });
+    document.getElementById('acctBtn').onclick = () => { SFX.tap(); accountSwitcher(); };
+    document.getElementById('sidebarAcct').onclick = () => { SFX.tap(); accountSwitcher(); };
     addEventListener('hashchange', route);
-    addEventListener('keydown', e => { if (e.key === 'Escape') UI.close(); });
+    addEventListener('keydown', e => {
+      if (e.key === 'Escape') UI.close();
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && Store.s.auth.token) { e.preventDefault(); openSpotlight(); }
+    });
     addEventListener('beforeunload', () => Store.saveLocal());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Store.s.auth.token && Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true }); });
     route();
+    maybeShowInstallGuide();
     if (Store.s.auth.token && Store.s.profile.onboarded) {
+      Notif.evaluate(); updateChrome();
       if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);
-    }
-    if (isMobile() && !isStandalone() && !localStorage.getItem('deetwiz-install-dismissed') && !sessionStorage.getItem('deetwiz-install-seen')) {
-      setTimeout(() => { if (!document.getElementById('modal')) installGuide(); }, 900);
     }
   }
 
-  return { init, render, refresh, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, sync, signOut, reloginModal, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, installGuide, isMobile, isStandalone, COLORS, get params() { return params; } };
+  return { init, render, refresh, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, sync, signOut, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

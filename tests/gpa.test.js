@@ -6,7 +6,7 @@ const store = {};
 const ctx = { window: {}, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v, removeItem: k => delete store[k] }, structuredClone, console, setTimeout, clearTimeout, App: { completedCourses: () => ctx.Store.s.transcript.filter(c => c.status !== 'planned'), currentAsCourses: () => ctx.Store.s.classes.map(c => ({ id: c.id, name: c.name, tier: c.tier, dual: c.dual, credits: c.credits || 0.5, s1: ctx.Book.semesterGrade(c, 's1'), s2: null })) } };
 ctx.window = ctx; vm.createContext(ctx);
 for (const f of ['data.js', 'core.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), ctx);
-const { GPA, Book, Coach, SRS, Store, U } = ctx; Store.load();
+const { GPA, Book, Notif, SRS, Store, U } = ctx; Store.load();
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('  ✓', name); };
 
 t('Tier III chart: 100→6.0, 90→5.0, 70→3.0', () => { assert.equal(GPA.weightedPoints(100, 3), 6.0); assert.equal(GPA.weightedPoints(90, 3), 5.0); assert.equal(GPA.weightedPoints(70, 3), 3.0); });
@@ -35,28 +35,31 @@ t('Gradebook category weighting & what-if overlay', () => {
   const ov = Book.withOverlay(d, { added: [{ category: 'A', score: 100, total: 100 }], edits: {}, dropped: {} });
   assert.equal(Book.average(ov).avg, 94);
 });
-t('Class Goal Coach: next test + recovery ladder if messed up', () => {
-  Store.s.hac.currentQuarter = 'q2';
-  const cls = { q: { q2: { categories: [{ name: 'Major', weight: 100 }], assignments: [{ category: 'Major', score: 80, total: 100 }] } }, upcoming: [{ name: 'Test 2', category: 'Major', total: 100 }, { name: 'Test 3', category: 'Major', total: 100 }] };
-  const p = Coach.planClass(cls, 90);
-  assert.ok(Math.abs(p.need.pct - 95) < 0.01);
-  // If they mess up Test 2 with an 85, they need 105 on Test 3 (impossible > 100%)
-  const sc85 = p.scenarios.find(s => s.score === 85);
-  assert.ok(sc85 && !sc85.next.possible);
-  // If they ace Test 2 with a 100, they only need 90 on Test 3
-  const sc100 = p.scenarios.find(s => s.score === 100);
-  assert.ok(sc100 && Math.abs(sc100.next.pct - 90) < 0.01);
+t('One-time Grade Deltas display on first session & disappear on next open', () => {
+  const cls = { unseenDelta: { q2: { delta: 1.8, label: 'New grade', at: Date.now(), seen: false, sessionId: null } } };
+  const first = Book.visibleDelta(cls, 'q2');
+  assert.ok(first && first.delta === 1.8);
+  // Still visible within the same page session
+  const sameSession = Book.visibleDelta(cls, 'q2');
+  assert.ok(sameSession && sameSession.delta === 1.8);
+  // Disappears on the next app open (new SESSION_ID)
+  ctx.SESSION_ID = 'next-session-id';
+  assert.equal(Book.visibleDelta(cls, 'q2'), null);
+  // Reappears when a new grade changes the class average
+  cls.unseenDelta.q2 = { delta: -2.4, label: 'New grade', at: Date.now(), seen: false, sessionId: null };
+  const fresh = Book.visibleDelta(cls, 'q2');
+  assert.ok(fresh && fresh.delta === -2.4);
 });
-t('GPA Goal Coach: mixed tiers uniform grade + recovery ladder', () => {
-  Store.s.profile = { ...Store.s.profile, grade: 10, gradYear: 2029 };
-  Store.s.transcript = [{ name: 'Eng I Adv', tier: 2, s1: 90, s2: 90, credits: 0.5, status: 'completed' }]; // 4.5 avg over 2 entries
-  Store.s.classes = [
-    { id: '1', name: 'AP Chem', tier: 3, credits: 0.5, q: { q2: { avg: 90 } } },
-    { id: '2', name: 'Spanish II', tier: 1, credits: 0.5, q: { q2: { avg: 90 } } },
-  ];
-  const gp = Coach.gpaPlan(4.75); // needs avg 5.0 across AP (Tier III) + Spanish (Tier I) -> 95 in both gives (5.5+4.5)/2 = 5.0!
-  assert.equal(gp.uniformGrade, 95);
-  assert.ok(gp.ladder.length >= 3);
+t('Multi-account Store supports adding & switching between students', () => {
+  Store.startFreshForAccount('acct-a', '123456', 'tok-a');
+  Store.s.profile.name = 'Jordan Rivera'; Store.s.profile.firstName = 'Jordan'; Store.saveLocal();
+  Store.startFreshForAccount('acct-b', '654321', 'tok-b');
+  Store.s.profile.name = 'Alex Kim'; Store.s.profile.firstName = 'Alex'; Store.saveLocal();
+  assert.equal(Store.listAccounts().length, 2);
+  assert.equal(Store.s.profile.firstName, 'Alex');
+  assert.ok(Store.switchAccount('acct-a'));
+  assert.equal(Store.s.profile.firstName, 'Jordan');
+  Store.removeAccount('acct-b'); Store.removeAccount('acct-a');
 });
 t('SRS succession: new → recognize → recall → graduated', () => {
   const card = { front: 'a', back: 'b' }; assert.ok(SRS.isNew(card)); SRS.step(card, true); assert.equal(card.srs.stage, 1); SRS.step(card, true); assert.equal(card.srs.stage, 2); assert.equal(card.srs.interval, 1);
@@ -95,8 +98,11 @@ t('HAC TestScores & Attendance parsers extract EOCs, PSAT & counts', () => {
   assert.equal(ts.eocs.alg1.score, 4520);
   assert.equal(ts.scores.length, 1);
   assert.equal(ts.scores[0].score, 1340);
-  const att = srv.parseAttendance(`<td title="Unexcused Absence">A</td><td title="Tardy">T</td><td title="Excused Absence">E</td>`);
-  assert.equal(att.absences, 2); assert.equal(att.tardies, 1);
+  const att = srv.parseAttendance(`<table><tr><td title="12/15/2026 - Unexcused Absence">15</td><td title="12/18/2026 - Tardy">18</td><td title="12/10/2026 - Excused Absence">10</td></tr></table>`);
+  assert.equal(att.absences, 2); assert.equal(att.unexcused, 1); assert.equal(att.excused, 1); assert.equal(att.tardies, 1);
+  assert.equal(att.records.length, 3);
+  assert.equal(att.records.find(r => r.date === '2026-12-15').excused, false);
+  assert.equal(att.records.find(r => r.date === '2026-12-10').excused, true);
 });
 t('Encrypted DeetWiz cloud account save & reload round-trip', () => {
   const testUser = '__unit_test_acct__';

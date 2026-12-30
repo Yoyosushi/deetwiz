@@ -1,5 +1,5 @@
-/* DeetWiz PWA Service Worker — lightweight network-first static shell, never caches /api/* */
-const CACHE = 'deetwiz-v4';
+/* DeetWiz PWA Service Worker — static shell caching + mobile notification bar routing */
+const CACHE = 'deetwiz-v5';
 const ASSETS = [
   '/',
   '/index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   '/js/views-more.js',
   '/manifest.webmanifest',
   '/logo.jpg',
+  '/apple-touch-icon.png',
   '/icon-192.png',
   '/icon-512.png',
 ];
@@ -56,5 +57,22 @@ self.addEventListener('fetch', event => {
         }
         return new Response('', { status: 504, statusText: 'Offline' });
       })
+  );
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || '/#/home';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      for (const client of list) {
+        if ('focus' in client) {
+          client.focus();
+          client.postMessage({ type: 'deetwiz-open', url: target });
+          return;
+        }
+      }
+      return self.clients.openWindow(target);
+    })
   );
 });

@@ -1,6 +1,7 @@
 /* =========================================================================
-   DeetWiz v3 — Study (Subject Folders → AI Packs → Smart Study / Flashcards
-   / Quiz / Match) & Unified Apple Calendar (Canvas + HAC + FISD + Personal)
+   DeetWiz v5 — Study (Subject Folders → Fast AI Packs → Smart Study /
+   Flashcards / Quiz / Match) & Unified Apple Calendar with Absence Counter
+   + In-App FISD Report an Absence Sheet
    ========================================================================= */
 window.Views = window.Views || {};
 
@@ -29,16 +30,14 @@ function parseLines(text) {
 
 /* ---------- Study Pack Creator (YouTube · File Drop · Notes) ---------- */
 const Creator = {
-  tab: 'youtube', file: null, _folderId: null, _ctrl: null, _iv: null, _slow: null,
-  cancel() {
-    clearInterval(this._iv); this._iv = null;
-    clearTimeout(this._slow); this._slow = null;
-    if (this._ctrl) { try { this._ctrl.abort(); } catch { } this._ctrl = null; }
+  tab: 'youtube', file: null, folderCtx: '', ctrl: null,
+  reset(folderId = '') {
+    if (this.ctrl) { try { this.ctrl.abort(); } catch { } this.ctrl = null; }
+    if (this.folderCtx !== (folderId || '')) { this.file = null; this.folderCtx = folderId || ''; }
   },
   html(folderId) {
-    const s = Store.s, fid = folderId || null;
-    if (this._folderId !== fid) { this.file = null; this._folderId = fid; }
-    const locked = fid ? folderById(fid) : null;
+    this.reset(folderId);
+    const s = Store.s, locked = folderId ? folderById(folderId) : null;
     return `<div class="card creator" id="creator">
       <div class="card-head"><div><h3>Create Study Pack</h3><p class="muted small">Drop a file, paste a YouTube link, or paste notes — DeetWiz builds your summary, flashcards, and quiz.</p></div></div>
       <div class="segmented full" role="tablist">
@@ -53,15 +52,9 @@ const Creator = {
             ${Ico.file()}<b id="dzLabel">${this.file ? U.esc(this.file.name) : 'Drop a file or tap to browse'}</b><small class="muted">PDF, Word, PowerPoint, photos of notes, audio, or text (max 15 MB)</small></label>
         </div>
         <div data-pane="text" ${this.tab !== 'text' ? 'hidden' : ''}><textarea id="srcText" rows="5" placeholder="Paste lecture notes, study guides, or term – definition lines…"></textarea></div>
-        ${locked ? `
-        <div class="saving-row">
-          <span class="saving-pill">${Ico.folder()}<span>Saving into <b>${U.esc(locked.name)}</b></span></span>
-          <label class="grow" style="margin-bottom:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label>
-        </div>` : `
-        <div class="grid2">
-          <label>Subject<select id="srcClass"><option value="">Auto-detect subject</option>${s.classes.map(c => `<option value="${c.id}">${U.esc(U.cleanClassName(c.name))}</option>`).join('')}${s.folders.filter(f => !s.classes.some(c => App.folderKey(c.subject) === f.key)).map(f => `<option value="folder:${f.id}">${U.esc(f.name)}</option>`).join('')}</select></label>
-          <label>Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label>
-        </div>`}
+        ${locked
+          ? `<div class="saving-row"><span class="saving-pill"><span class="dot" style="background:${locked.color || 'var(--blue)'}"></span>Saving into <b>${U.esc(locked.name)}</b></span><label class="grow" style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`
+          : `<div class="grid2"><label>Subject<select id="srcClass"><option value="">Auto-detect subject</option>${s.classes.map(c => `<option value="${c.id}">${U.esc(U.cleanClassName(c.name))}</option>`).join('')}${s.folders.filter(f => !s.classes.some(c => App.folderKey(c.subject) === f.key)).map(f => `<option value="folder:${f.id}">${U.esc(f.name)}</option>`).join('')}</select></label><label>Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`}
         <button class="btn btn-primary btn-block" id="makePack" data-folder="${locked ? locked.id : ''}">${Ico.spark()} Generate Study Pack</button>
         <div id="makeStatus"></div>
       </div></div>`;
@@ -70,24 +63,21 @@ const Creator = {
     const el = root.querySelector('#creator'); if (!el) return;
     el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); this.tab = b.dataset.tab; el.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b)); el.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== this.tab); });
     const fileIn = el.querySelector('#fileIn'), dz = el.querySelector('#dropzone');
-    const setFile = f => {
-      if (!f) return;
-      if (f.size > 15 * 1024 * 1024) { fileIn.value = ''; return UI.toast('File exceeds 15 MB.', 'error'); }
-      this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has');
-    };
+    const setFile = f => { if (!f) return; if (f.size > 15 * 1024 * 1024) { fileIn.value = ''; return UI.toast('File exceeds 15 MB.', 'error'); } this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has'); };
     fileIn.onchange = () => { setFile(fileIn.files[0]); fileIn.value = ''; };
     ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
     dz.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
-    root.ondragover = e => { if (!el.isConnected) return; if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); root.classList.add('page-drop'); } };
+    root.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); root.classList.add('page-drop'); } };
     root.ondragleave = e => { if (e.target === root || !root.contains(e.relatedTarget)) root.classList.remove('page-drop'); };
-    root.ondrop = e => { if (!el.isConnected || !e.dataTransfer?.files?.length) return; e.preventDefault(); root.classList.remove('page-drop'); el.querySelector('[data-tab="file"]').click(); setFile(e.dataTransfer.files[0]); };
+    root.ondrop = e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); root.classList.remove('page-drop'); el.querySelector('[data-tab="file"]').click(); setFile(e.dataTransfer.files[0]); };
     el.querySelector('#makePack').onclick = () => this.make(el);
   },
   async make(el) {
-    this.cancel();
     const s = Store.s, btn = el.querySelector('#makePack'), status = el.querySelector('#makeStatus');
-    const clsEl = el.querySelector('#srcClass'), clsVal = clsEl ? clsEl.value : '', hint = el.querySelector('#srcHint').value.trim();
+    const lockedId = btn.dataset.folder || '';
+    const clsEl = el.querySelector('#srcClass'), clsVal = lockedId ? '' : (clsEl?.value || '');
+    const hint = (el.querySelector('#srcHint')?.value || '').trim();
     let body;
     if (this.tab === 'youtube') { const url = el.querySelector('#ytUrl').value.trim(); if (!url) return UI.toast('Paste a YouTube link first.', 'error'); body = { kind: 'youtube', url }; }
     else if (this.tab === 'file') {
@@ -95,77 +85,58 @@ const Creator = {
       const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(this.file); });
       body = { kind: 'file', name: this.file.name, mime: this.file.type, data };
     } else { const text = el.querySelector('#srcText').value.trim(); if (text.length < 20) return UI.toast('Paste a bit more text.', 'error'); body = { kind: 'text', text }; }
-
     let folder = null, cls = null;
-    if (btn.dataset.folder) {
-      folder = folderById(btn.dataset.folder);
-      if (folder) body.lockedSubject = folder.name;
-    } else if (clsVal.startsWith('folder:')) {
-      folder = folderById(clsVal.slice(7));
-      if (folder) body.lockedSubject = folder.name;
-    } else if (clsVal) {
-      cls = s.classes.find(c => c.id === clsVal);
-      if (cls) {
-        folder = App.ensureFolder(App.folderKey(cls.subject));
-        body.lockedSubject = folder.name;
-      }
-    }
+    if (lockedId) folder = folderById(lockedId);
+    else if (clsVal.startsWith('folder:')) folder = folderById(clsVal.slice(7));
+    else if (clsVal) { cls = s.classes.find(c => c.id === clsVal); folder = App.ensureFolder(App.folderKey(cls.subject)); }
     body.subjects = s.folders.map(f => f.name);
     body.classes = s.classes.map(c => U.cleanClassName(c.name)).join(', ');
+    if (folder) body.lockedSubject = folder.name;
     body.hint = [hint, cls ? `Class: ${U.cleanClassName(cls.name)}.` : '', folder ? `Subject: ${folder.name}.` : ''].filter(Boolean).join(' ');
 
-    const ctrl = new AbortController();
-    this._ctrl = ctrl;
+    if (this.ctrl) { try { this.ctrl.abort(); } catch { } }
+    const ctrl = new AbortController(); this.ctrl = ctrl;
     btn.disabled = true;
     const steps = ['Reading your source…', 'Extracting key ideas…', 'Building flashcards…', 'Creating practice quiz…'];
     let i = 0, slow = false;
     const drawProgress = () => {
-      if (!el.isConnected) return this.cancel();
-      status.innerHTML = `<div class="making"><div class="grow"><b>${slow ? 'Taking longer than usual…' : steps[Math.min(i, steps.length - 1)]}</b>${slow ? '<small class="muted block">You can wait, retry, or cancel.</small>' : ''}${UI.bar(Math.min(94, (i + 1) * 23), 'var(--accent)')}</div><div class="btn-row">${slow ? '<button type="button" class="btn btn-sm btn-primary" id="retryMake">Retry</button>' : ''}<button type="button" class="btn btn-sm btn-secondary" id="cancelMake">Cancel</button></div></div>`;
-      status.querySelector('#cancelMake')?.addEventListener('click', () => { this.cancel(); btn.disabled = false; status.innerHTML = ''; UI.toast('Generation cancelled.', 'info'); });
-      status.querySelector('#retryMake')?.addEventListener('click', () => this.make(el));
+      status.innerHTML = `<div class="making"><div class="grow"><b>${slow ? 'Taking longer than usual…' : steps[Math.min(i, steps.length - 1)]}</b>${UI.bar(Math.min(94, (i + 1) * 23), 'var(--blue)')}</div><button type="button" class="btn btn-sm btn-secondary" id="cancelGen">${slow ? 'Cancel & Retry' : 'Cancel'}</button></div>`;
+      status.querySelector('#cancelGen')?.addEventListener('click', () => { ctrl.abort(); });
     };
-    drawProgress();
-    this._iv = setInterval(() => { i++; drawProgress(); }, 4500);
-    this._slow = setTimeout(() => { slow = true; drawProgress(); }, 30000);
+    drawProgress(); i++;
+    const iv = setInterval(() => { drawProgress(); i++; }, 4000);
+    const slowTo = setTimeout(() => { slow = true; drawProgress(); }, 30000);
     try {
-      const res = await App.api('/api/study/generate', body, { signal: ctrl.signal });
-      clearInterval(this._iv); clearTimeout(this._slow); this._iv = null; this._slow = null; this._ctrl = null;
+      const { pack } = await App.api('/api/study/generate', body, { signal: ctrl.signal });
+      clearInterval(iv); clearTimeout(slowTo); this.ctrl = null;
       const src = body.kind === 'youtube' ? { type: 'youtube', label: 'YouTube', url: body.url } : body.kind === 'file' ? { type: 'file', label: body.name } : { type: 'text', label: 'Notes' };
-      this.file = null;
-      const fileIn = el.querySelector('#fileIn'), dz = el.querySelector('#dropzone'), dzLbl = el.querySelector('#dzLabel');
-      if (fileIn) fileIn.value = '';
-      if (dz) dz.classList.remove('has');
-      if (dzLbl) dzLbl.textContent = 'Drop a file or tap to browse';
-      this.save(res.pack, folder, src, { local: !!res.local });
+      this.file = null; const fi = el.querySelector('#fileIn'); if (fi) fi.value = '';
+      this.save(pack, folder, src);
     } catch (e) {
-      clearInterval(this._iv); clearTimeout(this._slow); this._iv = null; this._slow = null; this._ctrl = null;
-      if (!el.isConnected) return;
-      btn.disabled = false;
-      if (e?.name === 'AbortError') return;
+      clearInterval(iv); clearTimeout(slowTo); this.ctrl = null; btn.disabled = false;
+      if (e?.name === 'AbortError') { status.innerHTML = '<div class="making"><span class="muted small">Generation cancelled. Ready to try again.</span></div>'; return; }
       const fallback = body.kind === 'text' && parseLines(body.text).length >= 3;
-      status.innerHTML = `<div class="err-box">${U.esc(e.message || 'Could not generate study pack.')}<div class="btn-row" style="margin-top:8px"><button type="button" class="btn btn-sm btn-secondary" id="retryErr">Try Again</button>${fallback ? '<button type="button" class="btn btn-sm btn-secondary" id="localMake">Build from “term – definition” lines</button>' : ''}</div></div>`;
-      status.querySelector('#retryErr')?.addEventListener('click', () => this.make(el));
-      status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || 'Other' }, folder, { type: 'text', label: 'Notes' }, { local: true }));
+      status.innerHTML = `<div class="err-box">${U.esc(e.message)}${fallback ? '<br><button class="btn btn-sm btn-secondary" id="localMake" style="margin-top:8px">Build from “term – definition” lines instead</button>' : ''}</div>`;
+      status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || 'Other' }, folder, { type: 'text', label: 'Notes' }));
     }
   },
-  save(pack, folder, source, { local = false } = {}) {
+  save(pack, folder, source) {
     const s = Store.s;
     if (!folder) folder = s.folders.find(f => f.name.toLowerCase() === String(pack.subject || '').toLowerCase()) || App.ensureFolder(Object.entries(App.SUBJECT_META).find(([, m]) => m.name === pack.subject)?.[0] || 'other');
-    const cards = Array.isArray(pack.cards) ? pack.cards : [];
-    const p = { id: U.uid(), folderId: folder.id, title: pack.title || 'Study Pack', summary: pack.summary || '', keyPoints: pack.keyPoints || [], source, created: Date.now(), cards: cards.map(c => ({ id: U.uid(), front: c.front, back: c.back })), questions: pack.questions || [] };
+    const p = { id: U.uid(), folderId: folder.id, title: pack.title || 'Study Pack', summary: pack.summary || '', keyPoints: pack.keyPoints || [], source, created: Date.now(), cards: pack.cards.map(c => ({ id: U.uid(), front: c.front, back: c.back })), questions: pack.questions || [] };
     s.packs.push(p); s.game.stats.packs++; Game.markActive(); SFX.ring(); Store.save();
-    UI.toast(`Saved “${U.esc(p.title)}” in ${U.esc(folder.name)}${local ? ' (instant mode)' : ''}.`, 'success');
+    UI.toast(`Saved “${U.esc(p.title)}” in ${U.esc(folder.name)}.`, 'success');
     location.hash = `#/study/pack/${p.id}`;
   },
 };
 
 /* ================================ STUDY ================================ */
+let _matchTimer = null;
 Views.study = {
   cleanup() {
-    Match.stop();
-    Creator.cancel();
     keys(null);
+    if (_matchTimer) { clearInterval(_matchTimer); _matchTimer = null; }
+    if (Creator.ctrl) { try { Creator.ctrl.abort(); } catch { } Creator.ctrl = null; }
   },
   render(p) {
     const [mode, id] = p;
@@ -195,11 +166,11 @@ Views.study = {
     ${due || fresh ? `<a class="card review-bar" href="#/study/smart/all"><div class="grow"><b class="block">${due ? `${due} card${due > 1 ? 's' : ''} ready for review` : `${fresh} new card${fresh > 1 ? 's' : ''} to learn`}</b><small class="muted block">Smart Study across all subjects</small></div><span class="btn btn-primary btn-sm">Start</span></a>` : ''}
     ${Creator.html()}
     <div class="section-hdr"><h3>Subjects</h3><button class="text-link" data-a="newFolder">New Folder</button></div>
-    <div class="folder-grid">${s.folders.map(f => { const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f); return `
+    <div class="folder-grid">${s.folders.map(f => { const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f).map(U.cleanClassName); return `
       <a class="folder-card card" href="#/study/folder/${f.id}">
         <div class="row-between"><span class="folder-badge" style="color:${f.color}">${Ico.folder()}</span>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : ps.length ? '<span class="tag tag-good">Done</span>' : ''}</div>
         <h3 class="ellipsis">${U.esc(f.name)}</h3>
-        <small class="muted ellipsis block">${cls.length ? U.esc(cls.map(U.cleanClassName).join(', ')) : 'Custom folder'}</small>
+        <small class="muted ellipsis block">${cls.length ? U.esc(cls.join(', ')) : 'Custom folder'}</small>
         <small class="muted">${ps.length} pack${ps.length === 1 ? '' : 's'}${st.total ? ` · ${st.pct}% mastered` : ''}</small>
         ${st.total ? UI.bar(st.pct, f.color) : ''}
       </a>`; }).join('')}</div>
@@ -207,13 +178,13 @@ Views.study = {
   },
   folderView(id) {
     const f = folderById(id); if (!f) return UI.empty('', 'Folder not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
-    const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f);
+    const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f).map(U.cleanClassName);
     return `<a class="back-link" href="#/study">${Ico.back()} Study</a>
     <div class="card folder-banner">
-      <div class="grow"><h2>${U.esc(f.name)}</h2><p class="muted small">${cls.length ? U.esc(cls.map(U.cleanClassName).join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards</p></div>
+      <div class="grow"><h2>${U.esc(f.name)}</h2><p class="muted small">${cls.length ? U.esc(cls.join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards</p></div>
       <div class="btn-row">${st.due || st.new ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">Smart Study</a>` : ''}<button class="btn btn-secondary btn-sm" data-a="renameFolder" data-id="${f.id}">Rename</button><button class="btn btn-danger btn-sm" data-a="delFolder" data-id="${f.id}">Delete</button></div>
     </div>
-    ${ps.length ? `<div class="card"><div class="inset-list">${ps.map(packRow).join('')}</div></div>` : `<div class="card">${UI.empty('', `No ${U.esc(f.name)} packs yet`, 'Create your first study pack below — it saves right into this folder.')}</div>`}
+    ${ps.length ? `<div class="card"><div class="inset-list">${ps.map(packRow).join('')}</div></div>` : `<div class="card">${UI.empty('', `No ${U.esc(f.name)} packs yet`, 'Create your first study pack below — it saves directly into this folder.')}</div>`}
     ${Creator.html(f.id)}`;
   },
   packView(id) {
@@ -221,7 +192,7 @@ Views.study = {
     const f = folderById(p.folderId), st = SRS.stats(p.cards);
     return `<a class="back-link" href="#/study/folder/${p.folderId}">${Ico.back()} ${f ? U.esc(f.name) : 'Study'}</a>
     <div class="card pack-banner">
-      ${UI.ring(st.pct, 96, 8, f?.color || 'var(--blue)', `<b>${st.pct}%</b><small>Mastery</small>`)}
+      ${UI.ring(st.pct, 96, 8, 'var(--blue)', `<b>${st.pct}%</b><small>Mastery</small>`)}
       <div class="grow">
         <input class="title-in" value="${U.esc(p.title)}" data-a="rename" aria-label="Pack name"/>
         <p class="muted small">${p.source?.url ? `<a class="text-link" href="${U.esc(p.source.url)}" target="_blank" rel="noopener">${U.esc(p.source.label)} ${Ico.ext()}</a>` : U.esc(p.source?.label || '')} · ${st.total} cards · ${p.questions?.length || 0} quiz questions</p>
@@ -416,22 +387,16 @@ const Quiz = {
   },
 };
 const Match = {
-  _timer: null,
-  stop() { if (this._timer) { clearInterval(this._timer); this._timer = null; } },
   start(el, scope) {
-    this.stop();
+    if (_matchTimer) { clearInterval(_matchTimer); _matchTimer = null; }
     const p = packById(scope), all = cardsFor(scope);
     if (all.length < 3) { el.innerHTML = `<div class="card">${UI.empty('', 'Need at least 3 cards', '')}</div>`; return; }
     const pick = U.shuffle(all).slice(0, innerWidth < 600 ? 4 : 6);
     const tiles = U.shuffle(pick.flatMap(c => [{ id: c.id, txt: c.front }, { id: c.id, txt: c.back }]));
     let sel = null, left = pick.length, t0 = performance.now(), pen = 0;
     el.innerHTML = `<div class="session-top"><b id="mt" class="timer-sm">0.0s</b><small class="muted">Match each pair · wrong match adds 1s</small></div><div class="match-grid">${tiles.map((t, i) => `<button class="tile" data-i="${i}">${fmt(t.txt)}</button>`).join('')}</div>`;
-    this._timer = setInterval(() => {
-      if (!el.isConnected) return this.stop();
-      const e = el.querySelector('#mt');
-      if (!e) return this.stop();
-      e.textContent = ((performance.now() - t0) / 1000 + pen).toFixed(1) + 's';
-    }, 100);
+    const timer = setInterval(() => { const e = el.querySelector('#mt'); if (!e) { clearInterval(timer); _matchTimer = null; return; } e.textContent = ((performance.now() - t0) / 1000 + pen).toFixed(1) + 's'; }, 100);
+    _matchTimer = timer;
     el.querySelectorAll('.tile').forEach(b => b.onclick = () => {
       const i = Number(b.dataset.i); if (b.classList.contains('gone')) return;
       if (sel == null) { sel = i; b.classList.add('sel'); SFX.tap(); return; }
@@ -441,7 +406,7 @@ const Match = {
       else { pen += 1; SFX.bad(); a.classList.add('bad'); b.classList.add('bad'); setTimeout(() => { a.classList.remove('bad'); b.classList.remove('bad'); }, 350); }
       a.classList.remove('sel'); sel = null;
       if (!left) {
-        this.stop(); const time = (performance.now() - t0) / 1000 + pen, best = p?.matchBest, isBest = !best || time < best;
+        clearInterval(timer); _matchTimer = null; const time = (performance.now() - t0) / 1000 + pen, best = p?.matchBest, isBest = !best || time < best;
         if (p && isBest) p.matchBest = time; Game.markActive(); SFX.ring(); Store.save();
         el.innerHTML = `<div class="card center session-card"><h2>${time.toFixed(1)}s</h2><p class="muted">${isBest ? 'New personal best.' : `Best ${best.toFixed(1)}s`}</p><div class="btn-row center"><button class="btn btn-primary" id="again">Play Again</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>`;
         el.querySelector('#again').onclick = () => this.start(el, scope);
@@ -450,21 +415,44 @@ const Match = {
   },
 };
 
-/* ================================ UNIFIED APPLE CALENDAR ================================ */
+/* ================================ UNIFIED APPLE CALENDAR + ABSENCE REPORTING ================================ */
 Views.calendar = {
   month: null, selected: null,
+  absenceOn(k) {
+    return (Store.s.hac.attendance?.records || []).find(r => r.kind === 'absence' && r.date === k) || null;
+  },
+  isReported(rec) {
+    if (!rec) return false;
+    return rec.excused || !!Store.s.reportedAbsences?.[rec.date];
+  },
   eventsFor(k) {
     const s = Store.s, myAP = s.classes.filter(c => /\bAP\b/.test(c.name)).map(c => U.normalize(c.name.replace(/\bAP\b/, '')));
+    const attRecs = (s.hac.attendance?.records || []).filter(r => r.date === k);
     return [
+      ...attRecs.map(r => {
+        const rep = this.isReported(r);
+        return {
+          title: r.kind === 'absence' ? (rep ? `${r.label} (${r.excused ? 'Excused' : 'Reported'})` : `Unreported Absence`) : r.label,
+          sub: r.kind === 'absence' ? (rep ? 'Attendance · Cleared' : 'Tap to report on your school’s website') : 'Attendance · HAC',
+          kind: r.kind === 'absence' ? 'absence' : 'tardy',
+          reported: rep,
+          rec: r,
+          dot: r.kind === 'absence' ? (rep ? 'var(--green)' : 'var(--red)') : 'var(--orange)',
+        };
+      }),
       ...FISD.CALENDAR.filter(e => k >= e.date && k <= (e.end || e.date)).map(e => ({ title: e.title, sub: 'Frisco ISD', kind: e.type, dot: e.type === 'holiday' ? 'var(--green)' : e.type === 'deadline' ? 'var(--orange)' : 'var(--muted)' })),
       ...FISD.AP_EXAMS.filter(e => e.date === k).map(e => ({ title: `AP ${e.name}`, sub: e.session === 'AM' ? '8:00 AM' : '12:00 PM', kind: 'exam', mine: myAP.some(n => U.normalize(e.name).includes(n) || n.includes(U.normalize(e.name))), dot: 'var(--purple)' })),
       ...(s.canvas.items || []).filter(i => i.due === k).map(i => ({ title: i.title, sub: `${i.courseName || 'Canvas'}${i.points ? ` · ${i.points} pts` : ''}`, kind: 'canvas', url: i.url, done: i.submitted, dot: 'var(--blue)' })),
-      ...s.classes.flatMap(c => (c.upcoming || []).filter(u => !u.done && u.source !== 'canvas' && u.date === k).map(u => ({ title: u.name, sub: `${U.cleanClassName(c.name)} · HAC`, kind: 'hac', href: `#/grades/${c.id}`, dot: 'var(--accent)' }))),
-      ...(s.events || []).filter(e => e.date === k).map(e => ({ id: e.id, title: e.title, sub: U.cleanClassName(s.classes.find(c => c.id === e.classId)?.name) || 'Personal', kind: 'personal', done: e.done, dot: 'var(--accent)' })),
+      ...s.classes.flatMap(c => (c.upcoming || []).filter(u => !u.done && u.source !== 'canvas' && u.date === k).map(u => ({ title: u.name, sub: `${U.cleanClassName(c.name)} · HAC`, kind: 'hac', href: `#/grades/${c.id}`, dot: 'var(--blue)' }))),
+      ...(s.events || []).filter(e => e.date === k).map(e => ({ id: e.id, title: e.title, sub: U.cleanClassName(s.classes.find(c => c.id === e.classId)?.name || '') || 'Personal', kind: 'personal', done: e.done, dot: 'var(--blue)' })),
     ];
   },
-  render() {
+  render(params) {
     const today = U.dateKey();
+    if (params?.[0] === 'absence' && params?.[1] && /^\d{4}-\d{2}-\d{2}$/.test(params[1])) {
+      this.selected = params[1];
+      const d = U.parseDate(params[1]); this.month = { y: d.getFullYear(), m: d.getMonth() };
+    }
     const sel = this.selected || today; this.selected = sel;
     const m = this.month || (() => { const d = U.parseDate(sel); return { y: d.getFullYear(), m: d.getMonth() }; })(); this.month = m;
     const first = new Date(m.y, m.m, 1), startDow = first.getDay(), days = new Date(m.y, m.m + 1, 0).getDate();
@@ -472,20 +460,34 @@ Views.calendar = {
     for (let i = 0; i < startDow; i++) cells.push('<div class="c-day empty"></div>');
     for (let d = 1; d <= days; d++) {
       const k = `${m.y}-${U.pad(m.m + 1)}-${U.pad(d)}`, ev = this.eventsFor(k);
-      cells.push(`<button type="button" class="c-day ${k === today ? 'today' : ''} ${k === sel ? 'sel' : ''} ${ev.some(e => e.kind === 'holiday') ? 'hol' : ''}" data-a="pick" data-k="${k}">
+      const abs = this.absenceOn(k), absCls = abs ? (this.isReported(abs) ? 'abs-exc' : 'abs-unrep') : '';
+      cells.push(`<button type="button" class="c-day ${k === today ? 'today' : ''} ${k === sel ? 'sel' : ''} ${ev.some(e => e.kind === 'holiday') ? 'hol' : ''} ${absCls}" data-a="pick" data-k="${k}">
         <span class="c-num">${d}</span>
         <span class="c-dots">${ev.slice(0, 4).map(e => `<i style="background:${e.dot}"></i>`).join('')}</span>
       </button>`);
     }
     const dayItems = this.eventsFor(sel);
-    // Upcoming 14-day agenda (non-FISD-holiday actionable items)
     const soon = [];
     for (let i = 0; i < 14; i++) {
       const k = U.dateKey(new Date(Date.now() + i * 864e5));
       for (const e of this.eventsFor(k)) if (['canvas', 'hac', 'personal', 'deadline'].includes(e.kind) || e.mine) soon.push({ ...e, date: k });
     }
 
+    const att = Store.s.hac.attendance || { absences: 0, tardies: 0, records: [] };
+    const absRecs = (att.records || []).filter(r => r.kind === 'absence');
+    const totalAbs = Math.max(att.absences || 0, absRecs.length);
+    const unrep = Notif.unreportedAbsences();
+    const cleared = Math.max(0, totalAbs - unrep.length);
+
     return `
+    <div class="card att-strip">
+      <div class="att-stat"><b>${totalAbs}</b><small>Absences</small></div>
+      <div class="att-stat"><b class="${unrep.length ? 'danger' : 'good'}">${unrep.length}</b><small>Unreported</small></div>
+      <div class="att-stat"><b class="good">${cleared}</b><small>Excused / Reported</small></div>
+      <div class="att-stat"><b>${att.tardies || 0}</b><small>Tardies</small></div>
+      ${unrep.length ? `<button class="btn btn-sm btn-danger att-cta" data-a="report" data-date="${U.esc(unrep[0].date || sel)}">Report Absence</button>` : ''}
+    </div>
+
     <div class="cal-split">
       <div class="card">
         <div class="cal-top">
@@ -497,19 +499,31 @@ Views.calendar = {
           </div>
         </div>
         <div class="c-grid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span class="c-dow">${x}</span>`).join('')}${cells.join('')}</div>
-        <div class="cal-legend"><span><i style="background:var(--blue)"></i>Canvas / Personal</span><span><i style="background:var(--green)"></i>No School</span><span><i style="background:var(--purple)"></i>AP Exam</span><span><i style="background:var(--orange)"></i>Deadline</span></div>
+        <div class="cal-legend">
+          <span><i style="background:var(--red)"></i>Unreported Absence</span>
+          <span><i style="background:var(--blue)"></i>Canvas / Personal</span>
+          <span><i style="background:var(--green)"></i>No School / Excused</span>
+          <span><i style="background:var(--orange)"></i>Tardy / Deadline</span>
+        </div>
       </div>
 
       <div class="stack">
         <div class="card">
           <div class="card-head"><h3>${U.fmtDate(sel, { weekday: 'long', month: 'short', day: 'numeric' })}</h3><button class="btn btn-sm btn-primary" data-a="add">${Ico.plus()} Add</button></div>
           <form class="inline-add" data-a="quick"><input name="title" placeholder="Add reminder for ${U.fmtDate(sel)}…" required/><button class="btn btn-sm btn-secondary">Add</button></form>
-          ${dayItems.length ? `<div class="inset-list">${dayItems.map(e => `<div class="list-row ${e.done ? 'is-done' : ''}">
-            ${e.kind === 'personal' ? `<button class="check-circle ${e.done ? 'checked' : ''}" data-a="toggle" data-id="${e.id}" aria-label="Toggle">${e.done ? Ico.check() : ''}</button>` : `<span class="dot" style="background:${e.dot}"></span>`}
-            <div class="grow"><b class="block">${U.esc(e.title)}</b><small class="muted">${U.esc(e.sub)}</small></div>
-            ${e.url ? `<a class="icon-btn sm" href="${U.esc(e.url)}" target="_blank" rel="noopener" aria-label="Open">${Ico.ext()}</a>` : e.href ? `<a class="icon-btn sm" href="${e.href}">${Ico.chev()}</a>` : ''}
-            ${e.kind === 'personal' ? `<button class="icon-btn sm" data-a="del" data-id="${e.id}" aria-label="Delete">${Ico.trash()}</button>` : ''}
-          </div>`).join('')}</div>` : '<p class="muted small">Nothing scheduled for this day.</p>'}
+          ${dayItems.length ? `<div class="inset-list">${dayItems.map(e => {
+            if (e.kind === 'absence') return `<div class="list-row abs-row" data-a="report" data-date="${U.esc(e.rec.date || sel)}" style="cursor:pointer">
+              <span class="dot" style="background:${e.dot}"></span>
+              <div class="grow"><b class="block">${U.esc(e.title)}</b><small class="${e.reported ? 'good' : 'danger'}">${U.esc(e.sub)}</small></div>
+              <button type="button" class="btn btn-sm ${e.reported ? 'btn-secondary' : 'btn-danger'}" data-a="report" data-date="${U.esc(e.rec.date || sel)}">${e.reported ? 'Details' : 'Report'}</button>
+            </div>`;
+            return `<div class="list-row ${e.done ? 'is-done' : ''}">
+              ${e.kind === 'personal' ? `<button class="check-circle ${e.done ? 'checked' : ''}" data-a="toggle" data-id="${e.id}" aria-label="Toggle">${e.done ? Ico.check() : ''}</button>` : `<span class="dot" style="background:${e.dot}"></span>`}
+              <div class="grow"><b class="block">${U.esc(e.title)}</b><small class="muted">${U.esc(e.sub)}</small></div>
+              ${e.url ? `<a class="icon-btn sm" href="${U.esc(e.url)}" target="_blank" rel="noopener" aria-label="Open">${Ico.ext()}</a>` : e.href ? `<a class="icon-btn sm" href="${e.href}">${Ico.chev()}</a>` : ''}
+              ${e.kind === 'personal' ? `<button class="icon-btn sm" data-a="del" data-id="${e.id}" aria-label="Delete">${Ico.trash()}</button>` : ''}
+            </div>`;
+          }).join('')}</div>` : '<p class="muted small">Nothing scheduled for this day.</p>'}
         </div>
 
         <div class="card">
@@ -521,6 +535,76 @@ Views.calendar = {
       </div>
     </div>`;
   },
+
+  /** In-App FISD Absence Reporting Sheet (pre-filled with HAC data & official campus URL) */
+  reportAbsenceModal(dateStr) {
+    const s = Store.s, rec = this.absenceOn(dateStr) || { date: dateStr, label: 'Unexcused Absence', excused: false };
+    const reported = Store.s.reportedAbsences?.[dateStr];
+    const school = FISD.schoolByName(s.profile.schoolName);
+    const schoolUrl = school?.url || 'https://www.friscoisd.org/schools';
+    const schoolEmail = school?.email || '';
+    const schoolName = school?.name || s.profile.schoolName || 'your Frisco ISD school';
+    const daysAgo = U.schoolDaysSince(dateStr), daysLeft = Math.max(0, 3 - daysAgo);
+    const fmtDay = U.fmtDate(dateStr, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+    const m = UI.modal(`<h2>Report Absence</h2>
+      <p class="muted small">${U.esc(fmtDay)} · ${U.esc(schoolName)}</p>
+      <div class="abs-policy ${rec.excused || reported ? 'ok' : daysLeft > 0 ? 'warn' : 'bad'}">
+        ${rec.excused ? `<b>Excused in HAC</b> — no further action needed.`
+        : reported ? `<b>Marked as Reported</b> (${U.ago(reported.at)} · ${U.esc(reported.reason)}). HAC updates after campus attendance processes it.`
+        : `<b>FISD 3-School-Day Rule:</b> Submit within ${daysLeft > 0 ? `${daysLeft} school day${daysLeft === 1 ? '' : 's'}` : '3 school days of returning'} so this absence doesn’t stay unexcused.`}
+      </div>
+      <form id="absF" style="margin-top:12px">
+        <div class="grid2">
+          <label>Student Name<input name="name" value="${U.esc(s.profile.name)}" required/></label>
+          <label>Student ID<input name="sid" value="${U.esc(s.auth.user)}" required/></label>
+        </div>
+        <label>Reason for Absence
+          <select name="reason">
+            ${['Illness / Not Feeling Well', 'Medical or Dental Appointment (Doctor Note)', 'Family Emergency', 'College Visit (Jr/Sr)', 'Religious Holy Day', 'Other'].map(r => `<option ${reported?.reason === r ? 'selected' : ''}>${r}</option>`).join('')}
+          </select>
+        </label>
+        <label>Additional Details (optional)<textarea name="note" rows="2" placeholder="e.g. Missed periods 1–4 for dental appointment; doctor’s note attached as PDF">${U.esc(reported?.note || '')}</textarea></label>
+      </form>
+      <div class="subcard" style="margin-top:8px">
+        <h4 style="margin-bottom:6px">How Frisco ISD Accepts Absence Notes</h4>
+        <ol class="bullet-list small muted" style="margin-top:4px">
+          <li>Open <b>${U.esc(schoolName)}</b>’s website below and tap the <b>Report an Absence</b> tile on the homepage.</li>
+          <li>Parent/guardian completes the form (or emails <b>${U.esc(schoolEmail || 'the campus attendance office')}</b> from the parent email on file).</li>
+          <li>Attach any doctor’s note as <b>PDF, JPG, or PNG</b> (avoid HEIC). Up to 4 parent notes/semester without a doctor’s note.</li>
+        </ol>
+      </div>
+      <div class="btn-row" style="margin-top:14px">
+        <a class="btn btn-primary grow" id="absPortal" href="${U.esc(schoolUrl)}" target="_blank" rel="noopener">Open ${U.esc(school?.code || 'School')} Website ${Ico.ext()}</a>
+        ${schoolEmail ? `<a class="btn btn-secondary" id="absMail" href="#">${Ico.mail()} Email Draft</a>` : ''}
+        <button type="button" class="btn btn-secondary" id="absCopy">${Ico.copy()} Copy</button>
+      </div>
+      ${!rec.excused ? `<button type="button" class="btn ${reported ? 'btn-secondary' : 'btn-good'} btn-block" style="margin-top:10px" id="absMark">${Ico.check()} ${reported ? 'Update Reported Status' : 'Mark as Reported'}</button>` : ''}`, { wide: true });
+
+    const buildNote = () => {
+      const f = new FormData(m.querySelector('#absF'));
+      return `Frisco ISD Absence Report — ${schoolName}\nStudent Name: ${f.get('name')}\nStudent ID: ${f.get('sid')}\nAbsence Date: ${fmtDay}\nReason: ${f.get('reason')}${f.get('note') ? `\nNotes: ${f.get('note')}` : ''}`;
+    };
+    const updateMail = () => {
+      const ml = m.querySelector('#absMail'); if (!ml) return;
+      const f = new FormData(m.querySelector('#absF'));
+      const subj = `Absence Note: ${f.get('name')} (${dateStr})`;
+      ml.href = `mailto:${encodeURIComponent(schoolEmail)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(buildNote())}`;
+    };
+    m.querySelector('#absF').addEventListener('input', updateMail); updateMail();
+    m.querySelector('#absPortal').onclick = () => { navigator.clipboard?.writeText(buildNote()); UI.toast('Absence details copied — tap “Report an Absence” on your school’s site.', 'info', 4000); };
+    m.querySelector('#absCopy').onclick = () => { navigator.clipboard?.writeText(buildNote()); SFX.tap(); UI.toast('Absence note copied.', 'success'); };
+    m.querySelector('#absMark')?.addEventListener('click', () => {
+      const f = new FormData(m.querySelector('#absF'));
+      Store.s.reportedAbsences ||= {};
+      Store.s.reportedAbsences[dateStr] = { at: Date.now(), reason: String(f.get('reason') || ''), note: String(f.get('note') || '') };
+      (Store.s.notifications || []).filter(n => n.kind === 'absence' && n.date === dateStr).forEach(n => n.read = true);
+      SFX.ring(); Store.save(); UI.close();
+      UI.toast('Absence marked as reported.', 'success');
+      if (location.hash.includes('/absence/')) location.hash = '#/calendar'; else App.refresh();
+    });
+  },
+
   addModal(date) {
     const s = Store.s;
     const m = UI.modal(`<h2>New Calendar Item</h2><form id="ef">
@@ -534,11 +618,23 @@ Views.calendar = {
       SFX.good(); Store.save(); UI.close(); App.refresh();
     };
   },
-  bind(root) {
+  bind(root, params) {
     const s = Store.s;
+    if (params?.[0] === 'absence' && params?.[1]) {
+      setTimeout(() => this.reportAbsenceModal(params[1]), 50);
+    }
     UI.delegate(root, {
       click: {
-        pick: t => { SFX.tap(); this.selected = t.dataset.k; const d = U.parseDate(this.selected); this.month = { y: d.getFullYear(), m: d.getMonth() }; App.refresh(); },
+        pick: t => {
+          SFX.tap();
+          const k = t.dataset.k;
+          this.selected = k;
+          const d = U.parseDate(k); this.month = { y: d.getFullYear(), m: d.getMonth() };
+          App.refresh();
+          const abs = this.absenceOn(k);
+          if (abs) setTimeout(() => this.reportAbsenceModal(k), 40);
+        },
+        report: t => { SFX.tap(); this.reportAbsenceModal(t.dataset.date || this.selected || U.dateKey()); },
         today: () => { SFX.tap(); this.selected = U.dateKey(); this.month = null; App.refresh(); },
         prev: () => { this.month.m--; if (this.month.m < 0) { this.month.m = 11; this.month.y--; } App.refresh(); },
         next: () => { this.month.m++; if (this.month.m > 11) { this.month.m = 0; this.month.y++; } App.refresh(); },

@@ -1,6 +1,7 @@
 /* =========================================================================
-   DeetWiz v3 — core: SF-style icons, utilities, Cloud Account storage,
-   FISD GPA engine, Gradebook, Goal Coach, SRS, Apple Activity Rings, UI
+   DeetWiz v5 — core: SF-style icons, utilities, Multi-Account Cloud Store,
+   FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications
+   (in-app + mobile OS notification bar), SRS, Apple Activity Rings, UI
    ========================================================================= */
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
@@ -32,9 +33,10 @@ window.Ico = (() => {
     spark: () => s('<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>'),
     alert: () => s('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
     lock: () => s('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
-    phone: () => s('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 18.5h3"/>'),
-    share: () => s('<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>'),
-    download: () => s('<path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>'),
+    search: () => s('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+    users: () => s('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
+    mail: () => s('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>'),
+    phone: () => s('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/>'),
   };
 })();
 
@@ -72,26 +74,51 @@ window.U = (() => {
       dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     return 1 - dp[m][n] / Math.max(m, n);
   }
-  const titleCase = s => String(s || '').toLowerCase().replace(/\b[\w']+/g, w => /^(ap|ib|ii|iii|iv|gt|dc|cte|pltw|us|ctec|ab|bc|hl|sl|pe)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).replace(/\bAdv\b/, 'Advanced');
-  const cleanClassName = s => String(s || '').replace(/\s*(?:\b[sS][12]\s*)?@[A-Za-z0-9_-]+\s*$/g, '').replace(/\s+/g, ' ').trim();
+  const titleCase = s => String(s || '').toLowerCase().replace(/\b[\w']+/g, w => /^(ap|ib|ii|iii|iv|gt|dc|cte|pltw|us|ctec)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).replace(/\bAdv\b/, 'Advanced');
+  const cleanClassName = s => {
+    const cleaned = String(s || '')
+      .replace(/\s*\b[SF]\d+\s*@[A-Za-z0-9_-]+\b/gi, '')
+      .replace(/\s*@[A-Za-z0-9_-]+\b/g, '')
+      .replace(/\s+\bS[12]\b(?=\s*$)/i, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    return cleaned || String(s || '').trim();
+  };
   const firstName = full => { const s = String(full || '').trim(); const f = s.includes(',') ? s.split(',')[1].trim().split(/\s+/)[0] : (s.split(/\s+/)[0] || ''); return f ? titleCase(f) : ''; };
   const fullName = raw => { const s = String(raw || '').trim(); if (s.includes(',')) { const [l, f] = s.split(',').map(x => x.trim()); return titleCase(`${f} ${l}`.trim()); } return titleCase(s); };
   const schoolYear = (d = new Date()) => { const y = d.getFullYear(); return d.getMonth() >= 6 ? `${y}-${y + 1}` : `${y - 1}-${y}`; };
-  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, schoolYear };
+  /** Count weekdays (Mon-Fri) elapsed between past ISO date and today */
+  function schoolDaysSince(iso) {
+    if (!iso) return 0;
+    const start = parseDate(iso), today = parseDate(dateKey());
+    if (start >= today) return 0;
+    let n = 0; const cur = new Date(start);
+    while (cur < today) { cur.setDate(cur.getDate() + 1); const d = cur.getDay(); if (d !== 0 && d !== 6) n++; }
+    return n;
+  }
+  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, schoolYear, schoolDaysSince };
 })();
 
-/* ------------------- Cloud-backed DeetWiz Account Store ------------------- */
+window.SESSION_ID = U.uid();
+
+/* ------------------- Multi-Account Cloud-Backed Store ------------------- */
 window.Store = (() => {
-  const KEY = 'deetwiz-v3';
+  const LEGACY_KEY = 'deetwiz-v3';
+  const REG_KEY = 'deetwiz-accounts-v1';
+  const ACTIVE_KEY = 'deetwiz-active-acct';
+  const acctKey = id => `deetwiz-v5:${id}`;
+
   const defaults = () => ({
-    version: 3,
-    profile: { name: '', firstName: '', school: '', schoolName: '', gradYear: null, grade: null, counselor: '', onboarded: false, appearance: 'auto' },
+    version: 5,
+    profile: { name: '', firstName: '', school: '', schoolName: '', schoolEmail: '', gradYear: null, grade: null, onboarded: false, appearance: 'auto' },
     auth: { token: null, accountId: null, user: '', lastSync: 0, cloudSavedAt: 0 },
-    hac: { currentQuarter: null, gpa: {}, eocs: {}, testScores: [], attendance: { absences: 0, tardies: 0 }, fetchedAt: null },
+    hac: { currentQuarter: null, gpa: {}, eocs: {}, testScores: [], attendance: { absences: 0, excused: 0, unexcused: 0, tardies: 0, records: [] }, fetchedAt: null },
     canvas: { connected: false, method: null, message: '', courses: [], items: [], announcements: [], missing: [], fetchedAt: null },
-    classes: [], transcript: [], folders: [], packs: [], events: [], service: [], rankCutoffs: {},
-    goals: { gpa: null },
-    settings: { currentQuarter: null, newPerDay: 15, includeCurrent: true, sound: true },
+    classes: [], transcript: [], folders: [], packs: [], events: [], service: [],
+    reportedAbsences: {},
+    notifications: [],
+    rankCutoffs: {},
+    settings: { currentQuarter: null, newPerDay: 15, includeCurrent: true, sound: true, notifications: true },
     ring: { date: null, cardsToday: 0, checksToday: 0 },
     game: { xp: 0, streak: 0, bestStreak: 0, lastActive: null, freezes: 1, activity: {}, stats: { cards: 0, correct: 0, sessions: 0, packs: 0, ringsClosed: 0 } },
   });
@@ -103,15 +130,63 @@ window.Store = (() => {
     }
     return base;
   }
+
+  function listAccounts() {
+    try { const a = JSON.parse(localStorage.getItem(REG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
+  }
+  function saveRegistry(list) { try { localStorage.setItem(REG_KEY, JSON.stringify(list)); } catch { } }
+  function upsertRegistry(s = state) {
+    if (!s?.auth?.accountId || !s?.auth?.token) return;
+    const list = listAccounts().filter(x => x.accountId !== s.auth.accountId);
+    list.unshift({
+      accountId: s.auth.accountId,
+      user: s.auth.user,
+      name: s.profile.name || s.auth.user,
+      firstName: s.profile.firstName || s.auth.user,
+      schoolName: s.profile.schoolName || 'Frisco ISD',
+      grade: s.profile.grade || null,
+      token: s.auth.token,
+      lastSync: s.auth.lastSync || Date.now(),
+    });
+    saveRegistry(list);
+    try { localStorage.setItem(ACTIVE_KEY, s.auth.accountId); } catch { }
+  }
+
   function load() {
-    try { const raw = localStorage.getItem(KEY); state = raw ? deepMerge(defaults(), JSON.parse(raw)) : defaults(); }
-    catch { state = defaults(); }
-    try { localStorage.removeItem('ascend-fisd-v1'); localStorage.removeItem('deetwiz-v2'); } catch { }
+    // Migrate single-account v3 state if present
+    try {
+      const legacy = localStorage.getItem(LEGACY_KEY);
+      if (legacy && !localStorage.getItem(ACTIVE_KEY)) {
+        const parsed = JSON.parse(legacy);
+        if (parsed?.auth?.accountId) {
+          localStorage.setItem(acctKey(parsed.auth.accountId), legacy);
+          localStorage.setItem(ACTIVE_KEY, parsed.auth.accountId);
+          state = deepMerge(defaults(), parsed);
+          upsertRegistry(state);
+          localStorage.removeItem(LEGACY_KEY);
+          return state;
+        }
+      }
+    } catch { }
+    try {
+      const active = localStorage.getItem(ACTIVE_KEY);
+      if (active) {
+        const raw = localStorage.getItem(acctKey(active));
+        if (raw) { state = deepMerge(defaults(), JSON.parse(raw)); upsertRegistry(state); return state; }
+      }
+      const list = listAccounts();
+      if (list.length) {
+        const raw = localStorage.getItem(acctKey(list[0].accountId));
+        if (raw) { state = deepMerge(defaults(), JSON.parse(raw)); localStorage.setItem(ACTIVE_KEY, list[0].accountId); return state; }
+      }
+    } catch { }
+    state = defaults();
     return state;
   }
+
   function cloudPayload() {
     const c = structuredClone(state);
-    delete c.auth; // never store auth token inside cloud account blob
+    delete c.auth;
     return c;
   }
   let localT, cloudT;
@@ -121,10 +196,13 @@ window.Store = (() => {
       clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 1400);
     }
   }
-  function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { } }
+  function saveLocal() {
+    if (!state?.auth?.accountId) return;
+    try { localStorage.setItem(acctKey(state.auth.accountId), JSON.stringify(state)); upsertRegistry(state); } catch { }
+  }
   function saveNow() { saveLocal(); if (state.auth?.token && state.profile?.onboarded) pushCloud(); }
   async function pushCloud() {
-    if (!state.auth?.token || location.protocol === 'file:') return;
+    if (!state.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return;
     try {
       const r = await fetch('/api/account/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: state.auth.token, state: cloudPayload() }) });
       if (r.ok) { const d = await r.json(); state.auth.cloudSavedAt = d.savedAt; saveLocal(); }
@@ -137,10 +215,48 @@ window.Store = (() => {
     state.auth = keepAuth;
     saveLocal();
   }
-  function reset() { localStorage.removeItem(KEY); load(); }
+  function startFreshForAccount(accountId, user, token) {
+    state = defaults();
+    state.auth = { token, accountId, user, lastSync: 0, cloudSavedAt: 0 };
+    try {
+      const cached = localStorage.getItem(acctKey(accountId));
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        state = deepMerge(defaults(), parsed);
+        state.auth = { ...state.auth, token, accountId, user };
+      }
+    } catch { }
+    saveLocal();
+  }
+  function switchAccount(accountId) {
+    saveLocal();
+    const list = listAccounts(), target = list.find(x => x.accountId === accountId);
+    if (!target) return false;
+    try {
+      const raw = localStorage.getItem(acctKey(accountId));
+      state = raw ? deepMerge(defaults(), JSON.parse(raw)) : defaults();
+      state.auth = { ...state.auth, accountId: target.accountId, user: target.user, token: target.token };
+      localStorage.setItem(ACTIVE_KEY, accountId);
+      upsertRegistry(state);
+      return true;
+    } catch { return false; }
+  }
+  function removeAccount(accountId) {
+    const list = listAccounts().filter(x => x.accountId !== accountId);
+    saveRegistry(list);
+    try { localStorage.removeItem(acctKey(accountId)); } catch { }
+    if (state?.auth?.accountId === accountId) {
+      if (list.length) switchAccount(list[0].accountId);
+      else { try { localStorage.removeItem(ACTIVE_KEY); } catch { } state = defaults(); }
+    }
+  }
+  function reset() {
+    if (state?.auth?.accountId) removeAccount(state.auth.accountId);
+    else { try { localStorage.removeItem(ACTIVE_KEY); localStorage.removeItem(LEGACY_KEY); } catch { } state = defaults(); }
+  }
   function exportJSON() { return JSON.stringify(cloudPayload(), null, 2); }
   function importJSON(txt) { const keepAuth = state.auth; state = deepMerge(defaults(), JSON.parse(txt)); state.auth = keepAuth; saveNow(); }
-  return { load, save, saveNow, pushCloud, hydrateFromCloud, reset, exportJSON, importJSON, get s() { return state; }, defaults };
+  return { load, save, saveLocal, saveNow, pushCloud, hydrateFromCloud, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, exportJSON, importJSON, get s() { return state; }, defaults };
 })();
 
 /* --------------------------- FISD GPA engine --------------------------- */
@@ -182,13 +298,12 @@ window.GPA = (() => {
     }
     return { weighted: wN ? wSum / wN : null, unweighted: uN ? uSum / uN : null, semesters: wN, credits, wSum, wN, entries: es };
   }
-  function gradeForPoints(points, tier) { const g = 100 - (TIER_MAX[tier] - points) / 0.1; return g < 70 ? 70 : g; }
   function averagePass(s1, s2) { return s1 != null && s2 != null && s1 !== '' && s2 !== '' && (Number(s1) + Number(s2)) / 2 >= 70; }
   function avgQuarters(a, b) {
     const vals = [a, b].filter(v => v != null && v !== '' && !isNaN(v)).map(v => Math.round(Number(v)));
     return vals.length ? Math.round(U.sum(vals) / vals.length) : null;
   }
-  return { TIER_MAX, effectiveTier, weightedPoints, unweightedPoints, entries, calc, gradeForPoints, averagePass, avgQuarters };
+  return { TIER_MAX, effectiveTier, weightedPoints, unweightedPoints, entries, calc, averagePass, avgQuarters };
 })();
 
 /* --------------------------- Gradebook engine --------------------------- */
@@ -207,7 +322,6 @@ window.Book = (() => {
     return 'q1';
   }
   const semOf = q => qIndex(q) <= 2 ? 's1' : 's2';
-  const mainCategory = cats => (cats || []).slice().sort((a, b) => (b.weight || 0) - (a.weight || 0))[0]?.name || 'Assessment of Learning';
   function average(data) {
     if (!data) return { avg: null, breakdown: [] };
     const cats = (data.categories || []).filter(c => c.weight > 0);
@@ -247,45 +361,40 @@ window.Book = (() => {
     return d.avg ?? average(d).avg;
   }
   function assignmentImpact(data, index) {
-    if (!data || !Array.isArray(data.assignments)) return null;
-    const target = data.assignments[index];
-    if (!target || target.dropped || target.score == null || target.score === '' || isNaN(target.score)) return null;
-    const avgWith = average(data).avg;
-    if (avgWith == null) return null;
-    const without = { ...data, assignments: data.assignments.filter((_, i) => i !== index) };
-    const avgWithout = average(without).avg;
-    if (avgWithout == null) return null;
-    const diff = U.round(avgWith - avgWithout, 1);
-    return Object.is(diff, -0) ? 0 : diff;
+    if (!data?.assignments?.length) return null;
+    const a = data.assignments[index];
+    if (!a || a.dropped || a.score == null || a.score === '' || isNaN(a.score)) return null;
+    const withAvg = average(data).avg;
+    if (withAvg == null) return null;
+    const withoutAvg = average({ ...data, assignments: data.assignments.filter((_, i) => i !== index) }).avg;
+    if (withoutAvg == null) return null;
+    return U.round(withAvg - withoutAvg, 1);
   }
   function latestImpact(cls, q) {
-    const data = qData(cls, q);
-    if (!data?.assignments?.length) return null;
-    const weightedCats = (data.categories || []).filter(c => c.weight > 0).map(c => c.name);
-    const catSet = weightedCats.length ? new Set(weightedCats) : null;
-    const graded = data.assignments
-      .map((a, i) => ({ a, i }))
-      .filter(({ a }) => !a.dropped && a.score != null && a.score !== '' && !isNaN(a.score));
+    const d = qData(cls, q);
+    if (!d?.assignments?.length) return null;
+    const graded = d.assignments.map((a, i) => ({ a, i })).filter(({ a }) => !a.dropped && a.score != null && a.score !== '' && !isNaN(a.score));
     if (graded.length < 2) return null;
-    const pool = catSet ? graded.filter(({ a }) => catSet.has(a.category)) : graded;
-    const list = (pool.length ? pool : graded).slice().sort((x, y) => {
-      const d = (y.a.date || '').localeCompare(x.a.date || '');
-      return d !== 0 ? d : (y.i - x.i);
+    graded.sort((x, y) => {
+      const dx = x.a.date || '', dy = y.a.date || '';
+      if (dx !== dy) return dy.localeCompare(dx);
+      return y.i - x.i;
     });
-    for (const item of list) {
-      const delta = assignmentImpact(data, item.i);
-      if (delta != null) return { delta, name: item.a.name };
-    }
-    return null;
+    const newest = graded[0], delta = assignmentImpact(d, newest.i);
+    if (delta == null) return null;
+    return { delta, name: newest.a.name };
   }
-  function gradeDelta(cls, q) {
-    const d = cls?.delta?.[q];
-    const at = cls?.deltaAt?.[q];
-    const fresh = !at || (Date.now() - at <= 7 * 864e5);
-    if (typeof d === 'number' && !isNaN(d) && Math.abs(d) >= 0.05 && fresh) {
-      return { delta: U.round(d, 1), label: 'since last sync' };
+  /** One-time visible delta: shown ONLY during the first session a new grade changes the class avg; disappears on next open */
+  function visibleDelta(cls, q) {
+    const u = cls?.unseenDelta?.[q];
+    if (!u || typeof u.delta !== 'number' || Math.abs(u.delta) < 0.05) return null;
+    if (u.seen && u.sessionId !== window.SESSION_ID) return null;
+    if (!u.seen) {
+      u.seen = true;
+      u.sessionId = window.SESSION_ID;
+      Store.save();
     }
-    return latestImpact(cls, q);
+    return { delta: U.round(u.delta, 1), label: u.label || 'New grade' };
   }
   function semesterBreakdown(cls, sem) {
     const [a, b] = sem === 's1' ? ['q1', 'q2'] : ['q3', 'q4'];
@@ -295,89 +404,124 @@ window.Book = (() => {
     return { a, b, qa: qa != null ? Math.round(qa) : null, qb: qb != null ? Math.round(qb) : null, grade: official ?? computed, official: official != null };
   }
   const semesterGrade = (cls, sem) => semesterBreakdown(cls, sem).grade;
-  return { QUARTERS, qIndex, currentQuarter, semOf, mainCategory, average, withOverlay, hasOverlay, qData, quarterGrade, assignmentImpact, latestImpact, gradeDelta, classDelta: gradeDelta, semesterGrade, semesterBreakdown };
+  return { QUARTERS, qIndex, currentQuarter, semOf, average, withOverlay, hasOverlay, qData, quarterGrade, assignmentImpact, latestImpact, visibleDelta, semesterGrade, semesterBreakdown };
 })();
 
-/* ------------------------------ Goal Coach ------------------------------ */
-window.Coach = (() => {
-  function upcoming(cls) {
-    const list = (cls.upcoming || []).filter(u => !u.done);
-    if (list.length) return list;
-    const cats = Book.qData(cls, Book.currentQuarter())?.categories || [];
-    return [{ id: 'assumed', name: 'Next Test', category: Book.mainCategory(cats), total: 100, assumed: true }];
+/* ------------------- Notifications (In-App + Mobile OS Bar) ------------------- */
+window.Notif = (() => {
+  function permission() {
+    if (typeof Notification === 'undefined') return 'unsupported';
+    return Notification.permission;
   }
-  const avgWith = (base, items, pcts) => Book.average({ ...base, assignments: [...(base.assignments || []), ...items.map((it, i) => ({ name: it.name, category: it.category, total: it.total, score: it.total * pcts[i] / 100 }))] }).avg;
-  function uniformNeed(base, items, goal) {
-    if (!items.length) return null;
-    const at = p => avgWith(base, items, items.map(() => p));
-    if (at(0) >= goal) return { pct: 0, already: true, possible: true };
-    if (at(200) < goal) return { pct: Infinity, possible: false };
-    let lo = 0, hi = 200; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (at(m) >= goal) hi = m; else lo = m; }
-    return { pct: hi, possible: hi <= 100, already: false };
-  }
-  function planClass(cls, goal, base) {
-    const q = Book.currentQuarter();
-    base = base || Book.qData(cls, q) || { assignments: [], categories: [] };
-    const items = upcoming(cls), cur = Book.average(base).avg, need = uniformNeed(base, items, goal), first = items[0];
-    const rest = items.length > 1 ? items.slice(1) : [{ name: 'the following test', category: first.category, total: 100, assumed: true }];
-    const scenarios = [];
-    if (need && isFinite(need.pct)) {
-      const n = Math.round(Math.min(100, Math.max(need.pct, 60)));
-      const pts = [...new Set([100, n, n - 5, n - 10, n - 15, n - 20, 70].filter(x => x >= 50 && x <= 100))].sort((a, b) => b - a).slice(0, 6);
-      for (const p of pts) {
-        const after = { ...base, assignments: [...(base.assignments || []), { name: first.name, category: first.category, total: first.total, score: first.total * p / 100 }] };
-        scenarios.push({ score: p, avgAfter: Book.average(after).avg, next: uniformNeed(after, rest, goal) });
+  async function sendOS(title, body, route = '#/home', tag = 'deetwiz') {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+    if (!Store.s?.settings?.notifications) return false;
+    const url = '/' + (route.startsWith('#') ? route : '#' + route);
+    const opts = { body, icon: '/icon-192.png', badge: '/icon-192.png', tag, renotify: false, data: { url } };
+    try {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const reg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 900))]);
+        if (reg && reg.showNotification) { await reg.showNotification(title, opts); return true; }
       }
-    }
-    return { q, goal, cur, items, need, first, rest, scenarios };
+      new Notification(title, opts);
+      return true;
+    } catch { return false; }
   }
-  function semesterQuarterNeed(cls, goal) {
-    const q = Book.currentQuarter(), i = Book.qIndex(q);
-    if (i % 2 === 1) return null;
-    const prev = Book.quarterGrade(cls, `q${i - 1}`); if (prev == null) return null;
-    return { prev, need: 2 * goal - prev, prevQ: `Q${i - 1}`, curQ: `Q${i}` };
-  }
-  function gpaPlan(target) {
-    const s = Store.s, yr = s.profile.gradYear;
-    const done = GPA.calc(App.completedCourses(), yr);
-    const cur = App.currentAsCourses().filter(c => !c.passfail && !c.optOut);
-    const sem = Book.semOf(Book.currentQuarter());
-    const curEntries = cur.map(c => ({ c, tier: GPA.effectiveTier(c, yr), mult: Math.max(1, Math.round((c.credits || 0.5) / 0.5)) }));
-    const nCur = U.sum(curEntries.map(e => e.mult));
-    const completedSems = Math.max(0, ((Number(s.profile.grade) || 9) - 9) * 2 + (sem === 's2' ? 1 : 0));
-    const remainingSems = Math.max(1, 8 - completedSems), perSem = nCur || 7;
-    const needThis = nCur ? (target * (done.wN + nCur) - done.wSum) / nCur : null;
-    const needGrad = (target * (done.wN + perSem * remainingSems) - done.wSum) / (perSem * remainingSems);
-    const maxPtsThis = nCur ? U.sum(curEntries.map(e => GPA.TIER_MAX[e.tier] * e.mult)) / nCur : 6;
-    const maxGpaThis = nCur ? (done.wSum + maxPtsThis * nCur) / (done.wN + nCur) : null;
-    const reachableThis = needThis != null && needThis <= maxPtsThis + 1e-6;
-    let uniformGrade = null;
-    if (nCur && reachableThis) {
-      if (needThis <= 0) uniformGrade = 70;
-      else {
-        const avgAt = g => U.sum(curEntries.map(e => GPA.weightedPoints(g, e.tier) * e.mult)) / nCur;
-        for (let g = 70; g <= 100; g++) { if (avgAt(g) >= needThis - 1e-6) { uniformGrade = g; break; } }
-      }
+  async function request() {
+    if (typeof Notification === 'undefined') { UI.toast('Notifications aren’t supported in this browser.', 'error'); return 'unsupported'; }
+    const p = await Notification.requestPermission();
+    if (p === 'granted') {
+      Store.s.settings.notifications = true; Store.save();
+      await sendOS('DeetWiz Notifications Enabled', 'You’ll get alerts for new grades, Canvas due dates, and unreported absences.', '#/home', 'deetwiz-enabled');
+      SFX.good(); UI.toast('Notifications enabled.', 'success');
+    } else if (p === 'denied') {
+      UI.toast('Notifications blocked in browser/iOS settings.', 'error');
     }
-    const perClass = needThis == null ? [] : curEntries.map(e => {
-      const targetGrade = uniformGrade != null ? uniformGrade : (needThis > GPA.TIER_MAX[e.tier] ? 100 : Math.ceil(GPA.gradeForPoints(needThis, e.tier)));
-      return { name: e.c.name, id: e.c.id, tier: e.tier, need: targetGrade, ptsAtNeed: GPA.weightedPoints(targetGrade, e.tier), proj: e.c[sem] };
-    });
-    const projPts = (() => {
-      const scored = curEntries.filter(e => e.c[sem] != null);
-      if (!scored.length) return null;
-      return U.sum(scored.map(e => GPA.weightedPoints(e.c[sem], e.tier) * e.mult)) / U.sum(scored.map(e => e.mult));
-    })();
-    const ladder = [];
-    if (nCur && remainingSems > 1) {
-      const base = U.clamp(reachableThis ? needThis : maxPtsThis, 2.5, maxPtsThis);
-      const pts = [...new Set([maxPtsThis, base, base - 0.25, base - 0.5, base - 0.8].map(x => U.round(U.clamp(x, 2, maxPtsThis), 2)))].sort((a, b) => b - a);
-      const later = perSem * (remainingSems - 1);
-      for (const got of pts) ladder.push({ got, gpaAfter: (done.wSum + got * nCur) / (done.wN + nCur), later: (target * (done.wN + nCur + later) - done.wSum - got * nCur) / later });
-    }
-    return { target, done, needThis, needGrad, maxPtsThis, maxGpaThis, reachableThis, uniformGrade, projPts, perClass, ladder, remainingSems, perSem, sem, nCur };
+    return p;
   }
-  return { upcoming, uniformNeed, planClass, semesterQuarterNeed, gpaPlan };
+  function push({ key, kind = 'info', title, body, route = '#/home', date = null, os = true }) {
+    const list = (Store.s.notifications ||= []);
+    if (key && list.some(n => n.key === key)) return false;
+    const item = { id: U.uid(), key: key || U.uid(), kind, title, body, route, date, at: Date.now(), read: false };
+    list.unshift(item);
+    if (list.length > 40) list.length = 40;
+    Store.save();
+    if (os) sendOS(title, body, route, item.key);
+    App?.updateChrome?.();
+    return true;
+  }
+  function unreadCount() { return (Store.s?.notifications || []).filter(n => !n.read).length; }
+  function markRead(id) {
+    const n = (Store.s.notifications || []).find(x => x.id === id);
+    if (n) { n.read = true; Store.save(); App?.updateChrome?.(); }
+  }
+  function markAllRead() { (Store.s.notifications || []).forEach(n => n.read = true); Store.save(); App?.updateChrome?.(); }
+  function clearAll() { Store.s.notifications = []; Store.save(); App?.updateChrome?.(); }
+  function unreportedAbsences() {
+    const recs = Store.s?.hac?.attendance?.records || [];
+    const rep = Store.s?.reportedAbsences || {};
+    return recs.filter(r => r.kind === 'absence' && !r.excused && !rep[r.date]);
+  }
+  /** Inspect synced absences, Canvas missing/due work, and due study cards */
+  function evaluate() {
+    const s = Store.s; if (!s?.auth?.token) return;
+    const school = FISD.schoolByName(s.profile.schoolName);
+    const schoolLbl = school ? school.name : (s.profile.schoolName || 'your school');
+    // 1. Unreported absences (FISD 3-school-day rule!)
+    for (const ab of unreportedAbsences()) {
+      const daysAgo = ab.date ? U.schoolDaysSince(ab.date) : 0;
+      const left = Math.max(0, 3 - daysAgo);
+      const when = ab.date ? U.fmtDate(ab.date) : 'recently';
+      const detail = left > 0
+        ? `Report within ${left} school day${left === 1 ? '' : 's'} on ${schoolLbl}’s website so it doesn’t stay unexcused. Tap to report.`
+        : `Submit an absence note on ${schoolLbl}’s website right away (FISD 3-school-day window). Tap to report.`;
+      push({
+        key: `unrep-abs:${ab.date || ab.label}`,
+        kind: 'absence',
+        title: `Unreported Absence · ${when}`,
+        body: detail,
+        route: ab.date ? `#/calendar/absence/${ab.date}` : '#/calendar',
+        date: ab.date,
+        os: true,
+      });
+    }
+    // 2. Canvas missing assignments
+    for (const m of (s.canvas?.missing || []).slice(0, 3)) {
+      push({
+        key: `cv-miss:${m.id}`,
+        kind: 'canvas',
+        title: `Missing in Canvas · ${m.course || 'Course'}`,
+        body: `${m.title}${m.due ? ` (was due ${U.fmtDate(m.due)})` : ''}`,
+        route: '#/home',
+        os: true,
+      });
+    }
+    // 3. Canvas items due today or tomorrow
+    const today = U.dateKey(), tmrw = U.dateKey(new Date(Date.now() + 864e5));
+    for (const it of (s.canvas?.items || []).filter(i => !i.submitted && (i.due === today || i.due === tmrw)).slice(0, 3)) {
+      push({
+        key: `cv-due:${it.id}:${it.due}`,
+        kind: 'calendar',
+        title: `Due ${it.due === today ? 'Today' : 'Tomorrow'} · ${it.courseName || 'Canvas'}`,
+        body: it.title,
+        route: '#/calendar',
+        os: true,
+      });
+    }
+    // 4. Smart Study review reminder (once per day)
+    const dueCards = SRS.dueCount();
+    if (dueCards >= 5) {
+      push({
+        key: `study-due:${today}`,
+        kind: 'study',
+        title: `${dueCards} Cards Ready for Review`,
+        body: 'Quick Smart Study session keeps your recall sharp.',
+        route: '#/study/smart/all',
+        os: false,
+      });
+    }
+  }
+  return { permission, request, sendOS, push, unreadCount, markRead, markAllRead, clearAll, unreportedAbsences, evaluate };
 })();
 
 /* ------------------- Spaced Repetition (SM-2 + Ladder) ------------------- */
@@ -455,20 +599,17 @@ window.UI = (() => {
     close();
     const wrap = document.createElement('div'); wrap.className = 'modal-wrap'; wrap.id = 'modal';
     wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close">✕</button>${html}</div>`;
-    let downOnBackdrop = false;
-    wrap.addEventListener('pointerdown', e => { downOnBackdrop = e.target === wrap; });
-    wrap.addEventListener('click', e => { if ((downOnBackdrop && e.target === wrap) || e.target.closest('[data-close]')) { close(); onClose?.(); } });
+    wrap.addEventListener('mousedown', e => { if (e.target === wrap || e.target.closest('[data-close]')) { close(); onClose?.(); } });
     document.body.appendChild(wrap); document.body.classList.add('modal-open');
     requestAnimationFrame(() => wrap.classList.add('show'));
-    setTimeout(() => wrap.querySelector('input:not([type=checkbox]):not([type=file]),select,textarea')?.focus(), 60);
+    setTimeout(() => wrap.querySelector('input:not([type=checkbox]),select,textarea')?.focus(), 60);
     return wrap.querySelector('.modal');
   }
   function close() { document.getElementById('modal')?.remove(); document.body.classList.remove('modal-open'); }
-  function ring(pct, size = 112, stroke = 9, color = 'var(--accent)', inner = '') {
+  function ring(pct, size = 112, stroke = 9, color = 'var(--blue)', inner = '') {
     const r = (size - stroke) / 2, C = 2 * Math.PI * r, off = C * (1 - U.clamp(pct || 0, 0, 100) / 100);
     return `<div class="ring" style="--size:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="var(--ring-track)" stroke-width="${stroke}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${color}" stroke-width="${stroke}" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/></svg><div class="ring-inner">${inner}</div></div>`;
   }
-  /** Apple Watch–style concentric Activity Rings (Study · Goals · Momentum) */
   function activityRings(p1, p2, p3, size = 128) {
     const sw = 11, gap = 3;
     const rings = [
@@ -481,7 +622,7 @@ window.UI = (() => {
       return `<circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.bg}" stroke-width="${sw}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.c}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>`;
     }).join('')}</svg>`;
   }
-  const bar = (pct, color = 'var(--accent)') => `<div class="bar"><div class="bar-fill" style="width:${U.clamp(pct || 0, 0, 100)}%;background:${color}"></div></div>`;
+  const bar = (pct, color = 'var(--blue)') => `<div class="bar"><div class="bar-fill" style="width:${U.clamp(pct || 0, 0, 100)}%;background:${color}"></div></div>`;
   const empty = (icon, title, sub, btn = '') => `<div class="empty"><div class="empty-icon">${icon}</div><h3>${title}</h3><p>${sub}</p>${btn}</div>`;
   function sparkline(values, w = 260, h = 52, color = 'var(--green)') {
     const v = values.filter(x => x != null); if (v.length < 2) return '';
@@ -502,13 +643,13 @@ window.Game = (() => {
     const s = Store.s, r = ensureToday(), cq = Book.currentQuarter();
     const studyGoal = 15;
     const studyPct = Math.min(100, Math.round(r.cardsToday / studyGoal * 100));
-    const withGoals = s.classes.filter(c => c.goal);
-    const hitGoals = withGoals.filter(c => (Book.quarterGrade(c, cq) ?? 0) >= c.goal).length;
-    const goalsPct = withGoals.length ? Math.round(hitGoals / withGoals.length * 100) : (s.classes.length ? 50 : 0);
+    const avgs = s.classes.map(c => Book.quarterGrade(c, cq)).filter(v => v != null);
+    const strong = avgs.filter(v => v >= 90).length;
+    const standPct = avgs.length ? Math.round(U.sum(avgs) / avgs.length) : 0;
     const movePct = Math.min(100, Math.round(((r.cardsToday > 0 ? 40 : 0) + (r.checksToday > 0 ? 35 : 0) + (s.game.lastActive === U.dateKey() ? 25 : 0))));
     return {
       study: { pct: studyPct, label: `${r.cardsToday}/${studyGoal} cards` },
-      goals: { pct: goalsPct, label: withGoals.length ? `${hitGoals}/${withGoals.length} on goal` : 'Set class goals' },
+      standing: { pct: standPct, label: avgs.length ? `${strong}/${avgs.length} A’s` : 'No grades yet' },
       move: { pct: movePct, label: `${s.game.streak || 0}-day streak` },
     };
   }

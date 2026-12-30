@@ -1,10 +1,13 @@
 /* =========================================================================
-   DeetWiz v3 — Dedicated Community Service Hub (with Xello Submission Bridge)
-   & Apple-style Account Settings (HAC · Canvas · DeetWiz Cloud)
+   DeetWiz v5 — Dedicated Community Service Hub (Frisco ISD Portal → Xello
+   with Visual 2-Step Guide) & Apple Account Settings (Multi-User Switcher,
+   Notifications, Auto-Connect Canvas fisd.instructure.com + Visual Guides,
+   No Counselor)
    ========================================================================= */
 window.Views = window.Views || {};
 
-const XELLO_URL = 'https://launchpad.classlink.com/friscoisd';
+const PORTAL_URL = FISD.PORTAL_URL || 'https://portal.friscoisd.org/ui/dashboard';
+const CANVAS_URL = FISD.CANVAS_URL || 'https://fisd.instructure.com';
 
 /* =========================== COMMUNITY SERVICE =========================== */
 Views.service = {
@@ -21,10 +24,10 @@ Views.service = {
       <div class="hero-copy">
         <p class="subhead">FISD Community Service Cord · 100 Hours</p>
         <h2>${U.fix(total, 1)} of 100 Hours</h2>
-        <p class="muted">${logged ? `${U.fix(logged, 1)}h verified in Xello` : 'Log hours below, then submit straight to Frisco ISD Xello.'}${pending > 0 ? ` · ${U.fix(pending, 1)}h pending Xello submission` : ''}${daysLeft > 0 ? ` · ${daysLeft} days until Apr 1, ${deadline.slice(0, 4)}` : ''}</p>
+        <p class="muted">${logged ? `${U.fix(logged, 1)}h verified in Xello` : 'Log hours below, then submit through the Frisco ISD Portal → Xello.'}${pending > 0 ? ` · ${U.fix(pending, 1)}h pending Xello` : ''}${daysLeft > 0 ? ` · ${daysLeft} days until Apr 1, ${deadline.slice(0, 4)}` : ''}</p>
         <div class="hero-actions">
           <button class="btn btn-primary" data-a="add">${Ico.plus()} Log Service Hours</button>
-          <a class="btn btn-secondary" href="${XELLO_URL}" target="_blank" rel="noopener">Open FISD Xello ${Ico.ext()}</a>
+          <a class="btn btn-secondary" href="${PORTAL_URL}" target="_blank" rel="noopener">Open FISD Portal ${Ico.ext()}</a>
           ${list.length ? `<button class="btn btn-secondary" data-a="print">Export Sheet</button>` : ''}
         </div>
       </div>
@@ -43,14 +46,14 @@ Views.service = {
         ${x.xello ? `<span class="tag tag-good">In Xello ✓</span>` : `<button class="btn btn-sm btn-primary" data-a="xello" data-id="${x.id}">Submit to Xello</button>`}
         <button class="icon-btn sm" data-a="del" data-id="${x.id}" aria-label="Delete">${Ico.trash()}</button>
       </div>`).join('')}</div>`
-      : UI.empty('', 'No hours logged yet', 'Log your volunteer hours here — DeetWiz saves them to your cloud account and formats every field for one-tap submission into Frisco ISD Xello.', `<button class="btn btn-primary" data-a="add">${Ico.plus()} Log Your First Hours</button>`)}
+      : UI.empty('', 'No hours logged yet', 'Log your volunteer hours here — DeetWiz saves them to your cloud account and guides you straight through Frisco ISD Portal → Xello.', `<button class="btn btn-primary" data-a="add">${Ico.plus()} Log Your First Hours</button>`)}
     </div>
 
     <div class="card">
       <h3>FISD Guidelines</h3>
       <ul class="bullet-list muted small">
         <li>Complete <b>100 hours</b> during grades 9–12 (including summers) outside the school day for a non-profit or community organization to earn a graduation cord.</li>
-        <li>Official approval happens in <b>Xello</b> (via Frisco ISD ClassLink) no later than <b>April 1</b> of senior year. Because Xello uses ClassLink SSO with no public student write API, use <b>Submit to Xello</b> on any entry to copy every required field and open Xello directly.</li>
+        <li>Official approval happens inside <b>Xello</b> via the <a class="text-link" href="${PORTAL_URL}" target="_blank" rel="noopener">Frisco ISD Portal</a> by <b>April 1</b> of senior year (use your HAC login, then tap Xello and sign in with your FISD school email if prompted).</li>
         <li>Not eligible: donations of money/goods, unpaid babysitting, or tutoring a sibling.</li>
       </ul>
     </div>`;
@@ -72,7 +75,7 @@ Views.service = {
         <label>Supervisor Email or Phone<input name="contact" placeholder="coordinator@org.org"/></label>
         <label>Description / Reflection<textarea name="desc" rows="3" placeholder="What you did and how it helped the community…"></textarea></label>
         <p class="tiny warn" id="sf-warn" hidden></p>
-        <button class="btn btn-primary btn-lg btn-block">Save & Prepare for Xello</button>
+        <button class="btn btn-primary btn-lg btn-block">Save & Submit to Xello</button>
       </form>`, { wide: true });
 
     const checkElig = () => {
@@ -91,7 +94,31 @@ Views.service = {
     };
   },
 
+  xelloVisualSteps() {
+    return `<div class="install-steps" style="margin:10px 0 14px">
+      <div class="install-step">
+        <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Open Frisco ISD Portal & Tap Xello</b><small class="muted block">Sign in with your HAC ID & password (then school email if Xello asks)</small></div></div>
+        <div class="mock-frame" aria-hidden="true">
+          <svg viewBox="0 0 320 62" class="mock-svg">
+            <rect x="6" y="6" width="308" height="50" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+            <text x="18" y="24" fill="var(--muted)" font-size="10.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">portal.friscoisd.org/ui/dashboard</text>
+            <rect x="18" y="31" width="54" height="18" rx="6" fill="var(--surface-2)"/>
+            <text x="29" y="43" fill="var(--muted)" font-size="10" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">HAC</text>
+            <rect x="80" y="31" width="60" height="18" rx="6" fill="var(--surface-2)"/>
+            <text x="90" y="43" fill="var(--muted)" font-size="10" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Canvas</text>
+            <rect x="148" y="29" width="76" height="22" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.6"/>
+            <text x="169" y="44" fill="var(--blue)" font-size="11" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Xello</text>
+          </svg>
+        </div>
+      </div>
+      <div class="install-step">
+        <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Paste into Community Service & Verify</b><small class="muted block">Copy any field below, submit in Xello, then tap Mark as Submitted</small></div></div>
+      </div>
+    </div>`;
+  },
+
   xelloSheet(x) {
+    const s = Store.s;
     const fields = [
       ['Organization', x.org],
       ['Activity', x.activity || 'Community Service'],
@@ -101,11 +128,12 @@ Views.service = {
       ['Description', x.desc || `${x.activity || 'Volunteered'} at ${x.org}.`],
     ];
     const summary = fields.map(([k, v]) => `${k}: ${v}`).join('\n');
-    const m = UI.modal(`<h2>Submit to Frisco ISD Xello</h2>
-      <p class="muted small">Tap any field to copy it, open Xello via ClassLink, paste into your Experience / Community Service log, then mark it verified below.</p>
+    const m = UI.modal(`<h2>Submit to Xello</h2>
+      ${this.xelloVisualSteps()}
+      ${s.profile.schoolEmail ? `<div class="inset-list" style="margin-bottom:10px"><div class="list-row"><div class="grow"><small class="muted block">FISD School Email (if Xello asks)</small><b>${U.esc(s.profile.schoolEmail)}</b></div><button type="button" class="btn btn-sm btn-secondary" data-copy="${U.esc(s.profile.schoolEmail)}">${Ico.copy()} Copy</button></div></div>` : ''}
       <div class="inset-list">${fields.map(([k, v]) => `<div class="list-row"><div class="grow"><small class="muted block">${k}</small><b>${U.esc(v)}</b></div><button type="button" class="btn btn-sm btn-secondary" data-copy="${U.esc(v)}">${Ico.copy()} Copy</button></div>`).join('')}</div>
-      <div class="btn-row" style="margin-top:16px">
-        <a class="btn btn-primary grow" href="${XELLO_URL}" target="_blank" rel="noopener">Open FISD Xello (ClassLink) ${Ico.ext()}</a>
+      <div class="btn-row" style="margin-top:14px">
+        <a class="btn btn-primary grow" href="${PORTAL_URL}" target="_blank" rel="noopener">Open FISD Portal → Xello ${Ico.ext()}</a>
         <button type="button" class="btn btn-secondary" id="copyAll">${Ico.copy()} Copy All</button>
       </div>
       <button type="button" class="btn btn-good btn-block" style="margin-top:10px" id="markDone">${Ico.check()} Mark as Submitted in Xello</button>`, { wide: true });
@@ -151,16 +179,27 @@ Views.service = {
 /* =========================== APPLE-STYLE ACCOUNT =========================== */
 Views.account = {
   render() {
-    const s = Store.s, cv = s.canvas || {};
-    const app = s.profile.appearance || 'auto';
+    const s = Store.s, cv = s.canvas || {}, accts = Store.listAccounts(), activeId = s.auth.accountId;
+    const app = s.profile.appearance || 'auto', nPerm = Notif.permission();
     return `
     <div class="card acct-hero">
       <div class="avatar-lg">${U.esc((s.profile.firstName || '?')[0].toUpperCase())}</div>
       <div class="grow">
         <h2>${U.esc(s.profile.name || 'Student')}</h2>
         <p class="muted">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''}</p>
-        <small class="muted">ID ${U.esc(s.auth.user || '—')}${s.profile.counselor ? ` · Counselor: ${U.esc(s.profile.counselor)}` : ''}</small>
+        <small class="muted">Student ID ${U.esc(s.auth.user || '—')}</small>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>${Ico.users()} Switch Student Account</h3><button class="btn btn-sm btn-primary" data-a="addAcct">${Ico.plus()} Add Student</button></div>
+      <div class="inset-list">${accts.map(a => `<div class="list-row">
+        <span class="avatar-sm">${U.esc((a.firstName || '?')[0].toUpperCase())}</span>
+        <div class="grow"><b class="block ellipsis">${U.esc(a.name)}</b><small class="muted block">${U.esc(a.schoolName || 'Frisco ISD')}${a.grade ? ` · Grade ${a.grade}` : ''}</small></div>
+        ${a.accountId === activeId
+          ? '<span class="tag tag-blue">Active</span>'
+          : `<button class="btn btn-sm btn-secondary" data-a="swAcct" data-id="${a.accountId}">Switch</button><button class="icon-btn sm" data-a="rmAcct" data-id="${a.accountId}" aria-label="Remove">${Ico.trash()}</button>`}
+      </div>`).join('')}</div>
     </div>
 
     <div class="grid-2">
@@ -168,9 +207,9 @@ Views.account = {
         <h3>Connected Services</h3>
         <div class="inset-list">
           <div class="list-row"><div class="grow"><b>Home Access Center</b><small class="muted block">Synced ${s.auth.lastSync ? U.ago(s.auth.lastSync) : '—'}</small></div><span class="tag tag-good">Connected</span></div>
-          <div class="list-row"><div class="grow"><b>Canvas LMS</b><small class="muted block">${cv.connected ? `${cv.courses.length} courses · ${cv.items.length} planner items` : 'Uses ClassLink SSO — connect with token'}</small></div>${cv.connected ? '<span class="tag tag-good">Connected</span>' : '<button class="btn btn-sm btn-primary" data-a="canvasTok">Connect</button>'}</div>
+          <div class="list-row"><div class="grow"><b>Canvas (fisd.instructure.com)</b><small class="muted block">${cv.connected ? `${cv.courses.length} courses · ${cv.items.length} planner items` : 'Portal SSO — 2-step quick connect'}</small></div>${cv.connected ? '<span class="tag tag-good">Connected</span>' : '<button class="btn btn-sm btn-primary" data-a="canvasTok">Connect</button>'}</div>
+          <div class="list-row"><div class="grow"><b>Xello (Frisco ISD Portal)</b><small class="muted block">portal.friscoisd.org · Uses HAC + school email</small></div><button class="btn btn-sm btn-secondary" data-a="xelloGuide">Connect Guide</button></div>
           <div class="list-row"><div class="grow"><b>DeetWiz Cloud Account</b><small class="muted block">${s.auth.cloudSavedAt ? `Backed up ${U.ago(s.auth.cloudSavedAt)}` : 'Encrypted & synced automatically'}</small></div><span class="tag tag-good">Active</span></div>
-          <div class="list-row"><div class="grow"><b>Install App on Phone</b><small class="muted block">${App.isStandalone() ? 'Running as Home Screen app' : 'Add DeetWiz to your iPhone or Android Home Screen'}</small></div>${App.isStandalone() ? '<span class="tag tag-good">Installed ✓</span>' : ''}<button class="btn btn-sm btn-secondary" data-a="installGuide">${Ico.phone()} Guide</button></div>
         </div>
         <div class="btn-row" style="margin-top:14px">
           <button class="btn btn-primary btn-sm" data-a="sync">Sync All Now</button>
@@ -179,7 +218,13 @@ Views.account = {
       </div>
 
       <div class="card">
-        <h3>Preferences</h3>
+        <h3>Notifications & Preferences</h3>
+        <div class="inset-list" style="margin-bottom:12px">
+          <div class="list-row"><div class="grow"><b>Phone Notification Bar</b><small class="muted block">${nPerm === 'granted' ? 'Enabled for grades, Canvas & unreported absences' : nPerm === 'denied' ? 'Blocked in browser / iPhone Settings' : 'Get alerts on your phone notification bar'}</small></div>${nPerm === 'granted' ? '<button class="btn btn-sm btn-secondary" data-a="testNotif">Test</button>' : `<button class="btn btn-sm btn-primary" data-a="reqNotif" ${nPerm === 'unsupported' ? 'disabled' : ''}>Enable</button>`}</div>
+          <label class="list-row"><span class="grow">Alerts Active</span><span class="switch"><input type="checkbox" data-a="notifOn" ${s.settings.notifications ? 'checked' : ''}/><span></span></span></label>
+          <label class="list-row"><span class="grow">Subtle Sound Feedback</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
+          <div class="list-row"><div class="grow"><b>Install App on Phone</b><small class="muted block">Add DeetWiz to Home Screen for full-screen + alerts</small></div><button class="btn btn-sm btn-secondary" data-a="install">Guide</button></div>
+        </div>
         <label>Appearance
           <div class="segmented full" style="margin-top:6px">
             ${[['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-a="appear" data-v="${k}" class="${app === k ? 'active' : ''}">${l}</button>`).join('')}
@@ -187,10 +232,7 @@ Views.account = {
         </label>
         <div class="grid2" style="margin-top:10px">
           <label>Class Year<select data-a="p" data-k="gradYear">${[2027, 2028, 2029, 2030, 2031, 2032].map(y => `<option ${s.profile.gradYear == y ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
-          <label>New Cards / Session<input type="number" data-a="set" data-k="newPerDay" value="${s.settings.newPerDay}" min="1" max="100" inputmode="numeric"/></label>
-        </div>
-        <div class="inset-list" style="margin-top:6px">
-          <label class="list-row"><span class="grow">Subtle Sound Feedback</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
+          <label>FISD School Email (for Xello)<input type="email" data-a="pStr" data-k="schoolEmail" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="name@k12.friscoisd.org"/></label>
         </div>
       </div>
     </div>
@@ -208,11 +250,29 @@ Views.account = {
       <button class="btn btn-sm btn-danger" data-a="signout">Sign Out</button>
     </div>`;
   },
+
   canvasModal() {
     const m = UI.modal(`<h2>Connect Frisco ISD Canvas</h2>
-      <p class="muted small">DeetWiz tries your HAC password automatically first. If Frisco ISD’s ClassLink SSO requires interactive sign-in, paste a personal Canvas Access Token once and DeetWiz will sync your assignments, announcements, and missing work automatically:</p>
-      <ol class="bullet-list small muted"><li>Open <a class="text-link" href="https://friscoisd.instructure.com/profile/settings" target="_blank" rel="noopener">Canvas → Account → Settings</a></li><li>Scroll to <b>Approved Integrations</b> and click <b>+ New Access Token</b></li><li>Copy the token and paste it below</li></ol>
-      <form id="cvf"><label>Canvas Access Token<input name="tok" placeholder="Paste token…" required/></label><button class="btn btn-primary btn-block">Connect Canvas</button><p class="tiny danger" id="cvm"></p></form>`);
+      <p class="muted small">DeetWiz tries your HAC password on <b>fisd.instructure.com</b> automatically first. When Frisco ISD’s Portal SSO requires browser sign-in, connect once in 2 quick steps:</p>
+      <div class="install-steps" style="margin:12px 0">
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Open Canvas Settings & Tap “+ New Access Token”</b><small class="muted block">Under Approved Integrations on fisd.instructure.com</small></div></div>
+          <div class="mock-frame" aria-hidden="true">
+            <svg viewBox="0 0 320 62" class="mock-svg">
+              <rect x="6" y="6" width="308" height="50" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <text x="18" y="25" fill="var(--text)" font-size="11.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Approved Integrations</text>
+              <rect x="18" y="33" width="142" height="18" rx="6" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.5"/>
+              <text x="29" y="45" fill="var(--blue)" font-size="10.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">+ New Access Token</text>
+              <text x="172" y="45" fill="var(--muted)" font-size="10" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Purpose: DeetWiz</text>
+            </svg>
+          </div>
+          <a class="btn btn-sm btn-secondary" href="${CANVAS_URL}/profile/settings" target="_blank" rel="noopener">Open fisd.instructure.com Settings ${Ico.ext()}</a>
+        </div>
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Paste Token Below</b><small class="muted block">Saved encrypted in your DeetWiz account — never needed again</small></div></div>
+          <form id="cvf" style="margin-top:4px"><input name="tok" placeholder="Paste Canvas access token…" required style="margin-bottom:8px"/><button class="btn btn-primary btn-block">Connect Canvas</button><p class="tiny danger" id="cvm"></p></form>
+        </div>
+      </div>`, { wide: true });
     m.querySelector('#cvf').onsubmit = async e => {
       e.preventDefault(); const btn = e.target.querySelector('button'), msg = m.querySelector('#cvm');
       btn.disabled = true; btn.textContent = 'Connecting…'; msg.textContent = '';
@@ -222,6 +282,23 @@ Views.account = {
       } catch (err) { msg.textContent = err.message; btn.disabled = false; btn.textContent = 'Connect Canvas'; }
     };
   },
+
+  xelloGuideModal() {
+    const s = Store.s;
+    const m = UI.modal(`<h2>Connect Xello via Frisco ISD Portal</h2>
+      <p class="muted small">Xello is accessed inside your Frisco ISD Portal using your HAC credentials (and school email if prompted).</p>
+      ${Views.service.xelloVisualSteps()}
+      <label>Save your FISD School Email for 1-tap copy<input id="xgMail" type="email" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="firstname.lastname.123@k12.friscoisd.org"/></label>
+      <div class="btn-row" style="margin-top:10px">
+        <a class="btn btn-primary grow" href="${PORTAL_URL}" target="_blank" rel="noopener">Open Frisco ISD Portal ${Ico.ext()}</a>
+        <button type="button" class="btn btn-secondary" id="xgSave">Save Email</button>
+      </div>`, { wide: true });
+    m.querySelector('#xgSave').onclick = () => {
+      Store.s.profile.schoolEmail = m.querySelector('#xgMail').value.trim();
+      Store.save(); SFX.good(); UI.close(); UI.toast('School email saved.', 'success'); App.refresh();
+    };
+  },
+
   faqModal() {
     const m = UI.modal(`<h2>Frisco ISD Academic FAQ</h2><input id="fq" placeholder="Search GPA, opt-out, dual credit, Top 10%…" style="margin-bottom:12px"/><div id="fl"></div>`, { wide: true });
     const draw = q => {
@@ -230,6 +307,7 @@ Views.account = {
     };
     draw(''); m.querySelector('#fq').oninput = e => draw(e.target.value);
   },
+
   bind(root) {
     const s = Store.s;
     UI.delegate(root, {
@@ -237,7 +315,16 @@ Views.account = {
         sync: () => App.sync(),
         reconnect: () => App.reloginModal(),
         canvasTok: () => this.canvasModal(),
-        installGuide: () => { SFX.tap(); App.installGuide({ manual: true }); },
+        xelloGuide: () => this.xelloGuideModal(),
+        addAcct: () => App.addAccountModal(),
+        swAcct: t => App.switchUser(t.dataset.id),
+        rmAcct: t => { if (confirm('Remove this saved student account from this device?')) { Store.removeAccount(t.dataset.id); SFX.tap(); App.refresh(); } },
+        reqNotif: async () => { await Notif.request(); App.refresh(); },
+        testNotif: async () => {
+          const ok = await Notif.sendOS('DeetWiz Test Alert', 'Notifications are working on your device!', '#/home', 'deetwiz-test-' + Date.now());
+          UI.toast(ok ? 'Test notification sent.' : 'Enable notification permission in settings first.', ok ? 'success' : 'error');
+        },
+        install: () => App.installGuide({ manual: true }),
         faq: () => this.faqModal(),
         signout: () => App.signOut(),
         appear: t => { s.profile.appearance = t.dataset.v; SFX.tap(); Store.save(); App.applyTheme(); App.refresh(); },
@@ -245,7 +332,8 @@ Views.account = {
       },
       change: {
         p: t => { s.profile[t.dataset.k] = Number(t.value); Store.save(); App.refresh(); },
-        set: t => { s.settings[t.dataset.k] = Number(t.value); Store.save(); App.refresh(); },
+        pStr: t => { s.profile[t.dataset.k] = t.value.trim(); Store.save(); },
+        notifOn: t => { s.settings.notifications = t.checked; Store.save(); SFX.tap(); },
         sound: t => { s.settings.sound = t.checked; Store.save(); if (t.checked) SFX.tap(); },
         import: t => { const f = t.files[0]; if (!f) return; f.text().then(txt => { try { Store.importJSON(txt); App.applyTheme(); App.refresh(); UI.toast('Backup restored.', 'success'); } catch { UI.toast('Invalid backup file.', 'error'); } }); },
       },

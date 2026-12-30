@@ -24,7 +24,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const DATA_DIR = path.join(process.env.DATA_DIR || path.join(__dirname, 'data'), 'accounts');
 const HAC = (process.env.HAC_BASE || 'https://hac.friscoisd.org').replace(/\/$/, '');
-const CANVAS = (process.env.CANVAS_BASE || 'https://friscoisd.instructure.com').replace(/\/$/, '');
+const CANVAS = (process.env.CANVAS_BASE || 'https://fisd.instructure.com').replace(/\/$/, '');
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const AI_MOCK = process.env.AI_MOCK === '1';
@@ -271,15 +271,68 @@ function parseTestScores(html) {
   return out;
 }
 
-/** Parse HAC MonthlyView.aspx attendance summary (absences & tardies) */
+/** Parse HAC MonthlyView.aspx attendance summary + dated absence/tardy records */
 function parseAttendance(html) {
-  let absences = 0, tardies = 0;
-  for (const m of String(html).matchAll(/title="([^"]+)"/gi)) {
-    const t = m[1];
-    if (/absent|unexcused|excused/i.test(t) && !/present/i.test(t)) absences++;
-    if (/tardy/i.test(t)) tardies++;
+  const raw = String(html || '');
+  const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  // Detect visible calendar month/year header (e.g. "December 2026")
+  let viewYear = new Date().getFullYear(), viewMonth = new Date().getMonth() + 1;
+  const mh = raw.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})\b/i);
+  if (mh) { viewMonth = MONTHS[mh[1].slice(0, 3).toLowerCase()] || viewMonth; viewYear = Number(mh[2]); }
+  const pad = n => String(n).padStart(2, '0');
+  const seen = new Map();
+  let absences = 0, excused = 0, unexcused = 0, tardies = 0;
+
+  // Scan table cells with title="..." (HAC eSchoolPlus attendance calendar cells)
+  const cellRe = /<td\b([^>]*\btitle="([^"]+)"[^>]*)>([\s\S]*?)<\/td>/gi;
+  let matchedCells = false;
+  for (const m of raw.matchAll(cellRe)) {
+    matchedCells = true;
+    const title = decode(m[2]).trim();
+    const innerTxt = text(m[3]);
+    const isAbs = /(absent|unexcused|excused|truant|medical|illness|parent\s*note|college\s*visit)/i.test(title) && !/\bpresent\b/i.test(title);
+    const isTardy = /\btardy\b/i.test(title);
+    if (!isAbs && !isTardy) continue;
+
+    // Extract date from title MM/DD/YYYY or from day number inside cell + visible month/year
+    let iso = toISO(title);
+    if (!iso) {
+      const dm = innerTxt.match(/\b([1-9]|[12]\d|3[01])\b/);
+      if (dm) iso = `${viewYear}-${pad(viewMonth)}-${pad(Number(dm[1]))}`;
+    }
+
+    if (isAbs) {
+      const isExc = /\b(excused|medical|doctor|dr\.?\s*note|college|school\s*related|field\s*trip|parent\s*note|verified|approved)\b/i.test(title) && !/\bunexcused\b/i.test(title);
+      const key = iso ? `${iso}:absence` : `abs-${absences}`;
+      if (!seen.has(key)) {
+        absences++;
+        if (isExc) excused++; else unexcused++;
+        const cleanLabel = title.replace(/^\d{1,2}\/\d{1,2}\/\d{4}\s*[-–:]\s*/, '').trim() || (isExc ? 'Excused Absence' : 'Unexcused Absence');
+        seen.set(key, { date: iso, kind: 'absence', excused: isExc, code: isExc ? 'E' : 'U', label: cleanLabel });
+      }
+    } else if (isTardy) {
+      const key = iso ? `${iso}:tardy` : `tardy-${tardies}`;
+      if (!seen.has(key)) {
+        tardies++;
+        const cleanLabel = title.replace(/^\d{1,2}\/\d{1,2}\/\d{4}\s*[-–:]\s*/, '').trim() || 'Tardy';
+        seen.set(key, { date: iso, kind: 'tardy', excused: false, code: 'T', label: cleanLabel });
+      }
+    }
   }
-  return { absences, tardies };
+  // Fallback if bare elements with title="..." exist outside <td>
+  if (!matchedCells) {
+    for (const m of raw.matchAll(/title="([^"]+)"/gi)) {
+      const t = decode(m[1]).trim();
+      if (/absent|unexcused|excused/i.test(t) && !/present/i.test(t)) {
+        const isExc = /\bexcused\b/i.test(t) && !/\bunexcused\b/i.test(t);
+        absences++; if (isExc) excused++; else unexcused++;
+        seen.set(`f-a-${absences}`, { date: toISO(t), kind: 'absence', excused: isExc, code: isExc ? 'E' : 'U', label: t });
+      }
+      if (/tardy/i.test(t)) { tardies++; seen.set(`f-t-${tardies}`, { date: toISO(t), kind: 'tardy', excused: false, code: 'T', label: t }); }
+    }
+  }
+  const records = [...seen.values()].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  return { absences, excused, unexcused, tardies, records };
 }
 
 async function hacSync(username, password) {
@@ -371,7 +424,20 @@ async function canvasFetchWithSession(getJson) {
   return { connected: true, courses, items, announcements, missing, fetchedAt: new Date().toISOString() };
 }
 
-/** Attempt Canvas sync using either a saved Canvas API token OR the student's FISD username & password */
+/** Helper: follow standard HTML SAML auto-POST redirects after an IdP login (never bypasses MFA/CAPTCHA) */
+async function followSamlPost(s, res) {
+  let cur = res;
+  for (let hop = 0; hop < 3; hop++) {
+    const mAct = cur.html.match(/<form\b[^>]*action="([^"]+)"[^>]*>/i);
+    if (!mAct || !/name="SAMLResponse"/i.test(cur.html)) break;
+    const actionUrl = new URL(decode(mAct[1]), cur.url).href;
+    const form = serializeForm(cur.html);
+    cur = await s.post(actionUrl, form, cur.url);
+  }
+  return cur;
+}
+
+/** Attempt Canvas sync on fisd.instructure.com using saved token OR the student's FISD credentials */
 async function canvasSync(username, password, canvasToken) {
   if (canvasToken) {
     try {
@@ -383,7 +449,12 @@ async function canvasSync(username, password, canvasToken) {
       if (out) return { ...out, method: 'token' };
     } catch { }
   }
-  // Try direct Canvas credential sign-in (LDAP / Canvas login with the exact same FISD credentials)
+  const makeGetter = s => async ep => {
+    const r = await s.go(`${CANVAS}${ep}`, { headers: { Accept: 'application/json' } });
+    if (r.status !== 200) return null;
+    try { return JSON.parse(r.html.replace(/^while\(1\);/, '')); } catch { return null; }
+  };
+  // 1) Try direct Canvas credential login (/login/ldap, /login/canvas)
   for (const pathTry of ['/login/ldap', '/login/canvas']) {
     try {
       const s = session();
@@ -395,16 +466,40 @@ async function canvasSync(username, password, canvasToken) {
       form.set('pseudonym_session[password]', password);
       const res = await s.post(loginUrl, form);
       if (/pseudonym_session\[password\]/i.test(res.html) && /invalid|incorrect/i.test(res.html)) continue;
-      const getJson = async ep => {
-        const r = await s.go(`${CANVAS}${ep}`, { headers: { Accept: 'application/json' } });
-        if (r.status !== 200) return null;
-        try { return JSON.parse(r.html.replace(/^while\(1\);/, '')); } catch { return null; }
-      };
-      const out = await canvasFetchWithSession(getJson);
+      const out = await canvasFetchWithSession(makeGetter(s));
       if (out) return { ...out, method: 'credentials' };
     } catch { }
   }
-  return { connected: false, reason: 'sso', message: 'Frisco ISD Canvas uses ClassLink SSO — add a Canvas access token in Account to sync Canvas automatically.' };
+  // 2) Try standard SAML/Portal HTML form redirect from fisd.instructure.com/login/saml (stops cleanly if MFA/CAPTCHA/JS-SSO)
+  try {
+    const s = session();
+    const page = await s.go(`${CANVAS}/login/saml`);
+    if (page.status < 400 && !/captcha|recaptcha|turnstile|mfa|two-factor/i.test(page.html)) {
+      const pwInput = page.html.match(/<input\b[^>]*type="password"[^>]*>/i);
+      const userInput = page.html.match(/<input\b[^>]*name="([^"]*(?:user|login|id|email)[^"]*)"[^>]*>/i);
+      const formTag = page.html.match(/<form\b[^>]*>/i);
+      if (pwInput && userInput && formTag) {
+        const pwName = attr(pwInput[0], 'name');
+        const act = attr(formTag[0], 'action');
+        if (pwName) {
+          const postUrl = act ? new URL(act, page.url).href : page.url;
+          const form = serializeForm(page.html);
+          form.set(userInput[1], username);
+          form.set(pwName, password);
+          let res = await s.post(postUrl, form, page.url);
+          res = await followSamlPost(s, res);
+          const out = await canvasFetchWithSession(makeGetter(s));
+          if (out) return { ...out, method: 'sso-credentials' };
+        }
+      }
+    }
+  } catch { }
+  return {
+    connected: false,
+    reason: 'sso',
+    canvasUrl: CANVAS,
+    message: 'Frisco ISD Canvas (fisd.instructure.com) uses Portal SSO — paste a 1-time Canvas Access Token in Account to connect.',
+  };
 }
 
 /* ---------------- Documents → text (docx / pptx) ---------------- */

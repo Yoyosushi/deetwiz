@@ -8,7 +8,11 @@
    ========================================================================= */
 const http = require('http');
 const PORT = Number(process.env.MOCK_PORT) || 4000;
-const sessions = new Set();
+const sessions = new Map();
+const USERS = {
+  '123456': { name: 'Jordan Rivera', grade: 10, building: 'Wakeland High School' },
+  '654321': { name: 'Alex Kim', grade: 11, building: 'Liberty High School' },
+};
 
 const CLASSES = [
   { code: '1234A', sec: 1, title: 'AP CHEMISTRY', teacher: 'Patel, Anika', room: 'B204', cats: [['Assessment of Learning', 60], ['Progress Check for Learning', 40]],
@@ -49,7 +53,7 @@ const reportCard = () => page('Report Card', `<table class="sg-asp-table" id="pl
   ${CLASSES.map(c => `<tr class="sg-asp-table-data-row"><td>${c.code} - ${c.sec}</td><td>${c.title}</td><td>${c.sec}</td><td>${c.teacher}</td><td>${c.room}</td><td>1.000</td><td></td><td>${Math.round(avg(c, 1))}</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`).join('')}</table>`);
 const schedule = () => page('Classes', `<table class="sg-asp-table" id="plnMain_dgSchedule"><tr class="sg-asp-table-header-row"><td>Course</td><td>Description</td><td>Periods</td><td>Teacher</td><td>Room</td><td>Days</td><td>Marking Periods</td><td>Building</td><td>Status</td></tr>
   ${CLASSES.map(c => `<tr class="sg-asp-table-data-row"><td>${c.code} - ${c.sec}</td><td><a href="#">${c.title}</a></td><td>${c.sec}</td><td><a href="#">${c.teacher}</a></td><td>${c.room}</td><td>A</td><td>Q1, Q2, Q3, Q4</td><td>Wakeland High School</td><td>Active</td></tr>`).join('')}</table>`);
-const registration = () => page('Registration', `<span id="plnMain_lblRegStudentName">Jordan Rivera</span><span id="plnMain_lblGrade">10</span><span id="plnMain_lblBuildingName">Wakeland High School</span><span id="plnMain_lblCounselor">Smith, Taylor</span>`);
+const registration = u => page('Registration', `<span id="plnMain_lblRegStudentName">${u.name}</span><span id="plnMain_lblGrade">${u.grade}</span><span id="plnMain_lblBuildingName">${u.building}</span>`);
 const transcript = () => page('Transcript', `<table><tr><td class="sg-transcript-group"><table id="plnMain_rpTranscriptGroup_tblYear_0"><tr><td><span id="plnMain_rpTranscriptGroup_lblYearValue_0">2025-2026</span></td><td><span id="plnMain_rpTranscriptGroup_lblGradeValue_0">09</span></td><td><span id="plnMain_rpTranscriptGroup_lblBuildingValue_0">Wakeland High School</span></td></tr></table>
   <table class="sg-asp-table" id="plnMain_rpTranscriptGroup_dgCourses_0"><tr class="sg-asp-table-header-row"><td>Course</td><td>Description</td><td>Sem1</td><td>Sem2</td><td>Credit</td></tr>
   ${[['1001A', 'ENGLISH I ADV', 93, 95], ['1002A', 'GEOMETRY ADV', 92, 90], ['1003A', 'BIOLOGY ADV', 95, 96], ['1004A', 'AP HUMAN GEOGRAPHY', 88, 91], ['1005A', 'SPANISH I', 98, 99], ['1006A', 'HEALTH', 97, ''], ['1007A', 'PROF COMMUNICATIONS', '', 96], ['1008A', 'ATHLETICS', 100, 100]].map(r => `<tr class="sg-asp-table-data-row"><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[2] && r[3] ? '1.000' : '0.500'}</td></tr>`).join('')}
@@ -61,36 +65,43 @@ const testScores = () => page('Test Scores', `<table class="sg-asp-table" id="pl
   <tr class="sg-asp-table-data-row"><td>STAAR EOC Algebra I</td><td>05/05/2026</td><td>4480</td><td>Masters Grade Level</td></tr>
   <tr class="sg-asp-table-data-row"><td>STAAR EOC Biology</td><td>04/28/2026</td><td>4290</td><td>Meets Grade Level</td></tr>
   <tr class="sg-asp-table-data-row"><td>PSAT/NMSQT</td><td>10/16/2026</td><td>1340</td><td>Math 680 / EBRW 660</td></tr></table>`);
-const attendance = () => page('Attendance', `<td title="09/12/2026 - Excused Absence">12</td><td title="10/22/2026 - Tardy">22</td>`);
+const fmtUS = d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
+const attendance = () => {
+  const recentUnexc = new Date(Date.now() - 2 * 864e5);
+  const earlierExc = new Date(Date.now() - 12 * 864e5);
+  const tardyDay = new Date(Date.now() - 5 * 864e5);
+  return page('Attendance', `<table class="sg-asp-calendar"><tr><td title="${fmtUS(recentUnexc)} - Unexcused Absence">${recentUnexc.getDate()}</td><td title="${fmtUS(earlierExc)} - Excused Absence">${earlierExc.getDate()}</td><td title="${fmtUS(tardyDay)} - Tardy">${tardyDay.getDate()}</td></tr></table>`);
+};
 
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'); const p = u.pathname.toLowerCase();
   const sid = (req.headers.cookie || '').match(/ASP\.NET_SessionId=(\w+)/)?.[1];
-  const authed = sid && sessions.has(sid);
+  const user = sid && sessions.get(sid);
   let body = ''; req.on('data', c => body += c); req.on('end', () => {
     const send = (html, code = 200, headers = {}) => { res.writeHead(code, { 'Content-Type': 'text/html', ...headers }); res.end(html); };
     if (p === '/homeaccess/account/logon') {
       if (req.method === 'POST') {
         const f = new URLSearchParams(body);
-        if (f.get('LogOnDetails.UserName') === '123456' && f.get('LogOnDetails.Password') === 'test' && f.get('__RequestVerificationToken') === 'tok') {
-          const id = Math.random().toString(36).slice(2); sessions.add(id);
+        const un = f.get('LogOnDetails.UserName');
+        if (USERS[un] && f.get('LogOnDetails.Password') === 'test' && f.get('__RequestVerificationToken') === 'tok') {
+          const id = Math.random().toString(36).slice(2); sessions.set(id, USERS[un]);
           return send('', 302, { Location: '/HomeAccess/', 'Set-Cookie': `ASP.NET_SessionId=${id}; path=/` });
         }
       }
       return send(page('Log On', `<input name="__RequestVerificationToken" type="hidden" value="tok"/><select name="Database"><option value="10" selected="selected">Frisco ISD</option></select><input name="LogOnDetails.UserName"/><input name="LogOnDetails.Password" type="password"/>${req.method === 'POST' ? '<div class="validation-summary-errors">Invalid</div>' : ''}`));
     }
-    if (!authed) return send('', 302, { Location: '/HomeAccess/Account/LogOn' });
+    if (!user) return send('', 302, { Location: '/HomeAccess/Account/LogOn' });
     if (p === '/homeaccess/' || p === '/homeaccess') return send(page('Home', 'Welcome'));
     if (p.endsWith('assignments.aspx')) { const run = req.method === 'POST' ? Number((new URLSearchParams(body).get('ctl00$plnMain$ddlReportCardRuns') || '2').split('-')[0]) : 2; return send(assignmentsPage(run)); }
     if (p.endsWith('reportcards.aspx')) return send(reportCard());
     if (p.endsWith('classes.aspx')) return send(schedule());
-    if (p.endsWith('registration.aspx')) return send(registration());
+    if (p.endsWith('registration.aspx')) return send(registration(user));
     if (p.endsWith('transcript.aspx')) return send(transcript());
     if (p.endsWith('testscores.aspx')) return send(testScores());
     if (p.endsWith('monthlyview.aspx')) return send(attendance());
     send('Not found', 404);
   });
-}).listen(PORT, () => console.log(`Mock HAC on http://localhost:${PORT}  (login 123456 / test)`));
+}).listen(PORT, () => console.log(`Mock HAC on http://localhost:${PORT}  (logins: 123456/test, 654321/test)`));
 
 // Mock Canvas LMS on :4001 (accepts the exact same credentials 123456 / test)
 const CANVAS_PORT = Number(process.env.MOCK_CANVAS_PORT) || 4001;
@@ -105,7 +116,7 @@ http.createServer((req, res) => {
     if (p === '/login/ldap' || p === '/login/canvas') {
       if (req.method === 'POST') {
         const f = new URLSearchParams(body);
-        if (f.get('pseudonym_session[unique_id]') === '123456' && f.get('pseudonym_session[password]') === 'test') {
+        if (USERS[f.get('pseudonym_session[unique_id]')] && f.get('pseudonym_session[password]') === 'test') {
           const id = Math.random().toString(36).slice(2); cSessions.add(id);
           res.writeHead(302, { Location: '/', 'Set-Cookie': `canvas_session=${id}; path=/` }); return res.end();
         }

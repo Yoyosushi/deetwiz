@@ -173,19 +173,25 @@ window.FISD = (() => {
   }
 
   const SCHOOLS = [
-    { code: 'CHS', name: 'Centennial High School', mascot: 'Titans', ceeb: '442-633' },
-    { code: 'EHS', name: 'Emerson High School', mascot: 'Mavericks', ceeb: '440-629' },
-    { code: 'FHS', name: 'Frisco High School', mascot: 'Raccoons', ceeb: '442-635' },
-    { code: 'HHS', name: 'Heritage High School', mascot: 'Coyotes', ceeb: '442-488' },
-    { code: 'IHS', name: 'Independence High School', mascot: 'Knights', ceeb: '442-626' },
-    { code: 'LTHS', name: 'Lebanon Trail High School', mascot: 'Trail Blazers', ceeb: '440-001' },
-    { code: 'LHS', name: 'Liberty High School', mascot: 'Redhawks', ceeb: '445-579' },
-    { code: 'LSHS', name: 'Lone Star High School', mascot: 'Rangers', ceeb: '442-638' },
-    { code: 'MHS', name: 'Memorial High School', mascot: 'Warriors', ceeb: '440-416' },
-    { code: 'PCHS', name: 'Panther Creek High School', mascot: 'Panthers', ceeb: '440-696' },
-    { code: 'RHS', name: 'Reedy High School', mascot: 'Lions', ceeb: '442-627' },
-    { code: 'WHS', name: 'Wakeland High School', mascot: 'Wolverines', ceeb: '442-602' },
+    { code: 'CHS', name: 'Centennial High School', mascot: 'Titans', ceeb: '442-633', slug: 'centennial-high-school', url: 'https://www.friscoisd.org/o/centennial-high-school', email: 'CHS_Attendance@friscoisd.org' },
+    { code: 'EHS', name: 'Emerson High School', mascot: 'Mavericks', ceeb: '440-629', slug: 'emerson-high-school', url: 'https://www.friscoisd.org/o/emerson-high-school', email: 'EHS_Attendance@friscoisd.org' },
+    { code: 'FHS', name: 'Frisco High School', mascot: 'Raccoons', ceeb: '442-635', slug: 'frisco-high-school', url: 'https://www.friscoisd.org/o/frisco-high-school', email: 'FHS_Attendance@friscoisd.org' },
+    { code: 'HHS', name: 'Heritage High School', mascot: 'Coyotes', ceeb: '442-488', slug: 'heritage-high-school', url: 'https://www.friscoisd.org/o/heritage-high-school', email: 'HHS_Attendance@friscoisd.org' },
+    { code: 'IHS', name: 'Independence High School', mascot: 'Knights', ceeb: '442-626', slug: 'independence-high-school', url: 'https://www.friscoisd.org/o/independence-high-school', email: 'IHS_Attendance@friscoisd.org' },
+    { code: 'LTHS', name: 'Lebanon Trail High School', mascot: 'Trail Blazers', ceeb: '440-001', slug: 'lebanon-trail-high-school', url: 'https://www.friscoisd.org/o/lebanon-trail-high-school', email: 'LTHS_Attendance@friscoisd.org' },
+    { code: 'LHS', name: 'Liberty High School', mascot: 'Redhawks', ceeb: '445-579', slug: 'liberty-high-school', url: 'https://www.friscoisd.org/o/liberty-high-school', email: 'LHS_Attendance@friscoisd.org' },
+    { code: 'LSHS', name: 'Lone Star High School', mascot: 'Rangers', ceeb: '442-638', slug: 'lone-star-high-school', url: 'https://www.friscoisd.org/o/lone-star-high-school', email: 'LSHS_Attendance@friscoisd.org' },
+    { code: 'MHS', name: 'Memorial High School', mascot: 'Warriors', ceeb: '440-416', slug: 'memorial-high-school', url: 'https://www.friscoisd.org/o/memorial-high-school', email: 'MHS_Attendance@friscoisd.org' },
+    { code: 'PCHS', name: 'Panther Creek High School', mascot: 'Panthers', ceeb: '440-696', slug: 'panther-creek-high-school', url: 'https://www.friscoisd.org/o/panther-creek-high-school', email: 'PCHS_Attendance@friscoisd.org' },
+    { code: 'RHS', name: 'Reedy High School', mascot: 'Lions', ceeb: '442-627', slug: 'reedy-high-school', url: 'https://www.friscoisd.org/o/reedy-high-school', email: 'RHS_Attendance@friscoisd.org' },
+    { code: 'WHS', name: 'Wakeland High School', mascot: 'Wolverines', ceeb: '442-602', slug: 'wakeland-high-school', url: 'https://www.friscoisd.org/o/wakeland-high-school', email: 'WHS_Attendance@friscoisd.org' },
   ];
+  const PORTAL_URL = 'https://portal.friscoisd.org/ui/dashboard';
+  const CANVAS_URL = 'https://fisd.instructure.com';
+  const schoolByName = name => {
+    const n = String(name || '').toLowerCase();
+    return SCHOOLS.find(s => n.includes(s.name.replace(' High School', '').toLowerCase()) || n === s.code.toLowerCase()) || null;
+  };
 
   // type: school | holiday | exam | deadline | info
   const CALENDAR = [
@@ -259,8 +265,9 @@ window.FISD = (() => {
 
   const LINKS = [
     { group: 'Daily', name: 'Home Access Center', url: 'https://hac.friscoisd.org/HomeAccess/', desc: 'Official grades, attendance, transcript' },
-    { group: 'Daily', name: 'Canvas', url: 'https://friscoisd.instructure.com', desc: 'Assignments & course materials' },
-    { group: 'Daily', name: 'Frisco ISD', url: 'https://www.friscoisd.org', desc: 'District news, calendars, Student Portal' },
+    { group: 'Daily', name: 'Canvas', url: 'https://fisd.instructure.com/', desc: 'Assignments & course materials' },
+    { group: 'Daily', name: 'Frisco ISD Portal (Xello)', url: 'https://portal.friscoisd.org/ui/dashboard', desc: 'Student Portal, Xello & district apps' },
+    { group: 'Daily', name: 'Frisco ISD', url: 'https://www.friscoisd.org', desc: 'District news, calendars, schools' },
     { group: 'Daily', name: 'Desmos Calculator', url: 'https://www.desmos.com/calculator', desc: 'Graphing calculator (used on STAAR/SAT)' },
     { group: 'Testing', name: 'College Board', url: 'https://www.collegeboard.org', desc: 'SAT, PSAT, AP scores' },
     { group: 'Testing', name: 'AP Classroom', url: 'https://apclassroom.collegeboard.org', desc: 'AP Daily videos & progress checks' },
@@ -278,5 +285,5 @@ window.FISD = (() => {
     { group: 'College', name: 'NCAA Eligibility Center', url: 'https://web3.ncaa.org/ecwr3/', desc: 'Register if you may play in college' },
   ];
 
-  return { TIERS, SUBJECTS, GRAD_REQS, ENDORSEMENTS, CATALOG, guessCourse, SCHOOLS, CALENDAR, AP_EXAMS, EOCS, GRADE_CHECKLIST, FAQ, LETTER_TO_NUM, LINKS };
+  return { TIERS, SUBJECTS, GRAD_REQS, ENDORSEMENTS, CATALOG, guessCourse, SCHOOLS, schoolByName, PORTAL_URL, CANVAS_URL, CALENDAR, AP_EXAMS, EOCS, GRADE_CHECKLIST, FAQ, LETTER_TO_NUM, LINKS };
 })();
