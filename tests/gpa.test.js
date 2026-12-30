@@ -386,6 +386,7 @@ t('Social in-app browser detection (Snapchat, Instagram, TikTok) & breakout URLs
   assert.ok(!androidIntent.includes('iab=tiktok'));
   const iosSafari = U.externalBrowserUrl('https://deetwiz.onrender.com/?iab=instagram', igUA);
   assert.equal(iosSafari, 'x-safari-https://deetwiz.onrender.com/');
+  assert.equal(U.chromeIOSUrl('https://deetwiz.onrender.com/?iab=snapchat'), 'googlechromes://deetwiz.onrender.com/');
 });
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }

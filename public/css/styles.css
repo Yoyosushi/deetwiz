@@ -2064,8 +2064,10 @@ details.card summary::-webkit-details-marker { display: none; }
   50% { transform: translate(3px, -5px); }
 }
 .iab-shell { width: 100%; max-width: 420px; margin: auto; }
-.iab-card { padding: 18px 18px 14px; border-radius: 24px; }
-.iab-card .install-step { padding: 10px 12px; gap: 7px; }
+.iab-card { padding: 16px 16px 12px; border-radius: 24px; }
+.iab-logo { width: 44px; height: 44px; border-radius: 11px; }
+.iab-card .install-steps { gap: 8px; }
+.iab-card .install-step { padding: 9px 11px; gap: 6px; border-radius: 14px; }
 .iab-steps.iab-pulse { animation: iabPulse 0.55s var(--spring); }
 @keyframes iabPulse {
   0% { transform: scale(1); }

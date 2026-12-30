@@ -134,13 +134,23 @@ window.U = (() => {
       if (/Android/i.test(String(ua || ''))) {
         return `intent://${noProto}#Intent;scheme=${scheme};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${encodeURIComponent(clean)};end`;
       }
-      if (/(iPhone|iPad|iPod)/i.test(String(ua || '')) && scheme === 'https') {
-        return `x-safari-https://${noProto}`;
+      if (/(iPhone|iPad|iPod)/i.test(String(ua || ''))) {
+        return `x-safari-${scheme}://${noProto}`;
       }
       return clean;
     } catch { return String(href || ''); }
   }
-  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince, detectInAppBrowser, externalBrowserUrl };
+  /** Build an iOS Google Chrome custom-scheme URL (opens Chrome directly if installed) */
+  function chromeIOSUrl(href) {
+    try {
+      const u = new URL(href);
+      u.searchParams.delete('iab');
+      const clean = u.toString();
+      const noProto = clean.replace(/^https?:\/\//i, '');
+      return `${u.protocol === 'http:' ? 'googlechrome' : 'googlechromes'}://${noProto}`;
+    } catch { return String(href || ''); }
+  }
+  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince, detectInAppBrowser, externalBrowserUrl, chromeIOSUrl };
 })();
 
 window.SESSION_ID = U.uid();
