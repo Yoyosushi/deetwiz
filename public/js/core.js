@@ -626,17 +626,66 @@ window.UI = (() => {
     while (host.children.length > 2) host.firstChild.remove();
     setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 280); }, ms);
   }
-  function modal(html, { wide = false, onClose } = {}) {
-    close();
+  let modalLocked = false;
+  function modal(html, { wide = false, locked = false, onClose } = {}) {
+    close(true);
+    modalLocked = !!locked;
     const wrap = document.createElement('div'); wrap.className = 'modal-wrap'; wrap.id = 'modal';
-    wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close">✕</button>${html}</div>`;
-    wrap.addEventListener('mousedown', e => { if (e.target === wrap || e.target.closest('[data-close]')) { close(); onClose?.(); } });
+    wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close" ${modalLocked ? 'hidden' : ''}>✕</button>${html}</div>`;
+    wrap.addEventListener('mousedown', e => {
+      if (modalLocked) return;
+      if (e.target === wrap || e.target.closest('[data-close]')) { close(true); onClose?.(); }
+    });
     document.body.appendChild(wrap); document.body.classList.add('modal-open');
     requestAnimationFrame(() => wrap.classList.add('show'));
     setTimeout(() => wrap.querySelector('input:not([type=checkbox]),select,textarea')?.focus(), 60);
-    return wrap.querySelector('.modal');
+    const el = wrap.querySelector('.modal');
+    el._unlock = () => {
+      modalLocked = false;
+      const x = el.querySelector('.modal-x');
+      if (x) x.hidden = false;
+    };
+    return el;
   }
-  function close() { document.getElementById('modal')?.remove(); document.body.classList.remove('modal-open'); }
+  function isLocked() { return modalLocked; }
+  function close(force = false) {
+    if (modalLocked && !force) return false;
+    modalLocked = false;
+    document.getElementById('modal')?.remove();
+    document.body.classList.remove('modal-open');
+    return true;
+  }
+  function confirmSheet({ title = 'Confirm', message = '', confirmText = 'Confirm', cancelText = 'Cancel', danger = false } = {}) {
+    return new Promise(resolve => {
+      let settled = false;
+      const done = v => { if (settled) return; settled = true; close(true); resolve(v); };
+      const m = modal(`<h2>${U.esc(title)}</h2>${message ? `<p class="muted small" style="margin-bottom:16px">${U.esc(message)}</p>` : ''}
+        <div class="sheet-actions">
+          <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'} btn-lg btn-block" id="cfYes">${U.esc(confirmText)}</button>
+          <button type="button" class="btn btn-secondary btn-lg btn-block" id="cfNo">${U.esc(cancelText)}</button>
+        </div>`, { onClose: () => done(false) });
+      m.querySelector('#cfYes').onclick = () => done(true);
+      m.querySelector('#cfNo').onclick = () => done(false);
+    });
+  }
+  function promptSheet({ title = 'Enter value', message = '', value = '', placeholder = '', confirmText = 'Save' } = {}) {
+    return new Promise(resolve => {
+      let settled = false;
+      const done = v => { if (settled) return; settled = true; close(true); resolve(v); };
+      const m = modal(`<h2>${U.esc(title)}</h2>${message ? `<p class="muted small">${U.esc(message)}</p>` : ''}
+        <form id="pf" style="margin-top:12px">
+          <input id="pfIn" value="${U.esc(value)}" placeholder="${U.esc(placeholder)}" required autocomplete="off" style="margin-bottom:12px"/>
+          <div class="sheet-actions">
+            <button type="submit" class="btn btn-primary btn-lg btn-block">${U.esc(confirmText)}</button>
+            <button type="button" class="btn btn-secondary btn-lg btn-block" id="pfNo">Cancel</button>
+          </div>
+        </form>`, { onClose: () => done(null) });
+      const inp = m.querySelector('#pfIn');
+      setTimeout(() => { inp?.focus(); inp?.select(); }, 70);
+      m.querySelector('#pfNo').onclick = () => done(null);
+      m.querySelector('#pf').onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (v) done(v); };
+    });
+  }
   function ring(pct, size = 112, stroke = 9, color = 'var(--blue)', inner = '') {
     const r = (size - stroke) / 2, C = 2 * Math.PI * r, off = C * (1 - U.clamp(pct || 0, 0, 100) / 100);
     return `<div class="ring" style="--size:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="var(--ring-track)" stroke-width="${stroke}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${color}" stroke-width="${stroke}" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/></svg><div class="ring-inner">${inner}</div></div>`;
@@ -660,7 +709,7 @@ window.UI = (() => {
     const min = Math.min(...v) - 0.05, max = Math.max(...v) + 0.05, y = val => h - ((val - min) / (max - min || 1)) * h;
     return `<svg class="spark" viewBox="-2 -4 ${w + 4} ${h + 8}" preserveAspectRatio="none"><polyline points="${v.map((val, i) => `${(i / (v.length - 1)) * w},${y(val)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
   }
-  return { toast, modal, close, ring, activityRings, bar, empty, sparkline };
+  return { toast, modal, close, isLocked, confirm: confirmSheet, prompt: promptSheet, ring, activityRings, bar, empty, sparkline };
 })();
 
 /* ------------------- Apple Activity Rings & Quiet Streaks ------------------- */
@@ -708,8 +757,16 @@ window.Game = (() => {
   function logCheck() { ensureToday().checksToday++; markActive(); Store.save(); }
   function addXP(n) { Store.s.game.xp += n; Store.save(); App.updateChrome?.(); }
   const LINES = [
-    'Steady progress beats cramming.', 'One focused session changes the whole week.', 'Consistency compounds.',
-    'Small reps today protect your GPA tomorrow.', 'Keep closing your rings.', 'Every quarter builds the transcript.',
+    'Take it one class at a time today.',
+    'Ten quiet minutes of review goes further than a midnight cram.',
+    'You’ve got this — small wins add up fast.',
+    'Check what’s due, close a ring, and enjoy the rest of your day.',
+    'A calm plan beats last-minute stress every time.',
+    'Every quarter adds another brick to your transcript.',
   ];
-  return { rings, markActive, logCard, logCheck, addXP, LINES };
+  function dailyLine(todayKey, activeBreak) {
+    if (activeBreak) return 'Enjoy the break — your classes and GPA will be right here when you’re back.';
+    return LINES[U.hashStr(todayKey) % LINES.length];
+  }
+  return { rings, markActive, logCard, logCheck, addXP, LINES, dailyLine };
 })();

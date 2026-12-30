@@ -39,7 +39,7 @@ window.App = (() => {
   const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isIOSChrome = () => /CriOS/i.test(navigator.userAgent);
   const isAndroid = () => /Android/i.test(navigator.userAgent);
-  const isMobile = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && innerWidth <= 860);
+  const isMobile = () => /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent) || ((navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches) && innerWidth <= 860);
   const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
   function resetViewsState() {
@@ -117,7 +117,7 @@ window.App = (() => {
     const a = Store.s.profile.appearance || 'auto';
     const dark = a === 'dark' || (a === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    const col = dark ? '#000000' : '#f5f5f7';
+    const col = dark ? '#07090e' : '#eef2f7';
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
   }
 
@@ -376,9 +376,9 @@ window.App = (() => {
           <div class="grow"><b class="block ellipsis">${U.esc(a.name)}</b><small class="muted block">${U.esc(a.schoolName || 'Frisco ISD')}${a.grade ? ` · Grade ${a.grade}` : ''}</small></div>
           ${a.accountId === activeId ? `<span class="tag tag-blue">Active</span>` : `<span class="text-link small">Switch</span>`}
         </div>`).join('')}</div>
-      <div class="btn-row">
-        <button type="button" class="btn btn-primary grow" id="swAdd">${Ico.plus()} Add Student</button>
-        <a class="btn btn-secondary" href="#/account" id="swSettings">Account Settings</a>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-primary btn-block" id="swAdd">${Ico.plus()} Add Student</button>
+        <a class="btn btn-secondary btn-block" href="#/account" id="swSettings">Account Settings</a>
       </div>`);
     m.querySelectorAll('[data-sw]').forEach(el => el.onclick = () => switchUser(el.dataset.sw));
     m.querySelector('#swAdd').onclick = () => addAccountModal();
@@ -448,7 +448,7 @@ window.App = (() => {
       <ul class="bullet-list small muted">
         <li><b>Credentials:</b> Your FISD Student ID & password are sealed in an encrypted session token (AES-256-GCM) solely to fetch your HAC grades, attendance, and Canvas coursework.</li>
         <li><b>Cloud Account:</b> Your saved study packs, service logs, and preferences are stored encrypted per student ID so they sync across your devices.</li>
-        <li><b>Control & Deletion:</b> You can export your data or sign out on this device at any time from Account Settings. Official grades, credits, and rank always come from HAC and your counselor.</li>
+        <li><b>Control & Deletion:</b> You can export your data or sign out on this device at any time from Account Settings. Official grades and credits always come from HAC and your counselor.</li>
       </ul>
       <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-close>Done</button>`);
   }
@@ -553,8 +553,9 @@ window.App = (() => {
   }
 
   /* ---------------- Visual "Add to Home Screen" Install Guide (iOS Safari · iOS Chrome · Android) ---------------- */
-  function installGuide({ manual = false } = {}) {
+  function installGuide({ manual = false, enforceWait = false, onDone } = {}) {
     let plat = isAndroid() ? 'android' : isIOSChrome() ? 'chrome' : 'safari';
+    const waitSec = enforceWait ? 5 : 0;
     const iosSafariSteps = () => `
       <div class="install-steps">
         <div class="install-step">
@@ -604,7 +605,7 @@ window.App = (() => {
           </div>
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">4</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">Enables full-screen app mode & iPhone notifications</small></div></div>
+          <div class="step-meta"><span class="step-num">4</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">Launches full-screen with iPhone notifications</small></div></div>
           <div class="mock-frame mock-confirm">
             <div class="mock-app-preview">
               <img src="logo.jpg" alt="" class="mock-app-icon" />
@@ -617,7 +618,7 @@ window.App = (() => {
     const iosChromeSteps = () => `
       <div class="install-steps">
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap the Share button in Chrome’s address bar</b><small class="muted block">Located at the top-right next to the URL</small></div></div>
+          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap Share in Chrome’s address bar</b><small class="muted block">Top-right next to the URL</small></div></div>
           <div class="mock-frame" aria-hidden="true">
             <svg viewBox="0 0 320 58" class="mock-svg">
               <rect x="6" y="6" width="308" height="46" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
@@ -631,7 +632,7 @@ window.App = (() => {
           </div>
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Scroll down & tap “Add to Home Screen”</b><small class="muted block">If hidden, tap More (⋯) first</small></div></div>
+          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “Add to Home Screen”</b><small class="muted block">Scroll down (or tap More ⋯ if hidden)</small></div></div>
           <div class="mock-frame" aria-hidden="true">
             <svg viewBox="0 0 320 56" class="mock-svg">
               <rect x="6" y="6" width="308" height="44" rx="13" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.6"/>
@@ -642,7 +643,7 @@ window.App = (() => {
           </div>
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">3</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">DeetWiz launches full-screen from your Home Screen</small></div></div>
+          <div class="step-meta"><span class="step-num">3</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">Opens full-screen from your Home Screen</small></div></div>
           <div class="mock-frame mock-confirm">
             <div class="mock-app-preview">
               <img src="logo.jpg" alt="" class="mock-app-icon" />
@@ -654,7 +655,7 @@ window.App = (() => {
       </div>`;
     const androidSteps = () => `
       <div class="install-steps">
-        ${deferredInstall ? `<button type="button" class="btn btn-primary btn-lg btn-block" id="nativeInstallBtn">Install DeetWiz App Now</button>` : ''}
+        ${deferredInstall ? '<button type="button" class="btn btn-primary btn-lg btn-block" id="nativeInstallBtn">Install DeetWiz App Now</button>' : ''}
         <div class="install-step">
           <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap Chrome’s Menu (⋮)</b><small class="muted block">In the top-right corner of your browser</small></div></div>
           <div class="mock-frame" aria-hidden="true">
@@ -682,7 +683,7 @@ window.App = (() => {
     const renderBody = () => `
       <div class="install-head">
         <img src="logo.jpg" alt="DeetWiz" class="install-logo" />
-        <div class="grow"><h2>Add DeetWiz to Home Screen</h2><p class="muted small">Full-screen Apple app feel + mobile notification bar alerts.</p></div>
+        <div class="grow"><h2>Install DeetWiz as an App</h2><p class="muted small">Add to your Home Screen right now for full-screen Liquid Glass mode & phone alerts.</p></div>
       </div>
       <div class="segmented full sm" style="margin:12px 0">
         <button type="button" data-plat="safari" class="${plat === 'safari' ? 'active' : ''}">iOS Safari</button>
@@ -691,36 +692,77 @@ window.App = (() => {
       </div>
       <div id="instPane">${paneFor(plat)}</div>
       <div class="install-actions">
-        <button type="button" class="btn btn-primary btn-block" id="instOk">Got it</button>
-        ${!manual ? '<button type="button" class="btn btn-text btn-block" id="instNever">Don’t show again</button>' : ''}
+        ${waitSec ? '<div class="inst-lock-bar"><i id="instProg"></i></div>' : ''}
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="instOk" ${waitSec ? 'disabled' : ''}>${waitSec ? `Please read the steps (${waitSec}s)` : 'Got it'}</button>
+        ${!manual ? `<button type="button" class="btn btn-text btn-block" id="instNever" ${waitSec ? 'hidden' : ''}>Don’t show again</button>` : ''}
       </div>`;
-    const m = UI.modal(renderBody(), { wide: true });
-    const wire = () => {
-      m.querySelectorAll('[data-plat]').forEach(b => b.onclick = () => {
-        SFX.tap(); plat = b.dataset.plat;
-        m.querySelectorAll('[data-plat]').forEach(x => x.classList.toggle('active', x === b));
-        m.querySelector('#instPane').innerHTML = paneFor(plat);
-        wireNative();
-      });
-      m.querySelector('#instOk').onclick = () => { try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { } UI.close(); };
-      m.querySelector('#instNever')?.addEventListener('click', () => { try { localStorage.setItem('deetwiz-install-dismissed', '1'); } catch { } UI.close(); });
-      wireNative();
+
+    let countdownIv = null, finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      if (countdownIv) { clearInterval(countdownIv); countdownIv = null; }
+      UI.close(true);
+      onDone?.();
     };
+    const m = UI.modal(renderBody(), { wide: true, locked: waitSec > 0, onClose: done });
+    const okBtn = m.querySelector('#instOk');
+    const neverBtn = m.querySelector('#instNever');
+
+    if (waitSec > 0) {
+      let rem = waitSec;
+      const prog = m.querySelector('#instProg');
+      if (prog) {
+        requestAnimationFrame(() => {
+          prog.style.transition = `width ${waitSec * 1000}ms linear`;
+          prog.style.width = '100%';
+        });
+      }
+      countdownIv = setInterval(() => {
+        rem--;
+        if (rem > 0) {
+          okBtn.textContent = `Please read the steps (${rem}s)`;
+        } else {
+          clearInterval(countdownIv); countdownIv = null;
+          m._unlock?.();
+          okBtn.disabled = false;
+          okBtn.textContent = 'Continue in Browser';
+          if (neverBtn) neverBtn.hidden = false;
+          m.querySelector('.inst-lock-bar')?.remove();
+        }
+      }, 1000);
+    }
+
     const wireNative = () => {
       m.querySelector('#nativeInstallBtn')?.addEventListener('click', async () => {
         if (!deferredInstall) return;
         deferredInstall.prompt();
         const choice = await deferredInstall.userChoice.catch(() => null);
-        if (choice?.outcome === 'accepted') { try { localStorage.setItem('deetwiz-install-dismissed', '1'); } catch { } UI.close(); }
+        if (choice?.outcome === 'accepted') { try { localStorage.setItem('deetwiz-install-dismissed', '1'); } catch { } done(); }
         deferredInstall = null;
       });
     };
-    wire();
+    m.querySelectorAll('[data-plat]').forEach(b => b.onclick = () => {
+      SFX.tap(); plat = b.dataset.plat;
+      m.querySelectorAll('[data-plat]').forEach(x => x.classList.toggle('active', x === b));
+      m.querySelector('#instPane').innerHTML = paneFor(plat);
+      wireNative();
+    });
+    okBtn.onclick = () => {
+      if (okBtn.disabled) return;
+      try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { }
+      done();
+    };
+    neverBtn?.addEventListener('click', () => {
+      try { localStorage.setItem('deetwiz-install-dismissed', '1'); } catch { }
+      done();
+    });
+    wireNative();
   }
-  function maybeShowInstallGuide() {
-    if (!isMobile() || isStandalone()) return;
-    try { if (localStorage.getItem('deetwiz-install-dismissed') === '1' || sessionStorage.getItem('deetwiz-install-seen') === '1') return; } catch { }
-    setTimeout(() => { if (!document.getElementById('modal')) installGuide({ manual: false }); }, 800);
+  function shouldAutoInstallGuide() {
+    if (!isMobile() || isStandalone()) return false;
+    try { if (localStorage.getItem('deetwiz-install-dismissed') === '1' || sessionStorage.getItem('deetwiz-install-seen') === '1') return false; } catch { }
+    return true;
   }
 
   function setupMobileAppGuards() {
@@ -756,14 +798,23 @@ window.App = (() => {
     }, { passive: true });
   }
 
-  function signOut() {
-    if (!confirm('Sign out of this account on this device? Your cloud account stays saved when you sign back in with HAC.')) return;
+  async function signOut() {
+    const ok = await UI.confirm({
+      title: 'Sign Out?',
+      message: 'Your DeetWiz cloud account stays saved whenever you sign back in with HAC.',
+      confirmText: 'Sign Out',
+      danger: true,
+    });
+    if (!ok) return;
     syncEpoch++; syncing = false; resetViewsState();
     Store.reset(); location.hash = '#/home'; location.reload();
   }
 
   function init() {
     Store.load(); applyTheme(); buildNav(); setupMobileAppGuards();
+    const syncScroll = () => document.body.classList.toggle('scrolled', scrollY > 10);
+    addEventListener('scroll', syncScroll, { passive: true });
+    syncScroll();
     const kbd = isMac() ? '⌘K' : 'Ctrl+K';
     const kEl = document.getElementById('spKbd'); if (kEl) kEl.textContent = kbd;
     const sBtn = document.getElementById('searchBtn'); if (sBtn) sBtn.title = `Search (${kbd})`;
@@ -790,17 +841,21 @@ window.App = (() => {
     document.getElementById('sidebarAcct').onclick = () => { SFX.tap(); accountSwitcher(); };
     addEventListener('hashchange', route);
     addEventListener('keydown', e => {
-      if (e.key === 'Escape') UI.close();
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && Store.s.auth.token) { e.preventDefault(); openSpotlight(); }
+      if (e.key === 'Escape' && !UI.isLocked()) UI.close();
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && Store.s.auth.token && !UI.isLocked()) { e.preventDefault(); openSpotlight(); }
     });
     addEventListener('beforeunload', () => Store.saveLocal());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Store.s.auth.token && Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true }); });
     route();
-    if (window.Intro?.shouldPlay()) {
-      setTimeout(() => Intro.play({ onDone: () => maybeShowInstallGuide() }), 120);
+
+    // User #1: Detect mobile browser immediately off rip with a 5-second unskippable install guide
+    const startIntro = () => { if (window.Intro?.shouldPlay()) setTimeout(() => Intro.play(), 100); };
+    if (shouldAutoInstallGuide()) {
+      installGuide({ manual: false, enforceWait: true, onDone: startIntro });
     } else {
-      maybeShowInstallGuide();
+      startIntro();
     }
+
     if (Store.s.auth.token && Store.s.profile.onboarded) {
       Notif.evaluate(); updateChrome();
       if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);

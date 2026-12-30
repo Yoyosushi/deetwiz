@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "DeetWiz — Frisco ISD",
+  "name": "DeetWiz — For Frisco ISD",
   "short_name": "DeetWiz",
-  "description": "Frisco ISD HAC grades, Canvas coursework, exact FISD weighted GPA, goal coaching, community service, and smart studying.",
+  "description": "Frisco ISD HAC grades, Canvas coursework, exact FISD weighted GPA, attendance & absence reporting, community service, and smart studying.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#07090e",
+  "theme_color": "#07090e",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },

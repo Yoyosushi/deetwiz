@@ -260,15 +260,6 @@ window.FISD = (() => {
     };
   }
 
-  /** Official UT Austin automatic admission policy (checked against admissions.utexas.edu) */
-  const UT_AUSTIN_POLICY = {
-    pct: 5,
-    terms: 'Summer/Fall 2026 – Spring 2028',
-    reviewed: 'Dec 2026',
-    url: 'https://admissions.utexas.edu/apply/review-decision-process/',
-    note: 'Applies to Texas applicants for 2026–2028 entry terms; automatic admission guarantees university admission, not a specific major. Future cycles: cutoff not yet announced.',
-  };
-
   const SCHOOLS = [
     { code: 'CHS', name: 'Centennial High School', mascot: 'Titans', ceeb: '442-633', slug: 'centennial-high-school', url: 'https://www.friscoisd.org/o/centennial-high-school', email: 'CHS_Attendance@friscoisd.org' },
     { code: 'EHS', name: 'Emerson High School', mascot: 'Mavericks', ceeb: '440-629', slug: 'emerson-high-school', url: 'https://www.friscoisd.org/o/emerson-high-school', email: 'EHS_Attendance@friscoisd.org' },
@@ -347,9 +338,7 @@ window.FISD = (() => {
     { q: 'What is NOT included in GPA?', a: 'Pass/fail courses (office/band/library aide, peer tutoring, SAT prep, driver\'s ed), local credits, Credit by Exam / Exam for Acceleration, and concurrent college courses that are not FISD-approved dual credit.' },
     { q: 'What is the optional GPA exclusion (opt-out)?', a: 'Juniors and seniors with 2 prior years in a program may exclude one credit per year of Band, Choir, Orchestra, Theatre/Tech Theatre, Dance/Drill, Color Guard, Athletics/Manager, Athletic Trainer or Cheer from weighted GPA. Only recommended if your weighted GPA is 5.0 or higher. Submit the GPA Opt-Out form by the campus deadline.' },
     { q: 'What does it take to pass a class / earn credit?', a: 'A 70 or above earns 0.5 credit per semester. If you fail one semester but pass the other, you can "average pass" the course if the two semester grades average 70 or higher.' },
-    { q: 'When is class rank published?', a: 'Rank is published only for students in the top 10% at the end of each semester (seniors also at the start of the year). The lowest weighted GPA for the top 10% and each quartile is posted in the Student Portal. Juniors, sophomores and freshmen see this in February and June.' },
     { q: 'What GPA do I need to be an Honor Graduate?', a: 'A weighted GPA of at least 4.0 (no rounding) at the end of the 3rd quarter of senior year.' },
-    { q: 'What is Top 10% automatic admission?', a: `Texas students in the top 10% of their graduating class (with the Distinguished Level of Achievement) qualify for automatic admission to Texas public universities. Per UT Austin Admissions (reviewed ${UT_AUSTIN_POLICY.reviewed}), UT Austin requires the top ${UT_AUSTIN_POLICY.pct}% for ${UT_AUSTIN_POLICY.terms} entry terms (guarantees university admission, not a specific major; future cycles are announced annually).` },
     { q: 'Can I drop an Advanced or AP class?', a: 'Advanced, AP, IB and GT classes may only be dropped at the 6-week mark or at the end of the semester, depending on availability. Course requests can be changed through February 12; after that no level changes are allowed.' },
     { q: 'What are the graduation requirements?', a: '26 credits on the Foundation High School Program + Endorsement with Distinguished Level of Achievement, the 5 EOCs (English I, English II, Algebra I, Biology, US History), and submitting the FAFSA/TASFA/opt-out form.' },
     { q: 'How does grade classification work?', a: '10th grade = 6+ credits, 11th = 12+ credits, 12th = 18+ credits, determined at the start of each school year.' },
@@ -382,5 +371,5 @@ window.FISD = (() => {
     { group: 'College', name: 'NCAA Eligibility Center', url: 'https://web3.ncaa.org/ecwr3/', desc: 'Register if you may play in college' },
   ];
 
-  return { TIERS, SUBJECTS, GRAD_REQS, ENDORSEMENTS, CATALOG, COURSE_CODES, UT_AUSTIN_POLICY, guessCourse, SCHOOLS, schoolByName, PORTAL_URL, CANVAS_URL, CALENDAR, AP_EXAMS, EOCS, GRADE_CHECKLIST, FAQ, LETTER_TO_NUM, LINKS };
+  return { TIERS, SUBJECTS, GRAD_REQS, ENDORSEMENTS, CATALOG, COURSE_CODES, guessCourse, SCHOOLS, schoolByName, PORTAL_URL, CANVAS_URL, CALENDAR, AP_EXAMS, EOCS, GRADE_CHECKLIST, FAQ, LETTER_TO_NUM, LINKS };
 })();

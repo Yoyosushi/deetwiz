@@ -132,11 +132,13 @@ Views.service = {
       ${this.xelloVisualSteps()}
       ${s.profile.schoolEmail ? `<div class="inset-list" style="margin-bottom:10px"><div class="list-row"><div class="grow"><small class="muted block">FISD School Email (if Xello asks)</small><b>${U.esc(s.profile.schoolEmail)}</b></div><button type="button" class="btn btn-sm btn-secondary" data-copy="${U.esc(s.profile.schoolEmail)}">${Ico.copy()} Copy</button></div></div>` : ''}
       <div class="inset-list">${fields.map(([k, v]) => `<div class="list-row"><div class="grow"><small class="muted block">${k}</small><b>${U.esc(v)}</b></div><button type="button" class="btn btn-sm btn-secondary" data-copy="${U.esc(v)}">${Ico.copy()} Copy</button></div>`).join('')}</div>
-      <div class="btn-row" style="margin-top:14px">
-        <a class="btn btn-primary grow" href="${PORTAL_URL}" target="_blank" rel="noopener">Open FISD Portal → Xello ${Ico.ext()}</a>
-        <button type="button" class="btn btn-secondary" id="copyAll">${Ico.copy()} Copy All</button>
-      </div>
-      <button type="button" class="btn btn-good btn-block" style="margin-top:10px" id="markDone">${Ico.check()} Mark as Submitted in Xello</button>`, { wide: true });
+      <div class="sheet-actions" style="margin-top:14px">
+        <a class="btn btn-primary btn-lg btn-block" href="${PORTAL_URL}" target="_blank" rel="noopener">Open FISD Portal → Xello ${Ico.ext()}</a>
+        <div class="sheet-actions-2">
+          <button type="button" class="btn btn-secondary btn-block" id="copyAll">${Ico.copy()} Copy All</button>
+          <button type="button" class="btn btn-good btn-block" id="markDone">${Ico.check()} Submitted</button>
+        </div>
+      </div>`, { wide: true });
 
     m.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard?.writeText(b.dataset.copy); SFX.tap(); b.textContent = 'Copied ✓'; setTimeout(() => b.innerHTML = `${Ico.copy()} Copy`, 1200); });
     m.querySelector('#copyAll').onclick = () => { navigator.clipboard?.writeText(summary); SFX.tap(); UI.toast('All fields copied.', 'success'); };
@@ -155,9 +157,9 @@ Views.service = {
       <h2>Community Service Log</h2>
       <p class="muted small">${U.esc(s.profile.name)} · ${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''} · Total: <b>${U.fix(total, 1)} hours</b></p>
       <div class="table-wrap tall"><table class="table"><thead><tr><th>Date</th><th>Organization</th><th>Activity</th><th>Hours</th><th>Supervisor</th><th>Xello</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
-      <div class="btn-row no-print" style="margin-top:14px">
-        <button type="button" class="btn btn-primary grow" id="sheetPrint">Print / Save PDF</button>
-        <button type="button" class="btn btn-secondary" id="sheetCopy">${Ico.copy()} Copy</button>
+      <div class="sheet-actions no-print" style="margin-top:14px">
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="sheetPrint">Print / Save PDF</button>
+        <button type="button" class="btn btn-secondary btn-block" id="sheetCopy">${Ico.copy()} Copy Text</button>
       </div>
     </div>`, { wide: true });
     m.querySelector('#sheetPrint').onclick = () => { SFX.tap(); window.print(); };
@@ -169,7 +171,10 @@ Views.service = {
       click: {
         add: () => this.addModal(),
         xello: t => { const x = Store.s.service.find(e => e.id === t.dataset.id); if (x) this.xelloSheet(x); },
-        del: t => { if (confirm('Remove this entry?')) { Store.s.service = Store.s.service.filter(e => e.id !== t.dataset.id); SFX.tap(); Store.save(); App.refresh(); } },
+        del: async t => {
+          const ok = await UI.confirm({ title: 'Remove Service Entry?', message: 'This entry will be removed from your personal service log.', confirmText: 'Remove', danger: true });
+          if (ok) { Store.s.service = Store.s.service.filter(e => e.id !== t.dataset.id); SFX.tap(); Store.save(); App.refresh(); }
+        },
         print: () => this.exportSheet(),
       },
     });
@@ -224,7 +229,7 @@ Views.account = {
           <label class="list-row"><span class="grow">Alerts Active</span><span class="switch"><input type="checkbox" data-a="notifOn" ${s.settings.notifications ? 'checked' : ''}/><span></span></span></label>
           <label class="list-row"><span class="grow">Subtle Sound Feedback</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
           <div class="list-row"><div class="grow"><b>Install App on Phone</b><small class="muted block">Add DeetWiz to Home Screen for full-screen + alerts</small></div><button class="btn btn-sm btn-secondary" data-a="install">Guide</button></div>
-          <div class="list-row"><div class="grow"><b>Welcome Intro</b><small class="muted block">15-second Apple-style walkthrough with voiceover</small></div><button class="btn btn-sm btn-secondary" data-a="replayIntro">Watch</button></div>
+          <div class="list-row"><div class="grow"><b>Welcome Tour</b><small class="muted block">15-second silent visual tour of DeetWiz</small></div><button class="btn btn-sm btn-secondary" data-a="replayIntro">Watch</button></div>
         </div>
         <label>Appearance
           <div class="segmented full" style="margin-top:6px">
@@ -288,9 +293,9 @@ Views.account = {
       <p class="muted small">Xello is accessed inside your Frisco ISD Portal using your HAC credentials (and school email if prompted).</p>
       ${Views.service.xelloVisualSteps()}
       <label>Save your FISD School Email for 1-tap copy<input id="xgMail" type="email" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="firstname.lastname.123@k12.friscoisd.org"/></label>
-      <div class="btn-row" style="margin-top:10px">
-        <a class="btn btn-primary grow" href="${PORTAL_URL}" target="_blank" rel="noopener">Open Frisco ISD Portal ${Ico.ext()}</a>
-        <button type="button" class="btn btn-secondary" id="xgSave">Save Email</button>
+      <div class="sheet-actions" style="margin-top:10px">
+        <a class="btn btn-primary btn-lg btn-block" href="${PORTAL_URL}" target="_blank" rel="noopener">Open Frisco ISD Portal ${Ico.ext()}</a>
+        <button type="button" class="btn btn-secondary btn-block" id="xgSave">Save Email</button>
       </div>`, { wide: true });
     m.querySelector('#xgSave').onclick = () => {
       Store.s.profile.schoolEmail = m.querySelector('#xgMail').value.trim();
@@ -299,7 +304,7 @@ Views.account = {
   },
 
   faqModal() {
-    const m = UI.modal(`<h2>Frisco ISD Academic FAQ</h2><input id="fq" placeholder="Search GPA, opt-out, dual credit, Top 10%…" style="margin-bottom:12px"/><div id="fl"></div>`, { wide: true });
+    const m = UI.modal(`<h2>Frisco ISD Academic FAQ</h2><input id="fq" placeholder="Search GPA, opt-out, dual credit, graduation…" style="margin-bottom:12px"/><div id="fl"></div>`, { wide: true });
     const draw = q => {
       const items = FISD.FAQ.filter(f => !q || (f.q + f.a).toLowerCase().includes(q.toLowerCase()));
       m.querySelector('#fl').innerHTML = items.map(f => `<details class="faq-item"><summary>${U.esc(f.q)}</summary><p class="muted small">${U.esc(f.a)}</p></details>`).join('') || '<p class="muted small">No matches.</p>';
@@ -317,7 +322,10 @@ Views.account = {
         xelloGuide: () => this.xelloGuideModal(),
         addAcct: () => App.addAccountModal(),
         swAcct: t => App.switchUser(t.dataset.id),
-        rmAcct: t => { if (confirm('Remove this saved student account from this device?')) { Store.removeAccount(t.dataset.id); SFX.tap(); App.refresh(); } },
+        rmAcct: async t => {
+          const ok = await UI.confirm({ title: 'Remove Saved Student?', message: 'This removes the account shortcut from this device. Their cloud account stays safe.', confirmText: 'Remove', danger: true });
+          if (ok) { Store.removeAccount(t.dataset.id); SFX.tap(); App.refresh(); }
+        },
         reqNotif: async () => { await Notif.request(); App.refresh(); },
         testNotif: async () => {
           const ok = await Notif.sendOS('DeetWiz Test Alert', 'Notifications are working on your device!', '#/home', 'deetwiz-test-' + Date.now());

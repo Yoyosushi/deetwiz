@@ -132,7 +132,7 @@ const Creator = {
     const s = Store.s, locked = folderId ? folderById(folderId) : null;
     return `<div class="card creator" id="creator">
       <div class="card-head">
-        <div><h3>Create Study Pack</h3><p class="muted small">Drop a file, paste a YouTube link, or paste notes — DeetWiz builds your visual concept map, summary, flashcards, and Thea-style quiz.</p></div>
+        <div><h3>Create Study Pack</h3><p class="muted small">Drop notes, slides, a PDF, or a YouTube video — get a concept map, flashcards, and a quiz that explains every choice.</p></div>
         <span class="est-badge" id="estBadge">Est. ${this.estRange()}</span>
       </div>
       <div class="segmented full" role="tablist">
@@ -199,7 +199,7 @@ const Creator = {
     const ctrl = new AbortController(); this.ctrl = ctrl;
     btn.disabled = true;
     const est = this.estRange();
-    const steps = ['Reading your source…', 'Mapping key concepts…', 'Building flashcards…', 'Writing Thea-style answer explanations…'];
+    const steps = ['Reading your source…', 'Mapping key concepts…', 'Building flashcards…', 'Writing answer explanations…'];
     const startedAt = Date.now();
     const drawProgress = () => {
       const sec = Math.floor((Date.now() - startedAt) / 1000);
@@ -265,9 +265,23 @@ Views.study = {
     if (mode === 'pack') return this.bindPack(root, id);
     Creator.bind(root);
     UI.delegate(root, { click: {
-      newFolder: () => { const name = prompt('Subject folder name:'); if (!name?.trim()) return; Store.s.folders.push({ id: U.uid(), key: 'custom-' + U.uid(), name: name.trim(), color: App.COLORS[Store.s.folders.length % App.COLORS.length] }); Store.save(); App.refresh(); },
-      renameFolder: t => { const f = folderById(t.dataset.id), name = prompt('Rename folder:', f.name); if (name?.trim()) { f.name = name.trim(); Store.save(); App.refresh(); } },
-      delFolder: t => { const f = folderById(t.dataset.id), n = packsIn(f.id).length; if (confirm(n ? `Delete “${f.name}” and its ${n} study packs?` : `Delete “${f.name}”?`)) { Store.s.packs = Store.s.packs.filter(x => x.folderId !== f.id); Store.s.folders = Store.s.folders.filter(x => x.id !== f.id); Store.save(); location.hash = '#/study'; } },
+      newFolder: async () => {
+        const name = await UI.prompt({ title: 'New Subject Folder', placeholder: 'e.g. AP Biology, Band, Debate', confirmText: 'Create Folder' });
+        if (!name) return;
+        Store.s.folders.push({ id: U.uid(), key: 'custom-' + U.uid(), name, color: App.COLORS[Store.s.folders.length % App.COLORS.length] });
+        SFX.good(); Store.save(); App.refresh();
+      },
+      renameFolder: async t => {
+        const f = folderById(t.dataset.id); if (!f) return;
+        const name = await UI.prompt({ title: 'Rename Folder', value: f.name, confirmText: 'Save Name' });
+        if (name) { f.name = name; SFX.tap(); Store.save(); App.refresh(); }
+      },
+      delFolder: async t => {
+        const f = folderById(t.dataset.id); if (!f) return;
+        const n = packsIn(f.id).length;
+        const ok = await UI.confirm({ title: `Delete “${f.name}”?`, message: n ? `This also removes its ${n} study pack${n === 1 ? '' : 's'}.` : 'This empty folder will be removed.', confirmText: 'Delete Folder', danger: true });
+        if (ok) { Store.s.packs = Store.s.packs.filter(x => x.folderId !== f.id); Store.s.folders = Store.s.folders.filter(x => x.id !== f.id); SFX.tap(); Store.save(); location.hash = '#/study'; }
+      },
     } });
   },
   hub() {
@@ -333,8 +347,14 @@ Views.study = {
     UI.delegate(root, {
       click: {
         delCard: t => { p.cards = p.cards.filter(c => c.id !== t.dataset.id); save(); },
-        delPack: () => { if (confirm(`Delete “${p.title}”?`)) { Store.s.packs = Store.s.packs.filter(x => x.id !== p.id); Store.save(); location.hash = `#/study/folder/${p.folderId}`; } },
-        resetP: () => { if (confirm('Reset progress for this pack?')) { p.cards.forEach(c => delete c.srs); save(); } },
+        delPack: async () => {
+          const ok = await UI.confirm({ title: `Delete “${p.title}”?`, message: 'This study pack and its flashcards will be removed.', confirmText: 'Delete Pack', danger: true });
+          if (ok) { Store.s.packs = Store.s.packs.filter(x => x.id !== p.id); SFX.tap(); Store.save(); location.hash = `#/study/folder/${p.folderId}`; }
+        },
+        resetP: async () => {
+          const ok = await UI.confirm({ title: 'Reset Study Progress?', message: 'All card intervals in this pack will restart from scratch.', confirmText: 'Reset Progress', danger: true });
+          if (ok) { p.cards.forEach(c => delete c.srs); SFX.tap(); save(); }
+        },
       },
       change: {
         rename: t => { p.title = t.value.trim() || p.title; Store.save(); },
@@ -720,7 +740,7 @@ Views.calendar = {
             ${['Illness / Not Feeling Well', 'Medical or Dental Appointment (Doctor Note)', 'Family Emergency', 'College Visit (Jr/Sr)', 'Religious Holy Day', 'Other'].map(r => `<option ${reported?.reason === r ? 'selected' : ''}>${r}</option>`).join('')}
           </select>
         </label>
-        <label>Additional Details (optional)<textarea name="note" rows="2" placeholder="e.g. Missed periods 1–4 for dental appointment; doctor’s note attached as PDF">${U.esc(reported?.note || '')}</textarea></label>
+        <label>Additional Details (optional)<textarea name="note" rows="3" placeholder="e.g. Missed periods 1–4 for dental appointment">${U.esc(reported?.note || '')}</textarea></label>
       </form>
       <div class="subcard" style="margin-top:8px">
         <h4 style="margin-bottom:6px">How Frisco ISD Accepts Absence Notes</h4>
@@ -730,12 +750,14 @@ Views.calendar = {
           <li>Attach any doctor’s note as <b>PDF, JPG, or PNG</b> (avoid HEIC). Up to 4 parent notes/semester without a doctor’s note.</li>
         </ol>
       </div>
-      <div class="btn-row" style="margin-top:14px">
-        <a class="btn btn-primary grow" id="absPortal" href="${U.esc(schoolUrl)}" target="_blank" rel="noopener">Open ${U.esc(school?.code || 'School')} Website ${Ico.ext()}</a>
-        ${schoolEmail ? `<a class="btn btn-secondary" id="absMail" href="#">${Ico.mail()} Email Draft</a>` : ''}
-        <button type="button" class="btn btn-secondary" id="absCopy">${Ico.copy()} Copy</button>
-      </div>
-      ${!rec.excused ? `<button type="button" class="btn ${reported ? 'btn-secondary' : 'btn-good'} btn-block" style="margin-top:10px" id="absMark">${Ico.check()} ${reported ? 'Update Reported Status' : 'Mark as Reported'}</button>` : ''}`, { wide: true });
+      <div class="sheet-actions" style="margin-top:14px">
+        <a class="btn btn-primary btn-lg btn-block" id="absPortal" href="${U.esc(schoolUrl)}" target="_blank" rel="noopener">Open ${U.esc(school?.code || 'School')} Website ${Ico.ext()}</a>
+        <div class="sheet-actions-2">
+          ${schoolEmail ? `<a class="btn btn-secondary btn-block" id="absMail" href="#">${Ico.mail()} Email Draft</a>` : ''}
+          <button type="button" class="btn btn-secondary btn-block" id="absCopy">${Ico.copy()} Copy Note</button>
+        </div>
+        ${!rec.excused ? `<button type="button" class="btn ${reported ? 'btn-secondary' : 'btn-good'} btn-lg btn-block" id="absMark">${Ico.check()} ${reported ? 'Update Reported Status' : 'Mark as Reported'}</button>` : ''}
+      </div>`, { wide: true });
 
     const buildNote = () => {
       const f = new FormData(m.querySelector('#absF'));

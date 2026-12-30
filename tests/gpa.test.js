@@ -267,9 +267,9 @@ t('What-If overlay propagates through Book.semesterBreakdown into What-If GPA', 
   assert.equal(sim.simulated, true);
   assert.equal(GPA.weightedPoints(sim.grade, 1), 5.0);
 });
-t('UT Austin auto-admit policy reflects Top 5% for 2026-2028 terms', () => {
-  assert.equal(ctx.FISD.UT_AUSTIN_POLICY.pct, 5);
-  assert.ok(ctx.FISD.FAQ.some(f => /top 5%/i.test(f.a)));
+t('Class rank & cutoff items removed cleanly from FISD FAQ', () => {
+  assert.equal(ctx.FISD.UT_AUSTIN_POLICY, undefined);
+  assert.ok(!ctx.FISD.FAQ.some(f => /class rank|top 10%|ut austin/i.test(f.q)));
 });
 t('Thea-style localPackFromText produces wrongReasons, sourceQuote & conceptMap', () => {
   const pack = srv.localPackFromText(`# Plate Tectonics
@@ -293,5 +293,10 @@ t('U.ago handles both numeric timestamps and ISO date strings without NaN', () =
   assert.equal(U.ago(new Date().toISOString()), 'Just now');
   assert.equal(U.ago(new Date(Date.now() - 5 * 60000).toISOString()), '5m ago');
   assert.equal(U.ago('invalid'), '—');
+});
+t('Game.dailyLine adapts warmly for breaks vs school days & UI.isLocked blocks early dismiss', () => {
+  assert.ok(/break/i.test(ctx.Game.dailyLine('2026-12-29', { title: 'Winter Break' })));
+  assert.ok(ctx.Game.dailyLine('2027-01-12', null).length > 10);
+  assert.equal(ctx.UI.isLocked(), false);
 });
 console.log(`\n  ${n} tests passed\n`);

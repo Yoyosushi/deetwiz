@@ -58,12 +58,15 @@ Views.home = {
         ? `${U.daysBetween(new Date(), U.parseDate(nextBreak.date))} days to ${nextBreak.title.replace(/\s*—.*$/, '')}`
         : '';
 
+    const campus = FISD.schoolByName(s.profile.schoolName);
+    const campusTitle = campus ? `${campus.name.replace(' High School', '')} ${campus.mascot}` : (s.profile.schoolName || 'Frisco ISD');
+
     return `
     <div class="card hero-apple">
       <div class="hero-copy">
-        <p class="subhead">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</p>
+        <p class="subhead">${U.esc(campusTitle)}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</p>
         <h2>${greet}, ${U.esc(s.profile.firstName || 'there')}.</h2>
-        <p class="muted">${Game.LINES[U.hashStr(today) % Game.LINES.length]}</p>
+        <p class="muted">${U.esc(Game.dailyLine(today, activeBreak))}</p>
         <div class="ring-legend">
           <span><i style="background:var(--ring-study)"></i>Study <b>${rings.study.label}</b></span>
           <span><i style="background:var(--ring-goals)"></i>Standing <b>${rings.standing.label}</b></span>
@@ -387,12 +390,6 @@ Views.gpa = {
     };
 
     const creds = App.creditSummary(), eocs = s.hac.eocs || {}, scores = s.hac.testScores || [];
-    const cut = s.rankCutoffs || {}, ut = FISD.UT_AUSTIN_POLICY;
-    const rank = (() => { if (gpa.weighted == null || !cut.top10) return null; const w = gpa.weighted;
-      if (w >= cut.top10) return { cls: 'good', t: 'Top 10% — automatic Texas public university admission (check UT Austin Top 5% separately).' };
-      if (cut.q1 && w >= cut.q1) return { cls: 'good', t: `1st quartile · ${U.fix(cut.top10 - w, 3)} from Top 10%.` };
-      if (cut.q2 && w >= cut.q2) return { cls: 'warn', t: `2nd quartile · ${U.fix(cut.q1 - w, 3)} from 1st.` };
-      return { cls: 'muted', t: 'Every semester strengthens your standing.' }; })();
 
     return `
     ${hasSim ? `<div class="whatif-gpa-banner">
@@ -416,7 +413,7 @@ Views.gpa = {
       <div class="card gpa-hero">
         <div class="row-between"><span class="m-label">Unweighted GPA${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</span><button class="btn btn-sm btn-secondary" data-a="ref">FISD Scale</button></div>
         <b class="gpa-big">${U.fix(gpa.unweighted, 3)}</b>
-        <span class="muted small">${showingSim && actualGpa.unweighted != null ? `Actual ${U.fix(actualGpa.unweighted, 3)} (${uwDiff >= 0 ? '+' : ''}${U.fix(uwDiff, 3)}) · ` : ''}4.0 Scale · ${U.fix(creds.total.earned, 1)} credits earned${hacG.rank ? ` · Rank ${U.esc(hacG.rank)}` : ''}</span>
+        <span class="muted small">${showingSim && actualGpa.unweighted != null ? `Actual ${U.fix(actualGpa.unweighted, 3)} (${uwDiff >= 0 ? '+' : ''}${U.fix(uwDiff, 3)}) · ` : ''}4.0 Scale · ${U.fix(creds.total.earned, 1)} credits earned</span>
         <div class="row gap wrap-row" style="margin-top:10px">
           <span class="tag ${gpa.weighted >= 4 ? 'tag-good' : ''}">${gpa.weighted >= 4 ? 'Honor Graduate Track (4.0+)' : 'Honor Grad needs 4.0'}</span>
           ${s.hac.attendance?.absences != null ? `<a class="tag" href="#/calendar">Attendance: ${s.hac.attendance.absences} abs · ${s.hac.attendance.tardies} tardy</a>` : ''}
@@ -485,21 +482,11 @@ Views.gpa = {
         <p class="tiny muted" style="margin-top:12px">Verify endorsement sequences, same-language LOTE progression, and final graduation eligibility with your counselor and official HAC transcript.</p>
       </div>
 
-      <div class="stack">
-        <div class="card">
-          <h3>STAAR EOCs & Test Scores</h3>
-          <p class="muted small">Pulled automatically from HAC Test Scores.</p>
-          <div class="inset-list">${FISD.EOCS.map(e => { const hit = eocs[e.key]; return `<div class="list-row"><span class="grow">${e.name}</span>${hit ? `<span class="tag tag-good">${U.titleCase(hit.status)}${hit.score ? ` · ${hit.score}` : ''}</span>` : '<span class="tag">Pending in HAC</span>'}</div>`; }).join('')}</div>
-          ${scores.length ? `<h4 style="margin-top:14px">Standardized Tests</h4><div class="inset-list">${scores.map(x => `<div class="list-row"><div class="grow"><b>${U.esc(x.name)}</b><small class="muted block">${U.esc(x.date || '')}${x.level ? ` · ${U.esc(x.level)}` : ''}</small></div><b>${x.score}</b></div>`).join('')}</div>` : ''}
-        </div>
-
-        <div class="card">
-          <h3>Class Rank Cutoffs</h3>
-          <p class="muted small">Optional: enter your campus Student Portal cutoffs. Texas public auto-admit = Top 10%; <b>UT Austin = Top ${ut.pct}%</b> (${ut.terms}, <a class="text-link small" href="${ut.url}" target="_blank" rel="noopener">UT Admissions ${Ico.ext()}</a>, reviewed ${ut.reviewed}).</p>
-          <p class="tiny muted" style="margin-bottom:10px">${U.esc(ut.note)}</p>
-          <div class="grid2">${[['top10', 'Top 10%'], ['q1', '1st Quartile'], ['q2', '2nd Quartile'], ['q3', '3rd Quartile']].map(([k, l]) => `<label>${l}<input type="number" step="0.001" data-a="cut" data-k="${k}" value="${cut[k] ?? ''}" inputmode="decimal"/></label>`).join('')}</div>
-          ${rank ? `<p class="small ${rank.cls}"><b>${rank.t}</b></p>` : ''}
-        </div>
+      <div class="card">
+        <h3>STAAR EOCs & Test Scores</h3>
+        <p class="muted small">Pulled automatically from HAC Test Scores.</p>
+        <div class="inset-list">${FISD.EOCS.map(e => { const hit = eocs[e.key]; return `<div class="list-row"><span class="grow">${e.name}</span>${hit ? `<span class="tag tag-good">${U.titleCase(hit.status)}${hit.score ? ` · ${hit.score}` : ''}</span>` : '<span class="tag">Pending in HAC</span>'}</div>`; }).join('')}</div>
+        ${scores.length ? `<h4 style="margin-top:14px">Standardized Tests</h4><div class="inset-list">${scores.map(x => `<div class="list-row"><div class="grow"><b>${U.esc(x.name)}</b><small class="muted block">${U.esc(x.date || '')}${x.level ? ` · ${U.esc(x.level)}` : ''}</small></div><b>${x.score}</b></div>`).join('')}</div>` : ''}
       </div>
     </div>` : ''}`;
   },
@@ -525,7 +512,6 @@ Views.gpa = {
         t: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = Number(t.value); c.tierSet = true; save(); },
         tb: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.checked; if (t.dataset.k === 'dual') c.tierSet = true; save(); },
         incl: t => { s.settings.includeCurrent = t.checked; save(); },
-        cut: t => { s.rankCutoffs[t.dataset.k] = t.value === '' ? null : Number(t.value); save(); },
       },
     });
   },
