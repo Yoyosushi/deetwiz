@@ -3,22 +3,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>DeetWiz — User Database</title>
+  <title>DeetWiz — Admin & Live Analytics</title>
   <link rel="icon" href="/icon-192.png" type="image/png" />
   <link rel="stylesheet" href="/css/styles.css" />
   <style>
-    .adm-shell { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; display: flex; flex-direction: column; gap: 18px; }
+    .adm-shell { max-width: 1180px; margin: 0 auto; padding: 26px 20px 64px; display: flex; flex-direction: column; gap: 18px; }
     .adm-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-    .adm-brand { display: flex; align-items: center; gap: 12px; }
+    .adm-brand { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
+    .adm-brand > div { min-width: 0; }
+    .adm-brand small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
     .adm-brand img { width: 42px; height: 42px; border-radius: 12px; object-fit: cover; box-shadow: var(--shadow-sm); }
     .adm-gate { max-width: 420px; width: 100%; margin: 10vh auto 0; display: flex; flex-direction: column; gap: 16px; }
     .adm-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    .adm-filters input { flex: 1; min-width: 200px; }
-    .adm-filters select { width: auto; min-width: 150px; }
-    .adm-school-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .adm-filters input { flex: 1; min-width: 190px; }
+    .adm-filters select { width: auto; min-width: 136px; }
+    .adm-school-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     .adm-row { cursor: pointer; }
     .adm-row:hover td { background: var(--surface-2); }
     .adm-note { padding: 12px 15px; border-radius: 14px; background: var(--orange-soft); color: var(--orange-text); font-size: 13px; line-height: 1.45; }
+
+    /* Live pulsing indicator */
+    .live-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.7);
+      animation: livePulse 2s ease-out infinite;
+      flex-shrink: 0;
+    }
+    .live-dot.idle { background: var(--muted); box-shadow: none; animation: none; }
+    @keyframes livePulse {
+      0% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.65); }
+      70% { box-shadow: 0 0 0 8px rgba(48, 209, 88, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0); }
+    }
+    .live-pill { display: inline-flex; align-items: center; gap: 7px; }
+    .live-val { display: flex; align-items: center; gap: 10px; }
+
+    /* 14-day Growth Chart */
+    .chart-wrap { width: 100%; margin-top: 12px; }
+    .chart-bars { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 6px; align-items: end; height: 148px; padding-top: 18px; }
+    .chart-col { display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
+    .chart-bar-track { width: 100%; flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+    .chart-bar {
+      width: min(100%, 26px);
+      min-height: 4px;
+      border-radius: 7px 7px 3px 3px;
+      background: var(--ios-blue);
+      transition: height 0.35s var(--ease);
+    }
+    .chart-bar.zero { background: var(--surface-2); }
+    .chart-bar.green { background: var(--green); }
+    .chart-bar.purple { background: var(--purple); }
+    .chart-val { font-size: 10.5px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; line-height: 1; }
+    .chart-lbl { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+    /* Breakdown bars */
+    .bk-list { display: flex; flex-direction: column; gap: 11px; margin-top: 6px; }
+    .bk-row { display: flex; flex-direction: column; gap: 5px; }
+    .bk-top { display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; gap: 10px; }
+
+    /* Live Sessions List */
+    .live-list { max-height: 224px; overflow-y: auto; }
+    .usr-name-cell { display: flex; align-items: center; gap: 8px; }
+    .tag-app { background: var(--blue-soft); color: var(--ios-blue); }
+    .adm-shell .segmented > .active { background: var(--glass-lens); box-shadow: var(--shadow-sm); border-radius: 8px; }
+
+    @media (max-width: 640px) {
+      .chart-bars { gap: 4px; height: 128px; }
+      .chart-lbl { font-size: 9px; }
+    }
   </style>
 </head>
 <body>
@@ -39,6 +95,15 @@
       if (m < 1440) return `${Math.round(m / 60)}h ago`;
       return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
     };
+    const fmtDate = ts => {
+      if (!ts) return '—';
+      const d = new Date(ts);
+      return isNaN(d) ? '—' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    };
+    const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '—';
+    const platLabel = p => p === 'ios' ? 'iPhone / iPad' : p === 'android' ? 'Android' : p === 'desktop' ? 'Desktop' : 'Unknown';
+    const srcLabel = s => ({ snapchat: 'Snapchat', instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook', x: 'X / Twitter', discord: 'Discord', direct: 'Direct / Link', other: 'Other Link' }[s] || cap(s || 'direct'));
+
     function toast(msg, type = 'info') {
       const h = $('#toasts'), t = document.createElement('div');
       t.className = `toast toast-${type}`; t.textContent = msg;
@@ -53,7 +118,8 @@
     }
 
     let adminToken = sessionStorage.getItem('deetwiz-admin-tok') || '';
-    let db = null, q = '', schoolFilter = '', gradeFilter = '';
+    let db = null, q = '', schoolFilter = '', gradeFilter = '', statusFilter = '', sortBy = 'active';
+    let chartMetric = 'signups', liveAuto = true, pollTimer = null, lastLoadedAt = 0;
 
     function applyTheme() {
       const saved = localStorage.getItem('deetwiz-admin-theme') || 'dark';
@@ -65,21 +131,33 @@
       document.documentElement.dataset.theme = next;
     }
 
+    function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+    function startPolling() {
+      stopPolling();
+      if (!liveAuto || !adminToken) return;
+      pollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible' && !document.getElementById('modal') && document.activeElement?.id !== 'admQ') {
+          loadDb({ silent: true });
+        }
+      }, 10000);
+    }
+
     function renderGate(errMsg = '') {
+      stopPolling();
       $('#admRoot').innerHTML = `
         <div class="adm-gate">
           <div class="gate-head">
             <div class="app-icon"><img src="/logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
-            <h1>User Database</h1>
-            <p class="eyebrow" style="margin:4px 0 6px">DeetWiz Admin Console</p>
-            <p class="muted small">Enter your server <code>ADMIN_KEY</code> to view encrypted student accounts, usage stats, and exports.</p>
+            <h1>Admin Console</h1>
+            <p class="eyebrow" style="margin:4px 0 6px">DeetWiz Live Analytics & Users</p>
+            <p class="muted small">Enter your server <code>ADMIN_KEY</code> to view live concurrent users, app downloads, signups, and student accounts.</p>
           </div>
           <form class="card gate-card" id="admLogin">
             <div class="gate-field">
               <label for="admKey">Admin Key</label>
               <div class="pw-wrap"><input id="admKey" type="password" placeholder="Enter ADMIN_KEY" autocomplete="current-password" required autofocus /><button type="button" class="pw-btn" id="admEye">Show</button></div>
             </div>
-            <button class="btn btn-primary btn-lg btn-block" id="admGo">Unlock Database</button>
+            <button class="btn btn-primary btn-lg btn-block" id="admGo">Unlock Dashboard</button>
             <p class="tiny danger center" id="admErr">${esc(errMsg)}</p>
             <p class="tiny muted center" style="margin:0">Passwords and Canvas tokens are never stored or displayed here. <a href="/" class="text-link tiny" style="font-size:12px">Back to DeetWiz</a></p>
           </form>
@@ -94,34 +172,46 @@
           adminToken = r.adminToken;
           sessionStorage.setItem('deetwiz-admin-tok', adminToken);
           await loadDb();
+          startPolling();
         } catch (ex) {
           err.textContent = ex.message;
-          btn.disabled = false; btn.textContent = 'Unlock Database';
+          btn.disabled = false; btn.textContent = 'Unlock Dashboard';
         }
       };
     }
 
-    async function loadDb() {
+    async function loadDb({ silent = false } = {}) {
       try {
         db = await api('/api/admin/users', { adminToken });
+        lastLoadedAt = Date.now();
         renderDashboard();
       } catch (ex) {
         if (ex.status === 401) {
           adminToken = ''; sessionStorage.removeItem('deetwiz-admin-tok');
           return renderGate(ex.message);
         }
-        toast(ex.message, 'error');
+        if (!silent) toast(ex.message, 'error');
       }
     }
 
     function filteredUsers() {
       const term = q.trim().toLowerCase();
-      return (db?.users || []).filter(u => {
+      const dayAgo = Date.now() - 864e5;
+      const list = (db?.users || []).filter(u => {
         if (schoolFilter && u.schoolName !== schoolFilter) return false;
         if (gradeFilter && String(u.grade || '') !== gradeFilter) return false;
+        if (statusFilter === 'online' && !u.isOnline) return false;
+        if (statusFilter === 'installed' && !u.installedApp) return false;
+        if (statusFilter === 'today' && !(u.createdAt && u.createdAt >= dayAgo)) return false;
+        if (statusFilter === 'canvas' && !u.canvasConnected) return false;
         if (!term) return true;
-        return [u.name, u.username, u.schoolName, u.id, u.schoolEmail].some(v => String(v || '').toLowerCase().includes(term));
+        return [u.name, u.username, u.schoolName, u.id, u.schoolEmail, u.source, u.platform].some(v => String(v || '').toLowerCase().includes(term));
       });
+      if (sortBy === 'newest') list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      else if (sortBy === 'packs') list.sort((a, b) => (b.packCount || 0) - (a.packCount || 0));
+      else if (sortBy === 'service') list.sort((a, b) => (b.serviceHours || 0) - (a.serviceHours || 0));
+      else list.sort((a, b) => (b.isOnline ? 1 : 0) - (a.isOnline ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
+      return list;
     }
 
     function download(name, content, mime) {
@@ -132,17 +222,17 @@
 
     function exportCSV() {
       const rows = filteredUsers();
-      const hdr = ['Name', 'StudentID', 'School', 'Grade', 'GradYear', 'Classes', 'StudyPacks', 'Cards', 'ServiceHours', 'CanvasConnected', 'Streak', 'CreatedAt', 'LastActive'];
+      const hdr = ['Name', 'StudentID', 'School', 'Grade', 'GradYear', 'OnlineNow', 'InstalledApp', 'Platform', 'Source', 'Classes', 'StudyPacks', 'Cards', 'ServiceHours', 'CanvasConnected', 'Streak', 'SignedUpAt', 'LastActive'];
       const escCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const lines = [hdr.join(','), ...rows.map(u => [u.name, u.username, u.schoolName, u.grade || '', u.gradYear || '', u.classCount, u.packCount, u.cardCount, u.serviceHours, u.canvasConnected ? 'Yes' : 'No', u.streak, u.createdAt ? new Date(u.createdAt).toISOString() : '', u.updatedAt ? new Date(u.updatedAt).toISOString() : ''].map(escCsv).join(','))];
+      const lines = [hdr.join(','), ...rows.map(u => [u.name, u.username, u.schoolName, u.grade || '', u.gradYear || '', u.isOnline ? 'Yes' : 'No', u.installedApp ? 'Yes' : 'No', u.platform || '', u.source || 'direct', u.classCount, u.packCount, u.cardCount, u.serviceHours, u.canvasConnected ? 'Yes' : 'No', u.streak, u.createdAt ? new Date(u.createdAt).toISOString() : '', u.updatedAt ? new Date(u.updatedAt).toISOString() : ''].map(escCsv).join(','))];
       download(`deetwiz-users-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\n'), 'text/csv');
       toast(`Exported ${rows.length} users as CSV.`, 'success');
     }
 
     function exportJSON() {
       const rows = filteredUsers();
-      download(`deetwiz-users-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), count: rows.length, users: rows }, null, 2), 'application/json');
-      toast(`Exported ${rows.length} users as JSON.`, 'success');
+      download(`deetwiz-analytics-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), live: db.live, analytics: db.analytics, stats: db.stats, count: rows.length, users: rows }, null, 2), 'application/json');
+      toast(`Exported analytics & ${rows.length} users as JSON.`, 'success');
     }
 
     function openDetail(u) {
@@ -152,7 +242,11 @@
       wrap.innerHTML = `<div class="modal modal-wide" role="dialog" aria-modal="true">
         <div class="sheet-grabber"></div>
         <button class="modal-x" id="mClose" aria-label="Close">✕</button>
-        <h2>${esc(u.name)}</h2>
+        <div class="row gap" style="padding-right:34px">
+          ${u.isOnline ? '<span class="live-dot" title="Online right now"></span>' : ''}
+          <h2>${esc(u.name)}</h2>
+          ${u.installedApp ? '<span class="tag tag-app">App Installed</span>' : ''}
+        </div>
         <p class="muted small">${esc(u.schoolName)}${u.grade ? ` · Grade ${u.grade}` : ''}${u.gradYear ? ` · Class of ${u.gradYear}` : ''} · ID ${esc(u.username)}</p>
         <div class="metrics-3" style="margin:14px 0">
           <div><b>${u.classCount}</b><small>Classes</small></div>
@@ -161,12 +255,15 @@
           <div><b>${u.streak}d</b><small>Streak</small></div>
         </div>
         <div class="inset-list" style="margin-bottom:14px">
-          <div class="list-row"><span class="muted">Account Hash</span><span class="grow"></span><code class="tiny">${esc(u.id)}</code></div>
+          <div class="list-row"><span class="muted">Live Status</span><span class="grow"></span><span class="tag ${u.isOnline ? 'tag-good' : ''}">${u.isOnline ? `Online · ${cap(u.liveRoute || 'home')}` : 'Offline'}</span></div>
+          <div class="list-row"><span class="muted">Downloaded App (PWA)</span><span class="grow"></span><span class="tag ${u.installedApp ? 'tag-app' : ''}">${u.installedApp ? `Yes${u.installedAt ? ` · ${fmtDate(u.installedAt)}` : ''}` : 'Web only'}</span></div>
+          <div class="list-row"><span class="muted">Device & Source</span><span class="grow"></span><span class="small">${platLabel(u.platform)} · ${srcLabel(u.source)}${u.deviceCount > 1 ? ` (${u.deviceCount} devices)` : ''}</span></div>
+          <div class="list-row"><span class="muted">Push Notifications</span><span class="grow"></span><span class="tag ${u.notifEnabled ? 'tag-good' : ''}">${u.notifEnabled ? 'Enabled' : 'Off'}</span></div>
           <div class="list-row"><span class="muted">Canvas</span><span class="grow"></span><span class="tag ${u.canvasConnected ? 'tag-good' : ''}">${u.canvasConnected ? 'Connected' : 'Not Connected'}</span></div>
           <div class="list-row"><span class="muted">Attendance</span><span class="grow"></span><span class="small">${u.attendanceAbsences} abs · ${u.attendanceTardies} tardy</span></div>
-          <div class="list-row"><span class="muted">Created</span><span class="grow"></span><span class="small">${fmtTime(u.createdAt)}</span></div>
+          <div class="list-row"><span class="muted">Signed Up</span><span class="grow"></span><span class="small">${fmtTime(u.createdAt)}</span></div>
           <div class="list-row"><span class="muted">Last Active</span><span class="grow"></span><span class="small">${fmtTime(u.updatedAt)}</span></div>
-          <div class="list-row"><span class="muted">Encrypted Size</span><span class="grow"></span><span class="small">${(u.sizeBytes / 1024).toFixed(1)} KB</span></div>
+          <div class="list-row"><span class="muted">Account Hash</span><span class="grow"></span><code class="tiny">${esc(u.id)}</code></div>
         </div>
         ${u.classes.length ? `<h4 style="margin-bottom:8px">Synced Classes (${u.classCount})</h4><div class="adm-school-pills" style="margin:0 0 14px">${u.classes.map(c => `<span class="tag">${esc(c.name)}</span>`).join('')}</div>` : ''}
         ${u.packs.length ? `<h4 style="margin-bottom:8px">Study Packs (${u.packCount})</h4><div class="inset-list" style="margin-bottom:14px">${u.packs.map(p => `<div class="list-row"><b class="grow ellipsis">${esc(p.title)}</b><small class="muted">${p.cards} cards</small></div>`).join('')}</div>` : ''}
@@ -196,19 +293,66 @@
       };
     }
 
+    function renderGrowthChart(history) {
+      const vals = history.map(h => h[chartMetric] || 0);
+      const max = Math.max(1, ...vals);
+      const sum = vals.reduce((a, b) => a + b, 0);
+      const colorCls = chartMetric === 'installs' ? 'green' : chartMetric === 'visitors' ? 'purple' : '';
+      return `
+        <div class="row-between wrap-row" style="margin-bottom:4px">
+          <small class="muted">14-day total: <b style="color:var(--text)">${sum}</b></small>
+          <small class="muted">Peak day: <b style="color:var(--text)">${Math.max(0, ...vals)}</b></small>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-bars">${history.map(h => {
+            const v = h[chartMetric] || 0;
+            const pct = v > 0 ? Math.max(8, Math.round((v / max) * 100)) : 3;
+            const lbl = h.date.slice(5).replace(/^0/, '');
+            return `<div class="chart-col" title="${esc(h.date)}: ${v}">
+              <span class="chart-val">${v > 0 ? v : ''}</span>
+              <div class="chart-bar-track"><div class="chart-bar ${v === 0 ? 'zero' : colorCls}" style="height:${pct}%"></div></div>
+              <span class="chart-lbl">${lbl}</span>
+            </div>`;
+          }).join('')}</div>
+        </div>`;
+    }
+
+    function renderBreakdown(entries, total, color = 'var(--ios-blue)') {
+      if (!entries.length || !total) return '<p class="muted small">Waiting for visits to populate…</p>';
+      return `<div class="bk-list">${entries.map(([lbl, n]) => {
+        const pct = Math.round((n / total) * 100);
+        return `<div class="bk-row">
+          <div class="bk-top"><span>${esc(lbl)}</span><small class="muted"><b style="color:var(--text)">${n}</b> (${pct}%)</small></div>
+          <div class="bar"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>
+        </div>`;
+      }).join('')}</div>`;
+    }
+
     function renderDashboard() {
-      const st = db.stats, list = filteredUsers();
+      const st = db.stats || {}, live = db.live || { onlineNow: 0, onlineSignedIn: 0, onlineGuests: 0, onlineInstalled: 0, peakToday: 0, peakAllTime: 0, sessions: [] };
+      const an = db.analytics || { uniqueVisitors: 0, visitorsToday: 0, visitsToday: 0, totalVisits: 0, totalInstalls: 0, installsToday: 0, installs7d: 0, installRate: 0, usersWithApp: 0, notifDevices: 0, platforms: {}, installPlatforms: {}, sources: {}, history: [] };
+      const list = filteredUsers();
       const schools = Object.entries(st.schools || {}).sort((a, b) => b[1] - a[1]);
+      const srcEntries = Object.entries(an.sources || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [srcLabel(k), v]);
+      const platTotal = (an.platforms.ios || 0) + (an.platforms.android || 0) + (an.platforms.desktop || 0);
+      const platEntries = [['iPhone / iPad', an.platforms.ios || 0], ['Android', an.platforms.android || 0], ['Desktop', an.platforms.desktop || 0]].filter(([, v]) => v > 0);
+      const instIOS = an.installPlatforms?.ios || 0;
+      const instOther = (an.installPlatforms?.android || 0) + (an.installPlatforms?.desktop || 0);
+
       $('#admRoot').innerHTML = `
         <div class="adm-top">
           <div class="adm-brand">
             <img src="/logo.jpg" alt="DeetWiz" />
-            <div><h1>User Database</h1><small class="muted">Encrypted DeetWiz Cloud Accounts · ${esc(db.storage.dir)}</small></div>
+            <div>
+              <h1>DeetWiz Admin</h1>
+              <small class="muted">${esc(db.storage.dir)} · Updated ${fmtTime(lastLoadedAt)}</small>
+            </div>
           </div>
           <div class="btn-row">
+            <button class="btn btn-sm ${liveAuto ? 'btn-good' : 'btn-secondary'} live-pill" id="admLive" title="Toggle 10s live auto-refresh"><span class="live-dot ${liveAuto ? '' : 'idle'}"></span>${liveAuto ? 'Live · 10s' : 'Paused'}</button>
             <button class="btn btn-sm btn-secondary" id="admRefresh">Refresh</button>
-            <button class="btn btn-sm btn-secondary" id="admCsv">Export CSV</button>
-            <button class="btn btn-sm btn-secondary" id="admJson">Export JSON</button>
+            <button class="btn btn-sm btn-secondary" id="admCsv">CSV</button>
+            <button class="btn btn-sm btn-secondary" id="admJson">JSON</button>
             <button class="btn btn-sm btn-secondary" id="admTheme">Theme</button>
             <a class="btn btn-sm btn-secondary" href="/">App</a>
             <button class="btn btn-sm btn-danger" id="admOut">Lock</button>
@@ -216,24 +360,89 @@
         </div>
 
         ${db.storage.permanent
-          ? `<div class="card" style="padding:13px 18px;border-color:rgba(48,209,88,0.32)"><div class="row-between wrap-row"><span class="good small"><b>✓ Permanent Cloud Database Active</b> — ${esc(db.storage.dir)}</span><span class="tag tag-good">Survives Deploys & Restarts</span></div></div>`
+          ? `<div class="card" style="padding:12px 18px;border-color:rgba(48,209,88,0.30)"><div class="row-between wrap-row"><span class="good small"><b>✓ Permanent Cloud Database Active</b> — ${esc(db.storage.dir)}</span><span class="tag tag-good">Users & Analytics Persist Across Deploys</span></div></div>`
           : `<div class="adm-note">
-              <b>Why is this empty after a deploy?</b> Render’s free plan resets local container files (<code>data/accounts</code>) on every redeploy or 15-min sleep. Returning users automatically re-sync here the next time they open DeetWiz — OR connect a <b>100% Free Permanent Cloud Database</b> in 60 seconds so accounts & study packs never reset:
-              <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">2-Minute Free Permanent Cloud DB Setup (Upstash Redis — No Credit Card)</summary>
-                <ol style="margin:8px 0 0;padding-left:20px;line-height:1.55">
-                  <li>Create a free Redis database at <b>console.upstash.com</b> (Free tier: 500k requests/mo, no card required).</li>
-                  <li>Copy <b>UPSTASH_REDIS_REST_URL</b> and <b>UPSTASH_REDIS_REST_TOKEN</b> from Upstash’s REST API section.</li>
-                  <li>Paste both into <b>Render Dashboard → deetwiz → Environment</b> and click <b>Save Changes</b>.</li>
-                </ol>
-                <p style="margin:6px 0 0;opacity:0.9">Prefer Supabase? Create table <code>create table deetwiz_accounts (id text primary key, payload text not null, updated_at timestamptz default now());</code> and set <code>SUPABASE_URL</code> + <code>SUPABASE_SERVICE_KEY</code> in Render.</p>
-              </details>
+              <b>Local Storage Mode:</b> Render’s free plan resets local files on redeploys. Set <code>UPSTASH_REDIS_REST_URL</code> + <code>UPSTASH_REDIS_REST_TOKEN</code> in Render → Environment for free permanent storage of all accounts and analytics.
             </div>`}
 
+        <!-- Primary Launch KPIs -->
         <div class="metrics-4">
-          <div class="metric card"><span class="m-label">Total Students</span><b class="m-val">${st.totalUsers}</b><span class="m-sub">${st.active24h} active today · ${st.active7d} this week</span></div>
+          <div class="metric card">
+            <span class="m-label">Online Now (Concurrent)</span>
+            <b class="m-val live-val"><span class="live-dot ${live.onlineNow ? '' : 'idle'}"></span>${live.onlineNow}</b>
+            <span class="m-sub">${live.onlineSignedIn} signed in · ${live.onlineGuests} browsing</span>
+            <span class="m-sub">Peak today ${live.peakToday} · All-time ${live.peakAllTime}</span>
+          </div>
+          <div class="metric card">
+            <span class="m-label">Signed Up Users</span>
+            <b class="m-val">${st.totalUsers}</b>
+            <span class="m-sub"><span class="good">+${st.signupsToday || 0} today</span> · +${st.signups7d || 0} this week</span>
+            <span class="m-sub">${st.active24h} active 24h · ${st.active7d} active 7d</span>
+          </div>
+          <div class="metric card">
+            <span class="m-label">App Downloads (PWA)</span>
+            <b class="m-val">${an.totalInstalls}</b>
+            <span class="m-sub"><span class="good">+${an.installsToday} today</span> · ${an.installRate}% of visitors</span>
+            <span class="m-sub">${instIOS} iPhone · ${instOther} Android/Desktop</span>
+          </div>
+          <div class="metric card">
+            <span class="m-label">Unique Visitors</span>
+            <b class="m-val">${an.uniqueVisitors}</b>
+            <span class="m-sub">${an.visitorsToday} unique today · ${an.visitsToday} opens</span>
+            <span class="m-sub">${an.totalVisits} total opens all-time</span>
+          </div>
+        </div>
+
+        <!-- Secondary Engagement KPIs -->
+        <div class="metrics-4">
           <div class="metric card"><span class="m-label">Study Packs</span><b class="m-val">${st.totalPacks}</b><span class="m-sub">${st.totalCards} flashcards created</span></div>
           <div class="metric card"><span class="m-label">Service Logged</span><b class="m-val">${st.totalServiceHours}<small>h</small></b><span class="m-sub">Across all accounts</span></div>
           <div class="metric card"><span class="m-label">Canvas Connected</span><b class="m-val">${st.canvasConnected}</b><span class="m-sub">of ${st.totalUsers} students</span></div>
+          <div class="metric card"><span class="m-label">Push Alerts Enabled</span><b class="m-val">${an.notifDevices}</b><span class="m-sub">${an.usersWithApp} signed-in users on App</span></div>
+        </div>
+
+        <!-- Growth Chart + Right Now Live Sessions -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h3>14-Day Growth</h3>
+              <div class="segmented sm">
+                <button type="button" data-cm="signups" class="${chartMetric === 'signups' ? 'active' : ''}">Signups</button>
+                <button type="button" data-cm="installs" class="${chartMetric === 'installs' ? 'active' : ''}">Downloads</button>
+                <button type="button" data-cm="visitors" class="${chartMetric === 'visitors' ? 'active' : ''}">Visitors</button>
+              </div>
+            </div>
+            ${renderGrowthChart(an.history || [])}
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Right Now <span class="tag ${live.onlineNow ? 'tag-good' : ''}">${live.onlineNow} live</span></h3>
+              <span class="muted small">${live.onlineInstalled} in installed app</span>
+            </div>
+            ${live.sessions.length ? `<div class="inset-list live-list">${live.sessions.map(s => `<div class="list-row">
+              <span class="live-dot"></span>
+              <div class="grow">
+                <b class="block ellipsis">${esc(s.name)}${s.schoolName ? ` <small class="muted" style="font-weight:400">· ${esc(s.schoolName)}</small>` : ''}</b>
+                <small class="muted block">${platLabel(s.platform)} · ${s.standalone ? 'Installed App' : cap(s.browser)} · ${srcLabel(s.source)}</small>
+              </div>
+              <span class="tag ${s.standalone ? 'tag-app' : ''}">${cap(s.route)}</span>
+              <small class="tiny muted nowrap">${s.secAgo < 5 ? 'now' : `${s.secAgo}s`}</small>
+            </div>`).join('')}</div>`
+            : `<div class="empty" style="padding:26px 12px"><p>No active visitors in the last 90 seconds.</p></div>`}
+          </div>
+        </div>
+
+        <!-- Traffic Sources & Device Breakdown -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Where Visitors Came From</h3><span class="muted small">Snapchat · Instagram · TikTok · Direct</span></div>
+            ${renderBreakdown(srcEntries, an.uniqueVisitors, 'var(--ios-blue)')}
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Devices & App Adoption</h3><span class="muted small">${an.totalInstalls} / ${an.uniqueVisitors} installed</span></div>
+            ${renderBreakdown(platEntries, platTotal, 'var(--green)')}
+          </div>
         </div>
 
         ${schools.length ? `<div class="card">
@@ -241,45 +450,70 @@
           <div class="adm-school-pills">${schools.map(([name, count]) => `<button type="button" class="tag ${schoolFilter === name ? 'tag-good' : ''}" data-sc="${esc(name)}">${esc(name)} · <b>${count}</b></button>`).join('')}</div>
         </div>` : ''}
 
+        <!-- Signed-Up Student Accounts Table -->
         <div class="card">
           <div class="card-head">
-            <h3>Accounts (${list.length})</h3>
+            <h3>Signed-Up Users (${list.length})</h3>
             <span class="muted small">Tap any student to inspect or manage</span>
           </div>
           <div class="adm-filters" style="margin-bottom:14px">
-            <input id="admQ" placeholder="Search name, student ID, campus, or hash…" value="${esc(q)}" />
+            <input id="admQ" placeholder="Search name, student ID, campus, or source…" value="${esc(q)}" />
+            <select id="admStatus">
+              <option value="">All Status</option>
+              <option value="online" ${statusFilter === 'online' ? 'selected' : ''}>Online Now</option>
+              <option value="installed" ${statusFilter === 'installed' ? 'selected' : ''}>Downloaded App</option>
+              <option value="today" ${statusFilter === 'today' ? 'selected' : ''}>Signed Up (24h)</option>
+              <option value="canvas" ${statusFilter === 'canvas' ? 'selected' : ''}>Canvas Connected</option>
+            </select>
             <select id="admSchool"><option value="">All Schools</option>${schools.map(([n]) => `<option value="${esc(n)}" ${schoolFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
             <select id="admGrade"><option value="">All Grades</option>${[9, 10, 11, 12].map(g => `<option value="${g}" ${gradeFilter === String(g) ? 'selected' : ''}>${g}th Grade</option>`).join('')}</select>
+            <select id="admSort">
+              <option value="active" ${sortBy === 'active' ? 'selected' : ''}>Sort: Last Active</option>
+              <option value="newest" ${sortBy === 'newest' ? 'selected' : ''}>Sort: Newest Signups</option>
+              <option value="packs" ${sortBy === 'packs' ? 'selected' : ''}>Sort: Study Packs</option>
+              <option value="service" ${sortBy === 'service' ? 'selected' : ''}>Sort: Service Hours</option>
+            </select>
           </div>
           ${list.length ? `<div class="table-wrap"><table class="table">
-            <thead><tr><th>Student</th><th>Campus</th><th class="center">Grade</th><th class="center">Classes</th><th class="center">Packs</th><th class="center">Service</th><th class="center">Canvas</th><th>Last Active</th></tr></thead>
+            <thead><tr><th>Student</th><th>Campus</th><th class="center">Grade</th><th class="center">App</th><th class="center">Classes</th><th class="center">Packs</th><th class="center">Service</th><th>Source</th><th>Signed Up</th><th>Last Active</th></tr></thead>
             <tbody>${list.map(u => `<tr class="adm-row" data-uid="${esc(u.id)}">
-              <td><b class="block">${esc(u.name)}</b><small class="muted">ID ${esc(u.username)}</small></td>
+              <td>
+                <div class="usr-name-cell">
+                  ${u.isOnline ? '<span class="live-dot" title="Online now"></span>' : ''}
+                  <div><b class="block">${esc(u.name)}</b><small class="muted">ID ${esc(u.username)}</small></div>
+                </div>
+              </td>
               <td>${esc(u.schoolName)}</td>
               <td class="center">${u.grade ?? '—'}</td>
+              <td class="center">${u.installedApp ? '<span class="tag tag-app">App</span>' : '<span class="tag">Web</span>'}</td>
               <td class="center">${u.classCount}</td>
               <td class="center">${u.packCount}</td>
               <td class="center">${u.serviceHours}h</td>
-              <td class="center"><span class="tag ${u.canvasConnected ? 'tag-good' : ''}">${u.canvasConnected ? 'Yes' : 'No'}</span></td>
-              <td class="nowrap"><small class="muted">${fmtTime(u.updatedAt)}</small></td>
+              <td><small class="muted">${srcLabel(u.source)}</small></td>
+              <td class="nowrap"><small class="muted">${fmtDate(u.createdAt)}</small></td>
+              <td class="nowrap"><small class="${u.isOnline ? 'good' : 'muted'}">${u.isOnline ? 'Online' : fmtTime(u.updatedAt)}</small></td>
             </tr>`).join('')}</tbody>
           </table></div>` : `<div class="empty"><h3>No student accounts match</h3><p>Accounts appear here automatically as students sign in with HAC.</p></div>`}
         </div>`;
 
+      $('#admLive').onclick = () => { liveAuto = !liveAuto; if (liveAuto) startPolling(); else stopPolling(); renderDashboard(); };
       $('#admRefresh').onclick = () => loadDb();
       $('#admCsv').onclick = () => exportCSV();
       $('#admJson').onclick = () => exportJSON();
       $('#admTheme').onclick = () => toggleTheme();
-      $('#admOut').onclick = () => { adminToken = ''; sessionStorage.removeItem('deetwiz-admin-tok'); renderGate(); };
+      $('#admOut').onclick = () => { stopPolling(); adminToken = ''; sessionStorage.removeItem('deetwiz-admin-tok'); renderGate(); };
       $('#admQ').oninput = e => { q = e.target.value; renderDashboard(); const i = $('#admQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
+      $('#admStatus').onchange = e => { statusFilter = e.target.value; renderDashboard(); };
       $('#admSchool').onchange = e => { schoolFilter = e.target.value; renderDashboard(); };
       $('#admGrade').onchange = e => { gradeFilter = e.target.value; renderDashboard(); };
+      $('#admSort').onchange = e => { sortBy = e.target.value; renderDashboard(); };
+      document.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { chartMetric = b.dataset.cm; renderDashboard(); });
       document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { schoolFilter = schoolFilter === b.dataset.sc ? '' : b.dataset.sc; renderDashboard(); });
       document.querySelectorAll('[data-uid]').forEach(r => r.onclick = () => { const u = db.users.find(x => x.id === r.dataset.uid); if (u) openDetail(u); });
     }
 
     applyTheme();
-    if (adminToken) loadDb(); else renderGate();
+    if (adminToken) { loadDb(); startPolling(); } else renderGate();
   </script>
 </body>
 </html>

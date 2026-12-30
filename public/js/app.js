@@ -333,6 +333,7 @@ window.App = (() => {
     Store.startFreshForAccount(r.accountId, username, r.token);
     if (r.account) { Store.hydrateFromCloud(r.account); applyTheme(); }
     const notes = applySyncedData(r.data, r.canvas);
+    Telemetry.ping('heartbeat');
     return { isNew: r.isNew, restored: !!r.account, canvasConnected: !!r.canvas?.connected, notes };
   }
   async function sync({ quiet = false } = {}) {
@@ -995,8 +996,94 @@ window.App = (() => {
     }
   }
 
+  /* ---------------- Lightweight Live Presence & PWA Install Telemetry ---------------- */
+  const Telemetry = (() => {
+    const DEV_KEY = 'deetwiz-device-id';
+    const SRC_KEY = 'deetwiz-ref-src';
+    let sid = null, started = false, lastRoutePing = 0;
+
+    function deviceId() {
+      try {
+        let id = localStorage.getItem(DEV_KEY);
+        if (!id) { id = 'd_' + U.uid() + Math.random().toString(36).slice(2, 6); localStorage.setItem(DEV_KEY, id); }
+        return id;
+      } catch { return 'd_' + U.uid(); }
+    }
+    function detectSource() {
+      try {
+        const iab = U.detectInAppBrowser(navigator.userAgent, isStandalone());
+        const ref = String(document.referrer || '').toLowerCase();
+        let src = iab?.id || '';
+        if (!src) {
+          if (ref.includes('snapchat')) src = 'snapchat';
+          else if (ref.includes('instagram')) src = 'instagram';
+          else if (ref.includes('tiktok')) src = 'tiktok';
+          else if (ref.includes('facebook') || ref.includes('fb.com')) src = 'facebook';
+          else if (ref.includes('t.co') || ref.includes('twitter') || ref.includes('x.com')) src = 'x';
+          else if (ref.includes('discord')) src = 'discord';
+          else if (ref && !ref.includes(location.host)) src = 'other';
+        }
+        const saved = localStorage.getItem(SRC_KEY);
+        if (src && (!saved || saved === 'direct')) { localStorage.setItem(SRC_KEY, src); return src; }
+        if (saved) return saved;
+        localStorage.setItem(SRC_KEY, 'direct');
+        return 'direct';
+      } catch { return 'direct'; }
+    }
+    function detectBrowser() {
+      const ua = navigator.userAgent || '';
+      if (U.detectInAppBrowser(ua, isStandalone())) return 'inapp';
+      if (/Edg|EdgiOS/i.test(ua)) return 'edge';
+      if (/CriOS|Chrome/i.test(ua)) return 'chrome';
+      if (/FxiOS|Firefox/i.test(ua)) return 'firefox';
+      if (/Safari/i.test(ua)) return 'safari';
+      return 'other';
+    }
+    function payload(event) {
+      return {
+        event,
+        sid: sid || (sid = 's_' + U.uid()),
+        deviceId: deviceId(),
+        platform: isIOS() ? 'ios' : isAndroid() ? 'android' : 'desktop',
+        browser: detectBrowser(),
+        source: detectSource(),
+        standalone: isStandalone(),
+        notif: typeof Notification !== 'undefined' && Notification.permission === 'granted',
+        route: current || 'home',
+        token: Store.s?.auth?.token || null,
+      };
+    }
+    function ping(event = 'heartbeat', useBeacon = false) {
+      if (typeof location !== 'undefined' && location.protocol === 'file:') return;
+      const body = JSON.stringify(payload(event));
+      try {
+        if (useBeacon && navigator.sendBeacon) {
+          navigator.sendBeacon('/api/telemetry/ping', new Blob([body], { type: 'application/json' }));
+          return;
+        }
+        fetch('/api/telemetry/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: useBeacon }).catch(() => {});
+      } catch { }
+    }
+    function start() {
+      if (started) return;
+      started = true;
+      ping('open');
+      setInterval(() => { if (document.visibilityState === 'visible') ping('heartbeat'); }, 30000);
+      addEventListener('appinstalled', () => ping('install'));
+      addEventListener('hashchange', () => {
+        const now = Date.now();
+        if (now - lastRoutePing > 4000) { lastRoutePing = now; ping('route'); }
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') ping('heartbeat');
+      });
+      addEventListener('pagehide', () => ping('leave', true));
+    }
+    return { start, ping };
+  })();
+
   function init() {
-    Store.load(); applyTheme(); buildNav(); setupMobileAppGuards(); window.LiquidGlass?.init();
+    Store.load(); applyTheme(); buildNav(); setupMobileAppGuards(); window.LiquidGlass?.init(); Telemetry.start();
     const syncScroll = () => document.body.classList.toggle('scrolled', scrollY > 10);
     addEventListener('scroll', syncScroll, { passive: true });
     syncScroll();

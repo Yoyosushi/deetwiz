@@ -388,6 +388,38 @@ t('Social in-app browser detection (Snapchat, Instagram, TikTok) & breakout URLs
   assert.equal(iosSafari, 'x-safari-https://deetwiz.onrender.com/');
   assert.equal(U.chromeIOSUrl('https://deetwiz.onrender.com/?iab=snapchat'), 'googlechromes://deetwiz.onrender.com/');
 });
+t('Live concurrent presence, PWA app download tracking & admin analytics rollup', async () => {
+  srv.resetTelemetryForTests();
+  const aid = srv.acctId('analytics-user');
+  const tok = srv.seal({ id: aid, u: 'analytics-user', p: 'pw', t: Date.now() });
+  await srv.saveAccount(aid, { createdAt: Date.now(), meta: { username: 'analytics-user', name: 'Ava Patel', schoolName: 'Emerson High School', grade: 10 }, state: { profile: { name: 'Ava Patel', schoolName: 'Emerson High School', grade: 10 }, classes: [{ name: 'AP Bio' }], packs: [], service: [] } });
+  // Signed-in iPhone user opens installed PWA from Snapchat + Android guest browses in Chrome from TikTok
+  await srv.recordTelemetryPing({ event: 'open', sid: 's-ava-1', deviceId: 'dev-ava', platform: 'ios', browser: 'safari', source: 'snapchat', standalone: true, notif: true, route: 'grades', token: tok });
+  await srv.recordTelemetryPing({ event: 'open', sid: 's-guest-1', deviceId: 'dev-guest', platform: 'android', browser: 'chrome', source: 'tiktok', standalone: false, route: 'home' });
+  await srv.recordTelemetryPing({ event: 'install', sid: 's-guest-1', deviceId: 'dev-guest', platform: 'android', browser: 'chrome', source: 'tiktok', standalone: false, route: 'home' });
+  const db = await srv.listAccounts();
+  assert.equal(db.live.onlineNow, 2);
+  assert.equal(db.live.onlineSignedIn, 1);
+  assert.equal(db.live.onlineGuests, 1);
+  assert.equal(db.live.peakAllTime >= 2, true);
+  assert.equal(db.analytics.uniqueVisitors, 2);
+  assert.equal(db.analytics.totalInstalls, 2);
+  assert.equal(db.analytics.installPlatforms.ios, 1);
+  assert.equal(db.analytics.installPlatforms.android, 1);
+  assert.equal(db.analytics.sources.snapchat, 1);
+  assert.equal(db.analytics.sources.tiktok, 1);
+  const ava = db.users.find(u => u.id === aid);
+  assert.equal(ava.isOnline, true);
+  assert.equal(ava.installedApp, true);
+  assert.equal(ava.source, 'snapchat');
+  assert.equal(ava.notifEnabled, true);
+  // Guest leaves -> online count drops cleanly to 1
+  await srv.recordTelemetryPing({ event: 'leave', sid: 's-guest-1', deviceId: 'dev-guest' });
+  const db2 = await srv.listAccounts();
+  assert.equal(db2.live.onlineNow, 1);
+  await srv.deleteAccount(aid);
+  srv.resetTelemetryForTests();
+});
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }
   console.log(`\n  ${n} tests passed\n`);

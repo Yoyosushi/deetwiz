@@ -75,6 +75,190 @@ function accountPath(id) { fs.mkdirSync(DATA_DIR, { recursive: true }); return p
 /* Optional Free Permanent Cloud Storage Backends (Upstash Redis REST / Supabase REST)
    Zero npm dependencies — falls back transparently to local encrypted files. */
 const UPSTASH_HASH = 'deetwiz:accounts';
+const UPSTASH_TEL_KEY = 'deetwiz:telemetry';
+const TELEMETRY_FILE = path.join(path.dirname(DATA_DIR), 'telemetry.enc');
+const LIVE_TTL_MS = 90000;
+const dayKeyCT = (ts = Date.now()) => {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts)); }
+  catch { return new Date(ts).toISOString().slice(0, 10); }
+};
+const cleanId = (v, min = 4, max = 48) => {
+  const s = String(v || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  return s.length >= min ? s.slice(0, max) : '';
+};
+const liveSessions = new Map();
+let telState = null;
+let telLoaded = false;
+let telSaveTimer = null;
+
+function freshTelemetry() {
+  return {
+    version: 1,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    peakConcurrentAllTime: 0,
+    peakConcurrentAt: 0,
+    totals: { visits: 0, installs: 0, signups: 0, syncs: 0, packs: 0 },
+    devices: {},
+    daily: {},
+  };
+}
+function ensureDaily(st, day = dayKeyCT()) {
+  if (!st.daily[day]) st.daily[day] = { visits: 0, signups: 0, installs: 0, syncs: 0, packs: 0, peakConcurrent: 0, visitorIds: [] };
+  // Keep rolling 35 days so storage stays compact forever
+  const keys = Object.keys(st.daily).sort();
+  if (keys.length > 35) for (const k of keys.slice(0, keys.length - 35)) delete st.daily[k];
+  return st.daily[day];
+}
+function loadTelemetryLocal() {
+  try { return unseal(fs.readFileSync(TELEMETRY_FILE, 'utf8')); } catch { return null; }
+}
+function saveTelemetryLocal(sealedStr) {
+  try {
+    fs.mkdirSync(path.dirname(TELEMETRY_FILE), { recursive: true });
+    const tmp = `${TELEMETRY_FILE}.tmp`;
+    fs.writeFileSync(tmp, sealedStr, 'utf8');
+    fs.renameSync(tmp, TELEMETRY_FILE);
+  } catch (e) { console.error('Local telemetry save failed:', e.message); }
+}
+async function ensureTelemetryLoaded() {
+  if (telLoaded && telState) return telState;
+  let loaded = null;
+  if (STORAGE_MODE === 'upstash') {
+    try { const s = await upstashCmd(['GET', UPSTASH_TEL_KEY]); if (s) loaded = unseal(s); }
+    catch (e) { console.error('Upstash telemetry load fallback:', e.message); }
+  } else if (STORAGE_MODE === 'supabase') {
+    try {
+      const rows = await supaReq(`deetwiz_accounts?id=eq.__telemetry__&select=payload`);
+      if (Array.isArray(rows) && rows[0]?.payload) loaded = unseal(rows[0].payload);
+    } catch (e) { console.error('Supabase telemetry load fallback:', e.message); }
+  }
+  if (!loaded) loaded = loadTelemetryLocal();
+  telState = Object.assign(freshTelemetry(), loaded || {});
+  telState.totals = Object.assign({ visits: 0, installs: 0, signups: 0, syncs: 0, packs: 0 }, telState.totals || {});
+  telState.devices ||= {};
+  telState.daily ||= {};
+  telLoaded = true;
+  return telState;
+}
+async function flushTelemetry() {
+  clearTimeout(telSaveTimer); telSaveTimer = null;
+  if (!telState) return;
+  telState.updatedAt = Date.now();
+  // Cap devices map to most recent 5000 if ever exceeded
+  const devKeys = Object.keys(telState.devices);
+  if (devKeys.length > 5000) {
+    devKeys.sort((a, b) => (telState.devices[a].lastSeen || 0) - (telState.devices[b].lastSeen || 0));
+    for (const k of devKeys.slice(0, devKeys.length - 5000)) delete telState.devices[k];
+  }
+  const sealed = seal(telState);
+  saveTelemetryLocal(sealed);
+  if (STORAGE_MODE === 'upstash') {
+    try { await upstashCmd(['SET', UPSTASH_TEL_KEY, sealed]); }
+    catch (e) { console.error('Upstash telemetry save failed:', e.message); }
+  } else if (STORAGE_MODE === 'supabase') {
+    try {
+      await supaReq('deetwiz_accounts', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify({ id: '__telemetry__', payload: sealed, updated_at: new Date().toISOString() }),
+      });
+    } catch (e) { console.error('Supabase telemetry save failed:', e.message); }
+  }
+}
+function scheduleTelemetrySave(immediate = false) {
+  if (immediate) { flushTelemetry().catch(() => {}); return; }
+  if (!telSaveTimer) telSaveTimer = setTimeout(() => { flushTelemetry().catch(() => {}); }, 4500);
+}
+function pruneLive(now = Date.now()) {
+  for (const [sid, s] of liveSessions) if (now - s.lastSeen > LIVE_TTL_MS) liveSessions.delete(sid);
+}
+async function recordMetricEvent(kind) {
+  const st = await ensureTelemetryLoaded();
+  const d = ensureDaily(st);
+  if (kind === 'signup') { st.totals.signups++; d.signups++; scheduleTelemetrySave(true); }
+  else if (kind === 'sync') { st.totals.syncs++; d.syncs++; scheduleTelemetrySave(false); }
+  else if (kind === 'pack') { st.totals.packs++; d.packs++; scheduleTelemetrySave(false); }
+}
+async function recordTelemetryPing(body = {}) {
+  const st = await ensureTelemetryLoaded();
+  const now = Date.now(), today = dayKeyCT(now);
+  const event = ['open', 'heartbeat', 'route', 'install', 'leave'].includes(body.event) ? body.event : 'heartbeat';
+  const deviceId = cleanId(body.deviceId, 6, 48);
+  const sid = cleanId(body.sid, 6, 48) || deviceId;
+  if (!sid) return { ok: false };
+
+  if (event === 'leave') {
+    liveSessions.delete(sid);
+    return { ok: true };
+  }
+
+  const platform = ['ios', 'android', 'desktop'].includes(body.platform) ? body.platform : 'desktop';
+  const browser = ['safari', 'chrome', 'edge', 'firefox', 'inapp', 'other'].includes(body.browser) ? body.browser : 'other';
+  const source = ['snapchat', 'instagram', 'tiktok', 'facebook', 'x', 'discord', 'direct', 'other'].includes(body.source) ? body.source : 'direct';
+  const standalone = !!body.standalone;
+  const notif = !!body.notif;
+  const route = String(body.route || 'home').replace(/[^a-z0-9/_-]/gi, '').slice(0, 32) || 'home';
+  const tok = body.token ? unseal(body.token) : null;
+  const accountId = tok ? (tok.id || acctId(tok.u)) : null;
+
+  pruneLive(now);
+  const prevLive = liveSessions.get(sid);
+  liveSessions.set(sid, {
+    sid, deviceId: deviceId || sid, accountId,
+    platform, browser, source, standalone, notif, route,
+    joinedAt: prevLive?.joinedAt || now,
+    lastSeen: now,
+  });
+
+  // Track peak concurrent count (distinct devices online right now!)
+  const onlineNow = new Set([...liveSessions.values()].map(x => x.deviceId)).size;
+  const d = ensureDaily(st, today);
+  let urgentSave = false;
+  if (onlineNow > (d.peakConcurrent || 0)) d.peakConcurrent = onlineNow;
+  if (onlineNow > (st.peakConcurrentAllTime || 0)) {
+    st.peakConcurrentAllTime = onlineNow;
+    st.peakConcurrentAt = now;
+    urgentSave = true;
+  }
+
+  if (deviceId) {
+    let dev = st.devices[deviceId];
+    if (!dev) {
+      dev = { firstSeen: now, lastSeen: now, visits: 0, platform, browser, source, installed: false, installedAt: null, notif, accountId };
+      st.devices[deviceId] = dev;
+      urgentSave = true;
+    }
+    dev.lastSeen = now;
+    dev.platform = platform;
+    dev.browser = browser;
+    if (source !== 'direct' && (!dev.source || dev.source === 'direct')) dev.source = source;
+    if (notif) dev.notif = true;
+    if (accountId) dev.accountId = accountId;
+    if (event === 'open') {
+      dev.visits = (dev.visits || 0) + 1;
+      st.totals.visits++;
+      d.visits++;
+    }
+    if (d.visitorIds.length < 10000 && !d.visitorIds.includes(deviceId)) d.visitorIds.push(deviceId);
+    if ((event === 'install' || standalone) && !dev.installed) {
+      dev.installed = true;
+      dev.installedAt = now;
+      dev.installPlatform = platform;
+      st.totals.installs++;
+      d.installs++;
+      urgentSave = true;
+    }
+  }
+  scheduleTelemetrySave(urgentSave);
+  return { ok: true, onlineNow };
+}
+function resetTelemetryForTests() {
+  liveSessions.clear();
+  telState = freshTelemetry();
+  telLoaded = true;
+  clearTimeout(telSaveTimer); telSaveTimer = null;
+}
 async function upstashCmd(args) {
   const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 10000);
   try {
@@ -236,6 +420,7 @@ async function listAccounts() {
     try {
       const rows = await supaReq('deetwiz_accounts?select=id,payload');
       for (const r of Array.isArray(rows) ? rows : []) {
+        if (!/^[a-f0-9]{16,64}$/i.test(String(r.id || ''))) continue;
         const raw = unseal(r.payload);
         if (raw) byId.set(r.id, summarizeAccount(r.id, raw, Buffer.byteLength(String(r.payload), 'utf8')));
       }
@@ -252,13 +437,100 @@ async function listAccounts() {
     if (raw) byId.set(id, summarizeAccount(id, raw, stat.size, stat.birthtimeMs || stat.mtimeMs));
   }
   const users = [...byId.values()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  const now = Date.now(), day = 864e5;
+  const now = Date.now(), day = 864e5, today = dayKeyCT(now);
+  const st = await ensureTelemetryLoaded();
+  pruneLive(now);
+
+  // Build per-account device/install/online enrichment
+  const devices = Object.values(st.devices || {});
+  const devsByAcct = new Map();
+  for (const dev of devices) {
+    if (!dev.accountId) continue;
+    if (!devsByAcct.has(dev.accountId)) devsByAcct.set(dev.accountId, []);
+    devsByAcct.get(dev.accountId).push(dev);
+  }
+  const onlineByAcct = new Map();
+  const seenOnlineDevices = new Map();
+  for (const sess of liveSessions.values()) {
+    const prev = seenOnlineDevices.get(sess.deviceId);
+    if (!prev || sess.lastSeen > prev.lastSeen) seenOnlineDevices.set(sess.deviceId, sess);
+    if (sess.accountId) onlineByAcct.set(sess.accountId, sess);
+  }
+  const userById = new Map(users.map(u => [u.id, u]));
+  for (const u of users) {
+    const uDevs = devsByAcct.get(u.id) || [];
+    const liveSess = onlineByAcct.get(u.id);
+    u.isOnline = !!liveSess;
+    u.liveRoute = liveSess?.route || null;
+    u.installedApp = uDevs.some(d => d.installed) || !!liveSess?.standalone;
+    u.installedAt = uDevs.filter(d => d.installedAt).map(d => d.installedAt).sort((a, b) => a - b)[0] || null;
+    u.deviceCount = uDevs.length;
+    u.platform = liveSess?.platform || uDevs.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0))[0]?.platform || null;
+    u.source = uDevs.find(d => d.source && d.source !== 'direct')?.source || uDevs[0]?.source || 'direct';
+    u.notifEnabled = uDevs.some(d => d.notif);
+  }
+
   const schools = {};
   for (const u of users) { const sc = u.schoolName || 'Frisco ISD'; schools[sc] = (schools[sc] || 0) + 1; }
+
+  // Live concurrent summary
+  const activeSessions = [...seenOnlineDevices.values()].sort((a, b) => b.lastSeen - a.lastSeen);
+  const liveList = activeSessions.slice(0, 40).map(sess => {
+    const u = sess.accountId ? userById.get(sess.accountId) : null;
+    return {
+      name: u ? u.name : 'Visitor',
+      username: u ? u.username : null,
+      schoolName: u ? u.schoolName : null,
+      signedIn: !!sess.accountId,
+      platform: sess.platform,
+      browser: sess.browser,
+      standalone: !!sess.standalone,
+      source: sess.source,
+      route: sess.route,
+      secAgo: Math.max(0, Math.round((now - sess.lastSeen) / 1000)),
+    };
+  });
+
+  // Device, install, notification & referral breakdowns
+  const installedDevs = devices.filter(d => d.installed);
+  const platforms = { ios: 0, android: 0, desktop: 0 };
+  const installPlatforms = { ios: 0, android: 0, desktop: 0 };
+  const sources = {};
+  let notifDevices = 0;
+  for (const d of devices) {
+    if (platforms[d.platform] != null) platforms[d.platform]++;
+    if (d.installed && installPlatforms[d.installPlatform || d.platform] != null) installPlatforms[d.installPlatform || d.platform]++;
+    const src = d.source || 'direct';
+    sources[src] = (sources[src] || 0) + 1;
+    if (d.notif) notifDevices++;
+  }
+
+  // Last 14 days time-series (in Frisco ISD Central Time)
+  const history = [];
+  for (let i = 13; i >= 0; i--) {
+    const dk = dayKeyCT(now - i * day);
+    const b = st.daily[dk] || {};
+    const acctSignups = users.filter(u => u.createdAt && dayKeyCT(u.createdAt) === dk).length;
+    history.push({
+      date: dk,
+      visitors: Array.isArray(b.visitorIds) ? b.visitorIds.length : 0,
+      visits: b.visits || 0,
+      signups: Math.max(b.signups || 0, acctSignups),
+      installs: b.installs || 0,
+      packs: b.packs || 0,
+      peakConcurrent: b.peakConcurrent || 0,
+    });
+  }
+  const todayBucket = history[history.length - 1] || { visitors: 0, visits: 0, signups: 0, installs: 0, peakConcurrent: 0 };
+  const signups7d = history.slice(-7).reduce((a, x) => a + x.signups, 0);
+  const installs7d = history.slice(-7).reduce((a, x) => a + x.installs, 0);
+
   return {
     users,
     stats: {
       totalUsers: users.length,
+      signupsToday: todayBucket.signups,
+      signups7d,
       active24h: users.filter(u => now - (u.updatedAt || 0) < day).length,
       active7d: users.filter(u => now - (u.updatedAt || 0) < 7 * day).length,
       totalPacks: users.reduce((a, u) => a + u.packCount, 0),
@@ -266,6 +538,33 @@ async function listAccounts() {
       totalServiceHours: Math.round(users.reduce((a, u) => a + u.serviceHours, 0) * 10) / 10,
       canvasConnected: users.filter(u => u.canvasConnected).length,
       schools,
+    },
+    live: {
+      onlineNow: activeSessions.length,
+      onlineSignedIn: activeSessions.filter(s => s.accountId).length,
+      onlineGuests: activeSessions.filter(s => !s.accountId).length,
+      onlineInstalled: activeSessions.filter(s => s.standalone).length,
+      peakToday: Math.max(todayBucket.peakConcurrent || 0, activeSessions.length),
+      peakAllTime: Math.max(st.peakConcurrentAllTime || 0, activeSessions.length),
+      peakAllTimeAt: st.peakConcurrentAt || null,
+      sessions: liveList,
+    },
+    analytics: {
+      uniqueVisitors: devices.length,
+      visitorsToday: todayBucket.visitors,
+      visitsToday: todayBucket.visits,
+      totalVisits: st.totals?.visits || 0,
+      totalInstalls: Math.max(installedDevs.length, st.totals?.installs || 0),
+      installsToday: todayBucket.installs,
+      installs7d,
+      installRate: devices.length ? Math.round((installedDevs.length / devices.length) * 100) : 0,
+      usersWithApp: users.filter(u => u.installedApp).length,
+      notifDevices,
+      totalSyncs: st.totals?.syncs || 0,
+      platforms,
+      installPlatforms,
+      sources,
+      history,
     },
     storage: {
       mode: STORAGE_MODE,
@@ -1589,6 +1888,14 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/config') return json(res, 200, { ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS });
       if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
 
+      // Lightweight live presence, visitor & PWA install heartbeat
+      if (url.pathname === '/api/telemetry/ping') {
+        if (limited(ip, 'ping', 180, 600000)) return json(res, 200, { ok: true });
+        const body = await readBody(req, 4000);
+        await recordTelemetryPing(body);
+        return json(res, 200, { ok: true });
+      }
+
       // Sign in with HAC -> auto-create/load DeetWiz Cloud Account + sync HAC & Canvas
       if (url.pathname === '/api/hac/login' || url.pathname === '/api/auth/login') {
         if (limited(ip, 'login', 10, 600000)) return json(res, 429, { error: 'Too many sign-in attempts. Wait a few minutes.' });
@@ -1608,6 +1915,7 @@ const server = http.createServer(async (req, res) => {
           lastLoginAt: Date.now(),
         };
         await saveAccount(id, nextRec);
+        if (isNew) recordMetricEvent('signup').catch(() => {});
         const token = seal({ id, u, p, t: Date.now() });
         return json(res, 200, { token, accountId: id, isNew, account: existing?.state || null, data: hac, canvas });
       }
@@ -1621,6 +1929,7 @@ const server = http.createServer(async (req, res) => {
           const id = c.id || acctId(c.u);
           const existing = await loadAccount(id);
           const [hac, canvas] = await Promise.all([hacSync(c.u, c.p), canvasSync(c.u, c.p, existing?.canvasToken)]);
+          recordMetricEvent('sync').catch(() => {});
           return json(res, 200, { data: hac, canvas, account: existing?.state || null, updatedAt: existing?.updatedAt || null });
         } catch (e) { if (e.status === 401) return json(res, 401, { error: e.message, relogin: true }); throw e; }
       }
@@ -1668,7 +1977,9 @@ const server = http.createServer(async (req, res) => {
 
       if (url.pathname === '/api/study/generate') {
         if (limited(ip, 'ai', 25, 3600000)) return json(res, 429, { error: 'Hourly study pack limit reached — try again soon.' });
-        return json(res, 200, { pack: await generatePack(await readBody(req, 21 * 1024 * 1024)) });
+        const pack = await generatePack(await readBody(req, 21 * 1024 * 1024));
+        recordMetricEvent('pack').catch(() => {});
+        return json(res, 200, { pack });
       }
 
       // Password-protected Admin User Database API (requires ADMIN_KEY env var)
@@ -1720,4 +2031,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) server.listen(PORT, () => console.log(`\n  DeetWiz running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}   DB: ${STORAGE_MODE}\n`));
-module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, safeEqual, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, MIME };
+module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, safeEqual, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, MIME };
