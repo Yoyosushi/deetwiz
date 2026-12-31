@@ -614,20 +614,15 @@ Views.home = {
           <h2>${level === 'elementary' ? `Hi ${U.esc(s.profile.firstName || 'there')}!` : `${greet}, ${U.esc(s.profile.firstName || 'there')}.`}</h2>
           <a class="hero-metric" href="${heroHref}">
             <b class="big-num" ${heroCountAttr}>${U.esc(heroVal)}</b>
-            <span class="hero-metric-meta">${heroDelta}<span>${U.esc(heroSub)}${heroDelta ? ' · vs. last year' : ''}</span></span>
+            <span class="hero-metric-meta">${heroDelta}<span>${U.esc(heroSub)}</span></span>
           </a>
           <p class="hero-summary">${U.esc(heroSummary)}</p>
-          <div class="ring-legend">
-            <span><i style="background:var(--ring-study)"></i>Study <b>${rings.study.label}</b></span>
-            <span><i style="background:var(--ring-goals)"></i>Standing <b>${gradedCount ? `${greatCount}/${gradedCount} ${level === 'elementary' ? 'Great' : 'A’s'}` : rings.standing.label}</b></span>
-            <span><i style="background:var(--ring-move)"></i>Streak <b>${xpInfo.streak}-day</b></span>
-          </div>
           <div class="hero-actions">
-            ${due || fresh ? `<a class="btn btn-primary" href="#/study/smart/all">${Ico.wand()} ${due ? `Review ${due} Card${due > 1 ? 's' : ''}` : 'Start Studying'}</a>` : `<a class="btn btn-primary" href="#/study">${Ico.wand()} New Study Pack</a>`}
-            <a class="btn btn-secondary" href="#/service">${U.esc(serviceCta)}</a>
+            ${due || fresh ? `<a class="btn btn-primary" href="#/study/smart/all">${Ico.wand()} ${due ? `Study ${due} Card${due > 1 ? 's' : ''}` : 'Start Studying'}</a>` : `<a class="btn btn-primary" href="#/study">${Ico.wand()} New Study Pack</a>`}
+            ${level === 'high' ? `<a class="btn btn-secondary" href="#/gpa/forecast">${Ico.wizard()} Forecast</a>` : `<a class="btn btn-secondary" href="#/service">${U.esc(serviceCta)}</a>`}
           </div>
         </div>
-        <div class="hero-rings">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 134)}</div>
+        <div class="hero-rings">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 128)}</div>
       </div>`,
 
       absences: () => `<div class="card alert-card">
@@ -656,11 +651,11 @@ Views.home = {
             <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">NJHS Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>/20h</small></b><span class="m-sub">${hrs >= 20 ? 'Goal hit! 🎉' : `${U.fix(20 - hrs, 1)}h to go`}</span></a>
           </div>`;
         }
-        return `<div class="metrics-4 apple-metrics">
-          ${weekCard}
-          <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('grades', 'green', 'sm')}<span class="m-label">Unweighted</span></div><b class="m-val big-num-sm" ${gpa.unweighted != null ? `data-count="${gpa.unweighted}" data-dec="3"` : ''}>${U.fix(gpa.unweighted, 3)}</b><span class="m-sub">4.0 Scale</span></a>
-          <a class="metric card" href="#/gpa/credits"><div class="m-top">${UI.appIcon('study', 'teal', 'sm')}<span class="m-label">Credits</span></div><b class="m-val big-num-sm">${U.fix(creds.total.earned, 1)}<small>/26</small></b><span class="m-sub">+${U.fix(creds.total.prog, 1)} active</span></a>
-          <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>/100h</small></b><span class="m-sub">${hrs >= 100 ? 'Cord earned! 🎉' : `${U.fix(Math.max(0, 100 - hrs), 0)}h to Cord`}</span></a>
+        return `<div class="metrics-4 apple-metrics quick-grid">
+          <a class="metric card quick-tile" href="#/grades"><div class="m-top"><span class="m-label">Grades</span></div><b class="m-val big-num-sm">${overallAvg != null ? U.fix(overallAvg, 1) : '—'}</b><span class="m-sub">${gradedCount ? `${greatCount}/${gradedCount} A’s` : 'Gradebook'}</span></a>
+          <a class="metric card quick-tile" href="#/gpa"><div class="m-top"><span class="m-label">${Ico.wand()} GPA 4.0</span></div><b class="m-val big-num-sm">${U.fix(gpa.unweighted, 2)}</b><span class="m-sub">${U.fix(creds.earned, 1)} cr earned</span></a>
+          <a class="metric card quick-tile" href="#/calendar"><div class="m-top"><span class="m-label">This Week</span></div><b class="m-val big-num-sm">${upcoming.length}</b><span class="m-sub">${dueSoonCount ? `${dueSoonCount} soon` : 'All clear'}</span></a>
+          <a class="metric card quick-tile" href="#/service"><div class="m-top"><span class="m-label">Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>h</small></b><span class="m-sub">${hrs >= 100 ? 'Cord earned!' : `${U.fix(Math.max(0, 100 - hrs), 0)}h left`}</span></a>
         </div>`;
       },
 
@@ -937,12 +932,8 @@ Views.grades = {
       <div class="grow">
         <div class="row gap wrap-row">
           ${hsCourse ? tierTag(c.tier, c.dual, c.isWaiver) : (level === 'middle' ? '<span class="tag">Middle School</span>' : '<span class="tag tag-good">Elementary</span>')}
-          ${level === 'middle' && isHsCreditCourse(c) ? '<span class="tag tag-blue">Counts for HS Credit</span>' : ''}
-          ${c.code && level !== 'elementary' ? `<span class="tag">${U.esc(c.code)}</span>` : ''}
-          ${level === 'high' && c.credits >= 1 ? '<span class="tag">2-Credit</span>' : ''}
-          ${c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : ''}
-          ${c.ipr?.mark != null ? `<span class="tag">IPR ${U.esc(c.ipr.mark)}</span>` : ''}
-          ${hasOv ? '<span class="tag tag-warn">What-If</span>' : ''}
+          ${level === 'middle' && isHsCreditCourse(c) ? '<span class="tag tag-blue">HS Credit</span>' : ''}
+          ${hasOv ? '<span class="tag tag-warn">What-If</span>' : (c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : '')}
         </div>
         <h2>${U.esc(cname)}</h2>
         <p class="muted small">${[c.teacher, c.period ? `Period ${c.period}` : '', c.room ? `Room ${c.room}` : ''].filter(Boolean).map(U.esc).join(' · ')}</p>
@@ -970,7 +961,7 @@ Views.grades = {
     <div class="grid-2-1">
       <div class="card">
         <div class="card-head"><h3>Assignments · ${q.toUpperCase()}</h3>
-          <label class="switch"><input type="checkbox" data-a="whatif" ${this.whatIf ? 'checked' : ''}/><span></span> What-If</label></div>
+          <label class="switch"><input type="checkbox" data-a="whatif" ${this.whatIf ? 'checked' : ''}/><span></span> ${Ico.wand()} What-If</label></div>
         ${this.whatIf ? `<div class="whatif-bar"><div class="row gap wrap-row"><span>Edit scores or add hypothetical assignments — nothing real changes.</span>${whatIfMilestone}</div><div class="btn-row">${hasOv && level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}${hasOv ? '<button type="button" class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}</div></div>
         <form class="add-asg" data-a="addAsg"><input name="name" placeholder="Assignment name" aria-label="Assignment name" required/>
           <select name="category" aria-label="Category">${(data.categories.length ? data.categories : [{ name: 'Assessment of Learning' }, { name: 'Progress Check for Learning' }]).map(k => `<option>${U.esc(k.name)}</option>`).join('')}</select>
@@ -1031,11 +1022,14 @@ Views.grades = {
         ` : `<p class="muted small" style="margin:0 0 10px">Middle school course — grades track toward your Overall Average. Turn on High School Credit below if this class appears on your HS transcript.</p>`}
         <label>Subject &amp; Study Folder<select data-a="setSub">${Object.entries(FISD.SUBJECTS).map(([k, v]) => `<option value="${k}" ${c.subject === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         ${level === 'high' ? `
-          <label>Credits<select data-a="set" data-k="credits">${c.isWaiver || Number(c.credits) === 0 ? '<option value="0" selected>0 credits (District Waiver · Excluded)</option>' : ''}<option value="0.5" ${Number(c.credits) > 0 && c.credits < 1 ? 'selected' : ''}>1 credit/year (standard)</option><option value="1" ${c.credits >= 1 ? 'selected' : ''}>2 credits/year (counts ×2)</option></select></label>
-          <div class="inset-list" style="margin-top:8px">
-            <label class="list-row"><span class="grow">Dual Credit${s.profile.gradYear >= 2030 ? ' (Tier III)' : ''}</span><span class="switch"><input type="checkbox" data-a="setb" data-k="dual" ${c.dual ? 'checked' : ''} ${c.isWaiver ? 'disabled' : ''}/><span></span></span></label>
-            <label class="list-row"><div class="grow"><span>GPA Opt-Out (11th–12th)</span><small class="muted block">${optAllowed ? 'Eligible Fine Arts/Athletics — excludes from weighted GPA only.' : 'Requires 11th–12th grade in eligible Fine Arts/Athletics (FISD Guide p. 33).'}</small></div><span class="switch"><input type="checkbox" data-a="setb" data-k="optOut" ${c.optOut ? 'checked' : ''} ${optAllowed || c.optOut ? '' : 'disabled'}/><span></span></span></label>
-          </div>`
+          <label>Credits<select data-a="set" data-k="credits">${c.isWaiver || Number(c.credits) === 0 ? '<option value="0" selected>0 credits (Waiver)</option>' : ''}<option value="0.5" ${Number(c.credits) > 0 && c.credits < 1 ? 'selected' : ''}>1 credit/year</option><option value="1" ${c.credits >= 1 ? 'selected' : ''}>2 credits/year (×2)</option></select></label>
+          <details class="fold-inline" style="margin-top:10px">
+            <summary class="text-link small">More GPA options</summary>
+            <div class="inset-list" style="margin-top:8px">
+              <label class="list-row"><span class="grow">Dual Credit${s.profile.gradYear >= 2030 ? ' (Tier III)' : ''}</span><span class="switch"><input type="checkbox" data-a="setb" data-k="dual" ${c.dual ? 'checked' : ''} ${c.isWaiver ? 'disabled' : ''}/><span></span></span></label>
+              <label class="list-row"><div class="grow"><span>GPA Opt-Out (11th–12th)</span><small class="muted block">${optAllowed ? 'Weighted GPA only.' : '11th–12th Fine Arts/Athletics only.'}</small></div><span class="switch"><input type="checkbox" data-a="setb" data-k="optOut" ${c.optOut ? 'checked' : ''} ${optAllowed || c.optOut ? '' : 'disabled'}/><span></span></span></label>
+            </div>
+          </details>`
         : `<div class="inset-list" style="margin-top:8px">
             <label class="list-row"><div class="grow"><span>High School Credit Course</span><small class="muted block">Highlights this course on your Progress tab (e.g. Algebra I Adv, Spanish I)</small></div><span class="switch"><input type="checkbox" data-a="setb" data-k="hsCredit" ${isHsCreditCourse(c) ? 'checked' : ''}/><span></span></span></label>
           </div>`}
@@ -1677,8 +1671,8 @@ Views.gpa = {
         if (bestId) selectPt(bestId, true);
       };
       let dragging = false;
-      chartBox.addEventListener('pointerdown', e => { dragging = true; pickNearest(e.clientX); });
-      chartBox.addEventListener('pointermove', e => { if (dragging) pickNearest(e.clientX); });
+      chartBox.addEventListener('pointerdown', e => { dragging = true; pickNearest(e.clientX); window.LiquidGlass?.castDust?.(e.clientX, e.clientY); });
+      chartBox.addEventListener('pointermove', e => { if (dragging) { pickNearest(e.clientX); window.LiquidGlass?.castDust?.(e.clientX, e.clientY); } });
       const stopDrag = () => { dragging = false; };
       chartBox.addEventListener('pointerup', stopDrag);
       chartBox.addEventListener('pointercancel', stopDrag);

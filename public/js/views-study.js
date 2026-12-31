@@ -1342,28 +1342,18 @@ Views.study = {
         : 'Start Smart Study';
 
     return `
-    ${(due || fresh || s.packs.length) ? `<a class="card review-bar hero-living" href="#/study/smart/all">
+    ${(due || fresh || s.packs.length) ? `<a class="card review-bar hero-living hero-flare" href="#/study/smart/all">
       ${UI.appIcon('study', 'blue')}
       <div class="grow">
         <b class="block">${U.esc(ctaTitle)}</b>
         <small class="muted block">${U.esc(ringNudge)}</small>
       </div>
-      <span class="btn btn-primary btn-sm">Study</span>
+      <span class="btn btn-primary btn-sm">${Ico.wand()} Study</span>
     </a>` : ''}
 
     ${Creator.html()}
 
-    ${!s.packs.length ? `<div class="card center" style="padding:24px 20px">
-      <h3 style="margin-bottom:6px">${lvl === 'elementary' ? 'No study decks yet' : 'No packs yet'}</h3>
-      <p class="muted small" style="max-width:460px;margin:0 auto 14px">Paste notes, drop a PDF or a photo, or add a YouTube link above. It keeps working if you leave the app, and you’ll get a notification when it’s ready.</p>
-      <div class="row center" style="gap:8px;flex-wrap:wrap">
-        <span class="tag tier-easy">1 · Easy</span>
-        <span class="tag tier-med">2 · Medium</span>
-        <span class="tag tier-hard">3 · Hard</span>
-      </div>
-    </div>` : ''}
-
-    <div class="section-hdr"><h3>Subjects</h3><button class="text-link" data-a="newFolder">New Folder</button></div>
+    <div class="section-hdr"><h3>Subjects</h3><button class="text-link" data-a="newFolder">+ Folder</button></div>
     <div class="folder-grid">${s.folders.map(f => {
       const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards || [])), cls = App.folderClasses(f).map(U.cleanClassName);
       return `<a class="folder-card card" href="#/study/folder/${f.id}">
@@ -1394,32 +1384,27 @@ Views.study = {
     const qCounts = tierCounts(p.questions || []);
     const visCount = (p.cards || []).filter(c => c.visual).length + (p.questions || []).filter(q => q.visual).length;
     return `<a class="back-link" href="#/study/folder/${p.folderId}">${Ico.back()} ${f ? U.esc(f.name) : 'Study'}</a>
-    <div class="card pack-banner hero-living">
-      ${UI.ring(st.pct, 96, 8, 'var(--accent)', `<b>${st.pct}%</b><small>Mastery</small>`)}
+    <div class="card pack-banner hero-living hero-flare">${UI.heroStars()}
+      ${UI.ring(st.pct, 92, 8, 'var(--accent)', `<b>${st.pct}%</b><small>Mastery</small>`)}
       <div class="grow">
         <input class="title-in" value="${U.esc(p.title)}" data-a="rename" aria-label="Pack name"/>
-        <p class="muted small">${p.source?.url ? `<a class="text-link" href="${U.esc(p.source.url)}" target="_blank" rel="noopener">${U.esc(p.source.label)} ${Ico.ext()}</a>` : U.esc(p.source?.label || '')} · ${st.total} cards · ${qCounts.all} quiz questions${visCount ? ` · ${visCount} visual${visCount === 1 ? '' : 's'}` : ''}</p>
-        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
-          <span class="tag tier-easy">Easy · ${cCounts.easy}</span>
-          <span class="tag tier-med">Medium · ${cCounts.medium}</span>
-          <span class="tag tier-hard">Hard · ${cCounts.hard}</span>
-        </div>
+        <p class="muted small">${st.total} cards · ${qCounts.all} quiz${p.source?.url ? ` · <a class="text-link" href="${U.esc(p.source.url)}" target="_blank" rel="noopener">Source ${Ico.ext()}</a>` : ''}</p>
         <div class="mode-row">
-          <a class="btn btn-primary" href="#/study/smart/${p.id}">Smart Study Ladder</a>
-          <a class="btn btn-secondary" href="#/study/cards/${p.id}">Flashcards (${cCounts.all})</a>
-          <a class="btn btn-secondary" href="#/study/quiz/${p.id}">Practice Quiz (${Math.max(qCounts.all, cCounts.all >= 4 ? Math.min(12, cCounts.all) : 0)})</a>
+          <a class="btn btn-primary" href="#/study/smart/${p.id}">${Ico.wand()} Smart Study</a>
+          <a class="btn btn-secondary" href="#/study/cards/${p.id}">Cards</a>
+          <a class="btn btn-secondary" href="#/study/quiz/${p.id}">Quiz</a>
           <a class="btn btn-secondary" href="#/study/match/${p.id}">Match</a>
         </div>
       </div>
     </div>
     ${renderConceptDiagram(p)}
     ${p.summary || p.keyPoints?.length ? `<div class="card"><h3>Summary</h3>${p.summary ? `<p>${fmt(p.summary)}</p>` : ''}${p.keyPoints?.length ? `<h4>Key Points</h4><ul class="bullet-list">${p.keyPoints.map(k => `<li>${fmt(k)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-    <details class="card" id="cardsDetails"><summary class="row-between"><b>Cards (${p.cards.length})</b><span class="muted small">Filter, edit or add</span></summary>
+    <details class="card" id="cardsDetails"><summary class="row-between"><b>Cards (${p.cards.length})</b><span class="muted small">Edit or add</span></summary>
       <div class="row-between" style="gap:10px;flex-wrap:wrap;margin:12px 0 10px">
         <div class="row" style="gap:6px;flex-wrap:wrap" id="packTierFilters">
           <button type="button" class="btn btn-sm btn-primary" data-ptier="all">All (${cCounts.all})</button>
           <button type="button" class="btn btn-sm btn-secondary" data-ptier="easy">Easy (${cCounts.easy})</button>
-          <button type="button" class="btn btn-sm btn-secondary" data-ptier="medium">Medium (${cCounts.medium})</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-ptier="medium">Med (${cCounts.medium})</button>
           <button type="button" class="btn btn-sm btn-secondary" data-ptier="hard">Hard (${cCounts.hard})</button>
         </div>
         <input id="packCardSearch" placeholder="Search cards…" style="max-width:210px;padding:6px 10px;font-size:13px" aria-label="Search cards"/>
@@ -1428,11 +1413,13 @@ Views.study = {
       <div class="card-list" id="packCardList"></div>
       <div id="packCardMore" class="center" style="margin-top:10px"></div>
     </details>
-    <div class="card row gap wrap-row">
-      <label class="inline-lbl">Folder<select data-a="move">${Store.s.folders.map(x => `<option value="${x.id}" ${x.id === p.folderId ? 'selected' : ''}>${U.esc(x.name)}</option>`).join('')}</select></label>
-      <label class="switch"><input type="checkbox" data-a="reverse" ${p.reverse ? 'checked' : ''}/><span></span> Answer with term</label>
-      <span class="grow"></span><button class="btn btn-sm btn-secondary" data-a="resetP">Reset Progress</button><button class="btn btn-sm btn-danger" data-a="delPack">Delete</button>
-    </div>`;
+    <details class="card fold-card"><summary class="row-between"><b>Pack Options</b><span class="muted small">Folder · Reset · Delete</span></summary>
+      <div class="row gap wrap-row" style="margin-top:12px">
+        <label class="inline-lbl">Folder<select data-a="move">${Store.s.folders.map(x => `<option value="${x.id}" ${x.id === p.folderId ? 'selected' : ''}>${U.esc(x.name)}</option>`).join('')}</select></label>
+        <label class="switch"><input type="checkbox" data-a="reverse" ${p.reverse ? 'checked' : ''}/><span></span> Answer with term</label>
+        <span class="grow"></span><button class="btn btn-sm btn-secondary" data-a="resetP">Reset</button><button class="btn btn-sm btn-danger" data-a="delPack">Delete</button>
+      </div>
+    </details>`;
   },
   bindPack(root, id) {
     const p = packById(id); if (!p) return;
@@ -2343,14 +2330,13 @@ Views.calendar = {
     const daysToBreak = nextBreak ? U.daysBetween(new Date(), U.parseDate(nextBreak.date)) : null;
 
     return `
-    <div class="card att-strip hero-living">
+    <div class="card att-strip hero-living hero-flare">${UI.heroStars()}
       <div class="att-stat"><b>${totalAbs}</b><small>Absences</small></div>
       <div class="att-stat"><b class="${unrep.length ? 'danger' : 'good'}">${unrep.length}</b><small>Unreported</small></div>
-      <div class="att-stat"><b class="good">${cleared}</b><small>Excused / Reported</small></div>
       <div class="att-stat"><b>${att.tardies || 0}</b><small>Tardies</small></div>
       ${unrep.length
         ? `<button class="btn btn-sm btn-danger att-cta" data-a="report" data-date="${U.esc(unrep[0].date || sel)}">Report Absence</button>`
-        : `<div class="att-cta row" style="gap:8px;flex-wrap:wrap"><span class="tag tag-good">All Caught Up ✓</span>${daysToBreak != null && daysToBreak > 0 ? `<span class="tag tag-blue">${daysToBreak}d to ${U.esc(nextBreak.title.split('—')[0].trim())}</span>` : ''}</div>`}
+        : `<div class="att-cta row" style="gap:8px;flex-wrap:wrap"><span class="tag tag-good">All Clear ✓</span>${daysToBreak != null && daysToBreak > 0 ? `<span class="tag tag-blue">${daysToBreak}d to ${U.esc(nextBreak.title.split('—')[0].trim())}</span>` : ''}</div>`}
     </div>
 
     <div class="cal-split">
@@ -2364,12 +2350,6 @@ Views.calendar = {
           </div>
         </div>
         <div class="c-grid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span class="c-dow">${x}</span>`).join('')}${cells.join('')}</div>
-        <div class="cal-legend">
-          <span><i style="background:var(--red)"></i>Unreported Absence</span>
-          <span><i style="background:var(--blue)"></i>Canvas / Personal</span>
-          <span><i style="background:var(--green)"></i>No School / Excused</span>
-          <span><i style="background:var(--orange)"></i>Tardy / Deadline</span>
-        </div>
       </div>
 
       <div class="stack">

@@ -781,50 +781,7 @@ body.gate .sidebar, body.gate .topbar, body.gate .tabbar { display: none !import
 body.gate .main { min-height: 100vh; min-height: 100dvh; justify-content: flex-start; }
 body.gate .view { max-width: 1060px; padding: 14px 20px 56px; align-items: stretch; justify-content: flex-start; }
 
-/* Zero-User-Loss URL Migration Bar & Transfer Splash */
-.migrate-bar[hidden] { display: none !important; }
-.migrate-bar {
-  position: sticky;
-  top: 0;
-  z-index: 46;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
-  background: linear-gradient(90deg, rgba(10, 132, 255, 0.16), rgba(168, 85, 247, 0.14));
-  backdrop-filter: saturate(185%) blur(20px);
-  -webkit-backdrop-filter: saturate(185%) blur(20px);
-  border-bottom: 1px solid rgba(110, 174, 255, 0.28);
-  font-size: 13px;
-}
-.migrate-spark {
-  color: var(--blue);
-  font-size: 14px;
-  line-height: 1;
-  flex-shrink: 0;
-}
-.migrate-card {
-  border-color: rgba(110, 174, 255, 0.34);
-  background: linear-gradient(135deg, rgba(10, 132, 255, 0.1), rgba(168, 85, 247, 0.08));
-}
-.transfer-splash {
-  position: fixed;
-  inset: 0;
-  z-index: 980;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(6, 8, 17, 0.72);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  opacity: 0;
-  transition: opacity 0.22s var(--ease);
-}
-.transfer-splash.show { opacity: 1; }
-.transfer-card { max-width: 360px; width: 100%; padding: 28px 24px; }
-
 /* Demo Mode Top Bar */
-.demo-bar[hidden] { display: none !important; }
 .demo-bar {
   position: sticky;
   top: 0;
@@ -5002,9 +4959,260 @@ button:active .ico-wand,
   margin: 0;
   opacity: 0.85;
 }
+/* =========================================================================
+   v12.10 — Ultra-Simple 1-Tap UI + Maxed-Out 120fps Pure-GPU Wizard Magic
+   ========================================================================= */
+/* Smooth 120fps layout/style containment & instant touch response */
+.card, .list-row, .metric, .folder-card, .grade-row, .quick-tile {
+  contain: layout style;
+}
+.btn, .quick-tile, .folder-card, .list-row, .grade-row, .segmented button, .tabbar a, .nav a, .c-day {
+  touch-action: manipulation;
+}
+
+/* Live Drifting Celestial Aurora Wisps (zero blur filter — soft radial gradient on GPU layer) */
+.aurora-wisp {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+  opacity: 0.42;
+}
+.aurora-wisp.aw-1 {
+  top: -16%;
+  left: -10%;
+  width: min(68vw, 680px);
+  height: min(68vw, 680px);
+  background: radial-gradient(circle at 45% 45%,
+    rgba(10, 132, 255, 0.24) 0%,
+    rgba(125, 108, 255, 0.14) 38%,
+    transparent 70%);
+  animation: auroraDrift1 19s ease-in-out infinite alternate;
+}
+.aurora-wisp.aw-2 {
+  bottom: -18%;
+  right: -12%;
+  width: min(62vw, 620px);
+  height: min(62vw, 620px);
+  background: radial-gradient(circle at 52% 52%,
+    rgba(139, 120, 255, 0.22) 0%,
+    rgba(56, 189, 248, 0.12) 40%,
+    transparent 70%);
+  animation: auroraDrift2 23s ease-in-out infinite alternate;
+}
+[data-theme="light"] .aurora-wisp { opacity: 0.34; }
+[data-theme="light"] .aurora-wisp.aw-1 {
+  background: radial-gradient(circle at 45% 45%,
+    rgba(0, 98, 214, 0.15) 0%,
+    rgba(105, 88, 232, 0.08) 40%,
+    transparent 70%);
+}
+[data-theme="light"] .aurora-wisp.aw-2 {
+  background: radial-gradient(circle at 52% 52%,
+    rgba(105, 88, 232, 0.14) 0%,
+    rgba(0, 132, 255, 0.08) 42%,
+    transparent 70%);
+}
+@keyframes auroraDrift1 {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(10vw, 5vh, 0) scale(1.1); }
+  100% { transform: translate3d(4vw, 11vh, 0) scale(0.96); }
+}
+@keyframes auroraDrift2 {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-9vw, -6vh, 0) scale(1.08); }
+  100% { transform: translate3d(-4vw, -12vh, 0) scale(0.95); }
+}
+
+/* Zero-Reflow Scrub & Chart-Drag Stardust Trail (.wand-dust) */
+.wand-dust {
+  position: fixed;
+  z-index: 9997;
+  pointer-events: none;
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--c, #0a84ff);
+  transform: translate3d(-50%, -50%, 0) scale(0.45);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: dustFloat 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes dustFloat {
+  0% { opacity: 0.96; transform: translate3d(-50%, -50%, 0) scale(0.6) rotate(0deg); }
+  45% { opacity: 0.85; transform: translate3d(calc(-50% + 4px), calc(-50% - 10px), 0) scale(1.18) rotate(55deg); }
+  100% { opacity: 0; transform: translate3d(calc(-50% + 9px), calc(-50% - 20px), 0) scale(0.25) rotate(125deg); }
+}
+
+/* Enchanted Starlight Shimmer Sweep on Primary Buttons */
+.btn-primary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 52%;
+  background: linear-gradient(105deg, transparent 10%, rgba(255, 255, 255, 0.34) 50%, transparent 90%);
+  transform: translate3d(-165%, 0, 0) skewX(-18deg);
+  pointer-events: none;
+  animation: btnSheen 5.2s cubic-bezier(0.22, 1, 0.36, 1) 1.4s infinite;
+  will-change: transform;
+}
+@keyframes btnSheen {
+  0%, 74% { transform: translate3d(-165%, 0, 0) skewX(-18deg); }
+  100% { transform: translate3d(280%, 0, 0) skewX(-18deg); }
+}
+
+/* Subtle Living Wizard Charm: Breathing Rings, Swaying Hero Wand & Elastic Active Tab */
+.hero-rings .act-rings {
+  animation: ringBreathe 5.6s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes ringBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.032); }
+}
+.hero-actions .ico-wand,
+.hero-actions .ico-wizard {
+  animation: wandIdle 4.8s ease-in-out infinite;
+}
+.hero-actions .btn:nth-child(2) .ico-wizard { animation-delay: 2.1s; }
+@keyframes wandIdle {
+  0%, 78%, 100% { transform: rotate(0deg) scale(1); }
+  85% { transform: rotate(-14deg) scale(1.14); }
+  92% { transform: rotate(10deg) scale(1.08); }
+}
+.tabbar a.active svg,
+.nav a.active svg {
+  animation: tabHop 0.44s var(--spring) both;
+}
+@keyframes tabHop {
+  0% { transform: translateY(3px) scale(0.84); }
+  55% { transform: translateY(-3px) scale(1.14); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* Emerald Starlight Glint on A-Grade Pills + Tactile Spring Pop */
+.stock-pill {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.26s var(--spring);
+}
+.stock-pill.g-a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.32) 50%, transparent 100%);
+  transform: translate3d(-170%, 0, 0) skewX(-16deg);
+  pointer-events: none;
+  animation: btnSheen 7.4s ease-in-out 2.8s infinite;
+}
+
+/* 1-Tap Quick Launch Grid on Today (.quick-grid / .quick-tile) */
+.quick-grid {
+  gap: 10px;
+}
+.quick-tile {
+  position: relative;
+  overflow: hidden;
+  gap: 4px;
+  padding: 13px 14px;
+  transition: transform 0.26s var(--spring), border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+.quick-tile .m-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+.quick-tile .m-label .ico-wand {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+.quick-tile:active {
+  transform: scale(0.965);
+}
+@media (hover: hover) and (pointer: fine) {
+  .quick-tile:hover {
+    transform: translateY(-3px) scale(1.022);
+    border-color: color-mix(in srgb, var(--accent) 44%, var(--sep-strong));
+  }
+  .quick-tile:hover .ico-wand {
+    animation: wandCast 0.52s var(--spring);
+  }
+  .list-row:hover .stock-pill,
+  .grade-row:hover .stock-pill {
+    transform: scale(1.07) rotate(-2deg);
+  }
+  .folder-card:hover {
+    transform: translateY(-3px) scale(1.018);
+  }
+  .avatar-lg:hover {
+    transform: scale(1.07) rotate(-4deg);
+  }
+}
+.avatar-lg {
+  transition: transform 0.34s var(--spring);
+}
+
+/* Clean Collapsible Option Drawers (.fold-inline in Class Detail/Pack & .fold-card in Account) */
+.fold-inline {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sep);
+}
+.fold-inline > summary,
+.fold-card > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  font-size: 13.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fold-inline > summary::-webkit-details-marker,
+.fold-card > summary::-webkit-details-marker {
+  display: none;
+}
+.fold-inline > summary::after {
+  content: "›";
+  font-size: 17px;
+  line-height: 1;
+  color: var(--muted);
+  transition: transform 0.24s var(--spring);
+}
+.fold-inline[open] > summary::after {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+/* Snappy Elastic Cascade on Every Screen Entry */
+.view.enter .quick-tile,
+.view.enter .folder-card,
+.view.enter .grade-row {
+  animation: appleCardIn 0.38s var(--spring) both;
+}
+.view.enter .quick-tile:nth-child(2), .view.enter .folder-card:nth-child(2), .view.enter .grade-row:nth-child(2) { animation-delay: 26ms; }
+.view.enter .quick-tile:nth-child(3), .view.enter .folder-card:nth-child(3), .view.enter .grade-row:nth-child(3) { animation-delay: 52ms; }
+.view.enter .quick-tile:nth-child(4), .view.enter .folder-card:nth-child(4), .view.enter .grade-row:nth-child(4) { animation-delay: 78ms; }
+.view.enter .folder-card:nth-child(5), .view.enter .grade-row:nth-child(5) { animation-delay: 104ms; }
+.view.enter .folder-card:nth-child(n+6), .view.enter .grade-row:nth-child(n+6) { animation-delay: 128ms; }
+
 @media (prefers-reduced-motion: reduce) {
-  .ms-shoot, .wand-burst, .ico-wand, .act-rings, .ring svg, .hero-flare::before {
+  .ms-shoot, .wand-burst, .wand-dust, .aurora-wisp, .ico-wand, .ico-wizard,
+  .act-rings, .ring svg, .hero-flare::before, .btn-primary::after,
+  .stock-pill.g-a::after, .tabbar a.active svg,
+  .view.enter .quick-tile, .view.enter .folder-card, .view.enter .grade-row {
     animation: none !important;
   }
   .ms-shoot { display: none !important; }
 }
+

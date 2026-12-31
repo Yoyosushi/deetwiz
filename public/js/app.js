@@ -54,30 +54,9 @@ window.App = (() => {
   const COLORS = ['#fa243c', '#30d158', '#ff9f0a', '#bf5af2', '#ff375f', '#ac8e68', '#a1a1aa', '#8e8e93'];
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
-  let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '', canonicalUrl: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.9';
+  let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '', studyEta: null };
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.10';
   const studyEtaConfig = () => appConfig.studyEta || null;
-  function migrationTarget() {
-    const raw = appConfig.canonicalUrl;
-    if (!raw || typeof location === 'undefined' || location.protocol === 'file:') return null;
-    try {
-      const qs = new URLSearchParams(location.search);
-      if (qs.get('stay') === '1') return null;
-      const u = new URL(raw);
-      if (u.origin === location.origin) return null;
-      return { origin: u.origin, host: u.host };
-    } catch { return null; }
-  }
-  function extractTransferCode() {
-    if (typeof location === 'undefined') return '';
-    const hm = String(location.hash || '').match(/^#\/?transfer=([A-Za-z0-9_-]{16,80})$/);
-    if (hm) return hm[1];
-    try {
-      const q = new URLSearchParams(location.search).get('transfer') || '';
-      if (/^[A-Za-z0-9_-]{16,80}$/.test(q)) return q;
-    } catch { }
-    return '';
-  }
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
     if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
@@ -108,8 +87,6 @@ window.App = (() => {
 
   /* ---------------- Routing ---------------- */
   function route() {
-    const incoming = extractTransferCode();
-    if (incoming) { handleIncomingTransfer(incoming); return; }
     UI.close();
     let [id, ...rest] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
     if (ALIAS[id]) id = ALIAS[id];
@@ -182,7 +159,6 @@ window.App = (() => {
         lbl.innerHTML = `<b>Demo Mode</b> · ${U.esc(tag)} · ${U.esc(Store.s.profile.schoolName || 'Frisco ISD')}`;
       }
     }
-    if (isStandalone()) syncMigrateBar();
     const s = Store.s, mono = U.initials(s.profile.name || s.profile.firstName || 'DW');
     const accts = Store.listAccounts();
     document.getElementById('acctBtn').textContent = mono;
@@ -1036,7 +1012,7 @@ window.App = (() => {
   }
 
   /* ---------------- Visual "Add to Home Screen" Install Guide (iOS Safari · iOS Chrome · Android) ---------------- */
-  function installGuide({ manual = false, enforceWait = false, migrated = false, onDone } = {}) {
+  function installGuide({ manual = false, enforceWait = false, onDone } = {}) {
     let plat = isAndroid() ? 'android' : 'safari';
     const waitSec = enforceWait ? 5 : 0;
     const iosSafariSteps = () => `
@@ -1079,7 +1055,7 @@ window.App = (() => {
     const renderBody = () => `
       <div class="install-head">
         <img src="logo.jpg" alt="DeetWiz" class="install-logo" />
-        <div class="grow"><h2>${migrated ? 'Pin the New DeetWiz' : 'Install DeetWiz'}</h2><p class="muted small">${migrated ? 'You’re already signed in! Add this icon, then you can remove the old one.' : 'Full-screen app + alerts.'}</p></div>
+        <div class="grow"><h2>Install DeetWiz</h2><p class="muted small">Full-screen app + alerts.</p></div>
       </div>
       <div class="segmented full sm" style="margin:12px 0">
         <button type="button" data-plat="safari" class="${plat === 'safari' ? 'active' : ''}">Safari</button>
@@ -1171,7 +1147,7 @@ window.App = (() => {
       try { const u = new URL(location.href); u.searchParams.delete('iab'); return u.toString(); } catch { return location.href; }
     })();
     const displayHost = (() => {
-      try { return new URL(cleanUrl).host; } catch { return 'deetwiz.web.app'; }
+      try { return new URL(cleanUrl).host; } catch { return 'deetwiz.onrender.com'; }
     })();
     const android = isAndroid();
     const browserLabel = android ? 'Browser' : 'Browser / Safari';
@@ -1438,220 +1414,6 @@ window.App = (() => {
     return { start, ping };
   })();
 
-  /* ---------------- Zero-User-Loss Domain Migration & 1-Tap Auto-Login Transfer ---------------- */
-  let migrationHandled = false;
-  function showTransferSplash(title = 'Moving your DeetWiz account…', sub = 'Keeping your grades, GPA, study packs & settings synced.') {
-    document.getElementById('transferSplash')?.remove();
-    const el = document.createElement('div');
-    el.id = 'transferSplash';
-    el.className = 'transfer-splash';
-    el.setAttribute('role', 'status');
-    el.setAttribute('aria-live', 'polite');
-    el.innerHTML = `<div class="transfer-card card center">
-      <div class="wiz-orb" aria-hidden="true">${Ico.wand()}</div>
-      <h2 style="margin-top:14px">${U.esc(title)}</h2>
-      <p class="muted small" style="margin-top:6px">${U.esc(sub)}</p>
-    </div>`;
-    document.body.appendChild(el);
-    requestAnimationFrame(() => el.classList.add('show'));
-  }
-  function hideTransferSplash() {
-    const el = document.getElementById('transferSplash');
-    if (!el) return;
-    el.classList.remove('show');
-    setTimeout(() => el.remove(), 220);
-  }
-  function syncMigrateBar() {
-    const bar = document.getElementById('migrateBar');
-    if (!bar) return;
-    const target = migrationTarget();
-    if (!target || !Store.s?.profile?.onboarded || Store.isDemo()) { bar.hidden = true; return; }
-    try {
-      const dismissedAt = Number(localStorage.getItem('deetwiz-migrate-dismissed') || 0);
-      if (dismissedAt && (Date.now() - dismissedAt) < 7 * 864e5) { bar.hidden = true; return; }
-    } catch { }
-    const txt = document.getElementById('migrateBarText');
-    if (txt) txt.innerHTML = `DeetWiz moved to <b>${U.esc(target.host)}</b> · 1-tap switch (stays signed in)`;
-    bar.hidden = false;
-  }
-  function openTransferReadySheet(targetUrl, host) {
-    const m = UI.modal(`<div class="center" style="padding:4px 0">
-      <img src="logo.jpg" alt="DeetWiz" class="install-logo" style="margin:0 auto 10px" />
-      <h2>Ready to Move to ${U.esc(host)}</h2>
-      <p class="muted small" style="margin:6px auto 16px;max-width:320px">Everything is synced — grades, GPA, study packs, hours &amp; settings. Tap below to open the new DeetWiz already signed in.</p>
-      <div class="sheet-actions">
-        <a class="btn btn-primary btn-lg btn-block" id="trOpenBtn" href="${U.esc(targetUrl)}" target="_blank" rel="noopener">${Ico.wand()} Open ${U.esc(host)} (Auto Sign-In)</a>
-        <button type="button" class="btn btn-secondary btn-block" id="trCopyBtn">${Ico.copy()} Copy 1-Tap Sign-In Link</button>
-      </div>
-      <p class="tiny muted" style="margin-top:10px">One-time encrypted link · expires in 3 minutes.</p>
-    </div>`, { wide: true });
-    m.querySelector('#trOpenBtn')?.addEventListener('click', () => {
-      SFX.good();
-      setTimeout(() => UI.close(), 300);
-    });
-    m.querySelector('#trCopyBtn')?.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(targetUrl); } catch { }
-      SFX.good();
-      UI.toast(`Copied! Paste in Safari or Chrome to open ${host} signed in.`, 'success', 3600);
-    });
-  }
-  async function startOneTapTransfer({ autoRedirect = false, triggerBtn = null } = {}) {
-    const target = migrationTarget();
-    if (!target) { UI.toast('You’re already on the latest DeetWiz address.', 'info'); return; }
-    if (!Store.s?.auth?.token || Store.isDemo()) {
-      const dest = `${target.origin}${location.pathname}${location.hash || ''}`;
-      if (autoRedirect) { location.replace(dest); return; }
-      const win = window.open(dest, '_blank', 'noopener');
-      if (!win) location.href = dest;
-      return;
-    }
-    const prevTxt = triggerBtn ? triggerBtn.textContent : '';
-    if (triggerBtn) { triggerBtn.disabled = true; triggerBtn.textContent = 'Packing…'; }
-    if (autoRedirect) showTransferSplash(`Moving to ${target.host}…`, 'Signing you in automatically with all your DeetWiz data.');
-    try {
-      await Store.pushCloud().catch(() => {});
-      const activeId = Store.s.auth.accountId;
-      const extraTokens = Store.listAccounts()
-        .filter(a => a.accountId !== activeId && a.token)
-        .slice(0, 4)
-        .map(a => a.token);
-      const r = await api('/api/auth/transfer/create', {
-        token: Store.s.auth.token,
-        extraTokens,
-        route: location.hash || '#/home',
-      }, { timeoutMs: 12000 });
-      if (!r?.targetUrl) throw new Error('Could not prepare transfer link.');
-      if (autoRedirect) {
-        location.replace(r.targetUrl);
-        return;
-      }
-      if (isIOS() && isStandalone()) {
-        openTransferReadySheet(r.targetUrl, target.host);
-      } else {
-        const win = window.open(r.targetUrl, '_blank');
-        if (!win) openTransferReadySheet(r.targetUrl, target.host);
-        else UI.toast(`Opened ${target.host} — signing you in automatically ✨`, 'success', 3600);
-      }
-    } catch (err) {
-      if (autoRedirect) {
-        hideTransferSplash();
-        syncMigrateBar();
-      } else {
-        UI.toast(U.esc(err?.message || 'Could not start transfer. Try again in a moment.'), 'error', 4000);
-      }
-    } finally {
-      if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.textContent = prevTxt || 'Switch'; }
-    }
-  }
-  async function handleOutgoingMigration() {
-    if (migrationHandled) return;
-    const target = migrationTarget();
-    if (!target) return;
-    migrationHandled = true;
-    // Already-installed Home Screen PWAs stay 100% functional — show sleek 1-tap Switch pill instead of kicking them out
-    if (isStandalone()) {
-      syncMigrateBar();
-      return;
-    }
-    // Regular browser visitor: seamlessly move them to the new canonical URL!
-    if (Store.s?.auth?.token && Store.s?.profile?.onboarded && !Store.isDemo()) {
-      await startOneTapTransfer({ autoRedirect: true });
-      return;
-    }
-    const typing = document.getElementById('hac-u')?.value || document.getElementById('hac-p')?.value;
-    if (!typing && !Store.isDemo()) {
-      location.replace(`${target.origin}${location.pathname}${location.search}${location.hash || ''}`);
-    }
-  }
-  async function handleIncomingTransfer(code) {
-    // Strip the single-use code from the URL & history immediately before network I/O
-    try { history.replaceState(null, '', '/#/home'); } catch { location.hash = '#/home'; }
-    showTransferSplash('Welcome to the new DeetWiz…', 'Restoring your grades, GPA, study packs, hours & settings.');
-    try {
-      const r = await api('/api/auth/transfer/redeem', { code }, { timeoutMs: 15000 });
-      if (!r?.ok || !r?.token || !r?.accountId) throw new Error('Transfer could not be verified.');
-      syncEpoch++;
-      syncing = false;
-      resetViewsState();
-      window.SESSION_ID = U.uid();
-      const hydrateEntry = entry => {
-        if (!entry?.accountId || !entry?.token) return;
-        Store.startFreshForAccount(entry.accountId, entry.user || '', entry.token);
-        if (entry.account) Store.hydrateFromCloud(entry.account);
-        if (entry.meta) {
-          if (!Store.s.profile.name && entry.meta.name) {
-            Store.s.profile.name = U.fullName(entry.meta.name);
-            Store.s.profile.firstName = U.firstName(entry.meta.name);
-          }
-          if (!Store.s.profile.schoolName && entry.meta.schoolName) Store.s.profile.schoolName = entry.meta.schoolName;
-          if (Store.s.profile.grade == null && entry.meta.grade != null) Store.s.profile.grade = entry.meta.grade;
-        }
-        if (!Store.s.profile.firstName) Store.s.profile.firstName = Store.s.auth.user || 'Student';
-        Store.s.profile.onboarded = true;
-        backfillDetectedGrade(Store.s);
-        Store.saveLocal();
-      };
-      // Hydrate any additional sibling accounts first so the primary student stays active
-      for (const ex of (r.extras || [])) hydrateEntry(ex);
-      hydrateEntry(r);
-      applyTheme();
-      try {
-        localStorage.removeItem('deetwiz-install-dismissed');
-        sessionStorage.removeItem('deetwiz-install-seen');
-        localStorage.setItem('deetwiz-migrated-in', String(Date.now()));
-      } catch { }
-      hideTransferSplash();
-      const destRoute = /^#\/[a-z0-9/_-]{0,60}$/i.test(r.route || '') ? r.route : '#/home';
-      location.hash = destRoute;
-      route();
-      Notif.evaluate();
-      updateChrome();
-      Telemetry.ping('open');
-      SFX.ring();
-      const extraCount = (r.extras || []).length;
-      UI.toast(
-        extraCount
-          ? `Welcome to ${location.host}! Moved your account + ${extraCount} saved student${extraCount === 1 ? '' : 's'} ✨`
-          : `Welcome to ${location.host}! Everything moved over ✨`,
-        'success',
-        4500
-      );
-      startSignedInLoops({ triggerImmediateSync: true });
-      if (isMobile() && !isStandalone() && !U.detectInAppBrowser(navigator.userAgent, false)) {
-        setTimeout(() => installGuide({ manual: false, enforceWait: false, migrated: true }), 850);
-      }
-    } catch (err) {
-      hideTransferSplash();
-      route();
-      UI.toast(U.esc(err?.message || 'Transfer link expired — sign in with HAC (all your data is already saved here!).'), 'info', 5200);
-    }
-  }
-
-  let signedInLoopsStarted = false;
-  function startSignedInLoops({ triggerImmediateSync = false } = {}) {
-    if (!Store.s.auth.token || !Store.s.profile.onboarded) return;
-    window.BgStudy?.resume?.();
-    window.StudyJobs?.resume?.();
-    syncBgJobPill();
-    if (Store.isDemo()) return;
-    Notif.evaluate();
-    updateChrome();
-    autoEnableStandaloneNotifications();
-    Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); } });
-    if (!signedInLoopsStarted) {
-      signedInLoopsStarted = true;
-      setInterval(async () => {
-        if (document.visibilityState === 'visible' && Store.s.auth.token && !Store.isDemo()) {
-          const changed = await Store.pullCloud();
-          if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); }
-        }
-      }, 90000);
-    }
-    if (triggerImmediateSync || Date.now() - Store.s.auth.lastSync > 10 * 60000) {
-      setTimeout(() => sync({ quiet: true }), 450);
-    }
-  }
-
   function init() {
     Store.load();
     if (backfillDetectedGrade(Store.s)) Store.save();
@@ -1691,26 +1453,12 @@ window.App = (() => {
     document.getElementById('sidebarAcct').onclick = () => { SFX.tap(); accountSwitcher(); };
     document.getElementById('demoSignIn')?.addEventListener('click', () => exitDemo(true));
     document.getElementById('demoExit')?.addEventListener('click', () => exitDemo(false));
-    document.getElementById('migrateSwitchBtn')?.addEventListener('click', e => startOneTapTransfer({ triggerBtn: e.currentTarget }));
-    document.getElementById('migrateDismissBtn')?.addEventListener('click', () => {
-      try { localStorage.setItem('deetwiz-migrate-dismissed', String(Date.now())); } catch { }
-      const bar = document.getElementById('migrateBar'); if (bar) bar.hidden = true;
-    });
-
-    const incomingCode = extractTransferCode();
     if (location.protocol !== 'file:') {
       fetch('/api/config').then(r => r.ok ? r.json() : null).then(cfg => {
         if (!cfg) return;
-        const changed = (cfg.contactEmail || '') !== appConfig.contactEmail || (cfg.version || '') !== appConfig.version || (cfg.canonicalUrl || '') !== appConfig.canonicalUrl;
-        appConfig = {
-          contactEmail: cfg.contactEmail || '',
-          repoUrl: cfg.repoUrl || appConfig.repoUrl,
-          version: cfg.version || appConfig.version,
-          canonicalUrl: cfg.canonicalUrl || '',
-          studyEta: cfg.studyEta || appConfig.studyEta,
-        };
+        const changed = (cfg.contactEmail || '') !== appConfig.contactEmail || (cfg.version || '') !== appConfig.version;
+        appConfig = { contactEmail: cfg.contactEmail || '', repoUrl: cfg.repoUrl || appConfig.repoUrl, version: cfg.version || appConfig.version, studyEta: cfg.studyEta || appConfig.studyEta };
         syncSidebarLegal();
-        if (!incomingCode) handleOutgoingMigration();
         const typing = document.getElementById('hac-u')?.value || document.getElementById('hac-p')?.value;
         if (changed && !typing && document.body.classList.contains('gate')) welcome();
       }).catch(() => {});
@@ -1736,11 +1484,6 @@ window.App = (() => {
         if (Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true });
       }
     });
-
-    if (incomingCode) {
-      handleIncomingTransfer(incomingCode);
-      return;
-    }
     route();
 
     // Social Story Breakout: Detect Snapchat/Instagram/TikTok in-app browser FIRST so users jump to Safari/Chrome cleanly.
@@ -1753,10 +1496,28 @@ window.App = (() => {
       installGuide({ manual: false, enforceWait: false });
     }
 
-    startSignedInLoops();
+    if (Store.s.auth.token && Store.s.profile.onboarded) {
+      window.BgStudy?.resume?.();
+      window.StudyJobs?.resume?.();
+      syncBgJobPill();
+      if (!Store.isDemo()) {
+        Notif.evaluate(); updateChrome();
+        autoEnableStandaloneNotifications();
+        // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
+        Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); } });
+        // Keep phone & computer in sync automatically every 90s while active
+        setInterval(async () => {
+          if (document.visibilityState === 'visible' && Store.s.auth.token && !Store.isDemo()) {
+            const changed = await Store.pullCloud();
+            if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); }
+          }
+        }, 90000);
+        if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);
+      }
+    }
   }
 
-  return { init, render, refresh, welcome, appVersion, studyEtaConfig, migrationTarget, extractTransferCode, startOneTapTransfer, syncMigrateBar, schoolLevel, syncBgJobPill, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

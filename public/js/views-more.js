@@ -458,36 +458,28 @@ Views.account = {
           <h2>${U.esc(s.profile.name || 'Student')}</h2>
           <span class="tag tag-blue">${U.esc(levelNames[level] || 'High School')}</span>
         </div>
-        <p class="muted">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade != null && s.profile.grade !== '' ? ` · Grade ${U.esc(s.profile.grade)}` : ''}${level === 'high' && s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''}</p>
-        <small class="muted">ID ${U.esc(s.auth.user || '—')}${s.profile.homeroom && !/^homeroom:?$/i.test(s.profile.homeroom.trim()) ? ` · Homeroom ${U.esc(s.profile.homeroom)}` : ''}${s.profile.locker && !/^locker:?$/i.test(s.profile.locker.trim()) ? ` · Locker ${U.esc(s.profile.locker)}` : ''}</small>
+        <p class="muted small">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade != null && s.profile.grade !== '' ? ` · Grade ${U.esc(s.profile.grade)}` : ''}${level === 'high' && s.profile.gradYear ? ` · ’${String(s.profile.gradYear).slice(-2)}` : ''}</p>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn btn-sm btn-primary" data-a="sync">${Ico.sync()} Sync</button>
+          <button class="btn btn-sm btn-secondary" data-a="addAcct">${Ico.plus()} Add Student</button>
+          ${Store.isDemo() ? '<button class="btn btn-sm btn-secondary" data-a="exitDemoSign">Sign In</button>' : '<button class="btn btn-sm btn-secondary" data-a="signout">Sign Out</button>'}
+        </div>
       </div>
     </div>
 
-    ${(() => {
-      const mig = App.migrationTarget?.();
-      if (!mig || Store.isDemo()) return '';
-      return `<div class="card migrate-card">
-        <div class="row-between wrap-row" style="gap:12px">
-          <div class="grow">
-            <h3 style="display:flex;align-items:center;gap:6px">${Ico.wand()} DeetWiz Moved to ${U.esc(mig.host)}</h3>
-            <p class="muted small" style="margin-top:4px">Faster loading &amp; new URL. Switch in 1 tap — you stay signed in with all grades, study packs &amp; hours.</p>
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" data-a="migrateNow">Switch in 1 Tap</button>
-        </div>
-      </div>`;
-    })()}
-
     ${Store.isDemo() ? `<div class="card">
-      <div class="card-head"><div><h3>Try Another Demo Grade</h3><p class="muted small">Preview DeetWiz’s tailored K–12 experience in 1 tap.</p></div></div>
-      <div class="demo-chips">
-        <button type="button" class="demo-chip ${level === 'high' ? 'active' : ''}" data-a="demoLvl" data-lvl="high">High School (10th)</button>
-        <button type="button" class="demo-chip ${level === 'middle' ? 'active' : ''}" data-a="demoLvl" data-lvl="middle">Middle School (7th)</button>
-        <button type="button" class="demo-chip ${level === 'elementary' ? 'active' : ''}" data-a="demoLvl" data-lvl="elementary">Elementary (4th)</button>
+      <div class="row-between wrap-row" style="gap:10px">
+        <b>Switch Demo</b>
+        <div class="demo-chips">
+          <button type="button" class="demo-chip ${level === 'high' ? 'active' : ''}" data-a="demoLvl" data-lvl="high">High (10th)</button>
+          <button type="button" class="demo-chip ${level === 'middle' ? 'active' : ''}" data-a="demoLvl" data-lvl="middle">Middle (7th)</button>
+          <button type="button" class="demo-chip ${level === 'elementary' ? 'active' : ''}" data-a="demoLvl" data-lvl="elementary">Elem (4th)</button>
+        </div>
       </div>
     </div>` : ''}
 
-    <div class="card">
-      <div class="card-head"><h3>Student Accounts</h3><button class="btn btn-sm btn-primary" data-a="addAcct">${Ico.plus()} Add Student</button></div>
+    ${accts.length > 1 ? `<div class="card">
+      <div class="card-head"><h3>Switch Student</h3></div>
       <div class="inset-list">${accts.map(a => `<div class="list-row">
         <span class="avatar-sm">${U.esc(U.initials(a.name || a.firstName || 'DW'))}</span>
         <div class="grow"><b class="block ellipsis">${U.esc(a.name)}</b><small class="muted block">${U.esc(a.schoolName || 'Frisco ISD')}${a.grade ? ` · Grade ${a.grade}` : ''}</small></div>
@@ -495,95 +487,75 @@ Views.account = {
           ? '<span class="tag tag-blue">Active</span>'
           : `<button class="btn btn-sm btn-secondary" data-a="swAcct" data-id="${a.accountId}">Switch</button><button class="icon-btn sm" data-a="rmAcct" data-id="${a.accountId}" aria-label="Remove">${Ico.trash()}</button>`}
       </div>`).join('')}</div>
-    </div>
+    </div>` : ''}
 
     <div class="grid-2">
       <div class="card">
-        <h3>Connected Services</h3>
+        <h3>Connections</h3>
         <div class="inset-list">
-          <div class="list-row">${UI.appIcon('grades', 'green')}<div class="grow"><b>Home Access Center</b><small class="muted block">Synced ${s.auth.lastSync ? U.ago(s.auth.lastSync) : '—'}</small></div><span class="tag tag-good">Connected</span></div>
-          <div class="list-row">${UI.appIcon('calendar', 'orange')}<div class="grow"><b>Canvas</b><small class="muted block">${cv.connected ? `${cv.courses.length} courses · ${cv.items.length} items` : 'Connect to sync due dates'}</small></div>${cv.connected ? '<span class="tag tag-good">Connected</span>' : '<button class="btn btn-sm btn-primary" data-a="canvasTok">Connect</button>'}</div>
-          ${level === 'high' ? `<div class="list-row">${UI.appIcon('service', 'purple')}<div class="grow"><b>Xello Portal</b><small class="muted block">portal.friscoisd.org</small></div><button class="btn btn-sm btn-secondary" data-a="xelloGuide">Guide</button></div>` : ''}
-          <div class="list-row">${UI.appIcon('lock', 'blue')}<div class="grow"><b>DeetWiz Cloud</b><small class="muted block">${s.auth.cloudSavedAt ? `Saved ${U.ago(s.auth.cloudSavedAt)}` : 'Encrypted cross-device sync'}</small></div><span class="tag tag-good">Active</span></div>
-        </div>
-        <div class="btn-row" style="margin-top:14px">
-          <button class="btn btn-primary btn-sm" data-a="sync">Sync Now</button>
-          <button class="btn btn-secondary btn-sm" data-a="reconnect">Update Password</button>
+          <div class="list-row">${UI.appIcon('grades', 'green')}<div class="grow"><b>HAC</b><small class="muted block">${s.auth.lastSync ? U.ago(s.auth.lastSync) : 'Ready'}</small></div><span class="tag tag-good">On</span></div>
+          <div class="list-row">${UI.appIcon('calendar', 'orange')}<div class="grow"><b>Canvas</b><small class="muted block">${cv.connected ? `${cv.courses.length} classes` : 'Not connected'}</small></div>${cv.connected ? '<span class="tag tag-good">On</span>' : '<button class="btn btn-sm btn-primary" data-a="canvasTok">Connect</button>'}</div>
+          <div class="list-row">${UI.appIcon('lock', 'blue')}<div class="grow"><b>Cloud Sync</b><small class="muted block">${s.auth.cloudSavedAt ? U.ago(s.auth.cloudSavedAt) : 'Active'}</small></div><span class="tag tag-good">On</span></div>
         </div>
       </div>
 
       <div class="card">
-        <h3>Preferences</h3>
-        <div class="inset-list" style="margin-bottom:14px">
-          <div class="list-row">${UI.appIcon('bell', 'red')}<div class="grow"><b>Phone Alerts</b><small class="muted block">${nPerm === 'granted' ? 'On' : nPerm === 'denied' ? 'Blocked' : 'Off'}</small></div>${nPerm === 'granted' ? '<button class="btn btn-sm btn-secondary" data-a="testNotif">Test</button>' : `<button class="btn btn-sm btn-primary" data-a="reqNotif" ${nPerm === 'unsupported' ? 'disabled' : ''}>Enable</button>`}</div>
-          <label class="list-row">${UI.appIcon('alert', 'orange')}<span class="grow">In-App Alerts</span><span class="switch"><input type="checkbox" data-a="notifOn" ${s.settings.notifications ? 'checked' : ''}/><span></span></span></label>
+        <h3>App</h3>
+        <div class="inset-list" style="margin-bottom:12px">
+          <div class="list-row">${UI.appIcon('bell', 'red')}<div class="grow"><b>Alerts</b><small class="muted block">${nPerm === 'granted' ? 'On' : 'Off'}</small></div>${nPerm === 'granted' ? '<button class="btn btn-sm btn-secondary" data-a="testNotif">Test</button>' : `<button class="btn btn-sm btn-primary" data-a="reqNotif" ${nPerm === 'unsupported' ? 'disabled' : ''}>Enable</button>`}</div>
           <label class="list-row">${UI.appIcon('spark', 'pink')}<span class="grow">Sound</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
-          <div class="list-row">${UI.appIcon('phone', 'blue')}<div class="grow"><b>Install App</b><small class="muted block">Add to Home Screen</small></div><button class="btn btn-sm btn-secondary" data-a="install">Steps</button></div>
-          <div class="list-row">${UI.appIcon('lock', 'indigo')}<div class="grow"><b>Privacy</b><small class="muted block">Encrypted session</small></div><button class="btn btn-sm btn-secondary" data-a="privacy">Info</button></div>
+          <div class="list-row">${UI.appIcon('phone', 'blue')}<div class="grow"><b>Install App</b><small class="muted block">Home Screen</small></div><button class="btn btn-sm btn-secondary" data-a="install">Steps</button></div>
         </div>
-
-        <label>Appearance
-          <div class="segmented full" style="margin-top:6px">
-            ${[['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-a="appear" data-v="${k}" class="${app === k ? 'active' : ''}">${l}</button>`).join('')}
-          </div>
-        </label>
-
-        <div style="margin-top:12px">
-          <div class="row-between" style="margin-bottom:6px">
-            <label for="seasonSel" style="margin:0;font-weight:600;font-size:13px">Seasonal Theme</label>
-            <span class="season-pill">${U.esc(activeSea.icon || activeSea.emoji || '✨')} ${U.esc(activeSea.shortName || activeSea.name || 'Classic DeetWiz')}</span>
-          </div>
-          <select id="seasonSel" data-a="season" aria-label="Seasonal theme">
-            <option value="auto" ${seasonOverride === 'auto' ? 'selected' : ''}>✨ Auto (Seasonal · Now: ${U.esc(autoSea.shortName || autoSea.name || 'Classic')})</option>
-            ${seasons.map(th => `<option value="${U.esc(th.id)}" ${seasonOverride === th.id ? 'selected' : ''}>${U.esc(th.icon || th.emoji || '✨')} ${U.esc(th.name)}</option>`).join('')}
-          </select>
-          <small class="tiny muted block" style="margin-top:4px">Updates colors &amp; subtle seasonal accents live across DeetWiz.</small>
+        <div class="segmented full sm">
+          ${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-a="appear" data-v="${k}" class="${app === k ? 'active' : ''}">${l}</button>`).join('')}
         </div>
+      </div>
+    </div>
 
-        <div style="margin-top:12px">
-          <div class="row-between" style="margin-bottom:6px">
-            <span style="font-weight:600;font-size:13px">School Level</span>
-            <small class="tiny muted">${levelOverride === 'auto' ? `Auto: ${levelNames[level]}` : levelNames[level]}</small>
-          </div>
-          <div class="segmented full sm" role="tablist" aria-label="School level">
-            ${[['auto', 'Auto'], ['elementary', 'Elem K–5'], ['middle', 'Middle 6–8'], ['high', 'High 9–12']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${levelOverride === k}" data-a="schoolLvl" data-v="${k}" class="${levelOverride === k ? 'active' : ''}">${l}</button>`).join('')}
-          </div>
-          <small class="tiny muted block" style="margin-top:4px">Adapts tabs, grade marks, Progress/GPA &amp; Activities to your grade level.</small>
-        </div>
-
-        ${level === 'high' ? `<div style="margin-top:12px">
-          <div class="row-between" style="margin-bottom:6px">
-            <span style="font-weight:600;font-size:13px">Grade Level</span>
-            <small class="tiny muted">${s.profile.gradeOverride ? `Locked · ${s.profile.gradeOverride}th` : `Auto · ${GPA.detectGrade(s.profile, s.transcript, s.classes)}th`}</small>
-          </div>
+    <details class="card fold-card">
+      <summary class="row-between"><b>More Settings &amp; FISD Tools</b><span class="muted small">Grade · Theme · Data</span></summary>
+      <div class="stack" style="margin-top:14px;gap:12px">
+        ${level === 'high' ? `<div>
+          <div class="row-between" style="margin-bottom:6px"><span style="font-weight:600;font-size:13px">Grade</span><small class="tiny muted">${s.profile.gradeOverride ? `${s.profile.gradeOverride}th` : `Auto (${GPA.detectGrade(s.profile, s.transcript, s.classes)}th)`}</small></div>
           <div class="segmented full sm" role="tablist" aria-label="High school grade level">
             ${[['auto', 'Auto'], ['9', '9th'], ['10', '10th'], ['11', '11th'], ['12', '12th']].map(([k, l]) => {
               const cur = s.profile.gradeOverride ? String(s.profile.gradeOverride) : 'auto';
               return `<button type="button" role="tab" aria-selected="${cur === k}" data-a="hsGrade" data-v="${k}" class="${cur === k ? 'active' : ''}">${l}</button>`;
             }).join('')}
           </div>
+        </div>` : ''}
+
+        <div>
+          <div class="row-between" style="margin-bottom:6px"><span style="font-weight:600;font-size:13px">School Level</span><small class="tiny muted">${levelNames[level]}</small></div>
+          <div class="segmented full sm" role="tablist" aria-label="School level">
+            ${[['auto', 'Auto'], ['elementary', 'Elem'], ['middle', 'Middle'], ['high', 'High']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${levelOverride === k}" data-a="schoolLvl" data-v="${k}" class="${levelOverride === k ? 'active' : ''}">${l}</button>`).join('')}
+          </div>
         </div>
-        <label style="margin-top:12px">FISD School Email (for Xello)<input type="email" data-a="pStr" data-k="schoolEmail" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="name@k12.friscoisd.org"/></label>` : ''}
-      </div>
-    </div>
 
-    <details class="card fold-card">
-      <summary class="row-between"><b>Frisco ISD Links &amp; FAQ</b><button type="button" class="text-link small" data-a="faq">Search FAQ</button></summary>
-      <div class="link-pills" style="margin-top:12px">${FISD.LINKS.slice(0, 10).map(l => `<a class="btn btn-sm btn-secondary" href="${l.url}" target="_blank" rel="noopener">${U.esc(l.name)} ${Ico.ext()}</a>`).join('')}</div>
-    </details>
+        <div>
+          <div class="row-between" style="margin-bottom:6px"><label for="seasonSel" style="margin:0;font-weight:600;font-size:13px">Seasonal Accent</label><span class="tiny muted">${U.esc(activeSea.icon || activeSea.emoji || '✨')} ${U.esc(activeSea.shortName || activeSea.name || 'Classic')}</span></div>
+          <select id="seasonSel" data-a="season" aria-label="Seasonal theme">
+            <option value="auto" ${seasonOverride === 'auto' ? 'selected' : ''}>✨ Auto (${U.esc(autoSea.shortName || autoSea.name || 'Classic')})</option>
+            ${seasons.map(th => `<option value="${U.esc(th.id)}" ${seasonOverride === th.id ? 'selected' : ''}>${U.esc(th.icon || th.emoji || '✨')} ${U.esc(th.name)}</option>`).join('')}
+          </select>
+        </div>
 
-    <div class="card row-between wrap-row">
-      <div class="btn-row">
-        <button class="btn btn-sm btn-secondary" data-a="export">Export</button>
-        <label class="btn btn-sm btn-secondary">Import<input type="file" accept=".json" data-a="import" hidden/></label>
-        <button class="btn btn-sm btn-secondary" data-a="privacy">Security</button>
+        <label class="row-between" style="padding:4px 0"><span style="font-size:13.5px;font-weight:600">In-App Alerts</span><span class="switch"><input type="checkbox" data-a="notifOn" ${s.settings.notifications ? 'checked' : ''}/><span></span></span></label>
+        ${level === 'high' ? `<label>FISD School Email (Xello)<input type="email" data-a="pStr" data-k="schoolEmail" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="name@k12.friscoisd.org"/></label>` : ''}
+
+        <div class="btn-row wrap-row">
+          <button class="btn btn-sm btn-secondary" data-a="reconnect">Update HAC Password</button>
+          ${level === 'high' ? '<button class="btn btn-sm btn-secondary" data-a="xelloGuide">Xello Guide</button>' : ''}
+          <button class="btn btn-sm btn-secondary" data-a="faq">FISD FAQ</button>
+          <button class="btn btn-sm btn-secondary" data-a="privacy">Privacy</button>
+          <button class="btn btn-sm btn-secondary" data-a="export">Export</button>
+          <label class="btn btn-sm btn-secondary">Import<input type="file" accept=".json" data-a="import" hidden/></label>
+          ${!Store.isDemo() ? '<button class="btn btn-sm btn-danger" data-a="delCloud">Delete Cloud Data</button>' : ''}
+        </div>
+
+        <div class="link-pills">${FISD.LINKS.slice(0, 6).map(l => `<a class="btn btn-sm btn-secondary" href="${l.url}" target="_blank" rel="noopener">${U.esc(l.name)} ${Ico.ext()}</a>`).join('')}</div>
       </div>
-      <div class="btn-row">
-        ${Store.isDemo()
-          ? '<button class="btn btn-sm btn-primary" data-a="exitDemoSign">Sign In with HAC</button>'
-          : '<button class="btn btn-sm btn-danger" data-a="delCloud">Delete Cloud Data</button><button class="btn btn-sm btn-secondary" data-a="signout">Sign Out</button>'}
-      </div>
-    </div>`;
+    </details>`;
   },
 
   canvasModal() {
@@ -648,7 +620,6 @@ Views.account = {
     UI.delegate(root, {
       click: {
         sync: () => App.sync(),
-        migrateNow: t => App.startOneTapTransfer?.({ triggerBtn: t }),
         reconnect: () => App.reloginModal(),
         canvasTok: () => this.canvasModal(),
         xelloGuide: () => this.xelloGuideModal(),

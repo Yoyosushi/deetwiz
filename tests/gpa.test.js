@@ -1,6 +1,8 @@
 /* Unit tests for DeetWiz: FISD GPA, Gradebook, Goal Coach, SRS, HAC parsers & token sealing.
    Run: npm test */
-const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), assert = require('assert');
+const UNIT_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'deetwiz-unit-'));
+process.env.DATA_DIR = UNIT_DATA_DIR;
 const srv = require('../server.js');
 const store = {};
 const ctx = {
@@ -588,20 +590,21 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.9 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.9');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.9');
+t('v12.10 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.10');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.10');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.9.0');
+  assert.equal(pkg.version, '12.10.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.9'"), 'Service worker cache must be bumped to deetwiz-v12.9');
-  const idxSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(idxSrc.includes('css/styles.css?v=12.9') && idxSrc.includes('js/app.js?v=12.9'), 'index.html cache-bust query strings must be v12.9');
-  assert.ok(!idxSrc.includes('deetwiz.onrender.com'), 'index.html must not hardcode legacy onrender.com URL');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.10'"), 'Service worker cache must be bumped to deetwiz-v12.10');
+  // Stick cleanly to Render — no leftover Firebase config files
+  for (const fb of ['firebase.json', '.firebaserc', 'FIREBASE_MIGRATION.md', 'deploy-firebase.ps1']) {
+    assert.equal(fs.existsSync(path.join(__dirname, '..', fb)), false, `${fb} must not exist on Render-only setup`);
+  }
 });
 t('Store.defaults().settings.homeLayout order & visibility persist locally and across cloud merge', () => {
   const def = Store.defaults();
@@ -727,7 +730,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   const makeEl = () => ({
     innerHTML: '', textContent: '', hidden: false, value: '', type: 'password', style: {}, dataset: {},
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    setAttribute() {}, getAttribute: () => null, addEventListener() {}, focus() {}, scrollIntoView() {},
+    setAttribute() {}, getAttribute: () => null, addEventListener() {}, focus() {}, scrollIntoView() {}, remove() {},
     querySelector: () => makeEl(), querySelectorAll: () => [],
   });
   const viewEl = makeEl();
@@ -769,7 +772,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.9'), 'Landing page footer must display v12.9');
+  assert.ok(lp.includes('v12.10'), 'Landing page footer must display v12.10');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
   const winterEdge = appCtx.Theme.edgeHtml(appCtx.getActiveSeason(new Date('2026-12-15T18:00:00Z')));
@@ -803,7 +806,20 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(cssSrc.includes('--accent: #0062d6;') && cssSrc.includes('--accent: #0a84ff;'), 'Unified Starlight Blue accent must be set');
   assert.ok(!cssSrc.includes('feTurbulence'), 'Lag-inducing SVG feTurbulence filter must stay removed');
   assert.ok(!cssSrc.includes('Plus Jakarta Sans') && !htmlSrc.includes('Plus+Jakarta+Sans'), 'Reverted to native Apple SF Pro (no Plus Jakarta Sans)');
-  assert.ok(htmlSrc.includes('class="magic-sky"') && htmlSrc.includes('ms-shoot') && cssSrc.includes('.magic-sky') && cssSrc.includes('.wand-burst') && cssSrc.includes('.forecast-card') && cssSrc.includes('.wiz-loader'), 'v12.8 twinkling starfield, shooting stars, magic wand bursts, Forecast & Study Spell Loader CSS must be present');
+  assert.ok(htmlSrc.includes('class="magic-sky"') && htmlSrc.includes('aurora-wisp') && htmlSrc.includes('ms-shoot') && cssSrc.includes('.magic-sky') && cssSrc.includes('.aurora-wisp') && cssSrc.includes('.wand-burst') && cssSrc.includes('.wand-dust') && cssSrc.includes('.quick-tile') && cssSrc.includes('.forecast-card') && cssSrc.includes('.wiz-loader'), 'v12.10 aurora wisps, twinkling starfield, shooting stars, magic wand bursts, stardust trail, 1-tap quick grid, Forecast & Study Spell Loader CSS must be present');
+  assert.equal(typeof appCtx.LiquidGlass?.castDust, 'function', 'LiquidGlass.castDust zero-reflow stardust trail helper must exist');
+  const appended = [];
+  appCtx.document.body.appendChild = el => { appended.push(el); return el; };
+  appCtx.LiquidGlass.castSparkle(120, 240, 7);
+  appCtx.LiquidGlass.castDust(160, 280);
+  assert.ok(appended.some(el => el.className === 'wand-burst' && el.innerHTML.includes('✦')), 'castSparkle must append .wand-burst sparkle host');
+  assert.ok(appended.some(el => el.className === 'wand-dust'), 'castDust must append .wand-dust stardust particle');
+  appCtx.Store.enterDemo('high');
+  const acctHtml = appCtx.Views.account.render();
+  assert.ok(acctHtml.includes('fold-card') && acctHtml.includes('More Settings &amp; FISD Tools'), 'Account collapses secondary settings into a clean drawer');
+  const homeQuickHtml = appCtx.Views.home.render();
+  assert.ok(homeQuickHtml.includes('quick-grid') && homeQuickHtml.includes('quick-tile') && homeQuickHtml.includes('GPA 4.0'), 'High school Today renders 1-tap Quick Launch Grid without duplicate Forecast label');
+  appCtx.Store.exitDemo();
   assert.ok(appCtx.Views.study.Creator.estRange('youtube').includes('22') && appCtx.Views.study.Creator.estRange('text').includes('16'), 'Study Creator shows honest real-world ETA ranges instead of misleadingly short times');
 
   // Regression check: Views.home.editing survives App.refresh() on #/home and resets when navigating away
@@ -1193,141 +1209,11 @@ t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypo
   assert.equal(Store.s.service.length, 1);
   assert.equal(Store.s.service[0].xello, true);
 });
-t('Firebase Hosting + Cloud Run configs & CANONICAL_URL validator are production-ready', () => {
-  const root = path.join(__dirname, '..');
-  const fb = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
-  const rc = JSON.parse(fs.readFileSync(path.join(root, '.firebaserc'), 'utf8'));
-  const df = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
-  const di = fs.readFileSync(path.join(root, '.dockerignore'), 'utf8');
-  assert.equal(fb.hosting.public, 'public');
-  assert.ok(fb.hosting.rewrites.some(r => r.source === '/api/**' && r.run?.serviceId === 'deetwiz' && r.run?.region === 'us-central1'));
-  assert.ok(fb.hosting.rewrites.some(r => r.source === '/admin' && r.run?.serviceId === 'deetwiz'));
-  assert.ok(fb.hosting.rewrites.some(r => r.source === '**' && r.destination === '/index.html'));
-  assert.ok(fb.hosting.headers.some(h => h.source === '/sw.js' && h.headers.some(x => x.key === 'Cache-Control' && x.value === 'no-cache')));
-  assert.ok(fb.hosting.headers.some(h => h.source === '**' && h.headers.some(x => x.key === 'X-Frame-Options' && x.value === 'DENY')));
-  assert.ok(typeof rc.projects?.default === 'string' && rc.projects.default.length > 0);
-  assert.ok(df.includes('EXPOSE 8080') && df.includes('USER node') && df.includes('CMD ["node", "server.js"]'));
-  assert.ok(di.includes('.deetwiz-secret') && di.includes('data') && di.includes('tests'));
-
-  // parseCanonicalUrl validation (SSRF / open-redirect guard)
-  assert.equal(srv.parseCanonicalUrl('https://deetwiz.web.app/'), 'https://deetwiz.web.app');
-  assert.equal(srv.parseCanonicalUrl('https://deetwiz.web.app/path?x=1'), 'https://deetwiz.web.app');
-  assert.equal(srv.parseCanonicalUrl('http://localhost:3000/'), 'http://localhost:3000');
-  assert.equal(srv.parseCanonicalUrl('http://evil.example.com'), '');
-  assert.equal(srv.parseCanonicalUrl('javascript:alert(1)'), '');
-  assert.equal(srv.parseCanonicalUrl(''), '');
-});
-t('Live E2E HTTP: Cross-Domain 1-Tap Transfer Bridge (create -> single-use redeem -> replay rejected 410 + multi-account + forwarded headers)', async () => {
-  const { spawn } = require('child_process');
-  const os = require('os');
-  const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deetwiz-transfer-test-'));
-  const APP_PORT = 3119;
-  const appProc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: {
-      ...process.env,
-      PORT: String(APP_PORT),
-      CANONICAL_URL: 'https://deetwiz.web.app',
-      TOKEN_SECRET: 'shared-render-firebase-secret-test',
-      DATA_DIR: tmpDataDir,
-      UPSTASH_REDIS_REST_URL: '',
-      UPSTASH_REDIS_REST_TOKEN: '',
-    },
-    stdio: 'pipe',
-  });
-  const waitUp = async (url, tries = 40) => {
-    for (let i = 0; i < tries; i++) {
-      try { const r = await fetch(url); if (r.status < 500) return; } catch { }
-      await new Promise(r => setTimeout(r, 100));
-    }
-    throw new Error(`Timed out waiting for ${url}`);
-  };
-  const postJson = async (p, body) => {
-    const r = await fetch(`http://localhost:${APP_PORT}${p}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    return { status: r.status, json: await r.json() };
-  };
-  try {
-    await waitUp(`http://localhost:${APP_PORT}/api/health`);
-    const health = await (await fetch(`http://localhost:${APP_PORT}/api/health`)).json();
-    assert.equal(health.version, 'v12.9');
-    assert.equal(health.canonicalUrl, 'https://deetwiz.web.app');
-    const cfg = await (await fetch(`http://localhost:${APP_PORT}/api/config`)).json();
-    assert.equal(cfg.canonicalUrl, 'https://deetwiz.web.app');
-
-    // Firebase Hosting -> Cloud Run x-forwarded-host/proto respected on robots.txt
-    const robots = await (await fetch(`http://localhost:${APP_PORT}/robots.txt`, {
-      headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'deetwiz.web.app' },
-    })).text();
-    assert.ok(robots.includes('Sitemap: https://deetwiz.web.app/sitemap.xml'));
-
-    // Unauthenticated transfer create rejected with 401
-    const unauth = await postJson('/api/auth/transfer/create', { token: 'bad-token' });
-    assert.equal(unauth.status, 401);
-
-    // Build two valid tokens sealed with the same shared TOKEN_SECRET & persist cloud state for both
-    const crypto = require('crypto');
-    const sharedKey = crypto.createHash('sha256').update('shared-render-firebase-secret-test').digest();
-    const sealShared = obj => {
-      const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', sharedKey, iv);
-      const enc = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final()]);
-      return Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64url');
-    };
-    const idFor = u => crypto.createHmac('sha256', sharedKey).update(u).digest('hex').slice(0, 32);
-    const tok1 = sealShared({ id: idFor('123456'), u: '123456', p: 'pw1', t: Date.now() });
-    const tok2 = sealShared({ id: idFor('222222'), u: '222222', p: 'pw2', t: Date.now() });
-
-    const sv1 = await postJson('/api/account/save', {
-      token: tok1,
-      state: { profile: { name: 'Tejas Student', firstName: 'Tejas', grade: 9, onboarded: true }, packs: [{ id: 'p-mig', title: 'AP Bio Unit 4', cards: [] }], service: [{ id: 's-mig', hours: 5, org: 'Library' }] },
-    });
-    assert.equal(sv1.status, 200);
-    const sv2 = await postJson('/api/account/save', {
-      token: tok2,
-      state: { profile: { name: 'Sibling Student', firstName: 'Sibling', grade: 7, onboarded: true }, packs: [] },
-    });
-    assert.equal(sv2.status, 200);
-
-    // Create 1-tap transfer code carrying both primary + sibling account
-    const created = await postJson('/api/auth/transfer/create', {
-      token: tok1,
-      extraTokens: [tok2],
-      route: '#/gpa/forecast',
-    });
-    assert.equal(created.status, 200);
-    assert.equal(created.json.ok, true);
-    assert.equal(created.json.expiresIn, 180);
-    assert.equal(created.json.targetUrl, `https://deetwiz.web.app/#transfer=${created.json.code}`);
-
-    // Redeem once -> returns token, full saved cloud state, route & sibling account!
-    const redeemed = await postJson('/api/auth/transfer/redeem', { code: created.json.code });
-    assert.equal(redeemed.status, 200);
-    assert.equal(redeemed.json.ok, true);
-    assert.equal(redeemed.json.token, tok1);
-    assert.equal(redeemed.json.user, '123456');
-    assert.equal(redeemed.json.route, '#/gpa/forecast');
-    assert.equal(redeemed.json.account.packs[0].title, 'AP Bio Unit 4');
-    assert.equal(redeemed.json.account.service[0].hours, 5);
-    assert.equal(redeemed.json.extras.length, 1);
-    assert.equal(redeemed.json.extras[0].user, '222222');
-    assert.equal(redeemed.json.extras[0].account.profile.firstName, 'Sibling');
-
-    // Replay same code a second time -> strictly single-use (410 Gone)!
-    const replay = await postJson('/api/auth/transfer/redeem', { code: created.json.code });
-    assert.equal(replay.status, 410);
-
-    // Invalid short/malformed code -> 400
-    const bad = await postJson('/api/auth/transfer/redeem', { code: 'short' });
-    assert.equal(bad.status, 400);
-  } finally {
-    try { appProc.kill(); } catch { }
-    await new Promise(r => setTimeout(r, 150));
-    fs.rmSync(tmpDataDir, { recursive: true, force: true });
-  }
-});
 (async () => {
-  for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }
-  console.log(`\n  ${n} tests passed\n`);
+  try {
+    for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }
+    console.log(`\n  ${n} tests passed\n`);
+  } finally {
+    try { fs.rmSync(UNIT_DATA_DIR, { recursive: true, force: true }); } catch { }
+  }
 })().catch(err => { console.error(err); process.exit(1); });

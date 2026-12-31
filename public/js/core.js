@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.9';
+window.DEETWIZ_VERSION = 'v12.10';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -2300,6 +2300,7 @@ window.LiquidGlass = (() => {
         try { scrub.container.setPointerCapture?.(e.pointerId); } catch { }
       }
       updateScrub(e.clientX);
+      castDust(e.clientX, e.clientY);
     }, { passive: true });
 
     document.addEventListener('pointerup', e => {
@@ -2314,34 +2315,55 @@ window.LiquidGlass = (() => {
     addEventListener('resize', () => syncLenses(true), { passive: true });
 
     // Zero-reflow Magic Wand Tap Sparkles on interactive controls (capture phase so DOM swaps never drop it!)
-    const SPARK_SEL = '.btn-primary, .btn-secondary, .demo-chip, .segmented button, .tabbar a, .nav a, .check-circle, .mc-opt, [data-magic]';
+    const SPARK_SEL = '.btn-primary, .btn-secondary, .demo-chip, .segmented button, .tabbar a, .nav a, .grade-row, .list-row, .folder-card, .metric, .quick-tile, .icon-btn, .pill-btn, .avatar-btn, summary, .c-day:not(.empty), .check-circle, .mc-opt, [data-magic]';
     document.addEventListener('click', e => {
       if (e.clientX === 0 && e.clientY === 0) return;
       const hit = e.target?.closest?.(SPARK_SEL);
-      if (hit && !hit.disabled) castSparkle(e.clientX, e.clientY, hit.classList.contains('btn-primary') ? 8 : 5);
+      if (hit && !hit.disabled) {
+        const big = hit.classList.contains('btn-primary') || hit.classList.contains('quick-tile');
+        castSparkle(e.clientX, e.clientY, big ? 9 : 6);
+      }
     }, { capture: true, passive: true });
   }
 
-  function castSparkle(cx, cy, count = 6) {
+  let lastDustAt = -999;
+  function castDust(cx, cy) {
+    if (typeof document === 'undefined' || !document.body || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const now = performance.now();
+    if (now - lastDustAt < 55) return;
+    lastDustAt = now;
+    const el = document.createElement('i');
+    el.className = 'wand-dust';
+    el.setAttribute('aria-hidden', 'true');
+    const cols = ['#0a84ff', '#9e8cff', '#64d2ff', '#eaf4ff'];
+    el.style.left = `${cx}px`;
+    el.style.top = `${cy}px`;
+    el.style.color = cols[Math.floor(Math.random() * cols.length)];
+    el.textContent = Math.random() > 0.4 ? '✦' : '✧';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 440);
+  }
+
+  function castSparkle(cx, cy, count = 7) {
     if (typeof document === 'undefined' || !document.body || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const host = document.createElement('div');
     host.className = 'wand-burst';
     host.setAttribute('aria-hidden', 'true');
     host.style.left = `${cx}px`;
     host.style.top = `${cy}px`;
-    const cols = ['#0a84ff', '#8b78ff', '#64d2ff', '#eaf4ff', '#c4b5fd', '#30d158'];
-    const glyphs = ['✦', '✧', '✦', '⋆', '✦', '✧', '✦'];
+    const cols = ['#0a84ff', '#9e8cff', '#64d2ff', '#eaf4ff', '#c4b5fd', '#30d158', '#f6c453'];
+    const glyphs = ['✦', '✧', '✦', '⋆', '✦', '✧', '✦', '⋆', '✦'];
     let html = '';
     for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-      const dist = 20 + Math.random() * 20;
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.42;
+      const dist = 22 + Math.random() * 24;
       const dx = (Math.cos(ang) * dist).toFixed(1);
-      const dy = (Math.sin(ang) * dist - 6).toFixed(1);
-      html += `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 16}ms">${glyphs[i % glyphs.length]}</i>`;
+      const dy = (Math.sin(ang) * dist - 7).toFixed(1);
+      html += `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 15}ms">${glyphs[i % glyphs.length]}</i>`;
     }
     host.innerHTML = html;
     document.body.appendChild(host);
-    setTimeout(() => host.remove(), 580);
+    setTimeout(() => host.remove(), 620);
   }
 
   function sparkle(target) {
@@ -2423,7 +2445,7 @@ window.LiquidGlass = (() => {
     });
   }
 
-  return { init, snapshotLenses, syncLenses, positionLens, castSparkle, sparkle, animateEntry };
+  return { init, snapshotLenses, syncLenses, positionLens, castDust, castSparkle, sparkle, animateEntry };
 })();
 
 /* ------------------- Dynamic Seasonal / Holiday Theme Engine ------------------- */
