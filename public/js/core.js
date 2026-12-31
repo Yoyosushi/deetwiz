@@ -7,7 +7,16 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v12.16';
+window.DEETWIZ_VERSION = 'v12.17';
+if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
+  try {
+    console.log(
+      '%cDeetWiz™ · © 2026 Tejas · All Rights Reserved',
+      'font-size:15px;font-weight:800;color:#0a84ff;',
+      '\nProprietary software. Unauthorized copying, cloning, scraping, or redistribution of DeetWiz™ code, UI, or brand assets is strictly prohibited.'
+    );
+  } catch { }
+}
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {

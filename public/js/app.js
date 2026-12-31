@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.16';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.17';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -919,7 +919,7 @@ window.App = (() => {
               <button type="button" class="demo-chip" data-demo-lvl="middle">Middle</button>
               <button type="button" class="demo-chip" data-demo-lvl="elementary">Elementary</button>
             </div>
-            <p class="tiny muted lp-trust-line">${Ico.lock()} Password never saved to any database.</p>
+            <p class="tiny muted lp-trust-line">${Ico.lock()} Password never saved · © 2026 Tejas · DeetWiz™</p>
           </div>
 
           <div class="lp-preview" aria-label="Preview of DeetWiz grades and GPA">
@@ -1642,6 +1642,7 @@ window.App = (() => {
     document.getElementById('sidebarSearch')?.addEventListener('click', () => { SFX.tap(); openSpotlight(); });
     document.getElementById('acctBtn').onclick = () => { SFX.tap(); accountSwitcher(); };
     document.getElementById('sidebarAcct').onclick = () => { SFX.tap(); accountSwitcher(); };
+    document.getElementById('appLegalLink')?.addEventListener('click', () => { SFX.tap(); termsModal(); });
     document.getElementById('demoSignIn')?.addEventListener('click', () => exitDemo(true));
     document.getElementById('demoExit')?.addEventListener('click', () => exitDemo(false));
     if (location.protocol !== 'file:') {

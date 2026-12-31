@@ -552,12 +552,14 @@ Views.account = {
           ${level === 'high' ? '<button class="btn btn-sm btn-secondary" data-a="xelloGuide">Xello Guide</button>' : ''}
           <button class="btn btn-sm btn-secondary" data-a="faq">FISD FAQ</button>
           <button class="btn btn-sm btn-secondary" data-a="privacy">Privacy</button>
+          <button class="btn btn-sm btn-secondary" data-a="terms">Copyright &amp; Terms</button>
           <button class="btn btn-sm btn-secondary" data-a="export">Export</button>
           <label class="btn btn-sm btn-secondary">Import<input type="file" accept=".json" data-a="import" hidden/></label>
           ${!Store.isDemo() ? '<button class="btn btn-sm btn-danger" data-a="delCloud">Delete Cloud Data</button>' : ''}
         </div>
 
         <div class="link-pills">${FISD.LINKS.slice(0, 6).map(l => `<a class="btn btn-sm btn-secondary" href="${l.url}" target="_blank" rel="noopener">${U.esc(l.name)} ${Ico.ext()}</a>`).join('')}</div>
+        <p class="tiny muted" style="margin-top:8px">© 2026 Tejas · <b>DeetWiz™</b> · All Rights Reserved. Unauthorized copying, cloning, or redistribution is prohibited.</p>
       </div>
     </details>`;
   },
@@ -649,6 +651,7 @@ Views.account = {
         install: () => App.installGuide({ manual: true }),
         faq: () => this.faqModal(),
         privacy: () => App.privacyModal(),
+        terms: () => App.termsModal?.(),
         signout: () => App.signOut(),
         delCloud: () => App.deleteCloudAccount(),
         exitDemoSign: () => App.exitDemo(true),
