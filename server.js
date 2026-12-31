@@ -30,6 +30,7 @@ const GEMINI_KEY = cleanEnv(process.env.GEMINI_API_KEY);
 const GEMINI_MODEL = cleanEnv(process.env.GEMINI_MODEL) || 'gemini-3.5-flash-lite';
 const AI_MOCK = cleanEnv(process.env.AI_MOCK) === '1';
 const ADMIN_KEY = cleanEnv(process.env.ADMIN_KEY);
+const CONTACT_EMAIL = cleanEnv(process.env.CONTACT_EMAIL);
 const UPSTASH_URL = cleanEnv(process.env.UPSTASH_REDIS_REST_URL).replace(/\/$/, '');
 const UPSTASH_TOKEN = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
 const SUPABASE_URL = cleanEnv(process.env.SUPABASE_URL).replace(/\/$/, '');
@@ -2292,7 +2293,12 @@ function readBody(req, limit) {
   });
 }
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-const SEC_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' };
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
@@ -2302,7 +2308,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/health') return json(res, 200, { ok: true, storage: STORAGE_MODE, verified: storageHealth.verified });
-      if (url.pathname === '/api/config') return json(res, 200, { ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS });
+      if (url.pathname === '/api/config') return json(res, 200, { ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, contactEmail: CONTACT_EMAIL, repoUrl: 'https://github.com/Yoyosushi/deetwiz' });
       if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
 
       // Lightweight live presence, visitor & PWA install heartbeat
@@ -2378,6 +2384,15 @@ const server = http.createServer(async (req, res) => {
         if (canvasToken !== undefined) cur.canvasToken = canvasToken ? String(canvasToken).trim() : null;
         await saveAccount(id, cur);
         return json(res, 200, { ok: true, savedAt: Date.now() });
+      }
+
+      // Self-serve permanent cloud account deletion (verifies student session token)
+      if (url.pathname === '/api/account/delete') {
+        const { token } = await readBody(req, 4000);
+        const c = unseal(token); if (!c) return json(res, 401, { error: 'Sign in again to verify account deletion.', relogin: true });
+        const id = c.id || acctId(c.u);
+        const deleted = await deleteAccount(id);
+        return json(res, 200, { ok: true, deleted });
       }
 
       // Connect Canvas with an optional access token (fallback if FISD ClassLink SSO blocks server password login)

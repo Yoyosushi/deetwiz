@@ -253,9 +253,11 @@ window.Store = (() => {
     delete c.auth;
     return c;
   }
-  let localT, cloudT, cloudDirty = false, cloudInFlight = false;
+  let localT, cloudT, cloudDirty = false, cloudInFlight = false, demoMode = false;
   function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); cloudDirty = false; }
+  function isDemo() { return demoMode; }
   function save() {
+    if (demoMode) return;
     state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
     clearTimeout(localT); localT = setTimeout(saveLocal, 100);
     if (state.auth?.token && state.profile?.onboarded) {
@@ -264,16 +266,17 @@ window.Store = (() => {
     }
   }
   function saveLocal() {
-    if (!state?.auth?.accountId) return;
+    if (demoMode || !state?.auth?.accountId) return;
     try { localStorage.setItem(acctKey(state.auth.accountId), JSON.stringify(state)); upsertRegistry(state); } catch { }
   }
   function saveNow() {
+    if (demoMode) return;
     state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
     cancelTimers(); saveLocal();
     if (state.auth?.token && state.profile?.onboarded) { cloudDirty = true; pushCloud(); }
   }
   async function pushCloud({ keepalive = false } = {}) {
-    if (!state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
+    if (demoMode || !state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
     const snapId = state.auth.accountId, snapTok = state.auth.token, snapPayload = cloudPayload();
     const body = JSON.stringify({ token: snapTok, state: snapPayload });
     cloudDirty = false;
@@ -289,6 +292,7 @@ window.Store = (() => {
     return false;
   }
   function flushCloudOnHide() {
+    if (demoMode) return;
     saveLocal();
     if ((cloudDirty || cloudInFlight) && state?.auth?.token && state?.profile?.onboarded) {
       clearTimeout(cloudT);
@@ -489,7 +493,7 @@ window.Store = (() => {
   }
   let pulling = false;
   async function pullCloud() {
-    if (pulling || !state?.auth?.token || !state?.profile?.onboarded || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
+    if (demoMode || pulling || !state?.auth?.token || !state?.profile?.onboarded || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
     const snapId = state.auth.accountId, snapTok = state.auth.token;
     pulling = true;
     const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 12000);
@@ -518,6 +522,7 @@ window.Store = (() => {
     finally { clearTimeout(to); pulling = false; }
   }
   function startFreshForAccount(accountId, user, token) {
+    demoMode = false;
     cancelTimers();
     saveLocal();
     state = defaults();
@@ -561,9 +566,108 @@ window.Store = (() => {
     if (state?.auth?.accountId) removeAccount(state.auth.accountId);
     else { try { localStorage.removeItem(ACTIVE_KEY); localStorage.removeItem(LEGACY_KEY); } catch { } state = defaults(); }
   }
+  function buildDemoState() {
+    const today = U.dateKey(), ago2 = U.dateKey(new Date(Date.now() - 2 * 864e5)), ago14 = U.dateKey(new Date(Date.now() - 14 * 864e5));
+    const in1 = U.dateKey(new Date(Date.now() + 864e5)), in3 = U.dateKey(new Date(Date.now() + 3 * 864e5)), in5 = U.dateKey(new Date(Date.now() + 5 * 864e5));
+    const cats = [{ name: 'Assessment of Learning', weight: 60 }, { name: 'Progress Check for Learning', weight: 40 }];
+    const mkAsg = (rows) => rows.map(([name, category, score, total, date]) => ({ name, category, score, total, weight: 1, date }));
+    const d = defaults();
+    d.profile = { name: 'Maya Patel', firstName: 'Maya', school: 'WHS', schoolName: 'Wakeland High School', schoolEmail: '', homeroom: 'B214', locker: '', gradYear: 2029, grade: 10, onboarded: true, appearance: 'dark' };
+    d.auth = { token: 'demo-session', accountId: 'demo', user: 'Demo Student', lastSync: Date.now() - 180000, cloudSavedAt: 0 };
+    d.hac = {
+      currentQuarter: 'q2',
+      gpa: { weighted: 5.24, unweighted: 3.92 },
+      eocs: { eng1: { status: 'Masters', score: 4510 }, alg1: { status: 'Masters', score: 4680 }, bio: { status: 'Masters', score: 4490 } },
+      testScores: [{ name: 'PSAT/NMSQT', date: 'Oct 2026', score: 1380, level: '98th percentile' }],
+      ipr: [],
+      attendance: {
+        absences: 2, excused: 1, unexcused: 1, tardies: 1,
+        records: [
+          { date: ago2, kind: 'absence', excused: false, code: 'U', label: 'Unexcused Absence (Periods 1–2)' },
+          { date: ago14, kind: 'absence', excused: true, code: 'E', label: 'Medical Appointment (Excused)' },
+          { date: ago14, kind: 'tardy', excused: false, code: 'T', label: 'Tardy · Period 1' },
+        ],
+      },
+      fetchedAt: new Date().toISOString(),
+    };
+    d.canvas = {
+      connected: true, method: 'demo', message: '',
+      courses: [
+        { id: 101, name: 'AP Chemistry', code: 'SCI12500Y', url: 'https://fisd.instructure.com' },
+        { id: 102, name: 'Algebra II Advanced', code: 'MTH12200Y', url: 'https://fisd.instructure.com' },
+        { id: 103, name: 'AP World History', code: 'SST12500Y', url: 'https://fisd.instructure.com' },
+      ],
+      items: [
+        { id: 'demo-cv-1', title: 'Stoichiometry Lab Report', due: in1, type: 'assignment', courseId: 101, courseName: 'AP Chemistry', points: 100, submitted: false },
+        { id: 'demo-cv-2', title: 'Polynomials Quiz Review', due: in3, type: 'quiz', courseId: 102, courseName: 'Algebra II Advanced', points: 50, submitted: false },
+        { id: 'demo-cv-3', title: 'Unit 4 DBQ Outline', due: in5, type: 'assignment', courseId: 103, courseName: 'AP World History', points: 100, submitted: false },
+      ],
+      announcements: [], missing: [], fetchedAt: new Date().toISOString(),
+    };
+    d.classes = [
+      { id: 'demo-c1', key: 'SCI12500Y', code: 'SCI12500Y', name: 'AP Chemistry', period: 1, teacher: 'Anika Patel', room: 'C204', tier: 3, defaultTier: 3, ruleSource: 'FISD AP Tier III', dual: false, subject: 'science', credits: 0.5, color: '#30d158', rc: { q1: 94 }, unseenDelta: { q2: { delta: 1.6, label: 'Thermodynamics Quiz', at: Date.now(), seen: false, sessionId: null } }, q: { q1: { avg: 94, categories: cats, assignments: [] }, q2: { avg: 92.8, categories: cats, assignments: mkAsg([['Unit 3 Exam: Reactions', 'Assessment of Learning', 91, 100, ago14], ['Stoichiometry Test', 'Assessment of Learning', 95, 100, ago2], ['Gas Laws Lab', 'Progress Check for Learning', 96, 100, ago14], ['Thermodynamics Quiz', 'Progress Check for Learning', 89, 100, ago2]]) } }, upcoming: [] },
+      { id: 'demo-c2', key: 'MTH12200Y', code: 'MTH12200Y', name: 'Algebra II Advanced', period: 2, teacher: 'Minh Nguyen', room: 'A118', tier: 2, defaultTier: 2, ruleSource: 'FISD Advanced Tier II', dual: false, subject: 'math', credits: 0.5, color: '#4c8dff', rc: { q1: 96 }, unseenDelta: {}, q: { q1: { avg: 96, categories: cats, assignments: [] }, q2: { avg: 95.4, categories: cats, assignments: mkAsg([['Quadratics Test', 'Assessment of Learning', 96, 100, ago14], ['Polynomials Check', 'Progress Check for Learning', 94, 100, ago2]]) } }, upcoming: [] },
+      { id: 'demo-c3', key: 'ELA12200Y', code: 'ELA12200Y', name: 'English II Advanced', period: 3, teacher: 'Dana Brooks', room: 'B105', tier: 2, defaultTier: 2, ruleSource: 'FISD Advanced Tier II', dual: false, subject: 'english', credits: 0.5, color: '#ff9f0a', rc: { q1: 91 }, unseenDelta: {}, q: { q1: { avg: 91, categories: cats, assignments: [] }, q2: { avg: 88.6, categories: cats, assignments: mkAsg([['Rhetorical Essay', 'Assessment of Learning', 87, 100, ago14], ['Socratic Seminar', 'Progress Check for Learning', 91, 100, ago2]]) } }, upcoming: [] },
+      { id: 'demo-c4', key: 'SST12500Y', code: 'SST12500Y', name: 'AP World History', period: 4, teacher: 'Luis Garcia', room: 'B212', tier: 3, defaultTier: 3, ruleSource: 'FISD AP Tier III', dual: false, subject: 'social', credits: 0.5, color: '#bf5af2', rc: { q1: 95 }, unseenDelta: { q2: { delta: -1.4, label: 'SAQ Timed Write', at: Date.now(), seen: false, sessionId: null } }, q: { q1: { avg: 95, categories: cats, assignments: [] }, q2: { avg: 93.2, categories: cats, assignments: mkAsg([['Unit 3 MCQ Exam', 'Assessment of Learning', 95, 100, ago14], ['SAQ Timed Write', 'Progress Check for Learning', 90, 100, ago2]]) } }, upcoming: [] },
+      { id: 'demo-c5', key: 'CATE03742Y', code: 'CATE03742Y', name: 'PLTW Intro to Engineering Design', period: 5, teacher: 'Jordan Ellis', room: 'D108', tier: 1, defaultTier: 1, ruleSource: '2026-27 FISD Catalog (Tier I)', dual: false, subject: 'tech', credits: 0.5, color: '#64d2ff', rc: { q1: 98 }, unseenDelta: {}, q: { q1: { avg: 98, categories: cats, assignments: [] }, q2: { avg: 98.5, categories: cats, assignments: mkAsg([['CAD Assembly Project', 'Assessment of Learning', 99, 100, ago14], ['Isometric Sketching', 'Progress Check for Learning', 98, 100, ago2]]) } }, upcoming: [] },
+      { id: 'demo-c6', key: 'TEC21200Y', code: 'TEC21200Y', name: 'Computer Science 1 Advanced', period: 6, teacher: 'Rachel Kim', room: 'D204', tier: 2, defaultTier: 2, ruleSource: 'FISD Advanced Tier II', dual: false, subject: 'tech', credits: 0.5, color: '#30d158', rc: { q1: 97 }, unseenDelta: {}, q: { q1: { avg: 97, categories: cats, assignments: [] }, q2: { avg: 96.8, categories: cats, assignments: mkAsg([['Java Loops Lab', 'Assessment of Learning', 97, 100, ago14], ['Arrays Quiz', 'Progress Check for Learning', 96, 100, ago2]]) } }, upcoming: [] },
+      { id: 'demo-c7', key: 'WLG22100Y', code: 'WLG22100Y', name: 'Spanish II', period: 7, teacher: 'Elena Ruiz', room: 'A209', tier: 1, defaultTier: 1, ruleSource: 'FISD Tier I', dual: false, subject: 'lote', credits: 0.5, color: '#ff375f', rc: { q1: 93 }, unseenDelta: {}, q: { q1: { avg: 93, categories: cats, assignments: [] }, q2: { avg: 94.0, categories: cats, assignments: mkAsg([['Preterite Oral Check', 'Assessment of Learning', 94, 100, ago14], ['Vocab Quiz 4', 'Progress Check for Learning', 94, 100, ago2]]) } }, upcoming: [] },
+    ];
+    d.transcript = [
+      { id: 'dt1', source: 'hac', code: 'ELA11200Y', year: '2025-2026', gradeLevel: 9, name: 'English I Advanced', s1: 94, s2: 95, credits: 0.5, tier: 2, subject: 'english', status: 'completed' },
+      { id: 'dt2', source: 'hac', code: 'MTH11200Y', year: '2025-2026', gradeLevel: 9, name: 'Geometry Advanced', s1: 96, s2: 97, credits: 0.5, tier: 2, subject: 'math', status: 'completed' },
+      { id: 'dt3', source: 'hac', code: 'SCI11200Y', year: '2025-2026', gradeLevel: 9, name: 'Biology Advanced', s1: 95, s2: 96, credits: 0.5, tier: 2, subject: 'science', status: 'completed' },
+      { id: 'dt4', source: 'hac', code: 'SST11500Y', year: '2025-2026', gradeLevel: 9, name: 'AP Human Geography', s1: 93, s2: 95, credits: 0.5, tier: 3, subject: 'social', status: 'completed' },
+      { id: 'dt5', source: 'hac', code: 'WLG12100Y', year: '2025-2026', gradeLevel: 9, name: 'Spanish I', s1: 95, s2: 94, credits: 0.5, tier: 1, subject: 'lote', status: 'completed' },
+      { id: 'dt6', source: 'hac', code: 'ART11100Y', year: '2025-2026', gradeLevel: 9, name: 'Art I', s1: 98, s2: 99, credits: 0.5, tier: 1, subject: 'finearts', status: 'completed' },
+    ];
+    d.folders = [
+      { id: 'df-sci', key: 'science', name: 'Science', color: '#30d158' },
+      { id: 'df-math', key: 'math', name: 'Math', color: '#4c8dff' },
+      { id: 'df-soc', key: 'social', name: 'Social Studies', color: '#bf5af2' },
+      { id: 'df-tech', key: 'tech', name: 'Tech & Engineering', color: '#64d2ff' },
+    ];
+    d.packs = [{
+      id: 'demo-pack-1', folderId: 'df-sci', title: 'Chemical Bonding & IMF',
+      summary: 'Intermolecular forces determine boiling point, vapor pressure, and solubility. Hydrogen bonding is the strongest dipole attraction among small molecules, while London dispersion forces strengthen with larger electron clouds.',
+      keyPoints: ['London dispersion forces occur in all molecules and grow with polarizability', 'Hydrogen bonding requires H bonded directly to N, O, or F', 'Stronger IMFs lead to higher boiling points and lower vapor pressure', 'Ionic bonds are electrostatic attractions between oppositely charged ions'],
+      conceptMap: { center: 'Bonding & IMFs', branches: [{ label: 'Ionic Bonds', detail: 'Electrostatic attraction · lattice energy' }, { label: 'Hydrogen Bonding', detail: 'H bonded to N, O, or F' }, { label: 'Dipole-Dipole', detail: 'Polar molecules align partial charges' }, { label: 'London Dispersion', detail: 'Temporary dipoles · grows with electrons' }] },
+      source: { type: 'text', label: 'AP Chem Unit 3 Notes' }, created: Date.now() - 864e5, updatedAt: Date.now() - 864e5,
+      cards: [
+        { id: 'dc1', front: 'London Dispersion Forces', back: 'Temporary dipoles present in all molecules; stronger with larger electron clouds' },
+        { id: 'dc2', front: 'Hydrogen Bonding', back: 'Strong dipole attraction when H is covalently bonded to N, O, or F' },
+        { id: 'dc3', front: 'Lattice Energy', back: 'Energy needed to separate an ionic solid into gaseous ions; rises with charge' },
+        { id: 'dc4', front: 'Vapor Pressure', back: 'Pressure of vapor in equilibrium with liquid; lower when IMFs are strong' },
+        { id: 'dc5', front: 'Polarizability', back: 'How easily an electron cloud distorts to create an instantaneous dipole' },
+        { id: 'dc6', front: 'Hybridization (sp³)', back: 'Four electron domains arranged in a tetrahedral geometry (~109.5°)' },
+      ],
+      questions: [
+        { q: 'Why does H₂O boil much higher than H₂S?', choices: ['Water forms hydrogen bonds between molecules', 'Water has a larger molar mass', 'H₂S is an ionic solid', 'Water has only London dispersion forces'], answer: 0, explain: 'Oxygen is small and highly electronegative, allowing strong intermolecular hydrogen bonds between H₂O molecules.', wrongReasons: ['', 'H₂S actually has a larger molar mass (34 g/mol vs 18 g/mol).', 'H₂S is a covalent molecular gas, not an ionic compound.', 'Water has dispersion, dipole-dipole, and hydrogen bonding — not dispersion alone.'], sourceQuote: 'Hydrogen bonding requires H bonded directly to N, O, or F.' },
+        { q: 'As intermolecular forces increase, vapor pressure at a given temperature:', choices: ['Increases rapidly', 'Decreases', 'Stays constant', 'Becomes identical to atmospheric pressure'], answer: 1, explain: 'Stronger IMFs hold liquid molecules together more tightly, so fewer escape into the gas phase.', wrongReasons: ['Stronger attractions prevent molecules from vaporizing, lowering vapor pressure.', '', 'Vapor pressure directly depends on IMF strength and temperature.', 'Boiling occurs when vapor pressure equals atmospheric pressure, regardless of IMF.'], sourceQuote: 'Stronger IMFs lead to higher boiling points and lower vapor pressure.' },
+      ],
+    }];
+    d.service = [
+      { id: 'ds1', org: 'Frisco Family Services', activity: 'Food Pantry Volunteer', hours: 14.5, date: ago14, supervisor: 'M. Torres', contact: '', desc: 'Sorted and stocked pantry shelves.', xello: true, xelloAt: Date.now() - 864e5 },
+      { id: 'ds2', org: 'Frisco Public Library', activity: 'Teen Tech Helper', hours: 10, date: ago2, supervisor: 'L. Chen', contact: '', desc: 'Assisted seniors with iPads and laptops.', xello: false },
+    ];
+    d.ring = { date: today, cardsToday: 9, checksToday: 2, closed: false };
+    d.game = { xp: 240, streak: 6, bestStreak: 11, lastActive: today, freezes: 1, activity: { [today]: 2 }, stats: { cards: 84, correct: 76, sessions: 7, packs: 1, ringsClosed: 4 } };
+    return d;
+  }
+  function enterDemo() {
+    cancelTimers();
+    demoMode = true;
+    state = buildDemoState();
+    return state;
+  }
+  function exitDemo() {
+    if (!demoMode) return;
+    demoMode = false;
+    load();
+  }
   function exportJSON() { return JSON.stringify(cloudPayload(), null, 2); }
-  function importJSON(txt) { const keepAuth = state.auth; state = deepMerge(defaults(), JSON.parse(txt)); state.auth = keepAuth; saveNow(); }
-  return { load, save, saveLocal, saveNow, pushCloud, flushCloudOnHide, pullCloud, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, exportJSON, importJSON, get s() { return state; }, defaults };
+  function importJSON(txt) { if (demoMode) return; const keepAuth = state.auth; state = deepMerge(defaults(), JSON.parse(txt)); state.auth = keepAuth; saveNow(); }
+  return { load, save, saveLocal, saveNow, pushCloud, flushCloudOnHide, pullCloud, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, enterDemo, exitDemo, isDemo, exportJSON, importJSON, get s() { return state; }, defaults };
 })();
 
 /* --------------------------- FISD GPA engine --------------------------- */

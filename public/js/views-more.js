@@ -229,7 +229,7 @@ Views.account = {
           <label class="list-row">${UI.appIcon('alert', 'orange')}<span class="grow">In-App Alerts</span><span class="switch"><input type="checkbox" data-a="notifOn" ${s.settings.notifications ? 'checked' : ''}/><span></span></span></label>
           <label class="list-row">${UI.appIcon('spark', 'pink')}<span class="grow">Sound Feedback</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
           <div class="list-row">${UI.appIcon('phone', 'blue')}<div class="grow"><b>Install on Phone</b><small class="muted block">Add to Home Screen</small></div><button class="btn btn-sm btn-secondary" data-a="install">Guide</button></div>
-          <div class="list-row">${UI.appIcon('video', 'teal')}<div class="grow"><b>Welcome Tour</b><small class="muted block">15-second overview</small></div><button class="btn btn-sm btn-secondary" data-a="replayIntro">Watch</button></div>
+          <div class="list-row">${UI.appIcon('lock', 'indigo')}<div class="grow"><b>Security & Privacy</b><small class="muted block">Encrypted session · zero password DB storage</small></div><button class="btn btn-sm btn-secondary" data-a="privacy">Details</button></div>
         </div>
         <label>Appearance
           <div class="segmented full" style="margin-top:6px">
@@ -249,9 +249,13 @@ Views.account = {
       <div class="btn-row">
         <button class="btn btn-sm btn-secondary" data-a="export">Export</button>
         <label class="btn btn-sm btn-secondary">Import<input type="file" accept=".json" data-a="import" hidden/></label>
-        <button class="btn btn-sm btn-secondary" data-a="privacy">Privacy</button>
+        <button class="btn btn-sm btn-secondary" data-a="privacy">Security</button>
       </div>
-      <button class="btn btn-sm btn-danger" data-a="signout">Sign Out</button>
+      <div class="btn-row">
+        ${Store.isDemo()
+          ? '<button class="btn btn-sm btn-primary" data-a="exitDemoSign">Sign In with HAC</button>'
+          : '<button class="btn btn-sm btn-danger" data-a="delCloud">Delete Cloud Data</button><button class="btn btn-sm btn-secondary" data-a="signout">Sign Out</button>'}
+      </div>
     </div>`;
   },
 
@@ -332,10 +336,11 @@ Views.account = {
           UI.toast(ok ? 'Test notification sent.' : 'Enable notification permission in settings first.', ok ? 'success' : 'error');
         },
         install: () => App.installGuide({ manual: true }),
-        replayIntro: () => window.Intro?.play(),
         faq: () => this.faqModal(),
         privacy: () => App.privacyModal(),
         signout: () => App.signOut(),
+        delCloud: () => App.deleteCloudAccount(),
+        exitDemoSign: () => App.exitDemo(true),
         appear: t => { s.profile.appearance = t.dataset.v; SFX.tap(); Store.saveNow(); App.applyTheme(); App.refresh(); },
         export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `deetwiz-account-${U.dateKey()}.json`; a.click(); },
       },

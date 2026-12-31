@@ -49,6 +49,12 @@
     </aside>
 
     <main class="main">
+      <div class="demo-bar" id="demoBar" hidden>
+        <span class="demo-dot" aria-hidden="true"></span>
+        <span class="grow ellipsis"><b>Demo Mode</b> · Sample Frisco ISD student</span>
+        <button type="button" class="btn btn-sm btn-primary" id="demoSignIn">Sign In with HAC</button>
+        <button type="button" class="icon-btn sm" id="demoExit" aria-label="Exit demo" title="Exit Demo">✕</button>
+      </div>
       <div class="pull-sync" id="pullSync" aria-hidden="true"></div>
       <header class="topbar" id="topbar">
         <div class="topbar-left">
@@ -73,7 +79,6 @@
 
   <script src="js/data.js"></script>
   <script src="js/core.js"></script>
-  <script src="js/intro.js"></script>
   <script src="js/views-grades.js"></script>
   <script src="js/views-study.js"></script>
   <script src="js/views-more.js"></script>

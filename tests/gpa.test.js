@@ -523,6 +523,35 @@ t('Async background Study Job completes independently, saves to cloud & caches r
   assert.equal(cached.cached, true, 'Identical source should hit instant LRU cache');
   await srv.deleteAccount(aid);
 });
+t('Live Demo sandbox (Store.enterDemo / exitDemo) stays strictly isolated from real accounts', () => {
+  Store.startFreshForAccount('real-student-iso', '271359', 'tok-real');
+  Store.s.profile.name = 'Real Student';
+  Store.s.profile.onboarded = true;
+  Store.saveLocal();
+  assert.equal(Store.isDemo(), false);
+  // Enter Demo Mode
+  Store.enterDemo();
+  assert.equal(Store.isDemo(), true);
+  assert.equal(Store.s.profile.firstName, 'Maya');
+  assert.ok(Store.s.classes.length >= 6, 'Demo must include realistic FISD schedule');
+  assert.ok(Store.s.packs.length >= 1, 'Demo must include a playable study pack');
+  assert.equal(Store.s.classes.find(c => c.code === 'CATE03742Y')?.tier, 1, 'Demo PLTW IED follows strict FISD Tier I');
+  // Mutating demo & calling saveNow() must NOT overwrite real localStorage account
+  Store.s.profile.name = 'Demo Edited';
+  Store.saveNow();
+  // Exit Demo Mode restores the real student cleanly
+  Store.exitDemo();
+  assert.equal(Store.isDemo(), false);
+  assert.equal(Store.s.profile.name, 'Real Student');
+  Store.removeAccount('real-student-iso');
+});
+t('Self-serve account deletion removes account from storage cleanly', async () => {
+  const aid = srv.acctId('self-delete-student');
+  await srv.saveAccount(aid, { createdAt: Date.now(), meta: { username: 'self-delete-student', name: 'Delete Me' }, state: { profile: { name: 'Delete Me' }, packs: [] } });
+  assert.ok(await srv.loadAccount(aid), 'Account should exist before deletion');
+  assert.equal(await srv.deleteAccount(aid), true);
+  assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
+});
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }
   console.log(`\n  ${n} tests passed\n`);
