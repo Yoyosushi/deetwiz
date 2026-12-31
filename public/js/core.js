@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.7';
+window.DEETWIZ_VERSION = 'v12.8';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -37,6 +37,7 @@ window.Ico = (() => {
     bell: () => s('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
     spark: () => s('<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>'),
     wand: () => '<svg class="ico ico-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5"/><path d="m3 21 9-9"/><path d="m12.2 11.8 2.8-2.8"/></svg>',
+    wizard: () => '<svg class="ico ico-wizard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19c3.5 1.5 14.5 1.5 18 0"/><path d="M6 18 11.2 4.6a.9.9 0 0 1 1.6 0L18 18"/><path d="M8.2 13.5c2.2.7 5.4.7 7.6 0"/><path d="M19 5v3M17.5 6.5h3"/></svg>',
     alert: () => s('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
     lock: () => s('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
     search: () => s('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
@@ -338,7 +339,42 @@ window.Store = (() => {
   function cloudPayload() {
     syncMirrors(state);
     const c = structuredClone(state);
+    // Keep EVERY meaningful student field (profile, grade/overrides, classes/grades, transcript, HAC, Canvas,
+    // folders, study packs + SRS, logged service hours/badges, calendar events, reported absences, streaks/XP,
+    // home layout & preferences) while stripping transient session/UI junk.
     delete c.auth;
+    const cutoff30d = Date.now() - 30 * 864e5;
+    const cutoff90d = Date.now() - 90 * 864e5;
+    if (Array.isArray(c.notifications)) {
+      c.notifications = c.notifications.filter(n => n && (n.at || 0) >= cutoff30d).slice(0, 30);
+    }
+    if (c.dismissedNotifs && typeof c.dismissedNotifs === 'object') {
+      for (const [k, ts] of Object.entries(c.dismissedNotifs)) {
+        if (typeof ts === 'number' && ts < cutoff90d) delete c.dismissedNotifs[k];
+      }
+    }
+    if (Array.isArray(c.classes)) {
+      c.classes = c.classes.map(cls => {
+        const clean = { ...cls };
+        if (clean.unseenDelta && typeof clean.unseenDelta === 'object') {
+          const keep = {};
+          for (const [qk, d] of Object.entries(clean.unseenDelta)) {
+            if (d && !d.seen) keep[qk] = { delta: d.delta, label: d.label, at: d.at, seen: false };
+          }
+          clean.unseenDelta = keep;
+        }
+        return clean;
+      });
+    }
+    if (c.activeStudyJob && typeof c.activeStudyJob === 'object') {
+      const j = c.activeStudyJob;
+      c.activeStudyJob = {
+        jobId: j.jobId, packId: j.packId, status: j.status, progress: j.progress,
+        stage: j.stage, etaSec: j.etaSec, etaTotal: j.etaTotal, title: j.title,
+        label: j.label, startedAt: j.startedAt, updatedAt: j.updatedAt,
+        folderId: j.folderId, folderName: j.folderName, sourceMeta: j.sourceMeta,
+      };
+    }
     return c;
   }
   let localT, cloudT, cloudDirty = false, cloudInFlight = false, demoMode = false, demoLevel = 'high';
@@ -409,20 +445,22 @@ window.Store = (() => {
     const sigOf = st => JSON.stringify({
       packs: (st.packs || []).map(p => [p.id, p.title, p.folderId, p.cards?.length, p.lastStudied, p.updatedAt]),
       folders: (st.folders || []).map(f => [f.id, f.key, f.name]),
-      service: (st.service || []).map(x => [x.id, x.hours, x.xello]),
+      service: (st.service || []).map(x => [x.id, x.hours, x.xello, x.kind]),
       events: (st.events || []).map(e => [e.id, e.done, e.title]),
-      manualTx: (st.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2]),
+      manualTx: (st.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2, t.tier]),
+      reportedAbs: Object.keys(st.reportedAbsences || {}).sort(),
       dismissed: Object.keys(st.dismissedNotifs || {}).sort(),
       notifs: (st.notifications || []).map(n => [n.key, n.read]),
-      canvas: !!st.canvas?.connected,
-      email: st.profile?.schoolEmail || '',
+      canvas: !!st.canvas?.connected + ':' + (st.canvas?.fetchedAt || ''),
+      profile: [st.profile?.name, st.profile?.schoolName, st.profile?.schoolEmail, st.profile?.grade, st.profile?.gradeOverride, st.profile?.gradYear, st.profile?.appearance],
       homeLayout: st.settings?.homeLayout || null,
       seasonOverride: st.settings?.seasonOverride || 'auto',
       schoolLevelOverride: st.settings?.schoolLevelOverride || 'auto',
+      includeCurrent: st.settings?.includeCurrent,
       testScores: (st.testScores?.scores || []).length + ':' + (st.testScores?.accessCode || '') + ':' + (st.testScores?.syncedAt || ''),
       activeStudyJob: st.activeStudyJob ? `${st.activeStudyJob.jobId}:${st.activeStudyJob.status}:${st.activeStudyJob.progress}` : null,
       studyStats: st.studyStats || null,
-      teacherEmails: (st.classes || []).map(c => [c.key, c.teacherEmail || '']),
+      classOverrides: (st.classes || []).map(c => [c.key, c.tier, c.dual, c.optOut, c.hsCredit, c.subject, c.teacherEmail || '']),
     });
     const beforeSig = sigOf(state);
 
@@ -538,8 +576,9 @@ window.Store = (() => {
       state.game.xp = Math.max(state.game.xp || 0, cloudState.game.xp || 0);
       state.game.streak = Math.max(state.game.streak || 0, cloudState.game.streak || 0);
       state.game.bestStreak = Math.max(state.game.bestStreak || 0, cloudState.game.bestStreak || 0);
+      state.game.freezes = Math.max(state.game.freezes || 0, cloudState.game.freezes || 0);
       if (cloudState.game.lastActive && (!state.game.lastActive || cloudState.game.lastActive > state.game.lastActive)) state.game.lastActive = cloudState.game.lastActive;
-      state.game.activity = { ...(state.game.activity || {}), ...(state.game.activity || {}) };
+      state.game.activity = { ...(cloudState.game.activity || {}), ...(state.game.activity || {}) };
       for (const [d, n] of Object.entries(cloudState.game.activity || {})) state.game.activity[d] = Math.max(state.game.activity[d] || 0, n || 0);
       for (const k of ['cards', 'correct', 'sessions', 'packs', 'ringsClosed']) {
         state.game.stats[k] = Math.max(state.game.stats?.[k] || 0, cloudState.game.stats?.[k] || 0);
@@ -590,7 +629,13 @@ window.Store = (() => {
       state.activeStudyJob = null;
     }
 
-    // 6. Adopt cloud profile, Canvas connection, class overrides & settings cleanly
+    // 6. Adopt cloud HAC snapshot, classes/overrides, Canvas connection, profile & ALL settings cleanly
+    if (cloudState.hac && typeof cloudState.hac === 'object') {
+      const cldHacNewer = String(cloudState.hac.fetchedAt || '') > String(state.hac?.fetchedAt || '');
+      if (cldHacNewer || !state.hac?.fetchedAt) {
+        state.hac = deepMerge(structuredClone(state.hac || defaults().hac), cloudState.hac);
+      }
+    }
     if (!state.classes?.length && cloudState.classes?.length) {
       state.classes = structuredClone(cloudState.classes);
     } else if (state.classes?.length && cloudState.classes?.length) {
@@ -599,24 +644,49 @@ window.Store = (() => {
         const cc = cByKey.get(lc.key);
         if (!cc) continue;
         if (!lc.teacherEmail && cc.teacherEmail) lc.teacherEmail = cc.teacherEmail;
+        if (cc.hsCredit && !lc.hsCredit) lc.hsCredit = true;
         if ((cc.updatedAt || 0) > (lc.updatedAt || 0)) {
           if (cc.tierSet) { lc.tier = cc.tier; lc.tierSet = true; lc.dual = cc.dual; lc.credits = cc.credits; lc.isWaiver = !!cc.isWaiver; }
           if (cc.subjectSet) { lc.subject = cc.subject; lc.subjectSet = true; }
           if (cc.teacherEmail !== undefined) lc.teacherEmail = cc.teacherEmail;
+          if (cc.hsCredit !== undefined) lc.hsCredit = !!cc.hsCredit;
           lc.optOut = !!cc.optOut;
           lc.updatedAt = cc.updatedAt;
         }
       }
     }
-    if (cloudState.canvas?.connected && (!state.canvas?.connected || (cloudState.canvas.fetchedAt || 0) > (state.canvas.fetchedAt || 0))) {
+    if (cloudState.canvas?.connected && (!state.canvas?.connected || String(cloudState.canvas.fetchedAt || '') > String(state.canvas.fetchedAt || ''))) {
       state.canvas = structuredClone(cloudState.canvas);
     }
-    if (!state.profile?.name && cloudState.profile?.name) state.profile = deepMerge(structuredClone(state.profile), cloudState.profile);
-    if (!state.profile?.schoolEmail && cloudState.profile?.schoolEmail) state.profile.schoolEmail = cloudState.profile.schoolEmail;
     const localUp = state.meta?.updatedAt || 0, cloudUp = cloudState.meta?.updatedAt || 0;
+    if (cloudState.profile && typeof cloudState.profile === 'object') {
+      if (!state.profile?.name && cloudState.profile.name) state.profile = deepMerge(structuredClone(state.profile), cloudState.profile);
+      for (const k of ['name', 'firstName', 'school', 'schoolName', 'schoolEmail', 'homeroom', 'locker']) {
+        if (!state.profile[k] && cloudState.profile[k]) state.profile[k] = cloudState.profile[k];
+      }
+      if ((state.profile.grade == null || state.profile.grade === '') && cloudState.profile.grade != null) {
+        state.profile.grade = cloudState.profile.grade;
+        if (cloudState.profile.gradYear) state.profile.gradYear = cloudState.profile.gradYear;
+      }
+      if (cloudUp > localUp) {
+        if (cloudState.profile.appearance) state.profile.appearance = cloudState.profile.appearance;
+        if (cloudState.profile.schoolEmail !== undefined) state.profile.schoolEmail = cloudState.profile.schoolEmail;
+        if (cloudState.profile.gradeOverride !== undefined) {
+          if (cloudState.profile.gradeOverride) {
+            state.profile.gradeOverride = cloudState.profile.gradeOverride;
+            state.profile.grade = cloudState.profile.gradeOverride;
+            if (cloudState.profile.gradYear) state.profile.gradYear = cloudState.profile.gradYear;
+          } else {
+            delete state.profile.gradeOverride;
+          }
+        }
+      } else if (cloudState.profile.gradeOverride && !state.profile.gradeOverride) {
+        state.profile.gradeOverride = cloudState.profile.gradeOverride;
+        state.profile.grade = cloudState.profile.gradeOverride;
+        if (cloudState.profile.gradYear) state.profile.gradYear = cloudState.profile.gradYear;
+      }
+    }
     if (cloudUp > localUp) {
-      if (cloudState.profile?.appearance) state.profile.appearance = cloudState.profile.appearance;
-      if (cloudState.profile?.schoolEmail) state.profile.schoolEmail = cloudState.profile.schoolEmail;
       if (cloudState.settings) {
         state.settings = deepMerge(structuredClone(state.settings), cloudState.settings);
         if (cloudState.settings.homeLayout) {
@@ -1063,7 +1133,7 @@ window.Store = (() => {
   }
   function exportJSON() { return JSON.stringify(cloudPayload(), null, 2); }
   function importJSON(txt) { if (demoMode) return; const keepAuth = state.auth; state = syncMirrors(deepMerge(defaults(), JSON.parse(txt))); state.auth = keepAuth; saveNow(); }
-  return { load, save, saveLocal, saveNow, pushCloud, flushCloudOnHide, pullCloud, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, enterDemo, exitDemo, isDemo, getDemoLevel, exportJSON, importJSON, get s() { return state; }, defaults };
+  return { load, save, saveLocal, saveNow, cloudPayload, pushCloud, flushCloudOnHide, pullCloud, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, enterDemo, exitDemo, isDemo, getDemoLevel, exportJSON, importJSON, get s() { return state; }, defaults };
 })();
 
 /* --------------------------- FISD GPA engine --------------------------- */

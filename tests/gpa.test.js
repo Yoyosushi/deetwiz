@@ -588,16 +588,17 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.7 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.7');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.7');
+t('v12.8 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.8');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.8');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
-  assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand'));
+  assert.equal(typeof ctx.Ico.wizard, 'function');
+  assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.7.0');
+  assert.equal(pkg.version, '12.8.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.7'"), 'Service worker cache must be bumped to deetwiz-v12.7');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.8'"), 'Service worker cache must be bumped to deetwiz-v12.8');
 });
 t('Store.defaults().settings.homeLayout order & visibility persist locally and across cloud merge', () => {
   const def = Store.defaults();
@@ -765,7 +766,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.7'), 'Landing page footer must display v12.7');
+  assert.ok(lp.includes('v12.8'), 'Landing page footer must display v12.8');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
   const winterEdge = appCtx.Theme.edgeHtml(appCtx.getActiveSeason(new Date('2026-12-15T18:00:00Z')));
@@ -799,7 +800,8 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(cssSrc.includes('--accent: #0062d6;') && cssSrc.includes('--accent: #0a84ff;'), 'Unified Starlight Blue accent must be set');
   assert.ok(!cssSrc.includes('feTurbulence'), 'Lag-inducing SVG feTurbulence filter must stay removed');
   assert.ok(!cssSrc.includes('Plus Jakarta Sans') && !htmlSrc.includes('Plus+Jakarta+Sans'), 'Reverted to native Apple SF Pro (no Plus Jakarta Sans)');
-  assert.ok(htmlSrc.includes('class="magic-sky"') && htmlSrc.includes('ms-shoot') && cssSrc.includes('.magic-sky') && cssSrc.includes('.wand-burst') && cssSrc.includes('.forecast-card'), 'v12.7 twinkling starfield, shooting stars, magic wand bursts & Forecast CSS must be present');
+  assert.ok(htmlSrc.includes('class="magic-sky"') && htmlSrc.includes('ms-shoot') && cssSrc.includes('.magic-sky') && cssSrc.includes('.wand-burst') && cssSrc.includes('.forecast-card') && cssSrc.includes('.wiz-loader'), 'v12.8 twinkling starfield, shooting stars, magic wand bursts, Forecast & Study Spell Loader CSS must be present');
+  assert.ok(appCtx.Views.study.Creator.estRange('youtube').includes('22') && appCtx.Views.study.Creator.estRange('text').includes('16'), 'Study Creator shows honest real-world ETA ranges instead of misleadingly short times');
 
   // Regression check: Views.home.editing survives App.refresh() on #/home and resets when navigating away
   appCtx.location.hash = '#/home';
@@ -1151,6 +1153,42 @@ t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypo
   assert.equal(srv.inferGradeFromCourses([{ name: 'AP English Literature' }, { name: 'AP US Government' }, { name: 'Macroeconomics' }], []), 12);
   assert.equal(srv.inferGradeFromCourses([], [{ year: '2025-2026', gradeLevel: 8 }]), 9, 'Only completed 8th-grade HS credit infers active 9th grade');
   assert.equal(srv.extractHacGrade({ reg: '', report: '<div><span>Grade:</span><span>09</span></div>' }), 9, 'Multi-page HAC grade extraction reads ReportCard header when Registration lacks lblGrade');
+
+  // Complete cross-device cloud sync: saves ALL meaningful data (profile/gradeOverride/appearance/email,
+  // service/badges, packs/SRS, events, reportedAbsences, hac, canvas, freezes/activity, class overrides)
+  // while stripping transient junk (auth & already-seen unseenDelta flags).
+  Store.startFreshForAccount('cloud-full-a', '998877', 'tok-cf');
+  Store.s.profile.name = 'Phone Student';
+  Store.s.profile.gradeOverride = 9;
+  Store.s.profile.grade = 9;
+  Store.s.profile.gradYear = 2030;
+  Store.s.profile.schoolEmail = 'phone@k12.friscoisd.org';
+  Store.s.profile.appearance = 'light';
+  Store.s.game.freezes = 2;
+  Store.s.game.activity = { '2026-12-30': 4 };
+  Store.s.hac.attendance = { absences: 2, excused: 1, unexcused: 1, tardies: 0, records: [{ date: '2026-12-10', kind: 'absence', excused: false, label: 'Unexcused' }] };
+  Store.s.hac.fetchedAt = '2026-12-31T12:00:00Z';
+  Store.s.classes = [{ id: 'c1', key: 'ALG1', name: 'Algebra I', tier: 2, tierSet: true, hsCredit: true, teacherEmail: 't@friscoisd.org', unseenDelta: { q2: { delta: 1.2, label: 'Quiz', seen: true, sessionId: 'old' } }, updatedAt: Date.now() }];
+  Store.s.service = [{ id: 'sv1', kind: 'Kindness', org: 'Library', activity: 'Book buddy', hours: 3, date: '2026-12-20', xello: true, updatedAt: Date.now() }];
+  Store.s.meta = { updatedAt: Date.now() + 5000 };
+  const payload = Store.cloudPayload();
+  assert.equal(payload.auth, undefined, 'cloudPayload must never include auth token');
+  assert.deepEqual(payload.classes[0].unseenDelta, {}, 'cloudPayload must strip already-seen transient unseenDelta junk');
+  // Simulate signing in on a second device (fresh laptop) and merging cloud snapshot
+  Store.startFreshForAccount('cloud-full-b', '998877', 'tok-cf2');
+  Store.s.meta = { updatedAt: 1000 };
+  Store.mergeFromCloud(payload);
+  assert.equal(Store.s.profile.gradeOverride, 9);
+  assert.equal(Store.s.profile.gradYear, 2030);
+  assert.equal(Store.s.profile.appearance, 'light');
+  assert.equal(Store.s.profile.schoolEmail, 'phone@k12.friscoisd.org');
+  assert.equal(Store.s.game.freezes, 2);
+  assert.equal(Store.s.game.activity['2026-12-30'], 4);
+  assert.equal(Store.s.hac.attendance.absences, 2);
+  assert.equal(Store.s.classes[0].hsCredit, true);
+  assert.equal(Store.s.classes[0].teacherEmail, 't@friscoisd.org');
+  assert.equal(Store.s.service.length, 1);
+  assert.equal(Store.s.service[0].xello, true);
 });
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }

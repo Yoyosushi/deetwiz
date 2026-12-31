@@ -678,26 +678,30 @@ window.StudyJobs = (() => {
   function liveProgress(job) {
     if (!job) return 0;
     if (job.status === 'done') return 100;
-    const sec = Math.max(0, Math.floor((Date.now() - (job.startedAt || Date.now())) / 1000));
+    const sec = Math.max(0, (Date.now() - (job.startedAt || Date.now())) / 1000);
+    const total = Math.max(6, Number(job.etaTotal) || 26);
     const srvPct = Number.isFinite(Number(job.progress)) ? Number(job.progress) : 0;
-    // Smooth monotonic creep between server milestones so UI feels alive without ever going backwards
-    const estCreep = Math.min(92, 8 + Math.round(sec * 5.2));
+    // Honest asymptotic curve calibrated to real total duration — never races to 92% early and freezes!
+    const honestCurve = Math.min(93, Math.round(10 + 83 * (1 - Math.exp(-sec / (total * 0.58)))));
     const prev = Number(job._displayPct || 0);
-    const next = srvPct >= 95 ? Math.min(99, srvPct) : Math.min(96, Math.max(prev, srvPct, Math.min(srvPct + 14, estCreep)));
+    const next = srvPct >= 94 ? Math.min(99, srvPct) : Math.min(95, Math.max(prev, srvPct, Math.min(srvPct + 8, honestCurve)));
     job._displayPct = next;
     return next;
   }
   function liveEtaText(job, pct) {
     const sec = Math.max(0, Math.floor((Date.now() - (job?.startedAt || Date.now())) / 1000));
-    if (pct >= 93) return 'Almost ready…';
-    if (Number.isFinite(Number(job?.etaSec)) && Number(job.etaSec) > 0) {
-      const sinceUpdate = Math.max(0, Math.floor((Date.now() - (job.updatedAt || job.startedAt || Date.now())) / 1000));
-      const rem = Math.max(1, Math.round(Number(job.etaSec) - sinceUpdate));
+    const total = Number(job?.etaTotal) || 0;
+    if (pct >= 94) return 'Almost ready…';
+    if (total > 0 && sec < total) {
+      const rem = Math.max(2, Math.round(total - sec));
       return `~${rem}s left`;
     }
-    if (sec < 3) return job?.est || '~5–12s';
-    const projected = Math.max(2, Math.round((sec / Math.max(12, pct)) * (100 - pct)));
-    return `~${Math.min(45, projected)}s left`;
+    if (Number.isFinite(Number(job?.etaSec)) && Number(job.etaSec) > 1) {
+      const sinceUpdate = Math.max(0, Math.floor((Date.now() - (job.updatedAt || job.startedAt || Date.now())) / 1000));
+      const rem = Math.round(Number(job.etaSec) - sinceUpdate);
+      if (rem >= 2) return `~${rem}s left`;
+    }
+    return sec >= 8 ? 'Finishing touches…' : (job?.est || '~20–35s');
   }
   function currentJob() {
     const bgJob = window.BgStudy?.getJob?.();
@@ -770,12 +774,12 @@ window.StudyJobs = (() => {
     const pct = liveProgress(job);
     const sec = Math.max(0, Math.floor((Date.now() - (job.startedAt || Date.now())) / 1000));
     const etaTxt = liveEtaText(job, pct);
-    const stageTxt = sec >= 35 && pct < 90
-      ? 'Still crafting in background — almost there…'
-      : (job.stage || 'Building Easy → Hard questions…');
-    const metaTxt = `${job.label || job.title || 'Study Pack'} · ${etaTxt} · ${sec}s`;
+    const stageTxt = job.stage || (pct < 30 ? 'Reading your source' : pct < 55 ? 'Analyzing key concepts' : pct < 80 ? 'Forging Easy → Hard cards' : 'Crafting quiz & visuals');
+    const metaTxt = `${etaTxt} · ${sec}s elapsed`;
+    const stepIdx = pct < 26 ? 0 : pct < 52 ? 1 : pct < 78 ? 2 : 3;
+    const steps = ['Read source', 'Key concepts', 'Flashcards', 'Quiz & save'];
 
-    // Update live card in-place so smooth CSS bar/gradient animations never reset!
+    // Update live magical spell loader in-place so smooth animations never reset!
     const existing = status.querySelector('.gen-card[data-gen-live="1"]');
     if (existing) {
       const pctEl = existing.querySelector('#genPct');
@@ -788,25 +792,30 @@ window.StudyJobs = (() => {
       if (metaEl) metaEl.textContent = metaTxt;
       if (barEl) barEl.style.width = `${pct}%`;
       if (barWrap) barWrap.setAttribute('aria-valuenow', String(pct));
+      existing.querySelectorAll('.wiz-step').forEach((el, i) => {
+        el.classList.toggle('done', i < stepIdx);
+        el.classList.toggle('active', i === stepIdx);
+      });
       return;
     }
 
-    status.innerHTML = `<div class="gen-card" data-gen-live="1">
-      <div class="row-between" style="align-items:flex-end;gap:12px">
-        <div class="grow" style="min-width:0">
-          <div style="display:flex;align-items:center;gap:8px">
-            <span class="sp-spin" aria-hidden="true"></span>
-            <b id="genStage" style="font-size:14.5px;line-height:1.3">${U.esc(stageTxt)}</b>
+    status.innerHTML = `<div class="gen-card wiz-loader hero-flare" data-gen-live="1">
+      <div class="row-between" style="align-items:center;gap:12px">
+        <div class="row gap grow" style="min-width:0;align-items:center">
+          <div class="wiz-orb" aria-hidden="true">${Ico.wand()}<i>✦</i><i>✧</i></div>
+          <div class="grow" style="min-width:0">
+            <b id="genStage" style="font-size:15px;line-height:1.25;display:block">${U.esc(stageTxt)}</b>
+            <small id="genMeta" class="muted block ellipsis" style="margin-top:2px">${U.esc(metaTxt)}</small>
           </div>
-          <small id="genMeta" class="muted block ellipsis" style="margin-top:3px">${U.esc(metaTxt)}</small>
         </div>
         <span class="gen-pct" id="genPct">${pct}%</span>
       </div>
-      <div class="gen-bar" role="progressbar" aria-label="Study pack generation progress" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" style="margin:12px 0 10px">
+      <div class="gen-bar" role="progressbar" aria-label="Study pack generation progress" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
         <div class="gen-bar-fill" id="genBarFill" style="width:${pct}%"></div>
       </div>
+      <div class="wiz-steps">${steps.map((lbl, i) => `<span class="wiz-step ${i < stepIdx ? 'done' : i === stepIdx ? 'active' : ''}"><i></i>${lbl}</span>`).join('')}</div>
       <div class="row-between" style="gap:10px;flex-wrap:wrap">
-        <span class="gen-bg-badge">${Ico.lock()} <span>Generating in background — safe to switch tabs or lock your phone</span></span>
+        <span class="gen-bg-badge">${Ico.wizard ? Ico.wizard() : Ico.lock()} <span>Safe to leave — saves straight to your cloud deck</span></span>
         <button type="button" class="btn btn-sm btn-secondary" id="cancelGen">Cancel</button>
       </div>
     </div>`;
@@ -1133,9 +1142,18 @@ window.StudyJobs = (() => {
 const Creator = {
   tab: 'youtube', file: null, folderCtx: '',
   estRange(tab = this.tab, file = this.file) {
-    if (tab === 'youtube') return '~6–14 sec';
-    if (tab === 'file') return file && file.size > 2 * 1024 * 1024 ? '~10–18 sec' : '~5–12 sec';
-    return '~4–8 sec';
+    const cfg = window.App?.studyEtaConfig?.();
+    if (tab === 'youtube') {
+      const [lo, hi] = cfg?.youtube || [22, 42];
+      return `~${lo}–${hi} sec`;
+    }
+    if (tab === 'file') {
+      const [lo, hi] = cfg?.file || [25, 48];
+      if (file && file.size > 2 * 1024 * 1024) return `~${lo + 10}–${hi + 15} sec`;
+      return `~${lo}–${hi} sec`;
+    }
+    const [lo, hi] = cfg?.text || [16, 32];
+    return `~${lo}–${hi} sec`;
   },
   reset(folderId = '') {
     if (this.folderCtx !== (folderId || '')) { this.file = null; this.folderCtx = folderId || ''; }

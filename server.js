@@ -24,7 +24,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-const APP_VERSION = 'v12.7';
+const APP_VERSION = 'v12.8';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -3421,6 +3421,47 @@ const packCache = new Map();
 const PACK_CACHE_TTL = 20 * 60000;
 const studyJobs = new Map();
 const JOB_TTL_MS = 24 * 60 * 60 * 1000;
+// Rolling real-world Study generation durations (seconds) — calibrated honestly to actual Gemini timing
+const studyTimingAvg = { text: 22, youtube: 30, file: 34 };
+function recordStudyDuration(kind, sec) {
+  const k = ['text', 'youtube', 'file'].includes(kind) ? kind : 'text';
+  if (!Number.isFinite(sec) || sec < 3 || sec > 120) return;
+  studyTimingAvg[k] = Math.round((studyTimingAvg[k] * 0.7 + sec * 0.3) * 10) / 10;
+}
+function estimateStudyTiming(body = {}) {
+  if (!GEMINI_KEY) {
+    const est = AI_MOCK ? 2 : 3;
+    return { estSec: est, minSec: 2, maxSec: 5 };
+  }
+  const kind = ['youtube', 'file', 'text'].includes(body.kind) ? body.kind : 'text';
+  let est = studyTimingAvg[kind] || 24;
+  if (kind === 'text') {
+    const len = String(body.text || '').length;
+    if (len > 8000) est += 8;
+    else if (len > 3000) est += 4;
+  } else if (kind === 'file') {
+    const b64Len = String(body.data || '').length;
+    const ext = String(body.name || '').split('.').pop().toLowerCase();
+    if (/^(pdf|mp3|wav|m4a|mp4|mov|webm|png|jpe?g|webp|heic)$/i.test(ext)) est += 6;
+    if (b64Len > 3 * 1024 * 1024) est += 10;
+    else if (b64Len > 1024 * 1024) est += 5;
+  } else if (kind === 'youtube') {
+    est += 2;
+  }
+  const estSec = Math.max(12, Math.min(75, Math.round(est)));
+  const minSec = Math.max(10, Math.round(estSec * 0.75));
+  const maxSec = Math.min(90, Math.round(estSec * 1.4));
+  return { estSec, minSec, maxSec };
+}
+function currentStudyEtaConfig() {
+  if (!GEMINI_KEY) return { text: [2, 5], youtube: [3, 8], file: [2, 6] };
+  const rng = sec => [Math.max(12, Math.round(sec * 0.75)), Math.min(85, Math.round(sec * 1.4))];
+  return {
+    text: rng(studyTimingAvg.text),
+    youtube: rng(studyTimingAvg.youtube),
+    file: rng(studyTimingAvg.file),
+  };
+}
 const UPSTASH_JOB_PREFIX = 'deetwiz:studyjob:';
 const STUDY_JOBS_FILE = path.join(path.dirname(DATA_DIR), 'study-jobs.json');
 let studyJobsLoadedLocal = false;
@@ -3476,6 +3517,7 @@ function jobStatusPayload(job) {
     progress: job.progress ?? (job.status === 'done' ? 100 : 5),
     stage: job.stage || '',
     etaSec: job.status === 'done' || job.status === 'error' || job.status === 'cancelled' ? 0 : Math.max(0, Math.round(job.etaSec ?? 0)),
+    etaTotal: job.etaTotal || 24,
     title: job.title || job.label || 'Study Pack',
     createdAt: job.createdAt || job.startedAt,
     updatedAt: job.updatedAt || job.startedAt,
@@ -3938,13 +3980,16 @@ async function generatePack(body, onProgress) {
   let label = '';
   let extractedText = '';
 
-  const baseEta = AI_MOCK && !GEMINI_KEY ? 1 : body.kind === 'youtube' ? 12 : body.kind === 'file' ? 10 : 7;
-  report(15, 'Extracting source', Math.max(1, baseEta - 1));
+  const timing = estimateStudyTiming(body);
+  const baseEta = timing.estSec;
+  const genStartedAt = Date.now();
+  report(12, 'Reading your source', baseEta);
   if (body.kind === 'youtube') {
     const url = String(body.url || '').trim();
     const vid = youtubeId(url);
     if (!vid) throw httpErr(400, 'Please enter a valid YouTube link.');
     const cleanUrl = `https://www.youtube.com/watch?v=${vid}`;
+    report(18, 'Fetching YouTube captions & info', Math.max(4, baseEta - 2));
     const yt = await fetchYouTubeContext(cleanUrl);
     label = yt?.title || cleanUrl;
     if (yt?.transcript && yt.transcript.length >= 120) {
@@ -3979,7 +4024,8 @@ async function generatePack(body, onProgress) {
     parts.push({ text: `MATERIAL:\n${extractedText}` }); label = body.hint || t.slice(0, 60);
   } else throw httpErr(400, 'Unknown source type.');
 
-  report(32, 'Analyzing core concepts', Math.max(1, Math.round(baseEta * 0.7)));
+  const elapsedSoFar = (Date.now() - genStartedAt) / 1000;
+  report(28, 'Analyzing key concepts', Math.max(2, Math.round(baseEta - elapsedSoFar)));
   const labelWithHint = [label, hintStr].filter(Boolean).join(' · ');
   const normOpts = { subjects, lockedSubject, classesStr, labelWithHint, extractedText };
 
@@ -3988,9 +4034,9 @@ async function generatePack(body, onProgress) {
       // Step cleanly through milestones in <1.0s so QA sees live monotonic % progress end-to-end
       const pause = ms => new Promise(r => setTimeout(r, ms));
       await pause(180);
-      report(55, 'Building progressive Easy/Medium/Hard flashcards', 1);
+      report(55, 'Forging Easy → Hard flashcards', 1);
       await pause(200);
-      report(78, 'Crafting progressive quiz + explanations & diagrams', 1);
+      report(78, 'Crafting progressive quiz & visuals', 1);
       await pause(180);
       const mp = mockPack(label);
       mp.subject = lockedSubject || (extractedText ? inferSubject(extractedText, labelWithHint, subjects, classesStr) : inferSubject('', labelWithHint, subjects, classesStr, mp.subject));
@@ -3999,9 +4045,9 @@ async function generatePack(body, onProgress) {
       return res;
     }
     if (extractedText && extractedText.trim().length >= 20) {
-      report(55, 'Building progressive Easy/Medium/Hard flashcards', 1);
+      report(55, 'Forging Easy → Hard flashcards', 1);
       const built = localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr);
-      report(78, 'Crafting progressive quiz + explanations & diagrams', 1);
+      report(78, 'Crafting progressive quiz & visuals', 1);
       const res = { ...built, local: true };
       if (cKey) setCachedPack(cKey, res);
       return res;
@@ -4012,29 +4058,28 @@ async function generatePack(body, onProgress) {
     throw httpErr(503, 'PDF, image, audio, and video study packs need a GEMINI_API_KEY set on the server. Notes, text, Word (.docx), and PowerPoint (.pptx) files work automatically without one.');
   }
 
-  // Smooth monotonic progress ticker while waiting for Gemini network generation
-  let tickStep = 0;
-  const ticks = [
-    [42, 'Analyzing core concepts', 7],
-    [55, 'Building progressive Easy/Medium/Hard flashcards', 5],
-    [66, 'Building progressive Easy/Medium/Hard flashcards', 4],
-    [78, 'Crafting progressive quiz + explanations & diagrams', 3],
-    [85, 'Crafting progressive quiz + explanations & diagrams', 2],
-    [89, 'Polishing explanations & conditional diagrams', 1],
-  ];
+  // Honest asymptotic progress ticker calibrated to real Gemini response times (never freezes at "1s left"!)
   const tickTimer = setInterval(() => {
-    if (tickStep < ticks.length) {
-      const [pct, stg, eta] = ticks[tickStep++];
-      report(pct, stg, eta);
-    }
-  }, 1400);
+    const sec = (Date.now() - genStartedAt) / 1000;
+    const pct = Math.min(93, Math.round(28 + 65 * (1 - Math.exp(-sec / Math.max(8, baseEta * 0.62)))));
+    const rem = Math.max(0, Math.round(baseEta - sec));
+    const stg = pct < 45
+      ? 'Analyzing key concepts'
+      : pct < 68
+        ? 'Forging Easy → Hard flashcards'
+        : pct < 85
+          ? 'Crafting quiz, explanations & visuals'
+          : 'Polishing final study pack';
+    report(pct, stg, rem);
+  }, 1500);
 
   let out;
   try {
     out = await gemini(parts);
+    recordStudyDuration(body.kind, (Date.now() - genStartedAt) / 1000);
   } catch (e) {
     if (extractedText && extractedText.trim().length >= 20) {
-      report(78, 'Crafting progressive quiz + explanations & diagrams', 1);
+      report(78, 'Crafting progressive quiz & visuals', 1);
       const res = { ...localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr), local: true };
       if (cKey) setCachedPack(cKey, res);
       return res;
@@ -4044,7 +4089,7 @@ async function generatePack(body, onProgress) {
     clearInterval(tickTimer);
   }
 
-  report(82, 'Crafting progressive quiz + explanations & diagrams', 1);
+  report(94, 'Organizing cards & quizzes', 1);
   const normalized = normalizePack(out, normOpts);
   if (normalized.cards.length < 3) {
     if (extractedText && extractedText.trim().length >= 20) {
@@ -4135,7 +4180,8 @@ function startStudyJob(body) {
   const jobId = `job_${crypto.randomBytes(8).toString('hex')}`;
   const packId = `pk_${crypto.randomBytes(6).toString('hex')}`;
   const now = Date.now();
-  const initEta = AI_MOCK && !GEMINI_KEY ? 1 : body.kind === 'youtube' ? 12 : body.kind === 'file' ? 10 : 8;
+  const timing = estimateStudyTiming(body);
+  const initEta = timing.estSec;
   const title = String(body.label || body.hint || body.name || 'Study Pack').slice(0, 60);
   const job = {
     id: jobId,
@@ -4149,8 +4195,9 @@ function startStudyJob(body) {
     sourceMeta: body.sourceMeta || null,
     status: 'running',
     progress: 5,
-    stage: 'Queued',
+    stage: 'Reading your source',
     etaSec: initEta,
+    etaTotal: initEta,
     createdAt: now,
     startedAt: now,
     updatedAt: now,
@@ -4237,7 +4284,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/health') return json(res, 200, { ok: true, version: APP_VERSION, storage: STORAGE_MODE, verified: storageHealth.verified });
-      if (url.pathname === '/api/config') return json(res, 200, { version: APP_VERSION, ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, contactEmail: CONTACT_EMAIL, repoUrl: 'https://github.com/Yoyosushi/deetwiz' });
+      if (url.pathname === '/api/config') return json(res, 200, { version: APP_VERSION, ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, contactEmail: CONTACT_EMAIL, repoUrl: 'https://github.com/Yoyosushi/deetwiz', studyEta: currentStudyEtaConfig() });
       // Support GET /api/study/job/status?id=<jobId> (as well as POST below) so PWA background polling & reconnects always work
       if (url.pathname === '/api/study/job/status' && req.method === 'GET') {
         const jid = url.searchParams.get('id') || url.searchParams.get('jobId') || '';
@@ -4333,14 +4380,14 @@ const server = http.createServer(async (req, res) => {
         } catch (e) { if (e.status === 401) return json(res, 401, { error: e.message, relogin: true }); throw e; }
       }
 
-      // Fast cross-device cloud pull (zero HAC roundtrip — syncs packs, folders, service & reminders across phone <-> computer!)
+      // Fast cross-device cloud pull (zero HAC roundtrip — syncs packs, folders, service, settings & connections across phone <-> computer!)
       if (url.pathname === '/api/account/pull') {
         const { token } = await readBody(req, 4000);
         const c = unseal(token); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
         const id = c.id || acctId(c.u);
         const cur = await loadAccount(id);
         const account = cur?.state ? { ...cur.state, ...(cur.testScores && !cur.state.testScores ? { testScores: cur.testScores } : {}) } : null;
-        return json(res, 200, { exists: !!account, account, testScores: cur?.testScores || account?.testScores || null, updatedAt: cur?.updatedAt || null });
+        return json(res, 200, { exists: !!account, account, canvasLinked: !!cur?.canvasToken, testScores: cur?.testScores || account?.testScores || null, updatedAt: cur?.updatedAt || null });
       }
 
       // Save DeetWiz account data to server cloud storage (synced across devices!)
@@ -4451,6 +4498,7 @@ const server = http.createServer(async (req, res) => {
           progress: job.progress,
           stage: job.stage,
           etaSec: job.etaSec,
+          etaTotal: job.etaTotal,
           title: job.title,
           createdAt: job.createdAt,
           updatedAt: job.updatedAt,

@@ -3050,8 +3050,8 @@ details.card summary::-webkit-details-marker { display: none; }
     padding: 5px 5px;
     border-radius: 30px;
     background: var(--glass-dock);
-    backdrop-filter: saturate(200%) blur(28px);
-    -webkit-backdrop-filter: saturate(200%) blur(28px);
+    backdrop-filter: saturate(160%) blur(14px);
+    -webkit-backdrop-filter: saturate(160%) blur(14px);
     border: 1px solid var(--glass-border);
     box-shadow: inset 0 1.5px 0.5px var(--glass-rim), 0 18px 44px rgba(0, 0, 0, 0.28);
     overflow: hidden;
@@ -4125,7 +4125,7 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   font-variant-numeric: tabular-nums;
 }
 
-/* Pure-GPU Twinkling Magical Starfield (.magic-sky) — Zero JS Timers, Zero Layout Cost */
+/* Pure-GPU Twinkling Magical Starfield (.magic-sky) — Single Composited Layer, Zero Shadows = Silky 120fps */
 .magic-sky {
   position: fixed;
   inset: 0;
@@ -4133,6 +4133,7 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   pointer-events: none;
   overflow: hidden;
   contain: strict;
+  transform: translateZ(0);
 }
 .magic-sky i {
   position: absolute;
@@ -4142,16 +4143,13 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   line-height: 1;
   user-select: none;
   animation: skyTwinkle var(--d, 4.5s) ease-in-out var(--dl, 0s) infinite;
-  will-change: opacity, transform;
 }
 .magic-sky .ms-s {
   font-size: 13px;
   color: #a8cbff;
-  text-shadow: 0 0 10px rgba(10, 132, 255, 0.55);
 }
 .magic-sky .ms-s:nth-child(odd) {
   color: #c2b5ff;
-  text-shadow: 0 0 10px rgba(139, 120, 255, 0.55);
 }
 .magic-sky .ms-s.sm { font-size: 9.5px; }
 .magic-sky .ms-d {
@@ -4159,22 +4157,13 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   height: 3px;
   border-radius: 50%;
   background: #dceaff;
-  box-shadow: 0 0 6px rgba(100, 210, 255, 0.7);
 }
-[data-theme="light"] .magic-sky .ms-s {
-  color: rgba(0, 98, 214, 0.34);
-  text-shadow: none;
-}
-[data-theme="light"] .magic-sky .ms-s:nth-child(odd) {
-  color: rgba(99, 80, 230, 0.32);
-}
-[data-theme="light"] .magic-sky .ms-d {
-  background: rgba(0, 98, 214, 0.28);
-  box-shadow: none;
-}
+[data-theme="light"] .magic-sky .ms-s { color: rgba(0, 98, 214, 0.34); }
+[data-theme="light"] .magic-sky .ms-s:nth-child(odd) { color: rgba(99, 80, 230, 0.32); }
+[data-theme="light"] .magic-sky .ms-d { background: rgba(0, 98, 214, 0.28); }
 @keyframes skyTwinkle {
-  0%, 100% { opacity: 0.20; transform: scale(0.84); }
-  50% { opacity: 0.85; transform: scale(1.16); }
+  0%, 100% { opacity: 0.22; transform: scale(0.84); }
+  50% { opacity: 0.88; transform: scale(1.16); }
 }
 
 /* Luminous Starlight Hero Cards + Twinkling 4-Point Wizard Stars + Prism Rim */
@@ -4216,8 +4205,7 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   font-style: normal;
   line-height: 1;
   display: inline-block;
-  animation: ogStarTwinkle 3.4s ease-in-out infinite;
-  text-shadow: 0 0 8px color-mix(in srgb, var(--flare-a) 55%, transparent);
+  animation: ogStarTwinkle 3.6s ease-in-out infinite;
 }
 .hero-stars i.st-lg { font-size: 14px; color: var(--flare-a); animation-delay: 0s; }
 .hero-stars i.st-md { font-size: 12px; color: var(--violet); animation-delay: 0.65s; }
@@ -4681,7 +4669,7 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
    v12.7 — Barebones Combined Forecast Tab + Maxed-Out GPU Magic Wand,
    Shooting Stars, Tap Sparkle Bursts & Lively Enchanted Animations
    ========================================================================= */
-/* Shooting Stars streaking diagonally across .magic-sky (pure GPU transform + opacity) */
+/* Shooting Stars streaking diagonally across .magic-sky (zero shadows, pure GPU transform + opacity) */
 .ms-shoot {
   position: absolute;
   top: var(--y, 18%);
@@ -4689,8 +4677,7 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   width: 96px;
   height: 2px;
   border-radius: 99px;
-  background: linear-gradient(90deg, transparent 0%, rgba(139, 120, 255, 0.55) 55%, #eaf4ff 100%);
-  box-shadow: 0 0 10px rgba(100, 210, 255, 0.72);
+  background: linear-gradient(90deg, transparent 0%, rgba(139, 120, 255, 0.58) 55%, #eaf4ff 100%);
   opacity: 0;
   pointer-events: none;
   transform: translate3d(0, 0, 0) rotate(22deg);
@@ -4705,13 +4692,11 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   transform: translateY(-54%);
   font-size: 9px;
   color: #ffffff;
-  text-shadow: 0 0 8px #64d2ff;
 }
 [data-theme="light"] .ms-shoot {
   background: linear-gradient(90deg, transparent 0%, rgba(99, 80, 230, 0.25) 55%, rgba(0, 98, 214, 0.48) 100%);
-  box-shadow: none;
 }
-[data-theme="light"] .ms-shoot::after { color: var(--accent); text-shadow: none; }
+[data-theme="light"] .ms-shoot::after { color: var(--accent); }
 @keyframes shootStar {
   0%, 76% { opacity: 0; transform: translate3d(-10vw, -4vh, 0) rotate(22deg); }
   80% { opacity: 0.92; }
@@ -4719,13 +4704,30 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   100% { opacity: 0; transform: translate3d(118vw, 44vh, 0) rotate(22deg); }
 }
 
-/* Zero-Reflow Magic Wand Click Sparkle Burst (.wand-burst) */
+/* Zero-Reflow Magic Wand Click Sparkle Burst + Expanding Enchantment Ring (.wand-burst) */
 .wand-burst {
   position: fixed;
   z-index: 9998;
   pointer-events: none;
   width: 0;
   height: 0;
+}
+.wand-burst::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 75%, var(--violet));
+  transform: translate(-50%, -50%) scale(0.25);
+  opacity: 0;
+  animation: wandRing 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes wandRing {
+  0% { opacity: 0.85; transform: translate(-50%, -50%) scale(0.25); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.65); }
 }
 .wand-burst i {
   position: absolute;
@@ -4735,62 +4737,142 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   font-size: 13px;
   line-height: 1;
   color: var(--c, #0a84ff);
-  text-shadow: 0 0 8px var(--c, #0a84ff);
   transform: translate(-50%, -50%) scale(0.3);
   opacity: 0;
   animation: wandStarFly 0.54s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
 }
-[data-theme="light"] .wand-burst i { text-shadow: none; }
 @keyframes wandStarFly {
   0% { opacity: 1; transform: translate(-50%, -50%) scale(0.45) rotate(0deg); }
-  45% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.75), calc(-50% + var(--dy) * 0.75)) scale(1.18) rotate(95deg); }
+  45% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.75), calc(-50% + var(--dy) * 0.75)) scale(1.2) rotate(95deg); }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.25) rotate(185deg); }
 }
 
-/* Enchanted Magic Wand Icon Animations */
-.ico-wand {
-  transform-origin: 28% 72%;
-  animation: wandIdle 4.4s ease-in-out infinite;
+/* Enchanted Magic Wand & Wizard Hat Icon Animations (only animate on hover/tap/active — zero idle GPU burn!) */
+.ico-wand, .ico-wizard {
+  transform-origin: 30% 72%;
+  transition: transform 0.28s var(--spring);
 }
 .btn:hover .ico-wand,
 .card-head:hover .ico-wand,
-button:active .ico-wand {
-  animation: wandCast 0.52s var(--spring) !important;
-}
-@keyframes wandIdle {
-  0%, 84%, 100% { transform: rotate(0deg) scale(1); }
-  89% { transform: rotate(-11deg) scale(1.09); }
-  94% { transform: rotate(8deg) scale(1.06); }
+button:active .ico-wand,
+.btn:hover .ico-wizard {
+  animation: wandCast 0.54s var(--spring) !important;
 }
 @keyframes wandCast {
   0% { transform: rotate(0deg) scale(1); }
-  30% { transform: rotate(-22deg) scale(1.18); }
-  65% { transform: rotate(16deg) scale(1.12); }
+  28% { transform: rotate(-22deg) scale(1.2); }
+  62% { transform: rotate(16deg) scale(1.12); }
   100% { transform: rotate(0deg) scale(1); }
 }
 
-/* Luminous Breathing Prism Rim & Activity Ring Glow */
-.hero-flare::before {
-  animation: rimPulse 4.6s ease-in-out infinite;
+/* Magical Study Spell Loader (.wiz-loader, .wiz-orb, .wiz-steps) */
+.wiz-loader {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 16px 18px;
 }
-@keyframes rimPulse {
-  0%, 100% { opacity: 0.72; }
-  50% { opacity: 1; }
+.wiz-orb {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--accent-soft), var(--violet-soft));
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
 }
-.act-rings, .ring svg {
-  animation: ringBreath 4.2s ease-in-out infinite;
+.wiz-orb .ico-wand {
+  width: 21px;
+  height: 21px;
+  animation: wizOrbCast 2.1s ease-in-out infinite;
 }
-@keyframes ringBreath {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.022); }
+.wiz-orb i {
+  position: absolute;
+  font-style: normal;
+  font-size: 10px;
+  color: var(--violet);
+  animation: wizOrbit 2.2s ease-in-out infinite;
 }
+.wiz-orb i:first-of-type { top: -5px; right: -4px; color: var(--accent); }
+.wiz-orb i:last-of-type { bottom: -4px; left: -4px; animation-delay: 1.1s; }
+@keyframes wizOrbCast {
+  0%, 100% { transform: rotate(-10deg) scale(1); }
+  50% { transform: rotate(14deg) scale(1.14); }
+}
+@keyframes wizOrbit {
+  0%, 100% { opacity: 0.35; transform: scale(0.78); }
+  50% { opacity: 1; transform: scale(1.22); }
+}
+.wiz-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 560px) {
+  .wiz-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.wiz-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--sep);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  transition: color 0.2s var(--ease), border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+.wiz-step i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sep-strong);
+  flex-shrink: 0;
+}
+.wiz-step.active {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  background: var(--accent-soft);
+}
+.wiz-step.active i {
+  background: var(--accent);
+  animation: skyTwinkle 1.2s ease-in-out infinite;
+}
+.wiz-step.done {
+  color: var(--green-text);
+  border-color: color-mix(in srgb, var(--green) 36%, transparent);
+}
+.wiz-step.done i { background: var(--green); }
+
+/* Shimmering Magic Progress Fill (pure GPU transform sweep!) */
+.gen-bar-fill {
+  background: linear-gradient(90deg, var(--accent), var(--violet), #5ac8fa);
+  overflow: hidden;
+}
+.gen-bar-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.42) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: barSheen 1.6s ease-in-out infinite;
+}
+@keyframes barSheen {
+  to { transform: translateX(100%); }
+}
+
 .brand-mark {
-  transition: transform 0.34s var(--spring), box-shadow 0.25s var(--ease);
+  transition: transform 0.34s var(--spring);
 }
 .brand:hover .brand-mark {
   transform: translateY(-2px) rotate(-6deg) scale(1.08);
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 44%, transparent);
 }
 
 /* Lively Staggered Spring Entrance on Buttons, Cards & Forecast Stats */

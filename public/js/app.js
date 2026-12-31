@@ -54,8 +54,9 @@ window.App = (() => {
   const COLORS = ['#fa243c', '#30d158', '#ff9f0a', '#bf5af2', '#ff375f', '#ac8e68', '#a1a1aa', '#8e8e93'];
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
-  let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '' };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.7';
+  let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '', studyEta: null };
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.8';
+  const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
     if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
@@ -1417,7 +1418,11 @@ window.App = (() => {
     Store.load();
     if (backfillDetectedGrade(Store.s)) Store.save();
     applyTheme(); buildNav(); syncSidebarLegal(); setupMobileAppGuards(); window.LiquidGlass?.init(); Telemetry.start();
-    const syncScroll = () => document.body.classList.toggle('scrolled', scrollY > 10);
+    let wasScrolled = false;
+    const syncScroll = () => {
+      const next = scrollY > 10;
+      if (next !== wasScrolled) { wasScrolled = next; document.body.classList.toggle('scrolled', next); }
+    };
     addEventListener('scroll', syncScroll, { passive: true });
     syncScroll();
     const kbd = isMac() ? '⌘K' : 'Ctrl+K';
@@ -1452,7 +1457,7 @@ window.App = (() => {
       fetch('/api/config').then(r => r.ok ? r.json() : null).then(cfg => {
         if (!cfg) return;
         const changed = (cfg.contactEmail || '') !== appConfig.contactEmail || (cfg.version || '') !== appConfig.version;
-        appConfig = { contactEmail: cfg.contactEmail || '', repoUrl: cfg.repoUrl || appConfig.repoUrl, version: cfg.version || appConfig.version };
+        appConfig = { contactEmail: cfg.contactEmail || '', repoUrl: cfg.repoUrl || appConfig.repoUrl, version: cfg.version || appConfig.version, studyEta: cfg.studyEta || appConfig.studyEta };
         syncSidebarLegal();
         const typing = document.getElementById('hac-u')?.value || document.getElementById('hac-p')?.value;
         if (changed && !typing && document.body.classList.contains('gate')) welcome();
@@ -1500,12 +1505,19 @@ window.App = (() => {
         autoEnableStandaloneNotifications();
         // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
         Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); } });
+        // Keep phone & computer in sync automatically every 90s while active
+        setInterval(async () => {
+          if (document.visibilityState === 'visible' && Store.s.auth.token && !Store.isDemo()) {
+            const changed = await Store.pullCloud();
+            if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); }
+          }
+        }, 90000);
         if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);
       }
     }
   }
 
-  return { init, render, refresh, welcome, appVersion, schoolLevel, syncBgJobPill, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);
