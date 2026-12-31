@@ -588,15 +588,16 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.6 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.6');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.6');
+t('v12.7 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.7');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.7');
   assert.equal(typeof ctx.Ico.pen, 'function');
-  assert.ok(ctx.Ico.pen().includes('<svg'));
+  assert.equal(typeof ctx.Ico.wand, 'function');
+  assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.6.0');
+  assert.equal(pkg.version, '12.7.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.6'"), 'Service worker cache must be bumped to deetwiz-v12.6');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.7'"), 'Service worker cache must be bumped to deetwiz-v12.7');
 });
 t('Store.defaults().settings.homeLayout order & visibility persist locally and across cloud merge', () => {
   const def = Store.defaults();
@@ -764,7 +765,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.6'), 'Landing page footer must display v12.6');
+  assert.ok(lp.includes('v12.7'), 'Landing page footer must display v12.7');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
   const winterEdge = appCtx.Theme.edgeHtml(appCtx.getActiveSeason(new Date('2026-12-15T18:00:00Z')));
@@ -798,7 +799,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(cssSrc.includes('--accent: #0062d6;') && cssSrc.includes('--accent: #0a84ff;'), 'Unified Starlight Blue accent must be set');
   assert.ok(!cssSrc.includes('feTurbulence'), 'Lag-inducing SVG feTurbulence filter must stay removed');
   assert.ok(!cssSrc.includes('Plus Jakarta Sans') && !htmlSrc.includes('Plus+Jakarta+Sans'), 'Reverted to native Apple SF Pro (no Plus Jakarta Sans)');
-  assert.ok(htmlSrc.includes('class="magic-sky"') && cssSrc.includes('.magic-sky') && cssSrc.includes('.traj-svg-box') && cssSrc.includes('.rank-dist'), 'v12.6 twinkling starfield, interactive trajectory chart & cohort rank CSS must be present');
+  assert.ok(htmlSrc.includes('class="magic-sky"') && htmlSrc.includes('ms-shoot') && cssSrc.includes('.magic-sky') && cssSrc.includes('.wand-burst') && cssSrc.includes('.forecast-card'), 'v12.7 twinkling starfield, shooting stars, magic wand bursts & Forecast CSS must be present');
 
   // Regression check: Views.home.editing survives App.refresh() on #/home and resets when navigating away
   appCtx.location.hash = '#/home';
@@ -1103,10 +1104,13 @@ t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypo
   assert.ok(tBoost.projectedFinal > tCur.projectedFinal, 'Boost pace mode must project higher 12th S2 GPA than current pace');
   assert.ok(tHigh.projectedFinal >= tCur.projectedFinal - 0.5);
 
-  // Rendered High School GPA view includes interactive clickable chart, inspector, pace modes & rank card
-  const gpaHtml = Views.gpa.render(['overview']);
-  assert.ok(gpaHtml.includes('id="trajChartBox"') && gpaHtml.includes('id="trajInspector"') && gpaHtml.includes('data-a="pace"'));
-  assert.ok(gpaHtml.includes('id="cohortRankCard"') && gpaHtml.includes('10th Grade'));
+  // GPA overview stays barebones (no chart/rank clutter); new Forecast tab combines progression + standing cleanly!
+  const ovHtml = Views.gpa.render(['overview']);
+  assert.ok(!ovHtml.includes('id="trajChartBox"') && !ovHtml.includes('id="cohortRankCard"'), 'GPA overview must stay barebones without chart or standing wall');
+  assert.ok(ovHtml.includes('data-t="forecast"') && ovHtml.includes('Forecast'), 'GPA tab bar must expose the new Forecast tab');
+  const fcHtml = Views.gpa.render(['forecast']);
+  assert.ok(fcHtml.includes('id="trajChartBox"') && fcHtml.includes('id="trajInspector"') && fcHtml.includes('data-a="pace"'));
+  assert.ok(fcHtml.includes('id="cohortRankCard"') && fcHtml.includes('ico-wand') && fcHtml.includes('Steady') && fcHtml.includes('+APs') && fcHtml.includes('95+'));
   Store.exitDemo();
 
   // Server cohort rank math adapts monotonically to GPA, FISD campus size, grade-level curve & peer pool

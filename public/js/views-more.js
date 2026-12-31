@@ -211,7 +211,7 @@ Views.service = {
         </div>
         <p class="muted">${left <= 0 ? '🎉 Graduation Cord 100-hour goal reached!' : `${U.fix(left, 1)}h left to Graduation Cord`}${logged ? ` · ${U.fix(logged, 1)}h verified in Xello` : ''}${pending > 0 ? ` · ${U.fix(pending, 1)}h pending` : ''}</p>
         <div class="hero-actions">
-          <button class="btn btn-primary" data-a="add">${Ico.plus()} Log Hours</button>
+          <button class="btn btn-primary" data-a="add">${Ico.wand()} Log Hours</button>
           <a class="btn btn-secondary" href="${PORTAL_URL}" target="_blank" rel="noopener">FISD Portal ${Ico.ext()}</a>
           ${list.length ? `<button class="btn btn-secondary" data-a="print">Export</button>` : ''}
         </div>
@@ -499,13 +499,13 @@ Views.account = {
       </div>
 
       <div class="card">
-        <h3>Preferences &amp; Personalization</h3>
+        <h3>Preferences</h3>
         <div class="inset-list" style="margin-bottom:14px">
-          <div class="list-row">${UI.appIcon('bell', 'red')}<div class="grow"><b>Phone Alerts</b><small class="muted block">${nPerm === 'granted' ? 'Active on notification bar' : nPerm === 'denied' ? 'Blocked in Settings' : 'Grades, Canvas & absences'}</small></div>${nPerm === 'granted' ? '<button class="btn btn-sm btn-secondary" data-a="testNotif">Test</button>' : `<button class="btn btn-sm btn-primary" data-a="reqNotif" ${nPerm === 'unsupported' ? 'disabled' : ''}>Enable</button>`}</div>
+          <div class="list-row">${UI.appIcon('bell', 'red')}<div class="grow"><b>Phone Alerts</b><small class="muted block">${nPerm === 'granted' ? 'On' : nPerm === 'denied' ? 'Blocked' : 'Off'}</small></div>${nPerm === 'granted' ? '<button class="btn btn-sm btn-secondary" data-a="testNotif">Test</button>' : `<button class="btn btn-sm btn-primary" data-a="reqNotif" ${nPerm === 'unsupported' ? 'disabled' : ''}>Enable</button>`}</div>
           <label class="list-row">${UI.appIcon('alert', 'orange')}<span class="grow">In-App Alerts</span><span class="switch"><input type="checkbox" data-a="notifOn" ${s.settings.notifications ? 'checked' : ''}/><span></span></span></label>
-          <label class="list-row">${UI.appIcon('spark', 'pink')}<span class="grow">Sound Feedback</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
-          <div class="list-row">${UI.appIcon('phone', 'blue')}<div class="grow"><b>Install on Phone</b><small class="muted block">Add to Home Screen</small></div><button class="btn btn-sm btn-secondary" data-a="install">Guide</button></div>
-          <div class="list-row">${UI.appIcon('lock', 'indigo')}<div class="grow"><b>Security &amp; Privacy</b><small class="muted block">Encrypted session · zero password DB storage</small></div><button class="btn btn-sm btn-secondary" data-a="privacy">Details</button></div>
+          <label class="list-row">${UI.appIcon('spark', 'pink')}<span class="grow">Sound</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
+          <div class="list-row">${UI.appIcon('phone', 'blue')}<div class="grow"><b>Install App</b><small class="muted block">Add to Home Screen</small></div><button class="btn btn-sm btn-secondary" data-a="install">Steps</button></div>
+          <div class="list-row">${UI.appIcon('lock', 'indigo')}<div class="grow"><b>Privacy</b><small class="muted block">Encrypted session</small></div><button class="btn btn-sm btn-secondary" data-a="privacy">Info</button></div>
         </div>
 
         <label>Appearance

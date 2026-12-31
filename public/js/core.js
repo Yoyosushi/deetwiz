@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.6';
+window.DEETWIZ_VERSION = 'v12.7';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -36,6 +36,7 @@ window.Ico = (() => {
     copy: () => s('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
     bell: () => s('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
     spark: () => s('<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>'),
+    wand: () => '<svg class="ico ico-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5"/><path d="m3 21 9-9"/><path d="m12.2 11.8 2.8-2.8"/></svg>',
     alert: () => s('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
     lock: () => s('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
     search: () => s('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
@@ -2241,6 +2242,36 @@ window.LiquidGlass = (() => {
 
     addEventListener('blur', () => { if (scrub) endScrub(false); }, { passive: true });
     addEventListener('resize', () => syncLenses(true), { passive: true });
+
+    // Zero-reflow Magic Wand Tap Sparkles on interactive controls (capture phase so DOM swaps never drop it!)
+    const SPARK_SEL = '.btn-primary, .btn-secondary, .demo-chip, .segmented button, .tabbar a, .nav a, .check-circle, .mc-opt, [data-magic]';
+    document.addEventListener('click', e => {
+      if (e.clientX === 0 && e.clientY === 0) return;
+      const hit = e.target?.closest?.(SPARK_SEL);
+      if (hit && !hit.disabled) castSparkle(e.clientX, e.clientY, hit.classList.contains('btn-primary') ? 8 : 5);
+    }, { capture: true, passive: true });
+  }
+
+  function castSparkle(cx, cy, count = 6) {
+    if (typeof document === 'undefined' || !document.body || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const host = document.createElement('div');
+    host.className = 'wand-burst';
+    host.setAttribute('aria-hidden', 'true');
+    host.style.left = `${cx}px`;
+    host.style.top = `${cy}px`;
+    const cols = ['#0a84ff', '#8b78ff', '#64d2ff', '#eaf4ff', '#c4b5fd', '#30d158'];
+    const glyphs = ['✦', '✧', '✦', '⋆', '✦', '✧', '✦'];
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const dist = 20 + Math.random() * 20;
+      const dx = (Math.cos(ang) * dist).toFixed(1);
+      const dy = (Math.sin(ang) * dist - 6).toFixed(1);
+      html += `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 16}ms">${glyphs[i % glyphs.length]}</i>`;
+    }
+    host.innerHTML = html;
+    document.body.appendChild(host);
+    setTimeout(() => host.remove(), 580);
   }
 
   function sparkle(target) {
@@ -2322,7 +2353,7 @@ window.LiquidGlass = (() => {
     });
   }
 
-  return { init, snapshotLenses, syncLenses, positionLens, sparkle, animateEntry };
+  return { init, snapshotLenses, syncLenses, positionLens, castSparkle, sparkle, animateEntry };
 })();
 
 /* ------------------- Dynamic Seasonal / Holiday Theme Engine ------------------- */

@@ -1145,15 +1145,15 @@ const Creator = {
     const locked = folderId ? folderById(folderId) : null;
     const lvl = getSchoolLevel();
     const subPrompt = lvl === 'elementary'
-      ? 'Add your notes or a photo of a worksheet and we’ll make flashcards for you.'
-      : 'Drop in notes, a PDF, or a YouTube link. You’ll get flashcards and a quiz that start easy and get harder.';
+      ? 'Notes or photo → instant flashcards.'
+      : 'YouTube, file, or notes → flashcards & quiz.';
     return `<div class="card creator hero-living hero-flare" id="creator">${UI.heroStars()}
       <div class="card-head">
         <div>
-          <h3>Create Study Pack</h3>
+          <h3>${Ico.wand()} Study Pack</h3>
           <small class="muted block" style="margin-top:2px">${subPrompt}</small>
         </div>
-        <span class="est-badge" id="estBadge">Est. ${this.estRange()}</span>
+        <span class="est-badge" id="estBadge">${this.estRange()}</span>
       </div>
       <div class="segmented full" role="tablist">
         <button role="tab" class="${this.tab === 'youtube' ? 'active' : ''}" data-tab="youtube">${Ico.video()} YouTube</button>
@@ -1170,7 +1170,7 @@ const Creator = {
         ${locked
           ? `<div class="saving-row"><span class="saving-pill"><span class="dot" style="background:${locked.color || 'var(--accent)'}"></span>Saving into <b>${U.esc(locked.name)}</b></span><label class="grow" style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`
           : `<label style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test — subject auto-detected"/></label>`}
-        <button class="btn btn-primary btn-block" id="makePack" data-folder="${locked ? locked.id : ''}">${Ico.spark()} Generate Study Pack · <span id="estBtn">${this.estRange()}</span></button>
+        <button class="btn btn-primary btn-block" id="makePack" data-folder="${locked ? locked.id : ''}">${Ico.wand()} Generate Pack · <span id="estBtn">${this.estRange()}</span></button>
         <div id="makeStatus"></div>
       </div></div>`;
   },

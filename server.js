@@ -24,7 +24,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-const APP_VERSION = 'v12.6';
+const APP_VERSION = 'v12.7';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -940,6 +940,12 @@ function computeCohortRankEstimate({ gpa, projectedGpa = null, schoolName = 'Fri
     rankDelta: proj ? cur.rank - proj.rank : 0,
     deetwizPeers: { rank: deetwizRank, total: deetwizTotal, peerCount: validPeers.length },
     cohortMean: Math.round(med * 1000) / 1000,
+    curve: {
+      med12: Math.round((med - shift.dMed) * 1000) / 1000,
+      sdUp12: Math.round((sdUp / shift.sdScale) * 1000) / 1000,
+      sdLo12: Math.round((sdLo / shift.sdScale) * 1000) / 1000,
+      classSize,
+    },
     buckets,
     hypothetical: true,
   };

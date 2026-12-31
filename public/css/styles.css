@@ -4676,3 +4676,210 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   65% { opacity: 1; transform: translateY(-2px) scale(1.02); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* =========================================================================
+   v12.7 — Barebones Combined Forecast Tab + Maxed-Out GPU Magic Wand,
+   Shooting Stars, Tap Sparkle Bursts & Lively Enchanted Animations
+   ========================================================================= */
+/* Shooting Stars streaking diagonally across .magic-sky (pure GPU transform + opacity) */
+.ms-shoot {
+  position: absolute;
+  top: var(--y, 18%);
+  left: -120px;
+  width: 96px;
+  height: 2px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent 0%, rgba(139, 120, 255, 0.55) 55%, #eaf4ff 100%);
+  box-shadow: 0 0 10px rgba(100, 210, 255, 0.72);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0) rotate(22deg);
+  animation: shootStar var(--d, 10s) cubic-bezier(0.22, 1, 0.36, 1) var(--dl, 2s) infinite;
+  will-change: transform, opacity;
+}
+.ms-shoot::after {
+  content: "✦";
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  transform: translateY(-54%);
+  font-size: 9px;
+  color: #ffffff;
+  text-shadow: 0 0 8px #64d2ff;
+}
+[data-theme="light"] .ms-shoot {
+  background: linear-gradient(90deg, transparent 0%, rgba(99, 80, 230, 0.25) 55%, rgba(0, 98, 214, 0.48) 100%);
+  box-shadow: none;
+}
+[data-theme="light"] .ms-shoot::after { color: var(--accent); text-shadow: none; }
+@keyframes shootStar {
+  0%, 76% { opacity: 0; transform: translate3d(-10vw, -4vh, 0) rotate(22deg); }
+  80% { opacity: 0.92; }
+  92% { opacity: 0.75; }
+  100% { opacity: 0; transform: translate3d(118vw, 44vh, 0) rotate(22deg); }
+}
+
+/* Zero-Reflow Magic Wand Click Sparkle Burst (.wand-burst) */
+.wand-burst {
+  position: fixed;
+  z-index: 9998;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+.wand-burst i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--c, #0a84ff);
+  text-shadow: 0 0 8px var(--c, #0a84ff);
+  transform: translate(-50%, -50%) scale(0.3);
+  opacity: 0;
+  animation: wandStarFly 0.54s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+[data-theme="light"] .wand-burst i { text-shadow: none; }
+@keyframes wandStarFly {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.45) rotate(0deg); }
+  45% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.75), calc(-50% + var(--dy) * 0.75)) scale(1.18) rotate(95deg); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.25) rotate(185deg); }
+}
+
+/* Enchanted Magic Wand Icon Animations */
+.ico-wand {
+  transform-origin: 28% 72%;
+  animation: wandIdle 4.4s ease-in-out infinite;
+}
+.btn:hover .ico-wand,
+.card-head:hover .ico-wand,
+button:active .ico-wand {
+  animation: wandCast 0.52s var(--spring) !important;
+}
+@keyframes wandIdle {
+  0%, 84%, 100% { transform: rotate(0deg) scale(1); }
+  89% { transform: rotate(-11deg) scale(1.09); }
+  94% { transform: rotate(8deg) scale(1.06); }
+}
+@keyframes wandCast {
+  0% { transform: rotate(0deg) scale(1); }
+  30% { transform: rotate(-22deg) scale(1.18); }
+  65% { transform: rotate(16deg) scale(1.12); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+/* Luminous Breathing Prism Rim & Activity Ring Glow */
+.hero-flare::before {
+  animation: rimPulse 4.6s ease-in-out infinite;
+}
+@keyframes rimPulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+.act-rings, .ring svg {
+  animation: ringBreath 4.2s ease-in-out infinite;
+}
+@keyframes ringBreath {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.022); }
+}
+.brand-mark {
+  transition: transform 0.34s var(--spring), box-shadow 0.25s var(--ease);
+}
+.brand:hover .brand-mark {
+  transform: translateY(-2px) rotate(-6deg) scale(1.08);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 44%, transparent);
+}
+
+/* Lively Staggered Spring Entrance on Buttons, Cards & Forecast Stats */
+.view.enter .fc-stat,
+.view.enter .fc-readout,
+.view.enter .traj-svg-box {
+  animation: appleCardIn 0.4s var(--spring) both;
+}
+.view.enter .fc-stat:nth-child(3) { animation-delay: 45ms; }
+.view.enter .fc-readout { animation-delay: 75ms; }
+.view.enter .traj-svg-box { animation-delay: 110ms; }
+.view.enter .hero-actions .btn {
+  animation: pillPop 0.48s var(--spring) 0.1s both;
+}
+.view.enter .hero-actions .btn:nth-child(2) { animation-delay: 0.16s; }
+.view.enter .c-day {
+  transition: transform 0.24s var(--spring), background 0.16s var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .c-day:not(.empty):hover { transform: translateY(-2px) scale(1.06); }
+  .fc-stat:hover { transform: translateY(-2px) scale(1.02); }
+  .demo-chip:hover { transform: translateY(-2px) scale(1.04); }
+  .btn-primary:hover:not(:disabled) { transform: translateY(-2px) scale(1.025); }
+}
+
+/* Barebones Combined Forecast Tab Card */
+.forecast-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.fc-head {
+  padding-top: 12px;
+  margin-bottom: 0;
+}
+.fc-stats {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 15px;
+  background: var(--surface-2);
+  border: 1px solid var(--sep);
+}
+.fc-stat {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: transform 0.24s var(--spring);
+}
+.fc-div {
+  width: 1px;
+  align-self: stretch;
+  background: var(--sep-strong);
+}
+.fc-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--sep);
+  font-size: 13.5px;
+}
+.fc-readout-vals {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.fc-pace {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fc-note {
+  margin: 0;
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-shoot, .wand-burst, .ico-wand, .act-rings, .ring svg, .hero-flare::before {
+    animation: none !important;
+  }
+  .ms-shoot { display: none !important; }
+}

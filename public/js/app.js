@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '' };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.6';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.7';
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
     if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
@@ -832,21 +832,19 @@ window.App = (() => {
 
         <section class="card lp-hero hero-flare">${UI.heroStars()}
           <div class="lp-hero-copy">
-            <div class="row gap wrap-row" style="align-items:center">
-              <span class="lp-kicker">For Frisco ISD Students · K–12</span>
-            </div>
-            <h1>Know where you stand in ten seconds, not five tabs.</h1>
-            <p class="lp-lead">Stop jumping between HAC, GPA spreadsheets, Canvas, and flashcards. DeetWiz puts Frisco ISD grades, exact 6.0 GPA, 3-day absence alerts, and smart study packs in one place — built for Elementary, Middle &amp; High School.</p>
+            <span class="lp-kicker">${Ico.wand()} Frisco ISD · K–12</span>
+            <h1>Grades, GPA &amp; Study — in one place.</h1>
+            <p class="lp-lead">Live HAC grades, exact 6.0 FISD GPA, absence alerts, and smart flashcards.</p>
             <div class="lp-cta-row">
-              <button type="button" class="btn btn-primary btn-lg" id="lpDemoBtn">Try Live Demo — No Sign-In</button>
-              <button type="button" class="btn btn-secondary btn-lg" id="lpSignBtn">Sign In with HAC</button>
+              <button type="button" class="btn btn-primary btn-lg" id="lpDemoBtn">${Ico.wand()} Try Live Demo</button>
+              <button type="button" class="btn btn-secondary btn-lg" id="lpSignBtn">Sign In</button>
             </div>
             <div class="demo-chips" role="group" aria-label="Try a grade-level demo" style="margin-top:4px">
-              <button type="button" class="demo-chip active" data-demo-lvl="high">Try High School</button>
-              <button type="button" class="demo-chip" data-demo-lvl="middle">Middle School</button>
+              <button type="button" class="demo-chip active" data-demo-lvl="high">High School</button>
+              <button type="button" class="demo-chip" data-demo-lvl="middle">Middle</button>
               <button type="button" class="demo-chip" data-demo-lvl="elementary">Elementary</button>
             </div>
-            <p class="tiny muted lp-trust-line">${Ico.lock()} Explore every screen with sample data first. Password is never saved to a database.</p>
+            <p class="tiny muted lp-trust-line">${Ico.lock()} Password never saved to any database.</p>
           </div>
 
           <div class="lp-preview" aria-label="Preview of DeetWiz grades and GPA">
@@ -858,7 +856,6 @@ window.App = (() => {
               <div class="lp-prev-row"><span class="period-dot g-a">1</span><div class="grow"><b>AP Chemistry</b><small class="muted block">Tier III · +1.6</small></div><span class="stock-pill g-a">94.8</span></div>
               <div class="lp-prev-row"><span class="period-dot g-a">2</span><div class="grow"><b>Algebra II Advanced</b><small class="muted block">Tier II</small></div><span class="stock-pill g-a">95.4</span></div>
               <div class="lp-prev-row"><span class="period-dot g-b">3</span><div class="grow"><b>English II Advanced</b><small class="muted block">Tier II</small></div><span class="stock-pill g-b">88.6</span></div>
-              <div class="lp-prev-row"><span class="period-dot g-a">5</span><div class="grow"><b>PLTW Intro to Eng. Design</b><small class="muted block">Tier I · 2026–27 Catalog</small></div><span class="stock-pill g-a">98.5</span></div>
             </div>
           </div>
         </section>
@@ -866,51 +863,50 @@ window.App = (() => {
         <section class="lp-grid-3" id="why" aria-label="Why DeetWiz">
           <div class="card row gap" style="padding:12px 15px;gap:11px">
             ${UI.appIcon('gpa', 'blue')}
-            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Exact 6.0 FISD GPA</b><small class="muted block">FISD Tier I–III &amp; What-If math</small></div>
+            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">6.0 FISD GPA</b><small class="muted block">What-If &amp; Forecast</small></div>
           </div>
           <div class="card row gap" style="padding:12px 15px;gap:11px">
             ${UI.appIcon('calendar', 'red')}
-            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">3-Day Absence Alerts</b><small class="muted block">Flags HAC absences &amp; pre-fills notes</small></div>
+            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Absence Alerts</b><small class="muted block">1-tap campus notes</small></div>
           </div>
           <div class="card row gap" style="padding:12px 15px;gap:11px">
             ${UI.appIcon('study', 'teal')}
-            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Background Study Packs</b><small class="muted block">Easy → Hard flashcards &amp; quizzes</small></div>
+            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Smart Study</b><small class="muted block">Instant flashcards</small></div>
           </div>
         </section>
 
         <section class="lp-auth-split" id="signin">
           <div class="card lp-founder" id="security">
-            <span class="lp-kicker">Trust &amp; Founder</span>
+            <span class="lp-kicker">Privacy</span>
             <h2>Built by Tejas, a Frisco ISD student.</h2>
-            <p class="muted small">Built so Frisco ISD students can check HAC grades, exact 6.0 GPA, Xello service hours, and study packs in one place instead of five tabs.</p>
             <ul class="bullet-list small" style="margin:6px 0 4px;color:var(--text-2)">
-              <li>AES-256 encrypted session — password never stored in DB</li>
-              <li>Zero ads or trackers · Independent from FISD</li>
-              <li>1-tap permanent cloud deletion</li>
+              <li>AES-256 encrypted session · zero password DB storage</li>
+              <li>Zero ads or trackers · independent from FISD</li>
+              <li>1-tap account deletion anytime</li>
             </ul>
             <div class="btn-row" style="margin-top:10px">
               ${contactLine}
-              <button type="button" class="btn btn-sm btn-secondary" id="lpSecModal">Full Security Details</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="lpSecModal">Security</button>
             </div>
           </div>
 
           <form class="card gate-card lp-signin-card" id="hacForm">
             <div>
-              <h3>Sign In with Frisco ISD HAC</h3>
-              <p class="muted small">Syncs your classes, quarters, transcript, attendance, and Canvas in seconds.</p>
+              <h3>Sign In with HAC</h3>
+              <p class="muted small">Syncs classes, GPA, attendance &amp; Canvas.</p>
             </div>
             <div class="gate-field">
-              <label for="hac-u">FISD Student ID</label>
+              <label for="hac-u">Student ID</label>
               <input id="hac-u" name="u" placeholder="e.g. 123456" autocomplete="username" inputmode="text" required />
             </div>
             <div class="gate-field">
               <label for="hac-p">HAC Password</label>
-              <div class="pw-wrap"><input id="hac-p" name="p" type="password" placeholder="Enter your HAC password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="pwEye" aria-label="Show password">Show</button></div>
+              <div class="pw-wrap"><input id="hac-p" name="p" type="password" placeholder="HAC password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="pwEye" aria-label="Show password">Show</button></div>
             </div>
-            <button class="btn btn-primary btn-lg btn-block" id="hacGo">Sign In with HAC</button>
-            <button type="button" class="btn btn-secondary btn-block" id="lpDemoBtn3">Or Explore Live Demo</button>
+            <button class="btn btn-primary btn-lg btn-block" id="hacGo">${Ico.wand()} Sign In with HAC</button>
+            <button type="button" class="btn btn-secondary btn-block" id="lpDemoBtn3">Try Live Demo</button>
             <p class="tiny danger center" id="hacMsg" role="alert"></p>
-            <p class="tiny muted center gate-note">${Ico.lock()} Independent student app · Encrypted session · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Security &amp; Privacy</button></p>
+            <p class="tiny muted center gate-note">${Ico.lock()} Independent app · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Privacy</button></p>
           </form>
         </section>
 
@@ -1021,141 +1017,54 @@ window.App = (() => {
     const iosSafariSteps = () => `
       <div class="install-steps">
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap the Share button</b><small class="muted block">In Safari’s bottom toolbar</small></div></div>
+          <div class="step-meta"><span class="step-num">1</span><b>Tap Share</b></div>
           <div class="mock-frame" aria-hidden="true">
-            <svg viewBox="0 0 320 68" class="mock-svg">
-              <rect x="6" y="8" width="308" height="52" rx="16" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-              <path d="M40 34l8-8m-8 8l8 8" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
-              <path d="M98 26l8 8-8 8" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
-              <rect x="136" y="14" width="48" height="40" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
-              <g transform="translate(148 22)" stroke="var(--blue)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 320 64" class="mock-svg">
+              <rect x="6" y="6" width="308" height="52" rx="16" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <rect x="136" y="12" width="48" height="40" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+              <g transform="translate(148 20)" stroke="var(--blue)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 14V2"/><path d="M8 6l4-4 4 4"/><path d="M5 10v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10"/>
               </g>
-              <g transform="translate(212 24)" stroke="var(--muted)" stroke-width="1.8" fill="none" opacity="0.55">
-                <path d="M2 4h7a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H2V4z"/><path d="M22 4h-7a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h8V4z"/>
-              </g>
-              <g transform="translate(268 25)" stroke="var(--muted)" stroke-width="1.8" fill="none" opacity="0.55">
-                <rect x="2" y="2" width="12" height="12" rx="2.5"/><path d="M16 6h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-2"/>
-              </g>
             </svg>
           </div>
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “More” (⋯)</b><small class="muted block">Reveals the full list of Safari actions</small></div></div>
-          <div class="mock-frame" aria-hidden="true">
-            <svg viewBox="0 0 320 62" class="mock-svg">
-              <rect x="6" y="6" width="308" height="50" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-              <rect x="18" y="15" width="76" height="32" rx="10" fill="var(--surface-2)"/>
-              <text x="41" y="35" fill="var(--muted)" font-size="11.5" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Copy</text>
-              <rect x="104" y="15" width="90" height="32" rx="10" fill="var(--surface-2)"/>
-              <text x="122" y="35" fill="var(--muted)" font-size="11.5" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Bookmark</text>
-              <rect x="204" y="13" width="98" height="36" rx="11" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
-              <circle cx="224" cy="31" r="2.3" fill="var(--blue)"/><circle cx="233" cy="31" r="2.3" fill="var(--blue)"/><circle cx="242" cy="31" r="2.3" fill="var(--blue)"/>
-              <text x="254" y="35" fill="var(--blue)" font-size="12.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">More</text>
-            </svg>
-          </div>
+          <div class="step-meta"><span class="step-num">2</span><b>Tap More (⋯)</b></div>
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">3</span><div class="grow"><b>Tap “Add to Home Screen”</b><small class="muted block">Scroll down in the action list to find it</small></div></div>
-          <div class="mock-frame" aria-hidden="true">
-            <svg viewBox="0 0 320 56" class="mock-svg">
-              <rect x="6" y="6" width="308" height="44" rx="13" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.6"/>
-              <text x="22" y="33" fill="var(--text)" font-size="14" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Add to Home Screen</text>
-              <rect x="272" y="15" width="26" height="26" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.6"/>
-              <path d="M285 22v12M279 28h12" stroke="var(--blue)" stroke-width="2.2" stroke-linecap="round"/>
-            </svg>
-          </div>
+          <div class="step-meta"><span class="step-num">3</span><b>Add to Home Screen</b></div>
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">4</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">Launches full-screen with iPhone notifications</small></div></div>
-          <div class="mock-frame mock-confirm">
-            <div class="mock-app-preview">
-              <img src="logo.jpg" alt="" class="mock-app-icon" />
-              <div class="grow"><b class="block">DeetWiz</b><small class="muted">Full-Screen App</small></div>
-              <span class="mock-add-pill">Add</span>
-            </div>
-          </div>
+          <div class="step-meta"><span class="step-num">4</span><b>Tap Add</b></div>
         </div>
       </div>`;
     const iosChromeSteps = () => `
       <div class="install-steps">
-        <div class="install-step">
-          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap Share in Chrome’s address bar</b><small class="muted block">Top-right next to the URL</small></div></div>
-          <div class="mock-frame" aria-hidden="true">
-            <svg viewBox="0 0 320 58" class="mock-svg">
-              <rect x="6" y="6" width="308" height="46" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-              <rect x="16" y="14" width="234" height="30" rx="15" fill="var(--surface-2)"/>
-              <text x="32" y="33" fill="var(--muted)" font-size="12" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">deetwiz.onrender.com</text>
-              <rect x="260" y="11" width="42" height="36" rx="11" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
-              <g transform="translate(269 17)" stroke="var(--blue)" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 13V2"/><path d="M8 6l4-4 4 4"/><path d="M5 10v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9"/>
-              </g>
-            </svg>
-          </div>
-        </div>
-        <div class="install-step">
-          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “Add to Home Screen”</b><small class="muted block">Scroll down (or tap More ⋯ if hidden)</small></div></div>
-          <div class="mock-frame" aria-hidden="true">
-            <svg viewBox="0 0 320 56" class="mock-svg">
-              <rect x="6" y="6" width="308" height="44" rx="13" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.6"/>
-              <text x="22" y="33" fill="var(--text)" font-size="14" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Add to Home Screen</text>
-              <rect x="272" y="15" width="26" height="26" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.6"/>
-              <path d="M285 22v12M279 28h12" stroke="var(--blue)" stroke-width="2.2" stroke-linecap="round"/>
-            </svg>
-          </div>
-        </div>
-        <div class="install-step">
-          <div class="step-meta"><span class="step-num">3</span><div class="grow"><b>Tap “Add” in the top right</b><small class="muted block">Opens full-screen from your Home Screen</small></div></div>
-          <div class="mock-frame mock-confirm">
-            <div class="mock-app-preview">
-              <img src="logo.jpg" alt="" class="mock-app-icon" />
-              <div class="grow"><b class="block">DeetWiz</b><small class="muted">Full-Screen App</small></div>
-              <span class="mock-add-pill">Add</span>
-            </div>
-          </div>
-        </div>
+        <div class="install-step"><div class="step-meta"><span class="step-num">1</span><b>Tap Share (top right)</b></div></div>
+        <div class="install-step"><div class="step-meta"><span class="step-num">2</span><b>Add to Home Screen</b></div></div>
+        <div class="install-step"><div class="step-meta"><span class="step-num">3</span><b>Tap Add</b></div></div>
       </div>`;
     const androidSteps = () => `
       <div class="install-steps">
-        ${deferredInstall ? '<button type="button" class="btn btn-primary btn-lg btn-block" id="nativeInstallBtn">Install DeetWiz App Now</button>' : ''}
-        <div class="install-step">
-          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Tap Chrome’s Menu (⋮)</b><small class="muted block">In the top-right corner of your browser</small></div></div>
-          <div class="mock-frame" aria-hidden="true">
-            <svg viewBox="0 0 320 56" class="mock-svg">
-              <rect x="6" y="6" width="308" height="44" rx="13" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-              <rect x="18" y="15" width="218" height="26" rx="13" fill="var(--surface-2)"/>
-              <text x="34" y="32" fill="var(--muted)" font-size="12" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">deetwiz.onrender.com</text>
-              <rect x="272" y="12" width="32" height="32" rx="10" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.6"/>
-              <circle cx="288" cy="21" r="2.2" fill="var(--blue)"/><circle cx="288" cy="28" r="2.2" fill="var(--blue)"/><circle cx="288" cy="35" r="2.2" fill="var(--blue)"/>
-            </svg>
-          </div>
-        </div>
-        <div class="install-step">
-          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Tap “Install app” or “Add to Home screen”</b><small class="muted block">Then tap Install to add DeetWiz to your apps</small></div></div>
-          <div class="mock-frame mock-confirm">
-            <div class="mock-app-preview">
-              <img src="logo.jpg" alt="" class="mock-app-icon" />
-              <div class="grow"><b class="block">DeetWiz</b><small class="muted">Opens like a native app</small></div>
-              <span class="mock-add-pill">Install</span>
-            </div>
-          </div>
-        </div>
+        ${deferredInstall ? '<button type="button" class="btn btn-primary btn-lg btn-block" id="nativeInstallBtn">Install DeetWiz</button>' : ''}
+        <div class="install-step"><div class="step-meta"><span class="step-num">1</span><b>Tap Menu (⋮)</b></div></div>
+        <div class="install-step"><div class="step-meta"><span class="step-num">2</span><b>Tap Install App</b></div></div>
       </div>`;
     const paneFor = p => p === 'safari' ? iosSafariSteps() : p === 'chrome' ? iosChromeSteps() : androidSteps();
     const renderBody = () => `
       <div class="install-head">
         <img src="logo.jpg" alt="DeetWiz" class="install-logo" />
-        <div class="grow"><h2>Install DeetWiz as an App</h2><p class="muted small">Add to your Home Screen right now for full-screen Liquid Glass mode & phone alerts.</p></div>
+        <div class="grow"><h2>Install DeetWiz</h2><p class="muted small">Full-screen app + alerts.</p></div>
       </div>
       <div class="segmented full sm" style="margin:12px 0">
-        <button type="button" data-plat="safari" class="${plat === 'safari' ? 'active' : ''}">iOS Safari</button>
-        <button type="button" data-plat="chrome" class="${plat === 'chrome' ? 'active' : ''}">iOS Chrome</button>
+        <button type="button" data-plat="safari" class="${plat === 'safari' ? 'active' : ''}">Safari</button>
+        <button type="button" data-plat="chrome" class="${plat === 'chrome' ? 'active' : ''}">Chrome</button>
         <button type="button" data-plat="android" class="${plat === 'android' ? 'active' : ''}">Android</button>
       </div>
       <div id="instPane">${paneFor(plat)}</div>
       <div class="install-actions">
         ${waitSec ? '<div class="inst-lock-bar"><i id="instProg"></i></div>' : ''}
-        <button type="button" class="btn btn-primary btn-lg btn-block" id="instOk" ${waitSec ? 'disabled' : ''}>${waitSec ? `Please read the steps (${waitSec}s)` : 'Got it'}</button>
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="instOk" ${waitSec ? 'disabled' : ''}>${waitSec ? `Wait ${waitSec}s` : 'Done'}</button>
         ${!manual ? `<button type="button" class="btn btn-text btn-block" id="instNever" ${waitSec ? 'hidden' : ''}>Don’t show again</button>` : ''}
       </div>`;
 
