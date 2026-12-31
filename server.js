@@ -24,13 +24,24 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-const APP_VERSION = 'v12.8';
+const APP_VERSION = 'v12.9';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
+function parseCanonicalUrl(raw) {
+  const s = cleanEnv(raw).replace(/\/+$/, '');
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/i.test(u.hostname))) return '';
+    return u.origin;
+  } catch { return ''; }
+}
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const DATA_DIR = path.join(cleanEnv(process.env.DATA_DIR) || path.join(__dirname, 'data'), 'accounts');
 const HAC = (cleanEnv(process.env.HAC_BASE) || 'https://hac.friscoisd.org').replace(/\/$/, '');
 const CANVAS = (cleanEnv(process.env.CANVAS_BASE) || 'https://fisd.instructure.com').replace(/\/$/, '');
+const CANONICAL_URL = parseCanonicalUrl(process.env.CANONICAL_URL);
+const HOST_ENV = process.env.K_SERVICE ? 'cloudrun' : process.env.RENDER ? 'render' : 'local';
 const GEMINI_KEY = cleanEnv(process.env.GEMINI_API_KEY);
 const GEMINI_MODEL = cleanEnv(process.env.GEMINI_MODEL) || 'gemini-3.5-flash-lite';
 const AI_MOCK = cleanEnv(process.env.AI_MOCK) === '1';
@@ -102,6 +113,13 @@ const UPSTASH_ARCHIVE_HASH = 'deetwiz:accounts:archive';
 const UPSTASH_TEL_KEY = 'deetwiz:telemetry';
 const UPSTASH_TEL_BACKUP = 'deetwiz:telemetry:backup';
 const UPSTASH_SNAP_PREFIX = 'deetwiz:snapshot:';
+const UPSTASH_TRANSFER_PREFIX = 'deetwiz:transfer:';
+const TRANSFER_TTL_SEC = 180;
+const transferCodes = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of transferCodes) if (!v || v.exp <= now) transferCodes.delete(k);
+}, 60000).unref();
 let lastSnapshotDay = '';
 const TELEMETRY_FILE = path.join(path.dirname(DATA_DIR), 'telemetry.enc');
 const LIVE_TTL_MS = 90000;
@@ -556,6 +574,52 @@ function safeEqual(a, b) {
   const ha = crypto.createHash('sha256').update(String(a || '')).digest();
   const hb = crypto.createHash('sha256').update(String(b || '')).digest();
   return crypto.timingSafeEqual(ha, hb);
+}
+async function saveTransferCode(code, payload) {
+  const sealed = seal(payload);
+  transferCodes.set(code, { sealed, exp: Date.now() + TRANSFER_TTL_SEC * 1000 });
+  if (STORAGE_MODE === 'upstash') {
+    await upstashCmd(['SET', `${UPSTASH_TRANSFER_PREFIX}${code}`, sealed, 'EX', String(TRANSFER_TTL_SEC)]);
+  } else if (STORAGE_MODE === 'supabase') {
+    await supaReq('deetwiz_accounts', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates' },
+      body: JSON.stringify({ id: `__transfer_${code}`, payload: sealed, updated_at: new Date().toISOString() }),
+    });
+  }
+  return true;
+}
+async function consumeTransferCode(code) {
+  let sealed = null;
+  const local = transferCodes.get(code);
+  transferCodes.delete(code);
+  if (local && local.exp > Date.now()) sealed = local.sealed;
+
+  if (STORAGE_MODE === 'upstash') {
+    try {
+      let remote = null;
+      try {
+        remote = await upstashCmd(['GETDEL', `${UPSTASH_TRANSFER_PREFIX}${code}`]);
+      } catch {
+        remote = await upstashCmd(['GET', `${UPSTASH_TRANSFER_PREFIX}${code}`]);
+        if (remote) await upstashCmd(['DEL', `${UPSTASH_TRANSFER_PREFIX}${code}`]).catch(() => {});
+      }
+      if (remote) sealed = remote;
+    } catch (e) { console.error('Upstash transfer consume failed:', e.message); }
+  } else if (STORAGE_MODE === 'supabase') {
+    try {
+      const tid = `__transfer_${code}`;
+      const rows = await supaReq(`deetwiz_accounts?id=eq.${encodeURIComponent(tid)}&select=payload`);
+      if (Array.isArray(rows) && rows[0]?.payload) {
+        sealed = rows[0].payload;
+        await supaReq(`deetwiz_accounts?id=eq.${encodeURIComponent(tid)}`, { method: 'DELETE' }).catch(() => {});
+      }
+    } catch (e) { console.error('Supabase transfer consume failed:', e.message); }
+  }
+  if (!sealed) return null;
+  const data = unseal(sealed);
+  if (!data || !data.createdAt || (Date.now() - data.createdAt) > (TRANSFER_TTL_SEC + 5) * 1000) return null;
+  return data;
 }
 async function deleteAccount(id) {
   if (!/^[a-f0-9]{16,64}$/i.test(String(id || ''))) return false;
@@ -4279,12 +4343,14 @@ const SEC_HEADERS = {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-  const origin = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+  const fwdProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const fwdHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const origin = `${fwdProto || 'http'}://${fwdHost}`;
   for (const [k, v] of Object.entries(SEC_HEADERS)) res.setHeader(k, v);
   try {
     if (url.pathname.startsWith('/api/')) {
-      if (url.pathname === '/api/health') return json(res, 200, { ok: true, version: APP_VERSION, storage: STORAGE_MODE, verified: storageHealth.verified });
-      if (url.pathname === '/api/config') return json(res, 200, { version: APP_VERSION, ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, contactEmail: CONTACT_EMAIL, repoUrl: 'https://github.com/Yoyosushi/deetwiz', studyEta: currentStudyEtaConfig() });
+      if (url.pathname === '/api/health') return json(res, 200, { ok: true, version: APP_VERSION, storage: STORAGE_MODE, verified: storageHealth.verified, host: HOST_ENV, canonicalUrl: CANONICAL_URL || null });
+      if (url.pathname === '/api/config') return json(res, 200, { version: APP_VERSION, ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, canonicalUrl: CANONICAL_URL || '', contactEmail: CONTACT_EMAIL, repoUrl: 'https://github.com/Yoyosushi/deetwiz', studyEta: currentStudyEtaConfig() });
       // Support GET /api/study/job/status?id=<jobId> (as well as POST below) so PWA background polling & reconnects always work
       if (url.pathname === '/api/study/job/status' && req.method === 'GET') {
         const jid = url.searchParams.get('id') || url.searchParams.get('jobId') || '';
@@ -4330,6 +4396,81 @@ const server = http.createServer(async (req, res) => {
         if (isNew) recordMetricEvent('signup').catch(() => {});
         const token = seal({ id, u, p, t: Date.now() });
         return json(res, 200, { token, accountId: id, isNew, account: nextRec.state || null, data: hac, canvas });
+      }
+
+      // Cross-domain 1-tap session handoff (e.g. Render -> Firebase Hosting) via 180s single-use Upstash code
+      if (url.pathname === '/api/auth/transfer/create') {
+        if (limited(ip, 'transfer-create', 20, 600000)) return json(res, 429, { error: 'Too many transfer requests. Wait a moment.' });
+        const { token, extraTokens, route } = await readBody(req, 32768);
+        const primary = unseal(token);
+        if (!primary || !primary.u) return json(res, 401, { error: 'Sign in first to transfer your account.', relogin: true });
+        const primaryId = primary.id || acctId(primary.u);
+        const seen = new Set([primaryId]);
+        const extras = [];
+        if (Array.isArray(extraTokens)) {
+          for (const et of extraTokens.slice(0, 6)) {
+            if (extras.length >= 4 || typeof et !== 'string') break;
+            const c = unseal(et);
+            if (!c || !c.u) continue;
+            const eid = c.id || acctId(c.u);
+            if (seen.has(eid)) continue;
+            seen.add(eid);
+            extras.push({ token: et, id: eid, u: c.u });
+          }
+        }
+        const rawRoute = String(route || '#/home').trim();
+        const cleanRoute = /^#\/[a-z0-9/_-]{0,60}$/i.test(rawRoute) ? rawRoute : '#/home';
+        const code = crypto.randomBytes(24).toString('base64url');
+        await saveTransferCode(code, {
+          primary: { token, id: primaryId, u: primary.u },
+          extras,
+          route: cleanRoute,
+          createdAt: Date.now(),
+        });
+        const base = CANONICAL_URL || origin;
+        return json(res, 200, {
+          ok: true,
+          code,
+          expiresIn: TRANSFER_TTL_SEC,
+          targetUrl: `${base}/#transfer=${code}`,
+        });
+      }
+
+      if (url.pathname === '/api/auth/transfer/redeem') {
+        if (limited(ip, 'transfer-redeem', 30, 600000)) return json(res, 429, { error: 'Too many transfer attempts. Wait a moment.' });
+        const { code } = await readBody(req, 2048);
+        const cleanCode = String(code || '').trim();
+        if (!/^[A-Za-z0-9_-]{16,80}$/.test(cleanCode)) return json(res, 400, { error: 'Invalid transfer link.' });
+        const payload = await consumeTransferCode(cleanCode);
+        if (!payload || !payload.primary?.token) {
+          return json(res, 410, { error: 'This transfer link expired or was already used. Sign in with HAC — all your data is already here.' });
+        }
+        const c = unseal(payload.primary.token);
+        if (!c || !c.u) return json(res, 401, { error: 'Session could not be verified. Please sign in with HAC.', relogin: true });
+        const primaryId = payload.primary.id || c.id || acctId(c.u);
+        const primaryRec = await loadAccount(primaryId);
+        const extrasOut = [];
+        for (const ex of (payload.extras || []).slice(0, 4)) {
+          if (!ex?.token || !unseal(ex.token)) continue;
+          const exRec = await loadAccount(ex.id);
+          extrasOut.push({
+            token: ex.token,
+            accountId: ex.id,
+            user: ex.u,
+            account: exRec?.state || null,
+            meta: exRec?.meta || null,
+          });
+        }
+        return json(res, 200, {
+          ok: true,
+          token: payload.primary.token,
+          accountId: primaryId,
+          user: payload.primary.u || c.u,
+          account: primaryRec?.state || null,
+          meta: primaryRec?.meta || null,
+          route: payload.route || '#/home',
+          extras: extrasOut,
+        });
       }
 
       // Sync HAC + Canvas using saved token
@@ -4530,7 +4671,7 @@ const server = http.createServer(async (req, res) => {
       // Password-protected Admin User Database API (requires ADMIN_KEY env var)
       if (url.pathname === '/api/admin/login') {
         if (limited(ip, 'admin-login', 10, 600000)) return json(res, 429, { error: 'Too many admin sign-in attempts. Wait a few minutes.' });
-        if (!ADMIN_KEY) return json(res, 503, { error: 'ADMIN_KEY is not configured on this server. Set ADMIN_KEY in Render → Environment (or locally before starting server.js) to unlock the User Database.' });
+        if (!ADMIN_KEY) return json(res, 503, { error: 'ADMIN_KEY is not configured on this server. Set ADMIN_KEY in Cloud Run / Render Environment (or locally before starting server.js) to unlock the User Database.' });
         const { key } = await readBody(req, 2000);
         if (!key || !safeEqual(String(key).trim(), ADMIN_KEY.trim())) return json(res, 401, { error: 'Invalid admin key.' });
         const exp = Date.now() + 14 * 864e5;
@@ -4662,4 +4803,4 @@ if (require.main === module) {
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
-module.exports = { APP_VERSION, server, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, FISD_CAMPUS_PROFILES, getCampusProfile, normalizeCampusKey, parseGradeValue, extractHacGrade, inferGradeFromCourses, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };
+module.exports = { APP_VERSION, parseCanonicalUrl, saveTransferCode, consumeTransferCode, server, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, FISD_CAMPUS_PROFILES, getCampusProfile, normalizeCampusKey, parseGradeValue, extractHacGrade, inferGradeFromCourses, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };

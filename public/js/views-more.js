@@ -463,6 +463,20 @@ Views.account = {
       </div>
     </div>
 
+    ${(() => {
+      const mig = App.migrationTarget?.();
+      if (!mig || Store.isDemo()) return '';
+      return `<div class="card migrate-card">
+        <div class="row-between wrap-row" style="gap:12px">
+          <div class="grow">
+            <h3 style="display:flex;align-items:center;gap:6px">${Ico.wand()} DeetWiz Moved to ${U.esc(mig.host)}</h3>
+            <p class="muted small" style="margin-top:4px">Faster loading &amp; new URL. Switch in 1 tap — you stay signed in with all grades, study packs &amp; hours.</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-a="migrateNow">Switch in 1 Tap</button>
+        </div>
+      </div>`;
+    })()}
+
     ${Store.isDemo() ? `<div class="card">
       <div class="card-head"><div><h3>Try Another Demo Grade</h3><p class="muted small">Preview DeetWiz’s tailored K–12 experience in 1 tap.</p></div></div>
       <div class="demo-chips">
@@ -634,6 +648,7 @@ Views.account = {
     UI.delegate(root, {
       click: {
         sync: () => App.sync(),
+        migrateNow: t => App.startOneTapTransfer?.({ triggerBtn: t }),
         reconnect: () => App.reloginModal(),
         canvasTok: () => this.canvasModal(),
         xelloGuide: () => this.xelloGuideModal(),

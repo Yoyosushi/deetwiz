@@ -14,14 +14,14 @@
   <meta name="apple-mobile-web-app-title" content="DeetWiz" />
   <meta property="og:title" content="DeetWiz — Built for Frisco ISD" />
   <meta property="og:description" content="HAC grades, Canvas, FISD weighted GPA, absence alerts, Xello service hours, and smart study." />
-  <meta property="og:url" content="https://deetwiz.onrender.com/" />
-  <meta property="og:image" content="https://deetwiz.onrender.com/logo.jpg" />
+  <meta property="og:url" content="https://deetwiz.web.app/" />
+  <meta property="og:image" content="https://deetwiz.web.app/logo.jpg" />
   <meta property="og:type" content="website" />
-  <link rel="manifest" href="manifest.webmanifest?v=12.8" />
+  <link rel="manifest" href="manifest.webmanifest?v=12.9" />
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
   <link rel="icon" href="logo.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="css/styles.css?v=12.8" />
+  <link rel="stylesheet" href="css/styles.css?v=12.9" />
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"WebApplication","name":"DeetWiz","applicationCategory":"EducationalApplication","operatingSystem":"Any","description":"HAC grades, Canvas integration, FISD weighted GPA, attendance & absence reporting, community service, and smart studying for Frisco ISD students.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
   </script>
@@ -62,6 +62,12 @@
     </aside>
 
     <main class="main">
+      <div class="migrate-bar" id="migrateBar" hidden>
+        <span class="migrate-spark" aria-hidden="true">✦</span>
+        <span class="grow ellipsis" id="migrateBarText">DeetWiz moved to <b>deetwiz.web.app</b> · Switch in 1 tap</span>
+        <button type="button" class="btn btn-sm btn-primary" id="migrateSwitchBtn">Switch</button>
+        <button type="button" class="icon-btn sm" id="migrateDismissBtn" aria-label="Dismiss new URL notice" title="Later">✕</button>
+      </div>
       <div class="demo-bar" id="demoBar" hidden>
         <span class="demo-dot" aria-hidden="true"></span>
         <span class="grow ellipsis"><b>Demo Mode</b> · Sample Frisco ISD student</span>
@@ -90,11 +96,11 @@
   <div id="toasts" class="toasts"></div>
   <noscript>DeetWiz requires JavaScript.</noscript>
 
-  <script src="js/data.js?v=12.8"></script>
-  <script src="js/core.js?v=12.8"></script>
-  <script src="js/views-grades.js?v=12.8"></script>
-  <script src="js/views-study.js?v=12.8"></script>
-  <script src="js/views-more.js?v=12.8"></script>
-  <script src="js/app.js?v=12.8"></script>
+  <script src="js/data.js?v=12.9"></script>
+  <script src="js/core.js?v=12.9"></script>
+  <script src="js/views-grades.js?v=12.9"></script>
+  <script src="js/views-study.js?v=12.9"></script>
+  <script src="js/views-more.js?v=12.9"></script>
+  <script src="js/app.js?v=12.9"></script>
 </body>
 </html>
