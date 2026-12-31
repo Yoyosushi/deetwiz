@@ -590,17 +590,17 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.10 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.10');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.10');
+t('v12.11 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.11');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.11');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.10.0');
+  assert.equal(pkg.version, '12.11.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.10'"), 'Service worker cache must be bumped to deetwiz-v12.10');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.11'"), 'Service worker cache must be bumped to deetwiz-v12.11');
   // Stick cleanly to Render — no leftover Firebase config files
   for (const fb of ['firebase.json', '.firebaserc', 'FIREBASE_MIGRATION.md', 'deploy-firebase.ps1']) {
     assert.equal(fs.existsSync(path.join(__dirname, '..', fb)), false, `${fb} must not exist on Render-only setup`);
@@ -772,7 +772,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.10'), 'Landing page footer must display v12.10');
+  assert.ok(lp.includes('v12.11'), 'Landing page footer must display v12.11');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
   const winterEdge = appCtx.Theme.edgeHtml(appCtx.getActiveSeason(new Date('2026-12-15T18:00:00Z')));
@@ -818,7 +818,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   const acctHtml = appCtx.Views.account.render();
   assert.ok(acctHtml.includes('fold-card') && acctHtml.includes('More Settings &amp; FISD Tools'), 'Account collapses secondary settings into a clean drawer');
   const homeQuickHtml = appCtx.Views.home.render();
-  assert.ok(homeQuickHtml.includes('quick-grid') && homeQuickHtml.includes('quick-tile') && homeQuickHtml.includes('GPA 4.0'), 'High school Today renders 1-tap Quick Launch Grid without duplicate Forecast label');
+  assert.ok(homeQuickHtml.includes('quick-grid') && homeQuickHtml.includes('quick-tile') && homeQuickHtml.includes('GPA 4.0') && !homeQuickHtml.includes('— cr earned'), 'High school Today renders 1-tap Quick Launch Grid with real earned credits');
   appCtx.Store.exitDemo();
   assert.ok(appCtx.Views.study.Creator.estRange('youtube').includes('22') && appCtx.Views.study.Creator.estRange('text').includes('16'), 'Study Creator shows honest real-world ETA ranges instead of misleadingly short times');
 
@@ -1125,14 +1125,73 @@ t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypo
   assert.ok(tBoost.projectedFinal > tCur.projectedFinal, 'Boost pace mode must project higher 12th S2 GPA than current pace');
   assert.ok(tHigh.projectedFinal >= tCur.projectedFinal - 0.5);
 
-  // GPA overview stays barebones (no chart/rank clutter); new Forecast tab combines progression + standing cleanly!
+  // GPA overview stays barebones; Hypothetical Rank tab combines progression + standing cleanly (and aliases #/gpa/forecast -> rank)!
   const ovHtml = Views.gpa.render(['overview']);
   assert.ok(!ovHtml.includes('id="trajChartBox"') && !ovHtml.includes('id="cohortRankCard"'), 'GPA overview must stay barebones without chart or standing wall');
-  assert.ok(ovHtml.includes('data-t="forecast"') && ovHtml.includes('Forecast'), 'GPA tab bar must expose the new Forecast tab');
-  const fcHtml = Views.gpa.render(['forecast']);
-  assert.ok(fcHtml.includes('id="trajChartBox"') && fcHtml.includes('id="trajInspector"') && fcHtml.includes('data-a="pace"'));
+  assert.ok(ovHtml.includes('data-t="rank"') && ovHtml.includes('Hyp. Rank'), 'GPA tab bar must expose Hyp. Rank tab');
+  const fcHtml = Views.gpa.render(['rank']);
+  assert.ok(fcHtml.includes('Hypothetical Rank') && fcHtml.includes('id="trajChartBox"') && fcHtml.includes('id="trajInspector"') && fcHtml.includes('data-a="pace"'));
   assert.ok(fcHtml.includes('id="cohortRankCard"') && fcHtml.includes('ico-wand') && fcHtml.includes('Steady') && fcHtml.includes('+APs') && fcHtml.includes('95+'));
+  // Backward-compatible #/gpa/forecast route alias still opens Hypothetical Rank cleanly
+  const fcAlias = Views.gpa.render(['forecast']);
+  assert.ok(fcAlias.includes('Hypothetical Rank') && fcAlias.includes('id="trajChartBox"'));
+  // Courses Taken tab exposes 1-tap Add CBE + CBE-friendly UI
+  const cbeTabHtml = Views.gpa.render(['courses']);
+  assert.ok(cbeTabHtml.includes('Courses Taken') && cbeTabHtml.includes('data-a="addCbe"') && cbeTabHtml.includes('Add CBE'));
   Store.exitDemo();
+
+  // Regression: 9th grader with prior/current 9th courses + CBE must NEVER get duplicate 9th S1 / 9th S2 on the chart!
+  const dupTraj = GPA.buildTrajectory(
+    [
+      { id: 'ms1', year: '2025-2026', gradeLevel: 8, name: 'Algebra I Advanced', s1: 95, s2: 96, credits: 0.5, tier: 2 },
+      { id: 'cbe1', year: 'CBE (Credit by Exam)', gradeLevel: 9, name: 'Spanish II', s1: 92, s2: 92, credits: 0.5, earnedCredits: 1.0, cbe: true, passfail: true },
+      { id: 'g9tx', year: '2026-2027', gradeLevel: 9, code: 'ELA11500Y', name: 'English I Advanced', s1: 94, s2: null, credits: 0.5, tier: 2 },
+    ],
+    [
+      { id: 'cur1', code: 'ELA11500Y', name: 'English I Advanced', s1: 94, s2: null, credits: 0.5, tier: 2 },
+      { id: 'cur2', code: 'SCI11200Y', name: 'Biology Advanced', s1: 96, s2: null, credits: 0.5, tier: 2 },
+    ],
+    { gradYear: 2030, grade: 9, profile: { grade: 9, gradYear: 2030 }, includeCurrent: true, currentSem: 's1', paceMode: 'current' }
+  );
+  const labels = dupTraj.points.map(p => p.shortLabel);
+  assert.equal(labels.filter(l => l === '9th S1').length, 1, `9th S1 must appear ONCE, got: ${labels.join(', ')}`);
+  assert.equal(labels.filter(l => l === '9th S2').length, 1, `9th S2 must appear ONCE, got: ${labels.join(', ')}`);
+
+  // CBE credit calculation: CBE course with NO numeric grade earns full 1.0 graduation credit & 0 GPA impact!
+  const cbeCalc = GPA.calc([
+    { name: 'AP Human Geo', s1: 95, s2: 95, tier: 3, credits: 0.5 },
+    { name: 'Spanish II (CBE)', s1: null, s2: null, cbe: true, passfail: true, earnedCredits: 1.0, credits: 0.5 },
+  ], 2030);
+  assert.equal(cbeCalc.weighted, 5.5, 'CBE course must NEVER dilute weighted GPA');
+  assert.equal(cbeCalc.credits, 2.0, 'CBE course with no numeric grade must still award its full 1.0 earned credit');
+
+  // Server-side CRDT mergeAccountStates: stale Desktop push MUST NEVER wipe Mobile service hours or packs!
+  const mobileSaved = {
+    service: [{ id: 'svc-m1', org: 'Frisco Library', activity: 'Tutoring', hours: 5, date: '2026-12-28', xello: false, updatedAt: 2000 }],
+    packs: [{ id: 'pk-m1', folderId: 'f1', title: 'Cell Bio', cards: [{ id: 'c1', front: 'ATP', back: 'Energy' }], updatedAt: 2000 }],
+    transcript: [{ id: 'cbe-m1', source: 'manual', name: 'Spanish I', cbe: true, passfail: true, earnedCredits: 1.0, updatedAt: 2000 }],
+    deletedIds: { packs: {}, folders: {}, service: {}, events: {}, transcript: {} },
+    meta: { updatedAt: 2000 },
+  };
+  const staleDesktopPush = {
+    service: [],
+    packs: [],
+    transcript: [],
+    deletedIds: { packs: {}, folders: {}, service: {}, events: {}, transcript: {} },
+    meta: { updatedAt: 3000 },
+  };
+  const merged = srv.mergeAccountStates(mobileSaved, staleDesktopPush);
+  assert.equal(merged.service.length, 1, 'Stale desktop save must NEVER erase mobile service hours!');
+  assert.equal(merged.service[0].hours, 5);
+  assert.equal(merged.packs.length, 1, 'Stale desktop save must NEVER erase mobile study packs!');
+  assert.equal(merged.transcript.length, 1, 'Stale desktop save must NEVER erase mobile CBE courses!');
+  // Explicit deletion tombstone MUST remove deleted service item across devices
+  const afterDelete = srv.mergeAccountStates(merged, {
+    ...staleDesktopPush,
+    deletedIds: { packs: {}, folders: {}, service: { 'svc-m1': 4000 }, events: {}, transcript: {} },
+    meta: { updatedAt: 4000 },
+  });
+  assert.equal(afterDelete.service.length, 0, 'Explicit service deletion tombstone must remove entry across devices');
 
   // Server cohort rank math adapts monotonically to GPA, FISD campus size, grade-level curve & peer pool
   assert.equal(srv.normalizeCampusKey('Emerson High School'), 'emerson');

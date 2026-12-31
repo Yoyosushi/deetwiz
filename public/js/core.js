@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.10';
+window.DEETWIZ_VERSION = 'v12.11';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -377,7 +377,7 @@ window.Store = (() => {
     }
     return c;
   }
-  let localT, cloudT, cloudDirty = false, cloudInFlight = false, demoMode = false, demoLevel = 'high';
+  let localT, cloudT, cloudDirty = false, cloudInFlight = false, demoMode = false, demoLevel = 'high', lastPullAt = 0;
   function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); cloudDirty = false; }
   function isDemo() { return demoMode; }
   function getDemoLevel() { return demoLevel; }
@@ -414,7 +414,22 @@ window.Store = (() => {
     const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 12000);
     try {
       const r = await fetch('/api/account/save', { method: 'POST', signal: useKA ? undefined : ctrl.signal, keepalive: useKA, headers: { 'Content-Type': 'application/json' }, body });
-      if (r.ok && state?.auth?.accountId === snapId) { const d = await r.json(); state.auth.cloudSavedAt = d.savedAt; saveLocal(); return true; }
+      if (r.status === 401 && state?.auth?.accountId === snapId) {
+        state.auth.cloudNeedsRelogin = true;
+        saveLocal();
+        return false;
+      }
+      if (r.ok && state?.auth?.accountId === snapId) {
+        const d = await r.json();
+        state.auth.cloudSavedAt = d.savedAt;
+        state.auth.cloudNeedsRelogin = false;
+        if (d.account && typeof d.account === 'object') {
+          const merged = mergeFromCloud(d.account);
+          if (merged && !keepalive) window.App?.refresh?.();
+        }
+        saveLocal();
+        return true;
+      }
     } catch { cloudDirty = true; }
     finally { clearTimeout(to); if (!keepalive) cloudInFlight = false; }
     return false;
@@ -716,14 +731,22 @@ window.Store = (() => {
     mergeFromCloud(cloudState);
   }
   let pulling = false;
-  async function pullCloud() {
+  async function pullCloud({ force = false } = {}) {
     if (demoMode || pulling || !state?.auth?.token || !state?.profile?.onboarded || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
+    if (!force && Date.now() - lastPullAt < 18000) return false;
     const snapId = state.auth.accountId, snapTok = state.auth.token;
     pulling = true;
     const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 12000);
     try {
       const r = await fetch('/api/account/pull', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: snapTok }) });
+      if (r.status === 401 && state?.auth?.accountId === snapId) {
+        state.auth.cloudNeedsRelogin = true;
+        saveLocal();
+        return false;
+      }
       if (!r.ok || state?.auth?.accountId !== snapId) return false;
+      lastPullAt = Date.now();
+      state.auth.cloudNeedsRelogin = false;
       const d = await r.json();
       if (!d.exists || !d.account) {
         // Server has no copy yet (e.g. fresh container restart) — immediately re-sync local account up to cloud!
@@ -735,8 +758,11 @@ window.Store = (() => {
       const cloudPackCount = (d.account.packs || []).length, cloudSvcCount = (d.account.service || []).length;
       const cloudEvCount = (d.account.events || []).length, cloudDisCount = Object.keys(d.account.dismissedNotifs || {}).length;
       const cloudRepCount = Object.keys(d.account.reportedAbsences || {}).length, cloudFldCount = (d.account.folders || []).length;
+      const cloudManualTx = (d.account.transcript || []).filter(t => t?.source === 'manual').length;
+      const localManualTx = (state.transcript || []).filter(t => t?.source === 'manual').length;
       if ((state.packs?.length || 0) > cloudPackCount || (state.service?.length || 0) > cloudSvcCount
-        || (state.events?.length || 0) > cloudEvCount || Object.keys(state.dismissedNotifs || {}).length > cloudDisCount
+        || (state.events?.length || 0) > cloudEvCount || localManualTx > cloudManualTx
+        || Object.keys(state.dismissedNotifs || {}).length > cloudDisCount
         || Object.keys(state.reportedAbsences || {}).length > cloudRepCount || (state.folders?.length || 0) > cloudFldCount
         || (state.meta?.updatedAt || 0) > (d.account.meta?.updatedAt || 0)) {
         pushCloud();
@@ -744,6 +770,12 @@ window.Store = (() => {
       return changed;
     } catch { return false; }
     finally { clearTimeout(to); pulling = false; }
+  }
+  async function syncCloudNow() {
+    if (demoMode || !state?.auth?.token) return { ok: false, changed: false };
+    const changed = await pullCloud({ force: true });
+    const ok = await pushCloud();
+    return { ok, changed };
   }
   function startFreshForAccount(accountId, user, token) {
     demoMode = false;
@@ -1133,7 +1165,7 @@ window.Store = (() => {
   }
   function exportJSON() { return JSON.stringify(cloudPayload(), null, 2); }
   function importJSON(txt) { if (demoMode) return; const keepAuth = state.auth; state = syncMirrors(deepMerge(defaults(), JSON.parse(txt))); state.auth = keepAuth; saveNow(); }
-  return { load, save, saveLocal, saveNow, cloudPayload, pushCloud, flushCloudOnHide, pullCloud, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, enterDemo, exitDemo, isDemo, getDemoLevel, exportJSON, importJSON, get s() { return state; }, defaults };
+  return { load, save, saveLocal, saveNow, cloudPayload, pushCloud, flushCloudOnHide, pullCloud, syncCloudNow, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, enterDemo, exitDemo, isDemo, getDemoLevel, exportJSON, importJSON, get s() { return state; }, defaults };
 })();
 
 /* --------------------------- FISD GPA engine --------------------------- */
@@ -1171,10 +1203,20 @@ window.GPA = (() => {
   function calc(courses, gradYear) {
     const es = entries(courses, gradYear);
     let wSum = 0, wN = 0, uSum = 0, uN = 0, credits = 0;
+    const countedNonNum = new Set();
     for (const e of es) {
       if (e.inWeighted) { wSum += e.wp * e.mult; wN += e.mult; }
       if (e.inUnweighted) { uSum += e.up * e.mult; uN += e.mult; }
       if (e.grade >= 70) credits += e.mult * 0.5;
+      countedNonNum.add(e.course);
+    }
+    // CBE & Pass/Fail courses with no numeric semester grade still earn full graduation credits (0 GPA impact)
+    for (const c of courses || []) {
+      if (!c || c.isWaiver || Number(c.credits) === 0 || countedNonNum.has(c)) continue;
+      if (c.cbe || c.passfail) {
+        const cr = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : ((Number(c.credits) || 0.5) * (c.fullYear === false ? 1 : 2));
+        if (cr > 0) credits += cr;
+      }
     }
     return { weighted: wN ? wSum / wN : null, unweighted: uN ? uSum / uN : null, semesters: wN, credits, wSum, wN, entries: es };
   }
@@ -1284,10 +1326,24 @@ window.GPA = (() => {
     };
 
     const semBuckets = new Map();
+    const normCourseKey = c => {
+      const code = String(c.code || '').replace(/\s*-\s*\d+$/, '').trim().toUpperCase();
+      return code || U.normalize(U.cleanClassName(c.name || ''));
+    };
     const pushBucket = (key, meta, course, semKey) => {
+      if (!course || course.passfail || course.cbe || course.isWaiver || Number(course.credits) === 0) return;
       if (course[semKey] == null || course[semKey] === '' || isNaN(Number(course[semKey]))) return;
-      if (!semBuckets.has(key)) semBuckets.set(key, { ...meta, entries: [] });
+      if (!semBuckets.has(key)) semBuckets.set(key, { ...meta, entries: [], seenKeys: new Set() });
       const b = semBuckets.get(key);
+      // Merge metadata when current-year courses land into the same canonical semester bucket (prevents duplicate 9th S1 / 9th S2!)
+      if (meta.isCurrent) {
+        b.isCurrent = true;
+        b.label = meta.label;
+        b.shortLabel = meta.shortLabel;
+      }
+      const cKey = normCourseKey(course);
+      if (cKey && b.seenKeys.has(cKey)) return;
+      if (cKey) b.seenKeys.add(cKey);
       const tier = effectiveTier(course, gradYear);
       const mult = Math.max(1, Math.round((Number(course.credits) || 0.5) / 0.5));
       const grade = Number(course[semKey]);
@@ -1305,27 +1361,24 @@ window.GPA = (() => {
 
     for (const c of done) {
       const gl = inferGradeFromYear(c);
-      const sy = parseStartYear(c.year);
-      const baseOrd = gl * 10 + (sy < 9999 ? (sy % 100) * 0.01 : 0);
       if (gl <= 8) {
-        pushBucket(`g8-ms`, { order: 80, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's1');
-        pushBucket(`g8-ms`, { order: 80, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's2');
+        pushBucket(`g8-ms`, { order: 800, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's1');
+        pushBucket(`g8-ms`, { order: 800, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's2');
       } else {
-        pushBucket(`g${gl}-s1`, { order: baseOrd * 10 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1`, shortLabel: `${gl}th S1`, isCurrent: false }, c, 's1');
-        pushBucket(`g${gl}-s2`, { order: baseOrd * 10 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2`, shortLabel: `${gl}th S2`, isCurrent: false }, c, 's2');
+        pushBucket(`g${gl}-s1`, { order: gl * 100 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1`, shortLabel: `${gl}th S1`, isCurrent: false }, c, 's1');
+        pushBucket(`g${gl}-s2`, { order: gl * 100 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2`, shortLabel: `${gl}th S2`, isCurrent: false }, c, 's2');
       }
     }
 
-    // 2. Append current school year's active semesters when included
+    // 2. Merge current school year's active semesters into their canonical grade/semester bucket (zero duplicates!)
     const curList = includeCurrent ? (currentCourses || []).filter(c => c && !c.isWaiver && Number(c.credits) !== 0) : [];
     for (const c of curList) {
       const gl = detectedGrade;
-      const ordBase = gl * 100 + 50;
       if (c.s1 != null && !isNaN(Number(c.s1))) {
-        pushBucket(`cur-s1`, { order: ordBase + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: currentSem === 's1' ? (opts.simulated ? 'What-If' : `${gl}th S1`) : `${gl}th S1`, isCurrent: currentSem === 's1' }, c, 's1');
+        pushBucket(`g${gl}-s1`, { order: gl * 100 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: opts.simulated && currentSem === 's1' ? 'What-If' : `${gl}th S1`, isCurrent: currentSem === 's1' }, c, 's1');
       }
       if (c.s2 != null && !isNaN(Number(c.s2))) {
-        pushBucket(`cur-s2`, { order: ordBase + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: opts.simulated ? 'What-If' : `${gl}th S2`, isCurrent: true }, c, 's2');
+        pushBucket(`g${gl}-s2`, { order: gl * 100 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: opts.simulated ? 'What-If' : `${gl}th S2`, isCurrent: true }, c, 's2');
       }
     }
 

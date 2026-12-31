@@ -619,7 +619,7 @@ Views.home = {
           <p class="hero-summary">${U.esc(heroSummary)}</p>
           <div class="hero-actions">
             ${due || fresh ? `<a class="btn btn-primary" href="#/study/smart/all">${Ico.wand()} ${due ? `Study ${due} Card${due > 1 ? 's' : ''}` : 'Start Studying'}</a>` : `<a class="btn btn-primary" href="#/study">${Ico.wand()} New Study Pack</a>`}
-            ${level === 'high' ? `<a class="btn btn-secondary" href="#/gpa/forecast">${Ico.wizard()} Forecast</a>` : `<a class="btn btn-secondary" href="#/service">${U.esc(serviceCta)}</a>`}
+            ${level === 'high' ? `<a class="btn btn-secondary" href="#/gpa/rank">${Ico.wizard()} Hypothetical Rank</a>` : `<a class="btn btn-secondary" href="#/service">${U.esc(serviceCta)}</a>`}
           </div>
         </div>
         <div class="hero-rings">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 128)}</div>
@@ -653,7 +653,7 @@ Views.home = {
         }
         return `<div class="metrics-4 apple-metrics quick-grid">
           <a class="metric card quick-tile" href="#/grades"><div class="m-top"><span class="m-label">Grades</span></div><b class="m-val big-num-sm">${overallAvg != null ? U.fix(overallAvg, 1) : '—'}</b><span class="m-sub">${gradedCount ? `${greatCount}/${gradedCount} A’s` : 'Gradebook'}</span></a>
-          <a class="metric card quick-tile" href="#/gpa"><div class="m-top"><span class="m-label">${Ico.wand()} GPA 4.0</span></div><b class="m-val big-num-sm">${U.fix(gpa.unweighted, 2)}</b><span class="m-sub">${U.fix(creds.earned, 1)} cr earned</span></a>
+          <a class="metric card quick-tile" href="#/gpa"><div class="m-top"><span class="m-label">${Ico.wand()} GPA 4.0</span></div><b class="m-val big-num-sm">${U.fix(gpa.unweighted, 2)}</b><span class="m-sub">${U.fix(creds.total.earned, 1)} cr earned</span></a>
           <a class="metric card quick-tile" href="#/calendar"><div class="m-top"><span class="m-label">This Week</span></div><b class="m-val big-num-sm">${upcoming.length}</b><span class="m-sub">${dueSoonCount ? `${dueSoonCount} soon` : 'All clear'}</span></a>
           <a class="metric card quick-tile" href="#/service"><div class="m-top"><span class="m-label">Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>h</small></b><span class="m-sub">${hrs >= 100 ? 'Cord earned!' : `${U.fix(Math.max(0, 100 - hrs), 0)}h left`}</span></a>
         </div>`;
@@ -1263,8 +1263,9 @@ Views.gpa = {
   },
 
   renderHigh(s, params) {
-    const routeTab = params?.[0];
-    this.tab = ['overview', 'forecast', 'courses', 'credits'].includes(routeTab) ? routeTab : 'overview';
+    const rawTab = params?.[0];
+    const routeTab = rawTab === 'forecast' ? 'rank' : rawTab;
+    this.tab = ['overview', 'rank', 'courses', 'credits'].includes(routeTab) ? routeTab : 'overview';
 
     const yr = s.profile.gradYear;
     const hasSim = App.hasAnyWhatIf();
@@ -1294,7 +1295,7 @@ Views.gpa = {
     const rankEst = this.rankCache[rankKey] || null;
     this._lastTraj = traj;
     this._lastRankEst = rankEst;
-    this._lastRankReq = (this.tab === 'forecast' && gpa.weighted != null) ? {
+    this._lastRankReq = (this.tab === 'rank' && gpa.weighted != null) ? {
       key: rankKey,
       gpa: gpa.weighted,
       projectedGpa: traj.projectedFinal,
@@ -1305,21 +1306,43 @@ Views.gpa = {
       transcript: doneAll.map(t => ({ year: t.year || '', gradeLevel: t.gradeLevel ?? null })),
     } : null;
 
+    const cbeCourses = doneAll.filter(t => t.cbe);
+    const cbeCreds = U.sum(cbeCourses.map(c => Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : ((Number(c.credits) || 0.5) * (c.fullYear === false ? 1 : 2))));
     const byGroup = {};
-    for (const t of doneAll) { const k = t.year || (t.gradeLevel === 8 ? 'Middle School (HS Credit)' : t.gradeLevel ? `${t.gradeLevel}th Grade` : 'Added Courses'); (byGroup[k] ||= []).push(t); }
+    for (const t of doneAll) {
+      const k = t.cbe
+        ? 'CBE (Credit by Exam)'
+        : (t.year || (t.gradeLevel === 8 ? 'Middle School (HS Credit)' : t.gradeLevel ? `${t.gradeLevel}th Grade` : 'Added Courses'));
+      (byGroup[k] ||= []).push(t);
+    }
     const txRow = c => {
-      const tier = GPA.effectiveTier(c, yr), isManual = c.source === 'manual';
-      const excluded = !!(c.passfail || c.cbe || c.isWaiver || Number(c.credits) === 0);
+      const tier = GPA.effectiveTier(c, yr), isManual = c.source === 'manual', isCbe = !!c.cbe;
+      const excluded = !!(c.passfail || isCbe || c.isWaiver || Number(c.credits) === 0);
       const optOk = isOptOutAllowed(c, c.gradeLevel);
       const ptLabel = g => g == null ? '' : excluded ? 'Excl.' : (GPA.weightedPoints(g, tier) ?? '');
+      const crAmt = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : ((Number(c.credits) || 0.5) * (c.fullYear === false ? 1 : (c.s1 != null && c.s2 != null ? 2 : (isCbe ? 2 : 1))));
+      if (isCbe) {
+        const s1Disp = c.s1 != null ? `${c.s1}` : 'CBE';
+        const s2Disp = c.fullYear === false ? '—' : (c.s2 != null ? `${c.s2}` : 'CBE');
+        return `<tr>
+        <td><b>${U.esc(c.name)}</b> <span class="tag tag-cbe">CBE · ${U.fix(crAmt, 1)} cr</span>${c.gradeLevel ? ` <small class="muted">${c.gradeLevel === 8 ? 'MS' : `${c.gradeLevel}th`}</small>` : ''}</td>
+        <td class="center good">${s1Disp}<small class="pts">No GPA</small></td>
+        <td class="center ${s2Disp === '—' ? 'muted' : 'good'}">${s2Disp}<small class="pts">${s2Disp === '—' ? '' : 'No GPA'}</small></td>
+        <td colspan="3"><span class="muted tiny">Credit earned · Excluded from GPA</span></td>
+        <td class="nowrap">${isManual
+          ? `<button class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit ${U.esc(c.name)}">✎</button><button class="icon-btn sm" data-a="del" data-id="${c.id}" aria-label="Delete ${U.esc(c.name)}">${Ico.trash()}</button>`
+          : `<button class="btn btn-sm btn-secondary" data-a="toggleCbe" data-id="${c.id}" title="Switch back to graded course">Unmark CBE</button>`}</td></tr>`;
+      }
       return `<tr>
       <td><b>${U.esc(c.name)}</b>${isManual ? ' <span class="tag tag-blue">Added</span>' : ''}${excluded ? ' <span class="tag">Excluded</span>' : ''}${c.credits >= 1 ? ' <span class="tag">×2</span>' : ''}</td>
       <td class="center ${U.gradeClass(c.s1)}">${c.s1 ?? (c.passfail ? 'P' : '—')}<small class="pts">${ptLabel(c.s1)}</small></td>
-      <td class="center ${U.gradeClass(c.s2)}">${c.s2 ?? '—'}<small class="pts">${ptLabel(c.s2)}</small></td>
+      <td class="center ${U.gradeClass(c.s2)}">${c.s2 ?? (c.passfail && c.fullYear !== false ? 'P' : '—')}<small class="pts">${ptLabel(c.s2)}</small></td>
       <td><select class="mini-sel" data-a="t" data-k="tier" data-id="${c.id}" aria-label="Tier for ${U.esc(c.name)}" ${excluded ? 'disabled' : ''}>${[1, 2, 3].map(t => `<option value="${t}" ${c.tier == t ? 'selected' : ''}>Tier ${FISD.TIERS[t].short}</option>`).join('')}</select></td>
       <td class="center"><input type="checkbox" data-a="tb" data-k="dual" data-id="${c.id}" ${c.dual ? 'checked' : ''} ${excluded ? 'disabled' : ''} aria-label="Dual credit for ${U.esc(c.name)}"/></td>
       <td class="center"><input type="checkbox" data-a="tb" data-k="optOut" data-id="${c.id}" ${c.optOut ? 'checked' : ''} ${optOk || c.optOut ? '' : 'disabled'} title="${optOk ? 'Exclude from weighted GPA only' : 'Requires 11th–12th grade in eligible Fine Arts/Athletics'}" aria-label="Opt-out for ${U.esc(c.name)}"/></td>
-      <td class="nowrap">${isManual ? `<button class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit ${U.esc(c.name)}">✎</button><button class="icon-btn sm" data-a="del" data-id="${c.id}" aria-label="Delete ${U.esc(c.name)}">${Ico.trash()}</button>` : ''}</td></tr>`;
+      <td class="nowrap">${isManual
+        ? `<button class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit ${U.esc(c.name)}">✎</button><button class="icon-btn sm" data-a="del" data-id="${c.id}" aria-label="Delete ${U.esc(c.name)}">${Ico.trash()}</button>`
+        : `<button class="btn btn-sm btn-secondary" data-a="toggleCbe" data-id="${c.id}" title="Mark as Credit by Exam (CBE) — earns credit with 0 GPA impact">CBE</button>`}</td></tr>`;
     };
 
     const creds = App.creditSummary();
@@ -1354,6 +1377,7 @@ Views.gpa = {
         <label class="switch"><input type="checkbox" data-a="incl" ${s.settings.includeCurrent ? 'checked' : ''}/><span></span> Include current year</label>
         <div class="btn-row">
           <button class="btn btn-sm btn-secondary" data-a="ref">Scale</button>
+          <button class="btn btn-sm btn-secondary" data-a="addCbe">${Ico.wand()} CBE</button>
           <button class="btn btn-sm btn-primary" data-a="addCourse">${Ico.plus()} Course</button>
         </div>
       </div>
@@ -1361,12 +1385,12 @@ Views.gpa = {
 
     <div class="segmented full" role="tablist">
       <button role="tab" aria-selected="${this.tab === 'overview'}" data-a="gtab" data-t="overview" class="${this.tab === 'overview' ? 'active' : ''}">Semesters</button>
-      <button role="tab" aria-selected="${this.tab === 'forecast'}" data-a="gtab" data-t="forecast" class="${this.tab === 'forecast' ? 'active' : ''}">Forecast</button>
+      <button role="tab" aria-selected="${this.tab === 'rank'}" data-a="gtab" data-t="rank" class="${this.tab === 'rank' ? 'active' : ''}">Hyp. Rank</button>
       <button role="tab" aria-selected="${this.tab === 'courses'}" data-a="gtab" data-t="courses" class="${this.tab === 'courses' ? 'active' : ''}">Courses</button>
       <button role="tab" aria-selected="${this.tab === 'credits'}" data-a="gtab" data-t="credits" class="${this.tab === 'credits' ? 'active' : ''}">Credits</button>
     </div>
 
-    ${this.tab === 'forecast' ? this.renderForecastTab(traj, selPt, rankEst, s, detectedGrade, gpa.weighted, showingSim) : ''}
+    ${this.tab === 'rank' ? this.renderForecastTab(traj, selPt, rankEst, s, detectedGrade, gpa.weighted, showingSim) : ''}
 
     ${this.tab === 'overview' ? `
     ${curCourses.length ? `<div class="card">
@@ -1392,10 +1416,26 @@ Views.gpa = {
 
     ${this.tab === 'courses' ? `
     <div class="card">
-      <div class="card-head"><h3>Transcript (${doneAll.length})</h3><button class="btn btn-primary btn-sm" data-a="addCourse">${Ico.plus()} Add</button></div>
-      ${Object.keys(byGroup).length ? Object.entries(byGroup).sort().map(([y, cs]) => { const g = GPA.calc(cs, yr); return `<div class="year-sec"><div class="year-hdr"><h4>${U.esc(y)}</h4><span class="muted small">${U.fix(g.weighted, 3)} W · ${U.fix(g.unweighted, 3)} UW</span></div>
-        <div class="table-wrap"><table class="table"><thead><tr><th>Course</th><th class="center">S1</th><th class="center">S2</th><th>Tier</th><th class="center">DC</th><th class="center">Opt-Out</th><th></th></tr></thead><tbody>${cs.map(txRow).join('')}</tbody></table></div></div>`; }).join('')
-      : `<div class="empty"><p class="muted">No past transcript courses yet.</p></div>`}
+      <div class="card-head">
+        <h3>Courses Taken (${doneAll.length})</h3>
+        <div class="btn-row">
+          <button class="btn btn-secondary btn-sm" data-a="addCbe">${Ico.wand()} Add CBE</button>
+          <button class="btn btn-primary btn-sm" data-a="addCourse">${Ico.plus()} Course</button>
+        </div>
+      </div>
+      <div class="cbe-banner">
+        ${cbeCourses.length
+          ? `<span class="tag tag-cbe">✓ ${cbeCourses.length} CBE</span><span class="small muted grow"><b>+${U.fix(cbeCreds, 1)} graduation credit${cbeCreds === 1 ? '' : 's'}</b> earned · Excluded from FISD GPA.</span>`
+          : `<span class="tag tag-cbe">CBE Ready</span><span class="small muted grow">Took a Frisco ISD Credit by Exam (Spanish, Algebra I, Health, etc.)? Tap <b>Add CBE</b> — counts for graduation credit with 0 GPA impact.</span>`}
+      </div>
+      ${Object.keys(byGroup).length ? Object.entries(byGroup).sort((a, b) => (a[0].startsWith('CBE') ? -1 : b[0].startsWith('CBE') ? 1 : a[0].localeCompare(b[0]))).map(([y, cs]) => {
+        const g = GPA.calc(cs, yr);
+        const isCbeGrp = y.startsWith('CBE');
+        const grpCreds = U.sum(cs.map(c => Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : ((Number(c.credits) || 0.5) * (c.fullYear === false ? 1 : 2))));
+        return `<div class="year-sec"><div class="year-hdr"><h4>${U.esc(y)}</h4><span class="muted small">${isCbeGrp ? `+${U.fix(grpCreds, 1)} cr · No GPA impact` : `${U.fix(g.weighted, 3)} W · ${U.fix(g.unweighted, 3)} UW`}</span></div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Course</th><th class="center">S1</th><th class="center">S2</th><th>Tier</th><th class="center">DC</th><th class="center">Opt-Out</th><th></th></tr></thead><tbody>${cs.map(txRow).join('')}</tbody></table></div></div>`;
+      }).join('')
+      : `<div class="empty"><p class="muted">No past courses yet — add a CBE credit or prior course above.</p></div>`}
     </div>` : ''}
 
     ${this.tab === 'credits' ? `
@@ -1513,7 +1553,7 @@ Views.gpa = {
     return `<div class="card forecast-card hero-living hero-flare" id="cohortRankCard">${UI.heroStars()}
       <div class="card-head fc-head">
         <div class="row gap wrap-row" style="align-items:center">
-          <h3>${Ico.wand()} Forecast${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</h3>
+          <h3>${Ico.wand()} Hypothetical Rank${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</h3>
           <span class="muted small">${U.esc(shortSchool)}</span>
           ${gradeSel}
         </div>
@@ -1528,16 +1568,16 @@ Views.gpa = {
         </div>
         <div class="fc-div" aria-hidden="true"></div>
         <div class="fc-stat">
-          <small class="muted">Est. 12th Finish</small>
-          <b class="big-num-sm">${traj.projectedFinal != null ? U.fix(traj.projectedFinal, 2) : U.fix(curGpa, 2)}</b>
-          <span class="tiny muted">${est?.projectedTopPct != null ? `Top ${U.fix(est.projectedTopPct, 1)}% (~#${est.projectedRank})` : (est ? `Top ${U.fix(est.topPct, 1)}%` : '—')}</span>
+          <small class="muted">12th Grade Est.</small>
+          <b class="big-num-sm">${est?.projectedTopPct != null ? `Top ${U.fix(est.projectedTopPct, 1)}%` : (traj.projectedFinal != null ? U.fix(traj.projectedFinal, 2) : U.fix(curGpa, 2))}</b>
+          <span class="tiny muted">${traj.projectedFinal != null ? `${U.fix(traj.projectedFinal, 2)} GPA` : ''}${est?.projectedRank != null ? ` · ~#${est.projectedRank}` : ''}</span>
         </div>
       </div>
 
       <div id="trajInspector">${this.renderInspectorInner(selCoord, traj, est)}</div>
 
       <div class="traj-svg-box" id="trajChartBox">
-        <svg viewBox="0 0 ${W} ${H}" class="traj-svg" role="img" aria-label="Interactive GPA and standing forecast">
+        <svg viewBox="0 0 ${W} ${H}" class="traj-svg" role="img" aria-label="Interactive Hypothetical Rank and GPA chart">
           <defs>
             <linearGradient id="gpaActFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/>
@@ -1565,12 +1605,12 @@ Views.gpa = {
 
       ${projCoords.length ? `<div class="fc-pace">
         <span class="tiny muted">Pace</span>
-        <div class="traj-modes" role="group" aria-label="Forecast pace">
+        <div class="traj-modes" role="group" aria-label="Hypothetical Rank pace">
           ${modes.map(([k, lbl]) => `<button type="button" class="demo-chip ${this.paceMode === k ? 'active' : ''}" data-a="pace" data-mode="${k}">${lbl}</button>`).join('')}
         </div>
       </div>` : ''}
 
-      <p class="tiny muted fc-note">Tap any dot to inspect · Estimate uses ${U.esc(shortSchool)} FISD curves &amp; peers. Official rank via Frisco ISD.</p>
+      <p class="tiny muted fc-note">Tap or drag the line · Estimate only — official rank via Frisco ISD.</p>
     </div>`;
   },
 
@@ -1599,7 +1639,7 @@ Views.gpa = {
       if (data?.estimate) {
         this.rankCache[req.key] = data.estimate;
         this._lastRankEst = data.estimate;
-        if (this.tab === 'forecast' && root?.querySelector('#cohortRankCard')?.isConnected) {
+        if (this.tab === 'rank' && root?.querySelector('#cohortRankCard')?.isConnected) {
           App.refresh();
         }
       }
@@ -1701,8 +1741,20 @@ Views.gpa = {
         toggleSimView: () => { SFX.tap(); this.compareActual = !this.compareActual; App.refresh(); },
         clearAllOv: () => { SFX.tap(); this.compareActual = false; App.clearWhatIf(); App.refresh(); },
         ref: () => this.tierChart(),
-        addCourse: () => this.courseModal(),
+        addCourse: () => this.courseModal(null, { presetMode: 'course' }),
+        addCbe: () => this.courseModal(null, { presetMode: 'cbe' }),
         editCourse: t => this.courseModal(s.transcript.find(c => c.id === t.dataset.id)),
+        toggleCbe: t => {
+          const c = s.transcript.find(x => x.id === t.dataset.id);
+          if (!c) return;
+          c.cbe = !c.cbe;
+          c.passfail = c.cbe ? true : (/^(?:P|PASS|S)$/i.test(c.rawS1 || '') || /^(?:P|PASS|S)$/i.test(c.rawS2 || ''));
+          if (c.cbe && !c.earnedCredits) c.earnedCredits = (c.s1 != null && c.s2 != null) ? 1.0 : ((Number(c.credits) || 0.5) * 2);
+          c.updatedAt = Date.now();
+          SFX.good();
+          save();
+          UI.toast(c.cbe ? `${U.esc(c.name)} marked as CBE (credit earned, excluded from GPA).` : `${U.esc(c.name)} restored to graded GPA.`, 'success', 2800);
+        },
         del: t => { Store.markDeleted('transcript', t.dataset.id); s.transcript = s.transcript.filter(c => c.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); },
         mailTeacher: (t, e) => {
           e.preventDefault(); e.stopPropagation();
@@ -1719,51 +1771,86 @@ Views.gpa = {
     });
   },
 
-  courseModal(existing = null) {
+  courseModal(existing = null, { presetMode = null } = {}) {
     const s = Store.s, yr = s.profile.gradYear, isEdit = !!existing;
+    let kind = presetMode || (existing?.cbe ? 'cbe' : existing?.passfail ? 'pf' : 'course');
     let mode = isEdit && !existing.qGrades ? 'semesters' : 'quarters';
     const qg = existing?.qGrades || {};
-    const m = UI.modal(`<h2>${isEdit ? 'Edit Course' : 'Add Course to GPA'}</h2>
-      <p class="muted small">Middle school HS credits, summer school, Frisco Flex, dual credit, or transfer courses.</p>
+    const CBE_PRESETS = [
+      { name: 'Spanish I', subject: 'lote', cr: 1.0 },
+      { name: 'Spanish II', subject: 'lote', cr: 1.0 },
+      { name: 'Spanish III', subject: 'lote', cr: 1.0 },
+      { name: 'Algebra I', subject: 'math', cr: 1.0 },
+      { name: 'Geometry', subject: 'math', cr: 1.0 },
+      { name: 'Health', subject: 'elective', cr: 0.5 },
+      { name: 'World Geography', subject: 'social', cr: 1.0 },
+      { name: 'IPC (Integrated Physics & Chem)', subject: 'science', cr: 1.0 },
+    ];
+    const initEarnedCr = existing?.earnedCredits ?? (existing?.fullYear === false ? 0.5 : 1.0);
+    const m = UI.modal(`<h2>${isEdit ? 'Edit Course' : kind === 'cbe' ? 'Add CBE Credit' : 'Add Course to GPA'}</h2>
+      <p class="muted small">Log prior courses, middle school HS credits, or Frisco ISD CBEs.</p>
+      <div class="segmented sm full" style="margin:8px 0 12px">
+        <button type="button" data-ck="course" class="${kind === 'course' ? 'active' : ''}">Regular Course</button>
+        <button type="button" data-ck="cbe" class="${kind === 'cbe' ? 'active' : ''}">CBE (Exam)</button>
+        <button type="button" data-ck="pf" class="${kind === 'pf' ? 'active' : ''}">Pass / Fail</button>
+      </div>
       <form id="cf">
-        <label>Course Name<input name="name" id="c-name" list="catalog" value="${U.esc(existing?.name || '')}" placeholder="e.g. Algebra I Advanced" required/></label>
+        <div id="ck-cbe-presets" ${kind !== 'cbe' ? 'hidden' : ''}>
+          <small class="muted block" style="margin-bottom:6px">Popular Frisco ISD CBEs (tap to fill):</small>
+          <div class="cbe-chips">${CBE_PRESETS.map((p, i) => `<button type="button" class="demo-chip cbe-chip" data-cbe-i="${i}">${U.esc(p.name)}</button>`).join('')}</div>
+        </div>
+        <label>Course Name<input name="name" id="c-name" list="catalog" value="${U.esc(existing?.name || '')}" placeholder="${kind === 'cbe' ? 'e.g. Spanish II, Algebra I, Health' : 'e.g. Algebra I Advanced'}" required/></label>
         <datalist id="catalog">${FISD.CATALOG.map(x => `<option value="${U.esc(x.name)}">`).join('')}</datalist>
-        <div class="grid2">
-          <label>FISD Tier<select id="c-tier">${[1, 2, 3].map(t => `<option value="${t}" ${(existing?.tier || 1) == t ? 'selected' : ''}>${FISD.TIERS[t].name} (${FISD.TIERS[t].max})</option>`).join('')}</select></label>
-          <label>Grade Level<select id="c-lvl">${[[8, 'Middle School (HS Credit)'], [9, '9th Grade'], [10, '10th Grade'], [11, '11th Grade'], [12, '12th Grade']].map(([v, l]) => `<option value="${v}" ${(existing?.gradeLevel || 9) == v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        </div>
-        <div class="segmented sm full" style="margin:6px 0 12px"><button type="button" data-cm="quarters" class="${mode === 'quarters' ? 'active' : ''}">Q1–Q4 (Auto-Averages)</button><button type="button" data-cm="semesters" class="${mode === 'semesters' ? 'active' : ''}">Sem 1 &amp; Sem 2</button></div>
-        <div id="cm-quarters" ${mode !== 'quarters' ? 'hidden' : ''}>
-          <div class="grid4">
-            <label>Q1<input type="number" id="c-q1" min="0" max="105" value="${qg.q1 ?? ''}" placeholder="—" inputmode="numeric"/></label>
-            <label>Q2<input type="number" id="c-q2" min="0" max="105" value="${qg.q2 ?? ''}" placeholder="—" inputmode="numeric"/></label>
-            <label>Q3<input type="number" id="c-q3" min="0" max="105" value="${qg.q3 ?? ''}" placeholder="—" inputmode="numeric"/></label>
-            <label>Q4<input type="number" id="c-q4" min="0" max="105" value="${qg.q4 ?? ''}" placeholder="—" inputmode="numeric"/></label>
-          </div>
-        </div>
-        <div id="cm-semesters" ${mode !== 'semesters' ? 'hidden' : ''}>
+
+        <div id="ck-cbe-fields" ${kind === 'course' ? 'hidden' : ''}>
           <div class="grid2">
-            <label>Semester 1<input type="number" id="c-s1" min="0" max="105" value="${existing?.s1 ?? ''}" placeholder="94" inputmode="numeric"/></label>
-            <label>Semester 2<input type="number" id="c-s2" min="0" max="105" value="${existing?.s2 ?? ''}" placeholder="96" inputmode="numeric"/></label>
+            <label>Subject Area<select id="c-cbe-sub">${Object.entries(FISD.SUBJECTS).map(([k, v]) => `<option value="${k}" ${(existing?.subject || 'lote') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+            <label>Credits Earned<select id="c-cbe-cr"><option value="1" ${initEarnedCr >= 1 ? 'selected' : ''}>1.0 cr (Full Year)</option><option value="0.5" ${initEarnedCr < 1 ? 'selected' : ''}>0.5 cr (Half Year)</option></select></label>
           </div>
-          <label>Transfer Letter Grade<select id="c-ltr"><option value="">Convert letter grade…</option>${Object.entries(FISD.LETTER_TO_NUM).map(([k, v]) => `<option value="${v}">${k} → ${v}</option>`).join('')}</select></label>
+          <div class="grid2">
+            <label>Grade Taken<select id="c-cbe-lvl">${[[8, 'Middle School (HS Credit)'], [9, '9th Grade'], [10, '10th Grade'], [11, '11th Grade'], [12, '12th Grade']].map(([v, l]) => `<option value="${v}" ${(existing?.gradeLevel || 8) == v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+            <label>Exam Score (optional)<input type="number" id="c-cbe-score" min="70" max="100" value="${existing?.s1 ?? ''}" placeholder="e.g. 92 or leave blank" inputmode="numeric"/></label>
+          </div>
         </div>
+
+        <div id="ck-reg-fields" ${kind !== 'course' ? 'hidden' : ''}>
+          <div class="grid2">
+            <label>FISD Tier<select id="c-tier">${[1, 2, 3].map(t => `<option value="${t}" ${(existing?.tier || 1) == t ? 'selected' : ''}>${FISD.TIERS[t].name} (${FISD.TIERS[t].max})</option>`).join('')}</select></label>
+            <label>Grade Level<select id="c-lvl">${[[8, 'Middle School (HS Credit)'], [9, '9th Grade'], [10, '10th Grade'], [11, '11th Grade'], [12, '12th Grade']].map(([v, l]) => `<option value="${v}" ${(existing?.gradeLevel || 9) == v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          </div>
+          <div class="segmented sm full" style="margin:6px 0 12px"><button type="button" data-cm="quarters" class="${mode === 'quarters' ? 'active' : ''}">Q1–Q4 (Auto-Averages)</button><button type="button" data-cm="semesters" class="${mode === 'semesters' ? 'active' : ''}">Sem 1 &amp; Sem 2</button></div>
+          <div id="cm-quarters" ${mode !== 'quarters' ? 'hidden' : ''}>
+            <div class="grid4">
+              <label>Q1<input type="number" id="c-q1" min="0" max="105" value="${qg.q1 ?? ''}" placeholder="—" inputmode="numeric"/></label>
+              <label>Q2<input type="number" id="c-q2" min="0" max="105" value="${qg.q2 ?? ''}" placeholder="—" inputmode="numeric"/></label>
+              <label>Q3<input type="number" id="c-q3" min="0" max="105" value="${qg.q3 ?? ''}" placeholder="—" inputmode="numeric"/></label>
+              <label>Q4<input type="number" id="c-q4" min="0" max="105" value="${qg.q4 ?? ''}" placeholder="—" inputmode="numeric"/></label>
+            </div>
+          </div>
+          <div id="cm-semesters" ${mode !== 'semesters' ? 'hidden' : ''}>
+            <div class="grid2">
+              <label>Semester 1<input type="number" id="c-s1" min="0" max="105" value="${existing?.s1 ?? ''}" placeholder="94" inputmode="numeric"/></label>
+              <label>Semester 2<input type="number" id="c-s2" min="0" max="105" value="${existing?.s2 ?? ''}" placeholder="96" inputmode="numeric"/></label>
+            </div>
+            <label>Transfer Letter Grade<select id="c-ltr"><option value="">Convert letter grade…</option>${Object.entries(FISD.LETTER_TO_NUM).map(([k, v]) => `<option value="${v}">${k} → ${v}</option>`).join('')}</select></label>
+          </div>
+          <details class="fold-inline" style="margin:10px 0"><summary class="small muted">Additional Options</summary>
+            <div class="grid2" style="margin-top:8px">
+              <label>Subject<select id="c-sub">${Object.entries(FISD.SUBJECTS).map(([k, v]) => `<option value="${k}" ${(existing?.subject || 'elective') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+              <label>Credits<select id="c-cr"><option value="0.5" ${(existing?.credits || 0.5) < 1 ? 'selected' : ''}>1 cr/yr (standard)</option><option value="1" ${(existing?.credits || 0.5) >= 1 ? 'selected' : ''}>2 cr/yr (×2)</option></select></label>
+            </div>
+            <div class="inset-list">
+              <label class="list-row"><span class="grow">Dual Credit${yr >= 2030 ? ' (Tier III)' : ''}</span><span class="switch"><input type="checkbox" id="c-dual" ${existing?.dual ? 'checked' : ''}/><span></span></span></label>
+              <label class="list-row"><div class="grow"><span>GPA Opt-Out</span><small class="muted block" id="c-opt-note">11th–12th grade in eligible Fine Arts/Athletics only (FISD Guide p. 33).</small></div><span class="switch"><input type="checkbox" id="c-opt" ${existing?.optOut ? 'checked' : ''}/><span></span></span></label>
+            </div>
+          </details>
+        </div>
+
         <div class="preview-strip" id="c-prev"></div>
-        <details style="margin:10px 0"><summary class="small muted">Additional Options</summary>
-          <div class="grid2" style="margin-top:8px">
-            <label>Subject<select id="c-sub">${Object.entries(FISD.SUBJECTS).map(([k, v]) => `<option value="${k}" ${(existing?.subject || 'elective') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-            <label>Credits<select id="c-cr"><option value="0.5" ${(existing?.credits || 0.5) < 1 ? 'selected' : ''}>1 cr/yr (standard)</option><option value="1" ${(existing?.credits || 0.5) >= 1 ? 'selected' : ''}>2 cr/yr (×2)</option></select></label>
-          </div>
-          <div class="inset-list">
-            <label class="list-row"><span class="grow">Dual Credit${yr >= 2030 ? ' (Tier III)' : ''}</span><span class="switch"><input type="checkbox" id="c-dual" ${existing?.dual ? 'checked' : ''}/><span></span></span></label>
-            <label class="list-row"><span class="grow">Pass/Fail or CBE (Excluded)</span><span class="switch"><input type="checkbox" id="c-pf" ${existing?.passfail ? 'checked' : ''}/><span></span></span></label>
-            <label class="list-row"><div class="grow"><span>GPA Opt-Out</span><small class="muted block" id="c-opt-note">11th–12th grade in eligible Fine Arts/Athletics only (FISD Guide p. 33).</small></div><span class="switch"><input type="checkbox" id="c-opt" ${existing?.optOut ? 'checked' : ''}/><span></span></span></label>
-          </div>
-        </details>
-        <button class="btn btn-primary btn-lg btn-block">${isEdit ? 'Save Course' : 'Add to GPA'}</button>
+        <button class="btn btn-primary btn-lg btn-block" id="c-submit">${isEdit ? 'Save Changes' : kind === 'cbe' ? 'Add CBE Credit' : 'Add to GPA'}</button>
       </form>`, { wide: true });
 
-    const $ = sel => m.querySelector(sel), valNum = sel => { const v = $(sel).value; return v === '' ? null : Number(v); };
+    const $ = sel => m.querySelector(sel), valNum = sel => { const v = $(sel)?.value; return v === '' || v == null ? null : Number(v); };
     const computeSems = () => mode === 'quarters'
       ? { s1: GPA.avgQuarters(valNum('#c-q1'), valNum('#c-q2')), s2: GPA.avgQuarters(valNum('#c-q3'), valNum('#c-q4')) }
       : { s1: valNum('#c-s1') != null ? Math.round(valNum('#c-s1')) : null, s2: valNum('#c-s2') != null ? Math.round(valNum('#c-s2')) : null };
@@ -1771,7 +1858,7 @@ Views.gpa = {
       const lvl = Number($('#c-lvl').value);
       const guess = FISD.guessCourse($('#c-name').value);
       const sub = $('#c-sub').value;
-      const eligible = lvl >= 11 && !$('#c-pf').checked && (guess.optOutEligible || sub === 'finearts' || sub === 'pe');
+      const eligible = lvl >= 11 && kind === 'course' && (guess.optOutEligible || sub === 'finearts' || sub === 'pe');
       const optEl = $('#c-opt');
       optEl.disabled = !eligible && !optEl.checked;
       if (!eligible && optEl.checked && !existing?.optOut) optEl.checked = false;
@@ -1781,25 +1868,95 @@ Views.gpa = {
     };
     const updatePreview = () => {
       syncOptEligibility();
+      if (kind !== 'course') {
+        const cr = Number($('#c-cbe-cr').value) || 1.0;
+        const subName = FISD.SUBJECTS[$('#c-cbe-sub').value] || 'Elective';
+        const sc = valNum('#c-cbe-score');
+        $('#c-prev').innerHTML = `<div class="prev-row"><span class="good">✓ <b>+${cr.toFixed(1)} ${U.esc(subName)} credit</b></span><span>·</span><span class="muted">${kind === 'cbe' ? 'CBE' : 'Pass/Fail'} excluded from FISD GPA${sc != null ? ` (Exam: ${sc})` : ''}</span></div>`;
+        return;
+      }
       const { s1, s2 } = computeSems();
-      const draft = { tier: Number($('#c-tier').value), dual: $('#c-dual').checked, credits: Number($('#c-cr').value), passfail: $('#c-pf').checked, optOut: $('#c-opt').checked, s1, s2 };
+      const draft = { tier: Number($('#c-tier').value), dual: $('#c-dual').checked, credits: Number($('#c-cr').value), passfail: false, optOut: $('#c-opt').checked, s1, s2 };
       const t = GPA.effectiveTier(draft, yr), p1 = GPA.weightedPoints(s1, t), p2 = GPA.weightedPoints(s2, t);
       if (s1 == null && s2 == null) { $('#c-prev').innerHTML = '<span class="muted small">Enter grades to preview your FISD GPA impact.</span>'; return; }
       const before = App.gpaNow().weighted, base = [...(s.settings.includeCurrent ? App.currentAsCourses({ useWhatIf: App.hasAnyWhatIf() }) : []), ...App.completedCourses().filter(x => x.id !== existing?.id)];
       const after = GPA.calc([...base, draft], yr).weighted, diff = before != null && after != null ? after - before : null;
-      $('#c-prev').innerHTML = `<div class="prev-row">${s1 != null ? `<span>Sem 1: <b>${s1}</b> (${draft.passfail || draft.optOut ? 'excl.' : p1})</span>` : ''}${s2 != null ? `<span>Sem 2: <b>${s2}</b> (${draft.passfail || draft.optOut ? 'excl.' : p2})</span>` : ''}${after != null ? `<span class="prev-gpa">GPA <b>${U.fix(after, 3)}</b>${diff != null ? ` <small class="${diff >= 0 ? 'good' : 'danger'}">(${diff >= 0 ? '+' : ''}${U.fix(diff, 3)})</small>` : ''}</span>` : ''}</div>`;
+      $('#c-prev').innerHTML = `<div class="prev-row">${s1 != null ? `<span>Sem 1: <b>${s1}</b> (${draft.optOut ? 'excl.' : p1})</span>` : ''}${s2 != null ? `<span>Sem 2: <b>${s2}</b> (${draft.optOut ? 'excl.' : p2})</span>` : ''}${after != null ? `<span class="prev-gpa">GPA <b>${U.fix(after, 3)}</b>${diff != null ? ` <small class="${diff >= 0 ? 'good' : 'danger'}">(${diff >= 0 ? '+' : ''}${U.fix(diff, 3)})</small>` : ''}</span>` : ''}</div>`;
     };
+    const syncKindUi = () => {
+      m.querySelectorAll('[data-ck]').forEach(x => x.classList.toggle('active', x.dataset.ck === kind));
+      $('#ck-cbe-presets').hidden = kind !== 'cbe';
+      $('#ck-cbe-fields').hidden = kind === 'course';
+      $('#ck-reg-fields').hidden = kind !== 'course';
+      $('#c-submit').textContent = isEdit ? 'Save Changes' : kind === 'cbe' ? 'Add CBE Credit' : kind === 'pf' ? 'Add Pass/Fail Credit' : 'Add to GPA';
+      $('#c-name').placeholder = kind === 'cbe' ? 'e.g. Spanish II, Algebra I, Health' : 'e.g. Algebra I Advanced';
+      updatePreview();
+    };
+    m.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => { kind = b.dataset.ck; SFX.tap(); syncKindUi(); });
+    m.querySelectorAll('[data-cbe-i]').forEach(b => b.onclick = () => {
+      const p = CBE_PRESETS[Number(b.dataset.cbeI)];
+      if (!p) return;
+      SFX.tap();
+      $('#c-name').value = p.name;
+      $('#c-cbe-sub').value = p.subject;
+      $('#c-cbe-cr').value = String(p.cr);
+      m.querySelectorAll('[data-cbe-i]').forEach(x => x.classList.toggle('active', x === b));
+      updatePreview();
+    });
     m.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { mode = b.dataset.cm; SFX.tap(); m.querySelectorAll('[data-cm]').forEach(x => x.classList.toggle('active', x === b)); $('#cm-quarters').hidden = mode !== 'quarters'; $('#cm-semesters').hidden = mode !== 'semesters'; updatePreview(); });
-    $('#c-name').oninput = () => { if ($('#c-name').value.trim().length >= 3) { const g = FISD.guessCourse($('#c-name').value); $('#c-tier').value = g.tier; $('#c-sub').value = g.subject; $('#c-dual').checked = g.dual; $('#c-cr').value = g.credits || 0.5; } updatePreview(); };
+    $('#c-name').oninput = () => {
+      if ($('#c-name').value.trim().length >= 3) {
+        const g = FISD.guessCourse($('#c-name').value);
+        $('#c-tier').value = g.tier;
+        $('#c-sub').value = g.subject;
+        $('#c-cbe-sub').value = g.subject;
+        $('#c-dual').checked = g.dual;
+        $('#c-cr').value = g.credits || 0.5;
+      }
+      updatePreview();
+    };
     $('#c-ltr').onchange = e => { if (!e.target.value) return; if (!$('#c-s1').value) $('#c-s1').value = e.target.value; else $('#c-s2').value = e.target.value; e.target.value = ''; updatePreview(); };
     m.querySelectorAll('input,select').forEach(el => el.addEventListener('input', updatePreview));
-    updatePreview();
+    syncKindUi();
 
     $('#cf').onsubmit = e => {
       e.preventDefault(); const name = $('#c-name').value.trim(); if (!name) return;
+      if (kind !== 'course') {
+        const earnedCr = Number($('#c-cbe-cr').value) || 1.0;
+        const lvl = Number($('#c-cbe-lvl').value) || 8;
+        const sub = $('#c-cbe-sub').value || 'elective';
+        const score = valNum('#c-cbe-score');
+        const fullYear = earnedCr >= 1;
+        const obj = {
+          id: existing?.id || U.uid(),
+          source: 'manual',
+          name,
+          tier: 1,
+          tierSet: true,
+          dual: false,
+          subject: sub,
+          credits: 0.5,
+          earnedCredits: earnedCr,
+          fullYear,
+          gradeLevel: lvl,
+          year: kind === 'cbe' ? 'CBE (Credit by Exam)' : (lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`),
+          s1: score,
+          s2: fullYear ? score : null,
+          qGrades: null,
+          cbe: kind === 'cbe',
+          passfail: true,
+          optOut: false,
+          status: 'completed',
+          updatedAt: Date.now(),
+        };
+        if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
+        SFX.ring(); triggerCelebrate(null, true); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses';
+        UI.toast(`${U.esc(name)} (+${earnedCr.toFixed(1)} cr) saved — excluded from GPA!`, 'success', 3200);
+        return;
+      }
       const { s1, s2 } = computeSems(); if (s1 == null && s2 == null) return UI.toast('Enter at least one grade.', 'error');
       const lvl = Number($('#c-lvl').value), guess = FISD.guessCourse(name);
-      const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: Number($('#c-tier').value), tierSet: true, dual: $('#c-dual').checked, subject: $('#c-sub').value, optOutEligible: guess.optOutEligible || $('#c-sub').value === 'finearts' || $('#c-sub').value === 'pe', credits: Number($('#c-cr').value), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, passfail: $('#c-pf').checked, optOut: $('#c-opt').checked, status: 'completed', updatedAt: Date.now() };
+      const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: Number($('#c-tier').value), tierSet: true, dual: $('#c-dual').checked, subject: $('#c-sub').value, optOutEligible: guess.optOutEligible || $('#c-sub').value === 'finearts' || $('#c-sub').value === 'pe', credits: Number($('#c-cr').value), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, cbe: false, passfail: false, optOut: $('#c-opt').checked, status: 'completed', updatedAt: Date.now() };
       if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
       SFX.good(); triggerCelebrate(null, (s1 != null && s1 >= 90) || (s2 != null && s2 >= 90)); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses'; UI.toast(`${U.esc(name)} saved to your GPA.`, 'success');
     };

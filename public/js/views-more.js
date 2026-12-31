@@ -62,9 +62,12 @@ function moreCelebrate(el = null, big = true) {
 Views.service = {
   render() {
     const s = Store.s, level = moreSchoolLevel(s);
-    if (level === 'elementary') return this.renderElementary(s);
-    if (level === 'middle') return this.renderMiddle(s);
-    return this.renderHigh(s);
+    const syncBanner = s.auth?.cloudNeedsRelogin && !Store.isDemo()
+      ? `<div class="card alert-card" style="padding:12px 16px"><div class="row-between gap"><div><b>Cloud Sync paused on this device</b><small class="muted block">Sign in once so service hours sync between phone &amp; computer.</small></div><button class="btn btn-sm btn-primary" data-a="relogin">Reconnect</button></div></div>`
+      : '';
+    if (level === 'elementary') return syncBanner + this.renderElementary(s);
+    if (level === 'middle') return syncBanner + this.renderMiddle(s);
+    return syncBanner + this.renderHigh(s);
   },
 
   renderElementary(s) {
@@ -426,6 +429,7 @@ Views.service = {
           if (x) { x.xello = !x.xello; x.updatedAt = Date.now(); SFX.good(); if (x.xello) moreCelebrate(t, false); Store.saveNow(); App.refresh(); }
         },
         xello: t => { const x = Store.s.service.find(e => e.id === t.dataset.id); if (x) this.xelloSheet(x); },
+        relogin: () => App.reloginModal('Reconnect your DeetWiz account to sync service hours across devices.'),
         del: async t => {
           const isElem = moreSchoolLevel() === 'elementary';
           const ok = await UI.confirm({ title: isElem ? 'Remove Activity?' : 'Remove Service Entry?', message: 'This entry will be removed from your log.', confirmText: 'Remove', danger: true });
@@ -495,7 +499,7 @@ Views.account = {
         <div class="inset-list">
           <div class="list-row">${UI.appIcon('grades', 'green')}<div class="grow"><b>HAC</b><small class="muted block">${s.auth.lastSync ? U.ago(s.auth.lastSync) : 'Ready'}</small></div><span class="tag tag-good">On</span></div>
           <div class="list-row">${UI.appIcon('calendar', 'orange')}<div class="grow"><b>Canvas</b><small class="muted block">${cv.connected ? `${cv.courses.length} classes` : 'Not connected'}</small></div>${cv.connected ? '<span class="tag tag-good">On</span>' : '<button class="btn btn-sm btn-primary" data-a="canvasTok">Connect</button>'}</div>
-          <div class="list-row">${UI.appIcon('lock', 'blue')}<div class="grow"><b>Cloud Sync</b><small class="muted block">${s.auth.cloudSavedAt ? U.ago(s.auth.cloudSavedAt) : 'Active'}</small></div><span class="tag tag-good">On</span></div>
+          <div class="list-row">${UI.appIcon('lock', 'blue')}<div class="grow"><b>Cloud Sync</b><small class="muted block">${s.auth.cloudNeedsRelogin ? 'Session expired' : s.auth.cloudSavedAt ? `Synced ${U.ago(s.auth.cloudSavedAt)}` : 'Active'}</small></div>${s.auth.cloudNeedsRelogin ? '<button class="btn btn-sm btn-primary" data-a="reconnect">Reconnect</button>' : '<button class="btn btn-sm btn-secondary" data-a="syncCloud">Sync</button>'}</div>
         </div>
       </div>
 
@@ -620,6 +624,14 @@ Views.account = {
     UI.delegate(root, {
       click: {
         sync: () => App.sync(),
+        syncCloud: async () => {
+          if (Store.isDemo()) return UI.toast('Demo Mode — sign in with HAC to sync across devices.', 'info');
+          SFX.tap();
+          const res = await Store.syncCloudNow();
+          if (res.ok) { SFX.good(); App.applyTheme(); App.refresh(); UI.toast(res.changed ? 'Synced latest updates from your other devices!' : 'Cloud account is up to date across all devices.', 'success', 3000); }
+          else if (Store.s.auth?.cloudNeedsRelogin) App.reloginModal('Sign in once to resume cloud sync across devices.');
+          else UI.toast('Could not reach Cloud Sync right now.', 'error');
+        },
         reconnect: () => App.reloginModal(),
         canvasTok: () => this.canvasModal(),
         xelloGuide: () => this.xelloGuideModal(),

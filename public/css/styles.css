@@ -5206,11 +5206,124 @@ button:active .ico-wand,
 .view.enter .folder-card:nth-child(5), .view.enter .grade-row:nth-child(5) { animation-delay: 104ms; }
 .view.enter .folder-card:nth-child(n+6), .view.enter .grade-row:nth-child(n+6) { animation-delay: 128ms; }
 
+/* =========================================================================
+   v12.11 — CBE Course Styling + Cranked-Up Lively 120fps Wizard Energy
+   ========================================================================= */
+/* CBE Badges, Helper Banner & Popular FISD Quick-Pick Chips */
+.tag-cbe {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--green) 22%, transparent), color-mix(in srgb, var(--violet) 22%, transparent));
+  border: 1px solid color-mix(in srgb, var(--green) 42%, var(--violet));
+  color: var(--green-text);
+  font-weight: 700;
+}
+.cbe-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-2) 86%, var(--green-soft));
+  border: 1px solid color-mix(in srgb, var(--green) 24%, var(--sep));
+}
+.cbe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.cbe-chip {
+  transition: transform 0.24s var(--spring), background 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+.cbe-chip:active { transform: scale(0.94); }
+
+/* Boost Celestial Magic Sky Vibrancy & Liveliness (Pure GPU transform + opacity) */
+.aurora-wisp { opacity: 0.56; }
+[data-theme="light"] .aurora-wisp { opacity: 0.42; }
+.magic-sky .ms-s { opacity: 0.88; }
+.hero-stars i {
+  animation: heroStarBob 3.6s ease-in-out infinite;
+}
+.hero-stars i:nth-child(2) { animation-delay: 0.7s; }
+.hero-stars i:nth-child(3) { animation-delay: 1.4s; }
+.hero-stars i:nth-child(4) { animation-delay: 2.1s; }
+@keyframes heroStarBob {
+  0%, 100% { transform: translateY(0) scale(0.92) rotate(0deg); opacity: 0.55; }
+  50% { transform: translateY(-3px) scale(1.24) rotate(14deg); opacity: 1; }
+}
+
+/* Alive Pulsing Beacon Halo on Hypothetical Rank Selected Point */
+.traj-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: haloPulse 2.4s ease-in-out infinite;
+}
+@keyframes haloPulse {
+  0%, 100% { transform: scale(0.88); opacity: 0.22; }
+  50% { transform: scale(1.36); opacity: 0.46; }
+}
+
+/* Springing Grade & Credit Progress Bars on Screen Entry */
+.view.enter .grade-bar i,
+.view.enter .stack-bar i {
+  transform-origin: left center;
+  animation: barGrow 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+@keyframes barGrow {
+  0% { transform: scaleX(0); opacity: 0.4; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+
+/* Tactile Spring Squish + Magnetic Lift Across All Interactive Controls */
+.btn, .demo-chip, .list-row, .grade-row, .folder-card, .icon-btn, .pill-btn {
+  transition: transform 0.24s var(--spring), background 0.18s var(--ease), border-color 0.18s var(--ease), box-shadow 0.22s var(--ease);
+}
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.pill-btn:active:not(:disabled),
+.demo-chip:active:not(:disabled) {
+  transform: scale(0.955);
+}
+.list-row:active, .grade-row:active, .folder-card:active {
+  transform: scale(0.985);
+}
+.view.enter .hero-metric .big-num,
+.view.enter .gpa-big {
+  animation: numPopIn 0.52s var(--spring) both;
+}
+@keyframes numPopIn {
+  0% { opacity: 0; transform: translateY(8px) scale(0.92); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Pure-CSS Specular Sheen Sweep on Quick Tiles & Folder Cards on Hover */
+.quick-tile::after,
+.folder-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(108deg, transparent 10%, rgba(255, 255, 255, 0.13) 50%, transparent 90%);
+  transform: translate3d(-170%, 0, 0) skewX(-18deg);
+  pointer-events: none;
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.folder-card { position: relative; overflow: hidden; }
+@media (hover: hover) and (pointer: fine) {
+  .quick-tile:hover::after,
+  .folder-card:hover::after {
+    transform: translate3d(260%, 0, 0) skewX(-18deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ms-shoot, .wand-burst, .wand-dust, .aurora-wisp, .ico-wand, .ico-wizard,
   .act-rings, .ring svg, .hero-flare::before, .btn-primary::after,
-  .stock-pill.g-a::after, .tabbar a.active svg,
-  .view.enter .quick-tile, .view.enter .folder-card, .view.enter .grade-row {
+  .stock-pill.g-a::after, .tabbar a.active svg, .hero-stars i, .traj-halo,
+  .view.enter .quick-tile, .view.enter .folder-card, .view.enter .grade-row,
+  .view.enter .grade-bar i, .view.enter .stack-bar i,
+  .view.enter .hero-metric .big-num, .view.enter .gpa-big {
     animation: none !important;
   }
   .ms-shoot { display: none !important; }

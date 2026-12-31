@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.10';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.11';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -132,6 +132,10 @@ window.App = (() => {
     window.LiquidGlass?.syncLenses(false, scopeKey);
     window.StudyJobs?.syncView();
     syncBgJobPill();
+    // Auto-pull cross-device cloud updates (service hours, packs, CBE courses) smoothly on navigation
+    if (animate && !Store.isDemo() && ['home', 'service', 'study', 'gpa', 'account'].includes(current)) {
+      Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); } });
+    }
   }
   function refresh() {
     const view = document.getElementById('view');
@@ -396,16 +400,25 @@ window.App = (() => {
       if (hac.transcript?.years?.length) {
         const rows = [];
         for (const y of hac.transcript.years) for (const tc of y.courses) {
-          const n1 = /^\d/.test(tc.s1) ? Number(tc.s1) : null, n2 = /^\d/.test(tc.s2) ? Number(tc.s2) : null;
+          const raw1 = String(tc.s1 || '').trim(), raw2 = String(tc.s2 || '').trim();
+          const n1 = /^\d/.test(raw1) ? Number(raw1) : null, n2 = /^\d/.test(raw2) ? Number(raw2) : null;
           const sems = [n1, n2].filter(v => v != null).length || 1;
           const name = U.cleanClassName(U.titleCase(tc.title)), g = FISD.guessCourse(name, tc.code);
           const prev = s.transcript.find(t => t.source === 'hac' && t.code === tc.code && t.year === y.year);
+          const isCbeMark = /^(?:CBE|EA|TX|CR)$/i.test(raw1) || /^(?:CBE|EA|TX|CR)$/i.test(raw2) || /\bcbe\b|credit\s*by\s*exam/i.test(`${tc.title} ${tc.code}`);
+          const isPfMark = /^(?:P|PASS|S|CR|CBE|EA|TX)$/i.test(raw1) || /^(?:P|PASS|S|CR|CBE|EA|TX)$/i.test(raw2);
+          const isCbe = prev?.cbe !== undefined ? !!prev.cbe : isCbeMark;
+          const isPf = isCbe || isPfMark || g.passfail;
+          const earnedCredits = tc.credit > 0 ? Number(tc.credit) : null;
           rows.push({ id: prev?.id || U.uid(), source: 'hac', code: tc.code, year: y.year, name, gradeLevel: y.grade || null, s1: n1, s2: n2,
-            credits: g.isWaiver || tc.credit === 0 ? 0 : (tc.credit ? Math.max(0.5, tc.credit / sems) : 0.5),
+            rawS1: raw1, rawS2: raw2,
+            credits: g.isWaiver || tc.credit === 0 ? 0 : (tc.credit ? Math.max(0.5, tc.credit / (isCbe && !n1 && !n2 ? (tc.credit >= 1 ? 2 : 1) : sems)) : 0.5),
+            earnedCredits: isCbe || isPf ? (earnedCredits || (n1 != null && n2 != null ? 1 : 0.5)) : earnedCredits,
+            fullYear: earnedCredits != null ? earnedCredits >= 1 : (n1 != null && n2 != null),
             isWaiver: !!g.isWaiver || tc.credit === 0,
             tier: prev?.tierSet ? prev.tier : g.tier, defaultTier: g.tier, tierSet: prev?.tierSet,
             dual: prev?.tierSet ? prev.dual : g.dual, subject: g.subject, optOutEligible: !!g.optOutEligible,
-            passfail: /^P$/i.test(tc.s1) || /^P$/i.test(tc.s2) || g.passfail, optOut: prev?.optOut || false, status: 'completed' });
+            cbe: isCbe, passfail: isPf, optOut: prev?.optOut || false, updatedAt: prev?.updatedAt || 0, status: 'completed' });
         }
         s.transcript = [...rows, ...s.transcript.filter(t => t.source !== 'hac')];
       }
@@ -985,8 +998,11 @@ window.App = (() => {
       if (c.isWaiver || Number(c.credits) === 0) continue;
       const per = Number(c.credits) || 0.5, ap = GPA.averagePass(c.s1, c.s2);
       let amt = 0;
-      for (const sem of ['s1', 's2']) { const g = c[sem]; if (g == null || g === '') continue; if (Number(g) >= 70 || ap) amt += per; }
-      if (amt > 0) add(c, 'earned', amt, c.year || '');
+      for (const sem of ['s1', 's2']) { const g = c[sem]; if (g == null || g === '' || isNaN(Number(g))) continue; if (Number(g) >= 70 || ap) amt += per; }
+      if (amt === 0 && (c.cbe || c.passfail)) {
+        amt = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : (per * (c.fullYear === false ? 1 : 2));
+      }
+      if (amt > 0) add(c, 'earned', amt, c.cbe ? 'CBE' : (c.year || ''));
     }
     for (const c of s.classes) {
       if (c.isWaiver || Number(c.credits) === 0) {

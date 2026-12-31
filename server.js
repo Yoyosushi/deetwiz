@@ -24,7 +24,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-const APP_VERSION = 'v12.10';
+const APP_VERSION = 'v12.11';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -2875,90 +2875,161 @@ function youtubeId(rawUrl) {
   }
 }
 
+function cleanYouTubeDescription(desc = '') {
+  return String(desc || '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(l => l && !/^https?:\/\/\S+$/i.test(l) && !/^(subscribe|follow me|patreon|merch|instagram|twitter|tiktok|facebook|discord|business inquiries|sponsor)/i.test(l))
+    .map(l => l.replace(/https?:\/\/\S+/gi, '').trim())
+    .filter(l => l.length >= 3)
+    .join('\n')
+    .slice(0, 3500);
+}
+
 async function fetchYouTubeContext(rawUrl) {
   const id = youtubeId(rawUrl);
   if (!id) return null;
-  const deadline = Date.now() + 4200;
-  const rem = () => Math.max(500, deadline - Date.now());
+  const deadline = Date.now() + 8000;
+  const rem = () => Math.max(700, deadline - Date.now());
   const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-  const headers = { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9', Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', Cookie: 'CONSENT=YES+1' };
-  try {
-    const pageRes = await fetch(`https://www.youtube.com/watch?v=${id}&hl=en`, { headers, signal: AbortSignal.timeout(rem()) });
-    if (!pageRes.ok) return null;
-    const html = await pageRes.text();
+  const ANDROID_UA = 'com.google.android.youtube/19.29.37 (Linux; U; Android 11) gzip';
 
-    let player = null;
-    const mPlayer = html.match(/ytInitialPlayerResponse\s*=\s*\{/);
-    if (mPlayer) {
-      const objStr = extractBalancedObject(html, mPlayer.index + mPlayer[0].length - 1);
-      if (objStr) { try { player = JSON.parse(objStr); } catch { } }
-    }
+  let title = '', author = '', description = '', keywords = [], tracks = [];
 
-    let title = player?.videoDetails?.title || '';
-    if (!title) {
-      const mt = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)
-        || html.match(/<title>([\s\S]*?)<\/title>/i);
-      title = mt ? decode(mt[1]).replace(/\s*-\s*YouTube\s*$/i, '').trim() : '';
-    }
-    const author = player?.videoDetails?.author || '';
-    const description = player?.videoDetails?.shortDescription || '';
+  // Tier 1: YouTube InnerTube player API (ANDROID -> IOS fallback, bypasses desktop consent walls on servers)
+  const ytClients = [
+    { ua: ANDROID_UA, client: { clientName: 'ANDROID', clientVersion: '19.29.37', androidSdkVersion: 30, hl: 'en', gl: 'US' } },
+    { ua: 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)', client: { clientName: 'IOS', clientVersion: '19.29.1', deviceMake: 'Apple', deviceModel: 'iPhone16,2', hl: 'en', gl: 'US' } },
+  ];
+  for (const cfg of ytClients) {
+    if (tracks.length && title) break;
+    if (deadline - Date.now() < 1800) break;
+    try {
+      const itRes = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': cfg.ua, 'Accept-Language': 'en-US,en;q=0.9' },
+        body: JSON.stringify({ context: { client: cfg.client }, videoId: id }),
+        signal: AbortSignal.timeout(Math.min(2400, rem())),
+      });
+      if (itRes.ok) {
+        const itData = await itRes.json().catch(() => null);
+        if (itData?.videoDetails) {
+          if (!title) title = String(itData.videoDetails.title || '').trim();
+          if (!author) author = String(itData.videoDetails.author || '').trim();
+          if (!description) description = String(itData.videoDetails.shortDescription || '').trim();
+          if (!keywords.length && Array.isArray(itData.videoDetails.keywords)) keywords = itData.videoDetails.keywords.slice(0, 18).map(String);
+        }
+        const itTracks = itData?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+        if (!tracks.length && Array.isArray(itTracks) && itTracks.length) tracks = itTracks;
+      }
+    } catch { }
+  }
 
-    let tracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
-    if (!Array.isArray(tracks) || !tracks.length) {
-      const mTracks = html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])/);
-      if (mTracks) { try { tracks = JSON.parse(mTracks[1]); } catch { } }
-    }
-
-    let transcript = '';
-    if (Array.isArray(tracks) && tracks.length && deadline - Date.now() > 400) {
-      const track = tracks.find(t => /^en\b/i.test(t.languageCode || '') && t.kind !== 'asr')
-        || tracks.find(t => /^en\b/i.test(t.languageCode || ''))
-        || tracks[0];
-      const baseUrl = track?.baseUrl;
-      if (baseUrl) {
-        const cleanBase = new URL(String(baseUrl).replace(/\\u0026/g, '&'), 'https://www.youtube.com').href;
-        const jsonUrl = cleanBase.includes('fmt=') ? cleanBase.replace(/fmt=[^&]+/, 'fmt=json3') : `${cleanBase}&fmt=json3`;
-        try {
-          const capRes = await fetch(jsonUrl, { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' }, signal: AbortSignal.timeout(rem()) });
-          if (capRes.ok) {
-            const rawCap = await capRes.text();
-            if (rawCap.trim().startsWith('{')) {
-              const j = JSON.parse(rawCap);
-              transcript = (j.events || [])
-                .flatMap(ev => (ev.segs || []).map(s => s.utf8 || ''))
-                .join(' ')
-                .replace(/\s+/g, ' ')
-                .trim();
-            } else if (/<text\b|<p\b/i.test(rawCap)) {
-              transcript = [...rawCap.matchAll(/<(?:text|p)\b[^>]*>([\s\S]*?)<\/(?:text|p)>/gi)]
-                .map(m => decode(decode(m[1].replace(/<[^>]+>/g, ' '))))
-                .join(' ')
-                .replace(/\s+/g, ' ')
-                .trim();
-            }
+  // Tier 2: Watch page HTML fallback (when InnerTube lacked captions or metadata)
+  if ((!tracks.length || !title) && deadline - Date.now() > 1400) {
+    try {
+      const headers = { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9', Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', Cookie: 'CONSENT=YES+1' };
+      const pageRes = await fetch(`https://www.youtube.com/watch?v=${id}&hl=en`, { headers, signal: AbortSignal.timeout(Math.min(3200, rem())) });
+      if (pageRes.ok) {
+        const html = await pageRes.text();
+        let player = null;
+        const mPlayer = html.match(/ytInitialPlayerResponse\s*=\s*\{/);
+        if (mPlayer) {
+          const objStr = extractBalancedObject(html, mPlayer.index + mPlayer[0].length - 1);
+          if (objStr) { try { player = JSON.parse(objStr); } catch { } }
+        }
+        if (!title) {
+          title = player?.videoDetails?.title || '';
+          if (!title) {
+            const mt = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)
+              || html.match(/<title>([\s\S]*?)<\/title>/i);
+            title = mt ? decode(mt[1]).replace(/\s*-\s*YouTube\s*$/i, '').trim() : '';
           }
-        } catch { }
-        if (transcript.length < 120 && deadline - Date.now() > 600) {
-          try {
-            const xmlUrl = cleanBase.replace(/[&?]fmt=[^&]+/g, '');
-            const xmlRes = await fetch(xmlUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(rem()) });
-            if (xmlRes.ok) {
-              const xml = await xmlRes.text();
-              const parsedXml = [...xml.matchAll(/<(?:text|p)\b[^>]*>([\s\S]*?)<\/(?:text|p)>/gi)]
-                .map(m => decode(decode(m[1].replace(/<[^>]+>/g, ' '))))
-                .join(' ')
-                .replace(/\s+/g, ' ')
-                .trim();
-              if (parsedXml.length > transcript.length) transcript = parsedXml;
-            }
-          } catch { }
+        }
+        if (!author) author = player?.videoDetails?.author || '';
+        if (!description) description = player?.videoDetails?.shortDescription || '';
+        if (!keywords.length && Array.isArray(player?.videoDetails?.keywords)) keywords = player.videoDetails.keywords.slice(0, 18).map(String);
+        if (!tracks.length) {
+          let htmlTracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+          if (!Array.isArray(htmlTracks) || !htmlTracks.length) {
+            const mTracks = html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])/);
+            if (mTracks) { try { htmlTracks = JSON.parse(mTracks[1]); } catch { } }
+          }
+          if (Array.isArray(htmlTracks) && htmlTracks.length) tracks = htmlTracks;
         }
       }
-    }
-    return { id, title, author, description, transcript };
-  } catch {
-    return null;
+    } catch { }
   }
+
+  // Tier 3: YouTube oEmbed metadata fallback (ultra-reliable public endpoint for title + author)
+  if (!title && deadline - Date.now() > 700) {
+    try {
+      const oeRes = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`, {
+        headers: { 'User-Agent': UA },
+        signal: AbortSignal.timeout(Math.min(1800, rem())),
+      });
+      if (oeRes.ok) {
+        const oe = await oeRes.json().catch(() => null);
+        if (oe?.title) title = String(oe.title).trim();
+        if (!author && oe?.author_name) author = String(oe.author_name).trim();
+      }
+    } catch { }
+  }
+
+  // Fetch caption track (json3 -> xml fallback)
+  let transcript = '';
+  if (Array.isArray(tracks) && tracks.length && deadline - Date.now() > 600) {
+    const track = tracks.find(t => /^en\b/i.test(t.languageCode || '') && t.kind !== 'asr')
+      || tracks.find(t => /^en\b/i.test(t.languageCode || ''))
+      || tracks[0];
+    const baseUrl = track?.baseUrl;
+    if (baseUrl) {
+      const cleanBase = new URL(String(baseUrl).replace(/\\u0026/g, '&'), 'https://www.youtube.com').href;
+      const parseCap = rawCap => {
+        if (!rawCap) return '';
+        if (rawCap.trim().startsWith('{')) {
+          try {
+            const j = JSON.parse(rawCap);
+            return (j.events || []).flatMap(ev => (ev.segs || []).map(s => s.utf8 || '')).join(' ').replace(/\s+/g, ' ').trim();
+          } catch { return ''; }
+        }
+        if (/<text\b|<p\b|<s\b/i.test(rawCap)) {
+          return [...rawCap.matchAll(/<(?:text|p)\b[^>]*>([\s\S]*?)<\/(?:text|p)>/gi)]
+            .map(m => decode(decode(m[1].replace(/<[^>]+>/g, ' '))))
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        }
+        return '';
+      };
+      const jsonUrl = cleanBase.includes('fmt=') ? cleanBase.replace(/fmt=[^&]+/, 'fmt=json3') : `${cleanBase}&fmt=json3`;
+      try {
+        const capRes = await fetch(jsonUrl, { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' }, signal: AbortSignal.timeout(Math.min(2400, rem())) });
+        if (capRes.ok) transcript = parseCap(await capRes.text());
+      } catch { }
+      if (transcript.length < 80 && deadline - Date.now() > 600) {
+        try {
+          const xmlUrl = cleanBase.replace(/[&?]fmt=[^&]+/g, '');
+          const xmlRes = await fetch(xmlUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(Math.min(2200, rem())) });
+          if (xmlRes.ok) {
+            const parsedXml = parseCap(await xmlRes.text());
+            if (parsedXml.length > transcript.length) transcript = parsedXml;
+          }
+        } catch { }
+      }
+    }
+  }
+
+  const cleanDesc = cleanYouTubeDescription(description);
+  const metaParts = [
+    title ? `# ${title}` : '',
+    cleanDesc || '',
+    keywords.length ? `Key Terms: ${keywords.join(', ')}.` : '',
+    author ? `Channel: ${author}.` : '',
+  ].filter(Boolean);
+  const metaText = metaParts.join('\n\n');
+  if (!title && !transcript && !metaText) return null;
+  return { id, title, author, description: cleanDesc, keywords, transcript, metaText };
 }
 
 const STOP_WORDS = new Set('the,be,to,of,and,a,in,that,have,i,it,for,not,on,with,he,as,you,do,at,this,but,his,by,from,they,we,say,her,she,or,an,will,my,one,all,would,there,their,what,so,up,out,if,about,who,get,which,go,me,when,make,can,like,time,no,just,him,know,take,into,year,your,good,some,could,them,see,other,than,then,now,look,only,come,its,over,think,also,back,after,use,two,how,our,work,first,well,way,even,new,want,because,any,these,give,day,most,us,is,are,was,were,been,being,has,had,does,did,should,must,may,might,very,more,many,much,such,each,every,both,between,through,during,before,under,within,without,however,therefore,thus,while,where,since,until,using,used,called,known,including,example,slide,notes,chapter,section,page'.split(','));
@@ -3984,6 +4055,7 @@ async function generatePack(body, onProgress) {
   const baseEta = timing.estSec;
   const genStartedAt = Date.now();
   report(12, 'Reading your source', baseEta);
+  let ytFallbackText = '';
   if (body.kind === 'youtube') {
     const url = String(body.url || '').trim();
     const vid = youtubeId(url);
@@ -3991,13 +4063,16 @@ async function generatePack(body, onProgress) {
     const cleanUrl = `https://www.youtube.com/watch?v=${vid}`;
     report(18, 'Fetching YouTube captions & info', Math.max(4, baseEta - 2));
     const yt = await fetchYouTubeContext(cleanUrl);
-    label = yt?.title || cleanUrl;
-    if (yt?.transcript && yt.transcript.length >= 120) {
+    label = yt?.title || hintStr || cleanUrl;
+    if (yt?.transcript && yt.transcript.length >= 50) {
       const compactYt = compactSourceText(yt.transcript, 28000);
-      extractedText = [yt.title, yt.description ? yt.description.slice(0, 800) : '', compactYt].filter(Boolean).join('\n\n');
+      extractedText = [yt.title, yt.description ? yt.description.slice(0, 900) : '', compactYt].filter(Boolean).join('\n\n');
       parts.push({ text: `YOUTUBE: ${yt.title || cleanUrl}${yt.author ? ` (${yt.author})` : ''}\n${yt.description ? `DESC: ${yt.description.slice(0, 600)}\n` : ''}TRANSCRIPT:\n${compactYt}` });
     } else {
+      ytFallbackText = [yt?.metaText || '', hintStr ? `Student focus: ${hintStr}` : ''].filter(Boolean).join('\n\n').trim();
+      if (ytFallbackText.length >= 20) extractedText = ytFallbackText;
       if (yt?.title) parts[0].text += `\nVideo title: ${yt.title.slice(0, 200)}`;
+      if (yt?.description) parts[0].text += `\nVideo description: ${yt.description.slice(0, 800)}`;
       parts.push({ fileData: { fileUri: cleanUrl } });
     }
   } else if (body.kind === 'file') {
@@ -4053,9 +4128,9 @@ async function generatePack(body, onProgress) {
       return res;
     }
     if (body.kind === 'youtube') {
-      throw httpErr(503, 'This video has no public captions, and AI video processing needs a GEMINI_API_KEY set on the server. Try a captioned video or paste notes.');
+      throw httpErr(422, 'Couldn’t read public captions or info from that YouTube video (it may be private or caption-free). Try another video or paste your notes!');
     }
-    throw httpErr(503, 'PDF, image, audio, and video study packs need a GEMINI_API_KEY set on the server. Notes, text, Word (.docx), and PowerPoint (.pptx) files work automatically without one.');
+    throw httpErr(422, 'AI PDF/photo/audio reading isn’t enabled on this local server — paste notes or upload .docx, .pptx, or .txt files.');
   }
 
   // Honest asymptotic progress ticker calibrated to real Gemini response times (never freezes at "1s left"!)
@@ -4078,13 +4153,25 @@ async function generatePack(body, onProgress) {
     out = await gemini(parts);
     recordStudyDuration(body.kind, (Date.now() - genStartedAt) / 1000);
   } catch (e) {
-    if (extractedText && extractedText.trim().length >= 20) {
-      report(78, 'Crafting progressive quiz & visuals', 1);
-      const res = { ...localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr), local: true };
-      if (cKey) setCachedPack(cKey, res);
-      return res;
+    // If Gemini rejected direct YouTube fileData, automatically retry with video title/description/chapters text!
+    if (body.kind === 'youtube' && ytFallbackText.length >= 16) {
+      try {
+        report(52, 'Building from video topic & chapters', Math.max(4, Math.round(baseEta * 0.5)));
+        out = await gemini([
+          { text: `${promptText}\nCreate a thorough, curriculum-accurate Frisco ISD study pack for the student based on this YouTube video's title, chapters, and description:\n\n${ytFallbackText}` },
+        ]);
+        recordStudyDuration(body.kind, (Date.now() - genStartedAt) / 1000);
+      } catch { out = null; }
     }
-    throw e;
+    if (!out) {
+      if (extractedText && extractedText.trim().length >= 20) {
+        report(78, 'Crafting progressive quiz & visuals', 1);
+        const res = { ...localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr), local: true };
+        if (cKey) setCachedPack(cKey, res);
+        return res;
+      }
+      throw e;
+    }
   } finally {
     clearInterval(tickTimer);
   }
@@ -4276,6 +4363,192 @@ const SEC_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
 
+/** Tombstone-aware server-side CRDT union merge so stale devices NEVER wipe Service Hours, Packs, Events, or CBE courses saved on another device! */
+function mergeAccountStates(existing, incoming) {
+  if (!existing || typeof existing !== 'object') return incoming && typeof incoming === 'object' ? structuredClone(incoming) : {};
+  if (!incoming || typeof incoming !== 'object') return structuredClone(existing);
+  const out = structuredClone(incoming);
+  const buckets = ['packs', 'folders', 'service', 'events', 'transcript'];
+  out.deletedIds = out.deletedIds && typeof out.deletedIds === 'object' ? out.deletedIds : {};
+  for (const b of buckets) {
+    out.deletedIds[b] = { ...(existing.deletedIds?.[b] || {}), ...(out.deletedIds[b] || {}) };
+  }
+  const del = out.deletedIds;
+
+  // Dismissed notifications & notifications
+  const cutoff90d = Date.now() - 90 * 864e5;
+  out.dismissedNotifs = { ...(existing.dismissedNotifs || {}), ...(out.dismissedNotifs || {}) };
+  for (const [k, ts] of Object.entries(out.dismissedNotifs)) {
+    if (typeof ts === 'number' && ts < cutoff90d) delete out.dismissedNotifs[k];
+  }
+  const nMap = new Map();
+  for (const n of [...(existing.notifications || []), ...(out.notifications || [])]) {
+    if (!n?.key || out.dismissedNotifs[n.key]) continue;
+    const prev = nMap.get(n.key);
+    if (!prev) nMap.set(n.key, structuredClone(n));
+    else nMap.set(n.key, { ...((n.at || 0) >= (prev.at || 0) ? n : prev), read: !!(prev.read || n.read) });
+  }
+  out.notifications = [...nMap.values()].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 40);
+
+  // Folders (dedupe by id/key & build remap table)
+  const folderIdMap = new Map(), byFKey = new Map(), byFId = new Map(), mergedFolders = [];
+  const addFolder = f => {
+    if (!f?.id || del.folders[f.id]) return;
+    if (byFId.has(f.id)) return;
+    if (f.key && byFKey.has(f.key)) { folderIdMap.set(f.id, byFKey.get(f.key).id); return; }
+    const copy = structuredClone(f);
+    mergedFolders.push(copy);
+    byFId.set(copy.id, copy);
+    if (copy.key) byFKey.set(copy.key, copy);
+  };
+  for (const f of out.folders || []) addFolder(f);
+  for (const f of existing.folders || []) addFolder(f);
+  out.folders = mergedFolders;
+
+  // Packs + per-card SRS merge
+  const mergeCards = (a = [], b = []) => {
+    const m = new Map();
+    for (const c of a) if (c?.id) m.set(c.id, structuredClone(c));
+    for (const c of b) {
+      if (!c?.id) continue;
+      const cur = m.get(c.id);
+      if (!cur) m.set(c.id, structuredClone(c));
+      else if ((c.srs?.last || 0) > (cur.srs?.last || 0)) cur.srs = structuredClone(c.srs);
+    }
+    return [...m.values()];
+  };
+  const packMap = new Map();
+  for (const p of out.packs || []) if (p?.id && !del.packs[p.id]) packMap.set(p.id, structuredClone(p));
+  for (const ep of existing.packs || []) {
+    if (!ep?.id || del.packs[ep.id]) continue;
+    const mappedFolder = folderIdMap.get(ep.folderId) || ep.folderId;
+    const cur = packMap.get(ep.id);
+    if (!cur) {
+      packMap.set(ep.id, { ...structuredClone(ep), folderId: mappedFolder });
+    } else {
+      const cT = cur.updatedAt || cur.lastStudied || cur.created || 0;
+      const eT = ep.updatedAt || ep.lastStudied || ep.created || 0;
+      const win = eT > cT ? structuredClone(ep) : cur;
+      const oth = eT > cT ? cur : ep;
+      win.folderId = folderIdMap.get(win.folderId) || win.folderId;
+      win.cards = mergeCards(win.cards, oth.cards);
+      win.lastStudied = Math.max(cur.lastStudied || 0, ep.lastStudied || 0) || undefined;
+      win.matchBest = (cur.matchBest && ep.matchBest) ? Math.min(cur.matchBest, ep.matchBest) : (cur.matchBest || ep.matchBest);
+      packMap.set(ep.id, win);
+    }
+  }
+  out.packs = [...packMap.values()];
+
+  // Service Hours, Events, Manual/CBE Courses & Reported Absences
+  const mergeById = (inc = [], ext = [], delMap = {}) => {
+    const m = new Map();
+    for (const x of inc) if (x?.id && !delMap[x.id]) m.set(x.id, structuredClone(x));
+    for (const x of ext) {
+      if (!x?.id || delMap[x.id]) continue;
+      const cur = m.get(x.id);
+      if (!cur) m.set(x.id, structuredClone(x));
+      else if ((x.updatedAt || x.xelloAt || 0) > (cur.updatedAt || cur.xelloAt || 0) || (x.xello && !cur.xello)) m.set(x.id, structuredClone(x));
+    }
+    return [...m.values()];
+  };
+  out.service = mergeById(out.service, existing.service, del.service);
+  out.events = mergeById(out.events, existing.events, del.events);
+  const incHacTx = (out.transcript || []).filter(t => t && t.source !== 'manual');
+  const extHacTx = (existing.transcript || []).filter(t => t && t.source !== 'manual');
+  const hacTx = incHacTx.length ? incHacTx : extHacTx;
+  if (incHacTx.length && extHacTx.length) {
+    const extByKey = new Map(extHacTx.map(t => [`${t.code || ''}|${t.year || ''}|${t.name || ''}`, t]));
+    for (const t of hacTx) {
+      const e = extByKey.get(`${t.code || ''}|${t.year || ''}|${t.name || ''}`);
+      if (e && (e.updatedAt || 0) > (t.updatedAt || 0)) {
+        if (e.tierSet) { t.tier = e.tier; t.tierSet = true; t.dual = !!e.dual; }
+        if (e.cbe !== undefined) { t.cbe = !!e.cbe; if (e.cbe) t.passfail = true; }
+        if (e.optOut !== undefined) t.optOut = !!e.optOut;
+        t.updatedAt = e.updatedAt;
+      }
+    }
+  }
+  const mergedManualTx = mergeById((out.transcript || []).filter(t => t?.source === 'manual'), (existing.transcript || []).filter(t => t?.source === 'manual'), del.transcript);
+  out.transcript = [...hacTx, ...mergedManualTx];
+
+  out.reportedAbsences = { ...(existing.reportedAbsences || {}), ...(out.reportedAbsences || {}) };
+  for (const [k, v] of Object.entries(existing.reportedAbsences || {})) {
+    if ((v?.at || 0) > (out.reportedAbsences[k]?.at || 0)) out.reportedAbsences[k] = v;
+  }
+
+  // Ring, Game, StudyStats, TestScores, Canvas, Classes & Profile/Settings
+  if (existing.ring?.date) {
+    if (!out.ring?.date || existing.ring.date > out.ring.date) out.ring = structuredClone(existing.ring);
+    else if (existing.ring.date === out.ring.date) {
+      out.ring.cardsToday = Math.max(out.ring.cardsToday || 0, existing.ring.cardsToday || 0);
+      out.ring.checksToday = Math.max(out.ring.checksToday || 0, existing.ring.checksToday || 0);
+      out.ring.closed = !!(out.ring.closed || existing.ring.closed);
+    }
+  }
+  if (existing.game) {
+    out.game = out.game || {};
+    out.game.xp = Math.max(out.game.xp || 0, existing.game.xp || 0);
+    out.game.streak = Math.max(out.game.streak || 0, existing.game.streak || 0);
+    out.game.bestStreak = Math.max(out.game.bestStreak || 0, existing.game.bestStreak || 0);
+    out.game.freezes = Math.max(out.game.freezes || 0, existing.game.freezes || 0);
+    if (existing.game.lastActive && (!out.game.lastActive || existing.game.lastActive > out.game.lastActive)) out.game.lastActive = existing.game.lastActive;
+    out.game.activity = { ...(existing.game.activity || {}), ...(out.game.activity || {}) };
+    for (const [d, n] of Object.entries(existing.game.activity || {})) out.game.activity[d] = Math.max(out.game.activity[d] || 0, n || 0);
+    out.game.stats = out.game.stats || {};
+    for (const k of ['cards', 'correct', 'sessions', 'packs', 'ringsClosed']) {
+      out.game.stats[k] = Math.max(out.game.stats[k] || 0, existing.game.stats?.[k] || 0);
+    }
+  }
+  if (existing.canvas?.connected && (!out.canvas?.connected || String(existing.canvas.fetchedAt || '') > String(out.canvas?.fetchedAt || ''))) {
+    out.canvas = structuredClone(existing.canvas);
+  }
+  if (!out.classes?.length && existing.classes?.length) {
+    out.classes = structuredClone(existing.classes);
+  } else if (out.classes?.length && existing.classes?.length) {
+    const extByKey = new Map(existing.classes.map(c => [c.key, c]));
+    for (const c of out.classes) {
+      const e = extByKey.get(c.key);
+      if (!e) continue;
+      if (!c.teacherEmail && e.teacherEmail) c.teacherEmail = e.teacherEmail;
+      if (e.hsCredit && !c.hsCredit) c.hsCredit = true;
+      if ((e.updatedAt || 0) > (c.updatedAt || 0)) {
+        if (e.tierSet) { c.tier = e.tier; c.tierSet = true; c.dual = e.dual; c.credits = e.credits; c.isWaiver = !!e.isWaiver; }
+        if (e.subjectSet) { c.subject = e.subject; c.subjectSet = true; }
+        if (e.teacherEmail !== undefined) c.teacherEmail = e.teacherEmail;
+        if (e.hsCredit !== undefined) c.hsCredit = !!e.hsCredit;
+        c.optOut = !!e.optOut;
+        c.updatedAt = e.updatedAt;
+      }
+    }
+  }
+  const incUp = out.meta?.updatedAt || 0, extUp = existing.meta?.updatedAt || 0;
+  if (existing.profile && typeof existing.profile === 'object') {
+    out.profile = out.profile || {};
+    for (const k of ['name', 'firstName', 'school', 'schoolName', 'schoolEmail', 'homeroom', 'locker']) {
+      if (!out.profile[k] && existing.profile[k]) out.profile[k] = existing.profile[k];
+    }
+    if ((out.profile.grade == null || out.profile.grade === '') && existing.profile.grade != null) {
+      out.profile.grade = existing.profile.grade;
+      if (existing.profile.gradYear) out.profile.gradYear = existing.profile.gradYear;
+    }
+    if (extUp > incUp) {
+      if (existing.profile.appearance) out.profile.appearance = existing.profile.appearance;
+      if (existing.profile.gradeOverride !== undefined) {
+        if (existing.profile.gradeOverride) {
+          out.profile.gradeOverride = existing.profile.gradeOverride;
+          out.profile.grade = existing.profile.gradeOverride;
+          if (existing.profile.gradYear) out.profile.gradYear = existing.profile.gradYear;
+        } else delete out.profile.gradeOverride;
+      }
+    }
+  }
+  if (extUp > incUp && existing.settings) {
+    out.settings = { ...(out.settings || {}), ...existing.settings };
+  }
+  out.meta = { ...(existing.meta || {}), ...(out.meta || {}), updatedAt: Math.max(incUp, extUp, Date.now()) };
+  return out;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -4390,30 +4663,31 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { exists: !!account, account, canvasLinked: !!cur?.canvasToken, testScores: cur?.testScores || account?.testScores || null, updatedAt: cur?.updatedAt || null });
       }
 
-      // Save DeetWiz account data to server cloud storage (synced across devices!)
+      // Save DeetWiz account data to server cloud storage (tombstone-aware merge across all devices!)
       if (url.pathname === '/api/account/save') {
         const { token, state, canvasToken } = await readBody(req, 5 * 1024 * 1024);
         const c = unseal(token); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
         const id = c.id || acctId(c.u);
         const cur = (await loadAccount(id)) || { createdAt: Date.now() };
+        const mergedState = state ? mergeAccountStates(cur.state, state) : cur.state;
         cur.meta = {
           ...(cur.meta || {}),
           username: c.u,
-          name: state?.profile?.name || cur.meta?.name || '',
-          schoolName: state?.profile?.schoolName || cur.meta?.schoolName || '',
-          grade: state?.profile?.grade || cur.meta?.grade || null,
-          gradYear: state?.profile?.gradYear || cur.meta?.gradYear || null,
+          name: mergedState?.profile?.name || cur.meta?.name || '',
+          schoolName: mergedState?.profile?.schoolName || cur.meta?.schoolName || '',
+          grade: mergedState?.profile?.grade || cur.meta?.grade || null,
+          gradYear: mergedState?.profile?.gradYear || cur.meta?.gradYear || null,
           lastSavedAt: Date.now(),
         };
-        if (state) {
-          cur.state = state;
-          const wg = extractAccountWeightedGpa({ state, meta: cur.meta });
+        if (mergedState) {
+          cur.state = mergedState;
+          const wg = extractAccountWeightedGpa({ state: mergedState, meta: cur.meta });
           if (wg != null) cur.meta.weightedGpa = wg;
-          if (state.testScores) cur.testScores = state.testScores;
+          if (mergedState.testScores) cur.testScores = mergedState.testScores;
         }
         if (canvasToken !== undefined) cur.canvasToken = canvasToken ? String(canvasToken).trim() : null;
         await saveAccount(id, cur);
-        return json(res, 200, { ok: true, savedAt: Date.now() });
+        return json(res, 200, { ok: true, savedAt: Date.now(), account: cur.state || null });
       }
 
       // Self-serve permanent cloud account deletion (verifies student session token)
@@ -4662,4 +4936,4 @@ if (require.main === module) {
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
-module.exports = { APP_VERSION, server, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, FISD_CAMPUS_PROFILES, getCampusProfile, normalizeCampusKey, parseGradeValue, extractHacGrade, inferGradeFromCourses, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };
+module.exports = { APP_VERSION, server, mergeAccountStates, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, FISD_CAMPUS_PROFILES, getCampusProfile, normalizeCampusKey, parseGradeValue, extractHacGrade, inferGradeFromCourses, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };
