@@ -70,8 +70,8 @@
   --ring-study-bg: rgba(10, 132, 255, 0.18);
   --ring-goals: #28c750;
   --ring-goals-bg: rgba(40, 199, 80, 0.17);
-  --ring-move: #5e5ce6;
-  --ring-move-bg: rgba(94, 92, 230, 0.17);
+  --ring-move: #32ade6;
+  --ring-move-bg: rgba(50, 173, 230, 0.18);
   --ring-track: rgba(15, 23, 42, 0.09);
 
   /* Sculpted Crystal Liquid Glass Specular Bevel */
@@ -1034,7 +1034,7 @@ a.card:active { transform: scale(0.974); }
   transition: opacity 0.22s var(--ease);
   will-change: transform, opacity;
 }
-.card > :not(.lg-glint):not(.lg-ripple):not(.wiz-stars):not(.hero-stars),
+.card > :not(.lg-glint):not(.lg-ripple):not(.wiz-stars):not(.hero-stars):not(.season-edge),
 .btn > :not(.lg-glint):not(.lg-ripple),
 .mc-opt > :not(.lg-glint):not(.lg-ripple),
 .tile > :not(.lg-glint):not(.lg-ripple) {
@@ -1189,26 +1189,22 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
 .btn.grow { flex: 1 1 auto; min-width: max-content; }
 .btn:active:not(:disabled) { transform: scale(0.94); }
 .btn .ico { width: 15px; height: 15px; }
-/* OG DeetWiz Electric Blue Crystal Primary Button (WCAG AA 6.18:1 light) */
+/* OG DeetWiz Blue Primary Button: solid, quiet, no neon glow (WCAG AA) */
 .btn-primary {
-  background: linear-gradient(135deg, #005dc8 0%, #0a7aff 56%, #2b96ff 100%);
+  background: #005dc8;
   color: #ffffff;
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.38), 0 8px 22px rgba(0, 93, 200, 0.30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #004ea8 0%, #006ce6 56%, #1c8bff 100%);
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.44), 0 10px 26px rgba(0, 93, 200, 0.38);
-  transform: translateY(-1px);
+  background: #004ea8;
 }
 [data-theme="dark"] .btn-primary {
-  background: linear-gradient(135deg, #0070f3 0%, #0a84ff 52%, #38a3ff 100%);
+  background: #0071e3;
   color: #ffffff;
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.40), 0 8px 24px rgba(10, 132, 255, 0.34), 0 2px 8px rgba(0, 0, 0, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 [data-theme="dark"] .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0a84ff 0%, #2b9bff 52%, #52b0ff 100%);
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.48), 0 12px 28px rgba(10, 132, 255, 0.44), 0 4px 12px rgba(0, 0, 0, 0.48);
-  transform: translateY(-1px);
+  background: #0a7cf0;
 }
 .btn-secondary {
   background: var(--glass-pill);
@@ -1282,7 +1278,7 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
     radial-gradient(50% 66% at 6% 100%, var(--season-glow-2) 0%, transparent 72%),
     var(--surface);
   border-color: var(--glass-border);
-  box-shadow: var(--shadow), 0 0 28px -12px var(--season-glow-1), inset 0 1px 0 var(--glass-rim);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--glass-rim);
 }
 [data-theme="light"] .hero-flare {
   background:
@@ -3495,10 +3491,7 @@ details.card summary::-webkit-details-marker { display: none; }
   letter-spacing: -0.04em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  background: linear-gradient(135deg, var(--accent), var(--cyan));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--text);
 }
 .gen-bar {
   position: relative;
@@ -3512,10 +3505,8 @@ details.card summary::-webkit-details-marker { display: none; }
   position: relative;
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--accent), #38bdf8, var(--accent));
-  background-size: 200% 100%;
+  background: var(--accent);
   transition: width 0.45s var(--ease);
-  animation: genShimmer 2.4s linear infinite;
 }
 @keyframes genShimmer {
   0% { background-position: 0% 50%; }
@@ -3804,4 +3795,113 @@ details.card summary::-webkit-details-marker { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   .season-layer { display: none !important; }
+}
+
+/* ------------------------------ v12.3 Today Hero: One Big Number + Delta + Plain Summary ------------------------------ */
+.hero-metric {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 10px 0 2px;
+  color: inherit;
+  align-self: flex-start;
+}
+.hero-metric .big-num { line-height: 1; }
+.hero-metric-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.delta-chip {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.delta-chip.up { color: var(--green-text); }
+.delta-chip.down { color: var(--red-text); }
+.hero-summary {
+  margin: 10px 0 0;
+  max-width: 540px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+/* ------------------------------ Subtle Seasonal Edge (Today hero only) ------------------------------ */
+.season-edge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 30%, transparent 100%);
+}
+.season-edge i {
+  position: absolute;
+  top: -6px;
+  left: var(--x);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: 0;
+  animation: seFall 9s linear infinite;
+  animation-delay: calc(var(--i) * -1.05s);
+  will-change: transform, opacity;
+}
+@keyframes seFall {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  15% { opacity: 0.75; }
+  100% { transform: translate3d(8px, 42px, 0); opacity: 0; }
+}
+@keyframes seConfetti {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  15% { opacity: 0.85; }
+  100% { transform: translate3d(-6px, 42px, 0) rotate(220deg); opacity: 0; }
+}
+/* Snow: a soft snow cap resting on the card edge + a few drifting flakes */
+.se-cap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: radial-gradient(circle at 9px 0, rgba(255, 255, 255, 0.88) 5.5px, transparent 6px) 0 0 / 18px 6px repeat-x;
+  opacity: 0.8;
+}
+[data-theme="light"] .se-cap { opacity: 1; filter: drop-shadow(0 1px 0.5px rgba(15, 23, 42, 0.18)); }
+.se-k-snow i { background: rgba(255, 255, 255, 0.9); }
+.se-k-snow i:nth-child(3n) { width: 3px; height: 3px; animation-duration: 11s; }
+.se-k-snow i:nth-child(4n+1) { width: 5px; height: 5px; animation-duration: 8s; }
+[data-theme="light"] .se-k-snow i { background: #ffffff; box-shadow: 0 0 0 0.5px rgba(15, 23, 42, 0.2); }
+/* New Year's / Exams: tiny confetti */
+.se-k-spark i { width: 5px; height: 2.5px; border-radius: 1px; animation-name: seConfetti; }
+.se-k-spark i:nth-child(4n+1) { background: #0a84ff; }
+.se-k-spark i:nth-child(4n+2) { background: #f5c451; }
+.se-k-spark i:nth-child(4n+3) { background: #f5f9ff; }
+.se-k-spark i:nth-child(4n) { background: #64d2ff; }
+[data-theme="light"] .se-k-spark i:nth-child(4n+3) { background: #5e5ce6; }
+/* Valentine's: small hearts */
+.se-k-heart i { width: auto; height: auto; background: none; border-radius: 0; font-style: normal; font-size: 8px; line-height: 1; color: #ff5c8d; }
+.se-k-heart i::before { content: "\2665"; }
+/* Spring petals, autumn leaves */
+.se-k-petal i { width: 6px; height: 4px; border-radius: 70% 30% 70% 30%; background: #ff9ec7; animation-name: seConfetti; }
+.se-k-leaf i { width: 6px; height: 4px; border-radius: 2px 70% 2px 70%; background: #f59e0b; animation-name: seConfetti; }
+.se-k-leaf i:nth-child(odd) { background: #ea580c; }
+/* Halloween embers, summer sun glints, back-to-school blue dots */
+.se-k-ember i { background: #ff9a3c; box-shadow: 0 0 6px #ff7a18; }
+.se-k-sunbeam i { background: #fde68a; box-shadow: 0 0 6px rgba(253, 230, 138, 0.8); }
+.se-k-prism i { background: #64d2ff; }
+.se-k-prism i:nth-child(odd) { background: #0a84ff; }
+.season-edge ~ .hero-stars { top: 20px; }
+@media (prefers-reduced-motion: reduce) {
+  .season-edge i { animation: none !important; opacity: 0.5; transform: translateY(6px); }
 }

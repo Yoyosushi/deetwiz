@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.2';
+window.DEETWIZ_VERSION = 'v12.3';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -2157,15 +2157,26 @@ window.Theme = (() => {
     const root = document.documentElement;
     root.dataset.season = season.id;
     const dark = isDark();
-    if (root.style && typeof root.style.setProperty === 'function') {
-      root.style.setProperty('--flare-a', season.flareA);
-      root.style.setProperty('--flare-b', season.flareB);
-      root.style.setProperty('--flare-c', season.flareC);
-      root.style.setProperty('--season-glow-1', dark ? season.glow1 : (season.glowLight1 || season.glow1));
-      root.style.setProperty('--season-glow-2', dark ? season.glow2 : (season.glowLight2 || season.glow2));
+    // Seasons no longer recolor the whole app: the OG DeetWiz blue stays everywhere and the
+    // occasion only appears as a subtle edge detail on the Today hero card (see edgeHtml).
+    void dark;
+    if (root.style && typeof root.style.removeProperty === 'function') {
+      ['--flare-a', '--flare-b', '--flare-c', '--season-glow-1', '--season-glow-2'].forEach(p => root.style.removeProperty(p));
     }
-    renderParticles(season);
+    if (typeof document.getElementById === 'function') document.getElementById('seasonLayer')?.remove();
+    renderedSeasonKey = '';
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.season-edge').forEach(el => { el.outerHTML = edgeHtml(season); });
+    }
     return season;
+  }
+
+  /** Tiny Antigravity-style seasonal detail that sits on the top edge of the Today hero card only */
+  function edgeHtml(season = getSeason()) {
+    if (!season || season.id === 'classic' || season.particleKind === 'none') return '';
+    const kind = season.particleKind || 'spark';
+    const bits = Array.from({ length: 9 }, (_, i) => `<i style="--i:${i};--x:${(5 + i * 11 + (i % 3) * 2).toFixed(1)}%"></i>`).join('');
+    return `<span class="season-edge se-${season.id} se-k-${kind}" aria-hidden="true">${kind === 'snow' ? '<span class="se-cap"></span>' : ''}${bits}</span>`;
   }
 
   function applyAll() {
@@ -2173,7 +2184,7 @@ window.Theme = (() => {
     return applySeason();
   }
 
-  return { getSeason, applyAppearance, applySeason, applyAll };
+  return { getSeason, applyAppearance, applySeason, applyAll, edgeHtml };
 })();
 
 /* ------------------- Playful Micro-Celebrations (60fps Canvas FX) ------------------- */

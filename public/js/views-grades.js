@@ -577,27 +577,45 @@ Views.home = {
         ? `Service · ${U.fix(hrs, hrs % 1 ? 1 : 0)}/20h`
         : `Service · ${U.fix(hrs, hrs % 1 ? 1 : 0)}h`;
 
+    // Plain-language "what's happening" summary (one glance, no badge soup)
+    const belowB = classMarks.filter(m => m.tone === 'warn' || m.tone === 'bad').length;
+    const sumParts = [];
+    if (gradedCount) {
+      if (level === 'elementary') sumParts.push(greatCount === gradedCount ? 'Every class is marked Excelling.' : `${greatCount} of ${gradedCount} classes are Excelling.`);
+      else if (belowB) sumParts.push(`${belowB} class${belowB > 1 ? 'es are' : ' is'} below a B.`);
+      else if (greatCount === gradedCount) sumParts.push(`All ${gradedCount} classes are at an A.`);
+      else sumParts.push(`${greatCount} of ${gradedCount} classes are at an A.`);
+    }
+    if (unrep.length) sumParts.push(`${unrep.length} absence${unrep.length > 1 ? 's still need' : ' still needs'} a note.`);
+    if (missing.length) sumParts.push(`${missing.length} missing in Canvas.`);
+    else if (dueSoonCount) sumParts.push(`${dueSoonCount} due by tomorrow.`);
+    if (activeBreak && returnDay) sumParts.push(`Classes resume ${U.fmtDate(returnDay.date, { weekday: 'short', month: 'short', day: 'numeric' })}.`);
+    else if (nextBreak && breakDays != null && breakDays <= 14) sumParts.push(`${breakDays} day${breakDays === 1 ? '' : 's'} until ${nextBreak.title.replace(/\s*—.*$/, '')}.`);
+    if (!sumParts.length) sumParts.push(ringNudge);
+    const heroSummary = sumParts.join(' ');
+
+    // Big-number delta (how the current year moved your GPA)
+    let heroDelta = '';
+    if (level === 'high' && s.settings.includeCurrent && !simActive) {
+      const prevW = App.gpaNow({ includeCurrent: false, useWhatIf: false }).weighted;
+      if (prevW != null && gpa.weighted != null) {
+        const d = gpa.weighted - prevW;
+        if (Math.abs(d) >= 0.005) heroDelta = `<span class="delta-chip ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${U.fix(Math.abs(d), 3)}</span>`;
+      }
+    }
+    const seasonEdge = window.Theme?.edgeHtml?.() || '';
+    const weekCard = `<a class="metric card" href="#/calendar"><div class="m-top">${UI.appIcon('calendar', 'orange', 'sm')}<span class="m-label">This Week</span></div><b class="m-val big-num-sm">${upcoming.length}</b><span class="m-sub">${dueSoonCount ? `${dueSoonCount} due by tomorrow` : upcoming.length ? 'Nothing due tomorrow' : 'Nothing due'}</span></a>`;
+
     const widgets = {
-      hero: () => `<div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
+      hero: () => `<div class="card hero-apple hero-living hero-flare">${seasonEdge}${UI.heroStars()}
         <div class="hero-copy">
-          <div class="row gap wrap-row" style="align-items:center;margin-bottom:2px">
-            <p class="subhead" style="margin:0">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}</p>
-            ${seasonPill}
-            ${allClear ? '<span class="tag tag-good">All Caught Up ✓</span>' : ''}
-          </div>
-          <h2>${level === 'elementary' ? `Hey ${U.esc(s.profile.firstName || 'there')}! Ready for today?` : `${greet}, ${U.esc(s.profile.firstName || 'there')}.`}</h2>
-          <div class="row gap wrap-row" style="align-items:baseline;margin:8px 0 6px;gap:14px">
-            <a href="${heroHref}" style="display:inline-flex;flex-direction:column;line-height:1.05">
-              <b class="big-num" ${heroCountAttr}>${U.esc(heroVal)}</b>
-              <small class="tiny muted" style="margin-top:3px">${U.esc(heroSub)}</small>
-            </a>
-            <div class="row gap wrap-row" style="gap:6px">
-              <a class="streak-pill" href="#/study" title="${activeBreak ? 'Break Streak Shield active!' : 'Daily study streak'}">🔥 ${xpInfo.streak}d${activeBreak ? ' Shield' : ''}</a>
-              <a class="xp-pill" href="#/study">⚡ Lvl ${xpInfo.level} · ${xpInfo.xp} XP</a>
-              ${urgencyPill}
-            </div>
-          </div>
-          <p class="muted small" style="margin:4px 0 0">${U.esc(activeBreak ? Game.dailyLine(today, activeBreak) : ringNudge)}</p>
+          <p class="subhead" style="margin:0">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}</p>
+          <h2>${level === 'elementary' ? `Hi ${U.esc(s.profile.firstName || 'there')}!` : `${greet}, ${U.esc(s.profile.firstName || 'there')}.`}</h2>
+          <a class="hero-metric" href="${heroHref}">
+            <b class="big-num" ${heroCountAttr}>${U.esc(heroVal)}</b>
+            <span class="hero-metric-meta">${heroDelta}<span>${U.esc(heroSub)}${heroDelta ? ' · vs. last year' : ''}</span></span>
+          </a>
+          <p class="hero-summary">${U.esc(heroSummary)}</p>
           <div class="ring-legend">
             <span><i style="background:var(--ring-study)"></i>Study <b>${rings.study.label}</b></span>
             <span><i style="background:var(--ring-goals)"></i>Standing <b>${gradedCount ? `${greatCount}/${gradedCount} ${level === 'elementary' ? 'Great' : 'A’s'}` : rings.standing.label}</b></span>
@@ -623,7 +641,7 @@ Views.home = {
         if (level === 'elementary') {
           const stars = Math.round(hrs);
           return `<div class="metrics-4 apple-metrics">
-            <a class="metric card" href="#/grades"><div class="m-top">${UI.appIcon('grades', 'green', 'sm')}<span class="m-label">Standing</span></div><b class="m-val big-num-sm">${overallAvg != null ? `${Math.round(overallAvg)}%` : (gradedCount ? `${greatCount}/${gradedCount}` : '—')}</b><span class="m-sub">${gradedCount ? `${greatCount} Excelling` : 'Classes'}</span></a>
+            ${weekCard}
             <a class="metric card" href="#/study"><div class="m-top">${UI.appIcon('study', 'blue', 'sm')}<span class="m-label">Study Packs</span></div><b class="m-val big-num-sm">${(s.packs || []).length}</b><span class="m-sub">🔥 ${xpInfo.streak}d streak</span></a>
             <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'teal', 'sm')}<span class="m-label">Classes</span></div><b class="m-val big-num-sm">${activeClasses.length}</b><span class="m-sub">Active this quarter</span></a>
             <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">Badges</span></div><b class="m-val big-num-sm">${stars}<small> ⭐</small></b><span class="m-sub">Kindness &amp; Reading</span></a>
@@ -631,14 +649,14 @@ Views.home = {
         }
         if (level === 'middle') {
           return `<div class="metrics-4 apple-metrics">
-            <a class="metric card" href="#/grades"><div class="m-top">${UI.appIcon('grades', 'green', 'sm')}<span class="m-label">Overall Avg</span></div><b class="m-val big-num-sm" ${overallAvg != null ? `data-count="${overallAvg}" data-dec="1"` : ''}>${overallAvg != null ? U.fix(overallAvg, 1) : '—'}</b><span class="m-sub">${gradedCount ? `${greatCount}/${gradedCount} A’s` : 'Quarter avg'}</span></a>
+            ${weekCard}
             <a class="metric card" href="#/study"><div class="m-top">${UI.appIcon('study', 'blue', 'sm')}<span class="m-label">Study Packs</span></div><b class="m-val big-num-sm">${(s.packs || []).length}</b><span class="m-sub">🔥 ${xpInfo.streak}d streak</span></a>
             <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'teal', 'sm')}<span class="m-label">${hsCreditCount ? 'HS Credits' : 'Classes'}</span></div><b class="m-val big-num-sm">${hsCreditCount || activeClasses.length}</b><span class="m-sub">${hsCreditCount ? 'Active HS courses' : 'This quarter'}</span></a>
             <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">NJHS Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>/20h</small></b><span class="m-sub">${hrs >= 20 ? 'Goal hit! 🎉' : `${U.fix(20 - hrs, 1)}h to go`}</span></a>
           </div>`;
         }
         return `<div class="metrics-4 apple-metrics">
-          <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'blue', 'sm')}<span class="m-label">Weighted${simActive ? ' · Sim' : ''}</span></div><b class="m-val big-num-sm" ${gpa.weighted != null ? `data-count="${gpa.weighted}" data-dec="3"` : ''}>${U.fix(gpa.weighted, 3)}</b><span class="m-sub">FISD 6.0</span></a>
+          ${weekCard}
           <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('grades', 'green', 'sm')}<span class="m-label">Unweighted</span></div><b class="m-val big-num-sm" ${gpa.unweighted != null ? `data-count="${gpa.unweighted}" data-dec="3"` : ''}>${U.fix(gpa.unweighted, 3)}</b><span class="m-sub">4.0 Scale</span></a>
           <a class="metric card" href="#/gpa/credits"><div class="m-top">${UI.appIcon('study', 'teal', 'sm')}<span class="m-label">Credits</span></div><b class="m-val big-num-sm">${U.fix(creds.total.earned, 1)}<small>/26</small></b><span class="m-sub">+${U.fix(creds.total.prog, 1)} active</span></a>
           <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>/100h</small></b><span class="m-sub">${hrs >= 100 ? 'Cord earned! 🎉' : `${U.fix(Math.max(0, 100 - hrs), 0)}h to Cord`}</span></a>

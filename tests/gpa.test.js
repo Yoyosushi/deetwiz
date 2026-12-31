@@ -588,15 +588,15 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.2 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.2');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.2');
+t('v12.3 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.3');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.3');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.2.0');
+  assert.equal(pkg.version, '12.3.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.2'"), 'Service worker cache must be bumped to deetwiz-v12.2');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.3'"), 'Service worker cache must be bumped to deetwiz-v12.3');
 });
 t('Store.defaults().settings.homeLayout order & visibility persist locally and across cloud merge', () => {
   const def = Store.defaults();
@@ -764,12 +764,20 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.2'), 'Landing page footer must display v12.2');
+  assert.ok(lp.includes('v12.3'), 'Landing page footer must display v12.3');
+  assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
+  // Seasonal detail lives only as a subtle edge on the Today hero
+  const winterEdge = appCtx.Theme.edgeHtml(appCtx.getActiveSeason(new Date('2026-12-15T18:00:00Z')));
+  assert.ok(winterEdge.includes('season-edge') && winterEdge.includes('se-cap'), 'Winter edge renders a snow cap');
+  assert.equal(appCtx.Theme.edgeHtml(appCtx.getActiveSeason(new Date(), 'classic')), '', 'Classic theme renders no edge');
   assert.equal(typeof appCtx.LiquidGlass?.init, 'function');
   assert.equal(typeof appCtx.LiquidGlass?.syncLenses, 'function');
 
   // Study hub must NOT render the removed 4-box game stat bar (.study-hero-stats / XP Level)
   appCtx.Store.enterDemo('high');
+  const homeHtml = appCtx.Views.home.render();
+  assert.ok(!homeHtml.includes('season-pill') && !homeHtml.includes('streak-pill') && !homeHtml.includes('xp-pill'), 'Today hero has no badge soup');
+  assert.ok(homeHtml.includes('hero-summary') && homeHtml.includes('hero-metric'), 'Today hero shows big number + plain-language summary');
   const studyHtml = appCtx.Views.study.hub();
   assert.ok(!studyHtml.includes('study-hero-stats'), 'Study menu must not contain removed 4-box game stat bar');
   assert.ok(!studyHtml.includes('XP Level'), 'Study menu must not contain XP Level box');

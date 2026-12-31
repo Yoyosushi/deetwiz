@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '' };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.2';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.3';
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
     if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
@@ -800,9 +800,8 @@ window.App = (() => {
           <div class="lp-hero-copy">
             <div class="row gap wrap-row" style="align-items:center">
               <span class="lp-kicker">For Frisco ISD Students · K–12</span>
-              ${lpSeasonPill}
             </div>
-            <h1>Know where you stand — in ten seconds, not five tabs.</h1>
+            <h1>Know where you stand in ten seconds, not five tabs.</h1>
             <p class="lp-lead">Stop jumping between HAC, GPA spreadsheets, Canvas, and flashcards. DeetWiz puts Frisco ISD grades, exact 6.0 GPA, 3-day absence alerts, and smart study packs in one place — built for Elementary, Middle &amp; High School.</p>
             <div class="lp-cta-row">
               <button type="button" class="btn btn-primary btn-lg" id="lpDemoBtn">Try Live Demo — No Sign-In</button>
