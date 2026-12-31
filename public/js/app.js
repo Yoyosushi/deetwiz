@@ -54,12 +54,12 @@ window.App = (() => {
   const COLORS = ['#fa243c', '#30d158', '#ff9f0a', '#bf5af2', '#ff375f', '#ac8e68', '#a1a1aa', '#8e8e93'];
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
-  let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.15';
+  let appConfig = { contactEmail: '', version: '', studyEta: null };
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.16';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
-    if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
+    if (legalEl) legalEl.textContent = `DeetWiz™ · © 2026 Tejas · All Rights Reserved · Independent & not affiliated with Frisco ISD · ${appVersion()}`;
   }
 
   /* Shared session What-If overlays so What-If propagates to Grades, Semesters & What-If GPA! */
@@ -784,10 +784,10 @@ window.App = (() => {
 
   function privacyModal() {
     const emailHtml = appConfig.contactEmail
-      ? `<a class="text-link" href="mailto:${U.esc(appConfig.contactEmail)}">${U.esc(appConfig.contactEmail)}</a>`
-      : `<a class="text-link" href="${U.esc(appConfig.repoUrl)}" target="_blank" rel="noopener">GitHub (${U.esc(appConfig.repoUrl.replace(/^https?:\/\//, ''))})</a>`;
+      ? `<p class="tiny muted" style="margin-top:12px">Questions or security concerns? Reach out via <a class="text-link" href="mailto:${U.esc(appConfig.contactEmail)}">${U.esc(appConfig.contactEmail)}</a>.</p>`
+      : '';
     UI.modal(`<h2>Security & Privacy</h2>
-      <p class="muted small">Built by <b>Tejas, a Frisco ISD student</b>. DeetWiz is an independent student project and is <b>not affiliated with or endorsed by Frisco ISD</b>.</p>
+      <p class="muted small">Built by <b>Tejas, a Frisco ISD student</b>. <b>DeetWiz™</b> is an independent student project and is <b>not affiliated with or endorsed by Frisco ISD</b>.</p>
       <div class="sec-flow" aria-label="How DeetWiz handles your credentials">
         <span>Your Device</span><i aria-hidden="true">→</i><span>AES-256-GCM Token</span><i aria-hidden="true">→</i><span>FISD HAC</span>
       </div>
@@ -795,10 +795,22 @@ window.App = (() => {
         <li><b>Passwords are never saved to a database:</b> Your HAC Student ID and password are sealed inside an encrypted session token (AES-256-GCM) solely to fetch your grades, attendance, and Canvas coursework on your behalf.</li>
         <li><b>Encrypted Cloud Account:</b> Study packs, service hours, and preferences are stored encrypted per student ID so they sync between your phone and computer.</li>
         <li><b>Zero Ads or Trackers:</b> We never sell student data, run third-party ad scripts, or share your info.</li>
-        <li><b>Full Control & 1-Tap Deletion:</b> Try everything first in Demo Mode without signing in, or permanently delete your encrypted cloud account anytime in Account Settings.</li>
+        <li><b>Full Control &amp; 1-Tap Deletion:</b> Try everything first in Demo Mode without signing in, or permanently delete your encrypted cloud account anytime in Account Settings.</li>
       </ul>
-      <p class="tiny muted" style="margin-top:12px">Questions or security concerns? Reach out via ${emailHtml}.</p>
+      ${emailHtml}
+      <p class="tiny muted" style="margin-top:10px">Copyright © 2026 Tejas. DeetWiz™ and its logo, code, and design are proprietary. All Rights Reserved.</p>
       <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-close>Done</button>`, { wide: true });
+  }
+
+  function termsModal() {
+    UI.modal(`<h2>Terms &amp; Intellectual Property</h2>
+      <p class="muted small"><b>DeetWiz™</b> — Copyright © 2026 Tejas. <b>All Rights Reserved.</b></p>
+      <ul class="bullet-list small muted" style="margin-top:10px">
+        <li><b>Ownership &amp; Trademark:</b> The DeetWiz™ name, wizard-hat logo, source code, UI designs, catalog mappings, and promotional media are the exclusive property of Tejas.</li>
+        <li><b>No Unauthorized Copying:</b> Copying, cloning, scraping, mirroring, framing, rebranding, or redistributing DeetWiz™ code, branding, or assets without prior written permission is strictly prohibited.</li>
+        <li><b>Independent Educational Tool:</b> DeetWiz™ is 100% free for Frisco ISD students and is independent of and not endorsed by Frisco ISD. Official grades, transcripts, and class rank are always determined solely by Frisco ISD.</li>
+      </ul>
+      <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-close>Got It</button>`, { wide: true });
   }
 
   function startDemo(level = 'high') {
@@ -862,12 +874,12 @@ window.App = (() => {
     document.body.classList.add('gate');
     const demoBar = document.getElementById('demoBar');
     if (demoBar) demoBar.hidden = true;
-    document.title = 'DeetWiz — Built for Frisco ISD Students';
+    document.title = 'DeetWiz™ — Built for Frisco ISD Students';
     const view = document.getElementById('view');
     const ver = appVersion();
     const contactLine = appConfig.contactEmail
       ? `<a class="btn btn-sm btn-secondary" href="mailto:${U.esc(appConfig.contactEmail)}">${Ico.mail()} ${U.esc(appConfig.contactEmail)}</a>`
-      : `<a class="btn btn-sm btn-secondary" href="${U.esc(appConfig.repoUrl)}" target="_blank" rel="noopener">View Source &amp; Feedback ${Ico.ext()}</a>`;
+      : `<button type="button" class="btn btn-sm btn-secondary" id="lpLegalBtn">Terms &amp; Legal</button>`;
 
     const sea = window.Theme?.getSeason?.() || (typeof window.getActiveSeason === 'function' ? window.getActiveSeason(new Date(), Store.s?.settings?.seasonOverride || 'auto') : null);
     const todayShort = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -974,10 +986,11 @@ window.App = (() => {
         </section>
 
         <footer class="lp-foot">
-          <small class="muted">DeetWiz · Built by Tejas, a Frisco ISD student · Independent &amp; not affiliated with Frisco ISD · ${U.esc(ver)}</small>
+          <small class="muted">DeetWiz™ · © 2026 Tejas · All Rights Reserved · Independent &amp; not affiliated with Frisco ISD · ${U.esc(ver)}</small>
           <div class="btn-row">
             <button type="button" class="text-link tiny" id="lpFootDemo">Live Demo</button>
             <button type="button" class="text-link tiny" id="lpFootPriv">Security</button>
+            <button type="button" class="text-link tiny" id="lpFootTerms">Terms</button>
           </div>
         </footer>
       </div>`;
@@ -999,6 +1012,9 @@ window.App = (() => {
     });
     [view.querySelector('#privBtn'), view.querySelector('#lpSecModal'), view.querySelector('#lpFootPriv')].forEach(b => {
       if (b) b.onclick = () => privacyModal();
+    });
+    [view.querySelector('#lpLegalBtn'), view.querySelector('#lpFootTerms')].forEach(b => {
+      if (b) b.onclick = () => termsModal();
     });
     view.querySelector('#pwEye').onclick = e => { const i = view.querySelector('#hac-p'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; e.target.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
     view.querySelector('#hacForm').onsubmit = async e => {
@@ -1632,7 +1648,7 @@ window.App = (() => {
       fetch('/api/config').then(r => r.ok ? r.json() : null).then(cfg => {
         if (!cfg) return;
         const changed = (cfg.contactEmail || '') !== appConfig.contactEmail || (cfg.version || '') !== appConfig.version;
-        appConfig = { contactEmail: cfg.contactEmail || '', repoUrl: cfg.repoUrl || appConfig.repoUrl, version: cfg.version || appConfig.version, studyEta: cfg.studyEta || appConfig.studyEta };
+        appConfig = { contactEmail: cfg.contactEmail || '', version: cfg.version || appConfig.version, studyEta: cfg.studyEta || appConfig.studyEta };
         syncSidebarLegal();
         const typing = document.getElementById('hac-u')?.value || document.getElementById('hac-p')?.value;
         if (changed && !typing && document.body.classList.contains('gate')) welcome();
@@ -1692,7 +1708,7 @@ window.App = (() => {
     }
   }
 
-  return { init, render, refresh, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

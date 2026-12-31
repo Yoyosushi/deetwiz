@@ -1,7 +1,9 @@
 {
   "name": "deetwiz",
-  "version": "12.15.0",
-  "description": "DeetWiz — Apple-clean Frisco ISD hub for HAC grades, Canvas coursework, exact FISD weighted GPA, goal coaching, community service, and smart studying.",
+  "version": "12.16.0",
+  "private": true,
+  "author": "Tejas",
+  "description": "DeetWiz™ — Frisco ISD hub for HAC grades, Canvas coursework, exact FISD weighted GPA, Hypothetical Rank, absence reporting, community service, and smart studying.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -10,5 +12,5 @@
   "engines": {
     "node": ">=18"
   },
-  "license": "MIT"
+  "license": "UNLICENSED"
 }
