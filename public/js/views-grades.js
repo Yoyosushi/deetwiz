@@ -933,7 +933,7 @@ Views.grades = {
 
     return `
     <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} ${backLbl}</a><div class="btn-row"><button type="button" class="text-link" data-a="mailTeacher" data-id="${c.id}" data-q="${q}">${Ico.mail()} Email Teacher</button>${c.canvasUrl ? `<a class="text-link" href="${U.esc(c.canvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}</div></div>
-    <div class="card class-banner hero-living">
+    <div class="card class-banner hero-living hero-flare">${UI.heroStars()}
       <div class="grow">
         <div class="row gap wrap-row">
           ${hsCourse ? tierTag(c.tier, c.dual, c.isWaiver) : (level === 'middle' ? '<span class="tag">Middle School</span>' : '<span class="tag tag-good">Elementary</span>')}
@@ -1286,6 +1286,7 @@ Views.gpa = {
       gradYear: yr,
       grade: s.profile.grade,
       profile: s.profile,
+      classes: s.classes,
       includeCurrent: s.settings.includeCurrent,
       currentSem: sem,
       paceMode: this.paceMode,
@@ -1294,7 +1295,7 @@ Views.gpa = {
     const pts = traj.points || [];
     const defaultSel = pts.find(p => p.isLatestActual) || pts[pts.length - 1] || null;
     const selPt = pts.find(p => p.id === this.selectedPtId) || defaultSel;
-    const detectedGrade = traj.currentGrade || GPA.detectGrade(s.profile, doneAll);
+    const detectedGrade = traj.currentGrade || GPA.detectGrade(s.profile, doneAll, s.classes);
     const rankKey = `${s.auth.accountId || 'demo'}|${s.profile.schoolName || ''}|${detectedGrade}|${U.fix(gpa.weighted, 3)}|${U.fix(traj.projectedFinal, 3)}|${this.paceMode}`;
     const rankEst = this.rankCache[rankKey] || null;
     this._lastTraj = traj;
@@ -1305,6 +1306,8 @@ Views.gpa = {
       schoolName: s.profile.schoolName || 'Frisco ISD High School',
       grade: detectedGrade,
       gradYear: yr,
+      classes: (s.classes || []).map(c => ({ code: c.code || '', name: c.name || '', isWaiver: !!c.isWaiver })),
+      transcript: doneAll.map(t => ({ year: t.year || '', gradeLevel: t.gradeLevel ?? null })),
     } : null;
 
     const byGroup = {};
@@ -1352,7 +1355,7 @@ Views.gpa = {
           <span class="muted tiny">${showingSim && actualGpa.unweighted != null ? `Actual ${U.fix(actualGpa.unweighted, 3)} · ` : ''}4.0 Scale · ${U.fix(creds.total.earned, 1)}/26 cr</span>
         </div>
       </div>
-      ${pts.length >= 2 ? this.renderTrajectoryChart(traj, selPt) : ''}
+      ${pts.length >= 2 ? this.renderTrajectoryChart(traj, selPt, rankEst) : ''}
       <div class="gpa-foot">
         <label class="switch"><input type="checkbox" data-a="incl" ${s.settings.includeCurrent ? 'checked' : ''}/><span></span> Include current year${s.settings.includeCurrent && curCourses.length ? ` <small class="muted">(${curCourses.length})</small>` : ''}</label>
         <div class="btn-row">
@@ -1438,7 +1441,7 @@ Views.gpa = {
     const coursesStrip = pt.courses?.length
       ? `<div class="traj-courses">${pt.courses.slice(0, 6).map(c => `<span class="traj-chip"><span>${U.esc(c.name)}</span><b class="${U.gradeClass(c.grade)}">${c.grade}</b></span>`).join('')}${pt.courseCount > 6 ? `<span class="traj-chip muted">+${pt.courseCount - 6} more</span>` : ''}</div>`
       : pt.isProjected
-        ? `<p class="tiny muted" style="margin:6px 0 0">Hypothetical finish assuming ~${U.fix(pt.termWeighted, 2)} term pace across ${pt.courseCount} semester credits (${U.fix(pt.bandLow, 2)}–${U.fix(pt.bandHigh, 2)} range). Changes automatically with your grades &amp; What-If edits.</p>`
+        ? `<p class="tiny muted" style="margin:6px 0 0">${pt.rigorNote ? `<b>${U.esc(pt.rigorNote)}</b> · ` : ''}~${U.fix(pt.termWeighted, 2)} term pace (${U.fix(pt.bandLow, 2)}–${U.fix(pt.bandHigh, 2)} range)</p>`
         : '';
     return `<div class="traj-insp-top">
       <div class="row gap wrap-row" style="align-items:center">
@@ -1452,12 +1455,14 @@ Views.gpa = {
     </div>${coursesStrip}`;
   },
 
-  renderTrajectoryChart(traj, selPt) {
+  renderTrajectoryChart(traj, selPt, rankEst = null) {
     const pts = traj.points || [];
     if (pts.length < 2) return '';
     const W = 640, H = 196, padL = 42, padR = 22, padT = 20, padB = 30;
     const plotW = W - padL - padR, plotH = H - padT - padB;
+    const refTop10 = rankEst?.seniorTop10Cutoff ?? rankEst?.top10Cutoff ?? null;
     const vals = pts.flatMap(p => [p.cumWeighted, p.bandLow, p.bandHigh].filter(v => v != null && Number.isFinite(v)));
+    if (refTop10 != null && Math.abs(refTop10 - (pts[pts.length - 1]?.cumWeighted || 5)) < 0.7) vals.push(refTop10);
     let minV = Math.min(...vals), maxV = Math.max(...vals);
     const pad = Math.max(0.18, (maxV - minV) * 0.25);
     minV = Math.max(1.5, Math.floor((minV - pad) * 10) / 10);
@@ -1502,8 +1507,13 @@ Views.gpa = {
       const v = maxV - (maxV - minV) * f;
       const y = padT + plotH * f;
       return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--sep)" stroke-width="1"/>
-        <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="JetBrains Mono,ui-monospace,monospace">${v.toFixed(2)}</text>`;
+        <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="ui-monospace,'SF Mono',Menlo,monospace">${v.toFixed(2)}</text>`;
     }).join('');
+
+    const top10Line = (refTop10 != null && refTop10 >= minV && refTop10 <= maxV)
+      ? `<line x1="${padL}" y1="${sy(refTop10).toFixed(1)}" x2="${W - padR}" y2="${sy(refTop10).toFixed(1)}" stroke="var(--green)" stroke-opacity="0.42" stroke-dasharray="4 4" stroke-width="1.2"/>
+         <text x="${W - padR}" y="${(sy(refTop10) - 4).toFixed(1)}" text-anchor="end" fill="var(--green-text)" font-size="9.5" font-weight="600" opacity="0.85">Est. 12th Top 10% (${refTop10.toFixed(2)})</text>`
+      : '';
 
     const modes = [
       ['current', 'Current Pace'],
@@ -1514,10 +1524,10 @@ Views.gpa = {
     return `<div class="gpa-traj-wrap">
       <div class="traj-head">
         <div>
-          <span class="tiny muted" style="font-weight:600;text-transform:uppercase;letter-spacing:0.05em">Semester Progression &amp; Trajectory</span>
-          <small class="muted block">Tap or drag any semester to inspect · Dashed line projects to 12th S2</small>
+          <span class="tiny muted" style="font-weight:600;text-transform:uppercase;letter-spacing:0.05em">Semester Progression</span>
+          <small class="muted block">Tap or drag any point · Dashed projects to 12th S2</small>
         </div>
-        ${traj.projectedFinal != null && projCoords.length ? `<span class="traj-finish-pill">Est. 12th S2 <b>${U.fix(traj.projectedFinal, 3)}</b></span>` : ''}
+        ${traj.projectedFinal != null && projCoords.length ? `<span class="traj-finish-pill">✦ Est. 12th S2 <b>${U.fix(traj.projectedFinal, 3)}</b></span>` : ''}
       </div>
 
       <div class="traj-inspector" id="trajInspector">${this.renderInspectorInner(selCoord, traj)}</div>
@@ -1526,18 +1536,19 @@ Views.gpa = {
         <svg viewBox="0 0 ${W} ${H}" class="traj-svg" role="img" aria-label="Interactive semester-by-semester GPA progression and hypothetical graduation trajectory">
           <defs>
             <linearGradient id="gpaActFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.22"/>
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.26"/>
               <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>
             </linearGradient>
           </defs>
           ${ticks}
+          ${top10Line}
           ${lastAct && projCoords.length ? `<line x1="${lastAct.x.toFixed(1)}" y1="${padT}" x2="${lastAct.x.toFixed(1)}" y2="${padT + plotH}" stroke="var(--sep-strong)" stroke-dasharray="3 3" stroke-width="1"/>` : ''}
-          ${bandPoly ? `<polygon points="${bandPoly}" fill="var(--violet)" fill-opacity="0.11"/>` : ''}
+          ${bandPoly ? `<polygon points="${bandPoly}" fill="var(--violet)" fill-opacity="0.13"/>` : ''}
           ${actArea ? `<path d="${actArea}" fill="url(#gpaActFill)"/>` : ''}
           ${actPath ? `<path d="${actPath}" class="gpa-draw-path" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
           ${projPath ? `<path d="${projPath}" class="gpa-draw-path is-projected" fill="none" stroke="var(--violet)" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
-          <line id="trajGuide" x1="${selCoord.x.toFixed(1)}" y1="${padT}" x2="${selCoord.x.toFixed(1)}" y2="${padT + plotH}" stroke="${selCoord.isProjected ? 'var(--violet)' : 'var(--accent)'}" stroke-width="1.3" stroke-opacity="0.45"/>
-          <circle id="trajHalo" class="traj-halo" cx="${selCoord.x.toFixed(1)}" cy="${selCoord.y.toFixed(1)}" r="10.5" fill="${selCoord.isProjected ? 'var(--violet)' : 'var(--accent)'}" fill-opacity="0.22"/>
+          <line id="trajGuide" x1="${selCoord.x.toFixed(1)}" y1="${padT}" x2="${selCoord.x.toFixed(1)}" y2="${padT + plotH}" stroke="${selCoord.isProjected ? 'var(--violet)' : 'var(--accent)'}" stroke-width="1.3" stroke-opacity="0.48"/>
+          <circle id="trajHalo" class="traj-halo" cx="${selCoord.x.toFixed(1)}" cy="${selCoord.y.toFixed(1)}" r="10.5" fill="${selCoord.isProjected ? 'var(--violet)' : 'var(--accent)'}" fill-opacity="0.24"/>
           ${coords.map(c => {
             const isSel = c.id === selCoord.id;
             const col = c.isProjected ? 'var(--violet)' : 'var(--accent)';
@@ -1551,7 +1562,7 @@ Views.gpa = {
       </div>
 
       ${projCoords.length ? `<div class="traj-controls">
-        <span class="tiny muted">Projection pace:</span>
+        <span class="tiny muted">Pace:</span>
         <div class="traj-modes" role="group" aria-label="Hypothetical pace preset">
           ${modes.map(([k, lbl]) => `<button type="button" class="demo-chip ${this.paceMode === k ? 'active' : ''}" data-a="pace" data-mode="${k}">${lbl}</button>`).join('')}
         </div>
@@ -1561,13 +1572,15 @@ Views.gpa = {
 
   renderCohortRankCard(est, s, grade, curGpa, projGpa, showingSim) {
     const school = s.profile.schoolName || 'Frisco ISD High School';
+    const shortSchool = school.replace(/\s+High\s+School$/i, '');
     const gradeLbl = `${grade}th Grade`;
+    const gradeSel = `<select class="grade-chip-sel" data-a="setGrade" aria-label="Grade level for standing estimate">${[9, 10, 11, 12].map(g => `<option value="${g}" ${g === grade ? 'selected' : ''}>${g}th Grade</option>`).join('')}</select>`;
     if (!est) {
-      return `<div class="card rank-card" id="cohortRankCard">
+      return `<div class="card rank-card hero-flare" id="cohortRankCard">${UI.heroStars()}
         <div class="card-head">
           <div>
-            <h3>Hypothetical Class Standing</h3>
-            <p class="muted small">${U.esc(school)} · ${U.esc(gradeLbl)} (auto-detected)</p>
+            <h3>Hypothetical Standing</h3>
+            <div class="row gap wrap-row" style="margin-top:3px"><span class="muted small">${U.esc(shortSchool)}</span>${gradeSel}</div>
           </div>
           <span class="tag tier-hard">Estimating…</span>
         </div>
@@ -1577,31 +1590,38 @@ Views.gpa = {
     const minG = 2.5, maxG = 6.0;
     const pctPos = v => U.clamp(((v - minG) / (maxG - minG)) * 100, 3, 97).toFixed(1);
     const youX = pctPos(est.gpa);
-    const projX = est.projectedGpa != null && Math.abs(est.projectedGpa - est.gpa) >= 0.02 ? pctPos(est.projectedGpa) : null;
+    const top10X = est.top10Cutoff != null ? pctPos(est.top10Cutoff) : null;
+    const projX = est.projectedGpa != null && Math.abs(est.projectedGpa - est.gpa) >= 0.03 ? pctPos(est.projectedGpa) : null;
+    const qTagCls = est.topPct <= 10 ? 'tag-good' : est.topPct <= 25 ? 'tag-blue' : 'tier-hard';
     const peerTxt = est.deetwizPeers?.peerCount > 0
-      ? `<b>#${est.deetwizPeers.rank} of ${est.deetwizPeers.total}</b> DeetWiz classmates in ${U.esc(gradeLbl)} at ${U.esc(school.replace(/\s+High\s+School$/i, ''))}`
-      : `First in ${U.esc(school.replace(/\s+High\s+School$/i, ''))} ${U.esc(gradeLbl)} on DeetWiz — sharpens as classmates join`;
+      ? `<b>#${est.deetwizPeers.rank}/${est.deetwizPeers.total}</b> ${U.esc(shortSchool)} ${grade}th peers on DeetWiz`
+      : `Calibrated to ${U.esc(shortSchool)} (~${est.estimatedClassSize}/grade)`;
+    const gapTxt = est.top10Cutoff != null
+      ? (est.gapToTop10 <= 0
+        ? `Above est. ${grade}th Top 10% (~${U.fix(est.top10Cutoff, 2)})`
+        : `${U.fix(est.gapToTop10, 2)} pts to est. ${grade}th Top 10% (~${U.fix(est.top10Cutoff, 2)})`)
+      : '';
     const deltaChip = est.projectedRank != null && est.rankDelta !== 0
-      ? `<span class="delta-chip ${est.rankDelta > 0 ? 'up' : 'down'}">${est.rankDelta > 0 ? `▲ +${est.rankDelta} spots` : `▼ ${Math.abs(est.rankDelta)} spots`} by 12th S2</span>`
+      ? `<span class="delta-chip ${est.rankDelta > 0 ? 'up' : 'down'}">${est.rankDelta > 0 ? `▲ +${est.rankDelta}` : `▼ ${Math.abs(est.rankDelta)}`}</span>`
       : '';
 
-    return `<div class="card rank-card" id="cohortRankCard">
+    return `<div class="card rank-card hero-flare" id="cohortRankCard">${UI.heroStars()}
       <div class="card-head">
         <div>
-          <h3>Hypothetical Class Standing${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</h3>
-          <p class="muted small">${U.esc(school)} · <b>${U.esc(gradeLbl)}</b> detected</p>
+          <h3>Hypothetical Standing${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</h3>
+          <div class="row gap wrap-row" style="margin-top:3px"><span class="muted small">${U.esc(shortSchool)}</span>${gradeSel}</div>
         </div>
-        <span class="tag tier-hard">Hypothetical</span>
+        <span class="tag ${qTagCls}">✦ ${U.esc(est.quartileLabel || 'Hypothetical')}</span>
       </div>
 
       <div class="rank-hero-row">
         <div class="rank-big-block">
           <b class="big-num" data-count="${est.topPct}" data-dec="1" data-suffix="%">Top ${U.fix(est.topPct, 1)}%</b>
-          <span class="muted small">Est. <b>~#${est.estimatedRank}</b> of ~${est.estimatedClassSize} in ${U.esc(gradeLbl)}</span>
+          <span class="muted small">Est. <b>~#${est.estimatedRank}</b> of ~${est.estimatedClassSize} · ${U.esc(gapTxt)}</span>
         </div>
         <div class="rank-side-meta">
           <div class="rank-peer-pill">${peerTxt}</div>
-          ${est.projectedTopPct != null && projX ? `<div class="tiny muted" style="margin-top:6px">Projected 12th S2 (${U.fix(est.projectedGpa, 3)}): <b>Top ${U.fix(est.projectedTopPct, 1)}%</b> (~#${est.projectedRank}) ${deltaChip}</div>` : ''}
+          ${est.projectedTopPct != null && grade < 12 ? `<div class="tiny muted" style="margin-top:5px">12th S2 (${U.fix(est.projectedGpa, 2)}): <b>Top ${U.fix(est.projectedTopPct, 1)}%</b> (~#${est.projectedRank}) ${deltaChip}</div>` : ''}
         </div>
       </div>
 
@@ -1612,12 +1632,13 @@ Views.gpa = {
             return `<span class="rank-bar ${atYou ? 'is-you' : ''}" style="--h:${b.height}%;--i:${idx}" title="${b.lo.toFixed(2)}–${b.hi.toFixed(2)} GPA"></span>`;
           }).join('')}
         </div>
+        ${top10X ? `<div class="rank-cutoff" style="left:${top10X}%" title="Estimated ${grade}th Grade Top 10% cutoff (${U.fix(est.top10Cutoff, 2)})"><span>Top 10%</span></div>` : ''}
         <div class="rank-pin is-you" style="left:${youX}%"><span>You · ${U.fix(est.gpa, 2)}</span></div>
-        ${projX ? `<div class="rank-pin is-proj" style="left:${projX}%"><span>12th · ${U.fix(est.projectedGpa, 2)}</span></div>` : ''}
+        ${projX && Math.abs(Number(projX) - Number(youX)) > 11 ? `<div class="rank-pin is-proj" style="left:${projX}%"><span>12th · ${U.fix(est.projectedGpa, 2)}</span></div>` : ''}
         <div class="rank-axis"><span>2.5</span><span>3.4</span><span>4.25</span><span>5.1</span><span>6.0</span></div>
       </div>
 
-      <p class="tiny muted" style="margin-top:10px">Hypothetical estimate blending anonymized same-school, same-grade DeetWiz peers with typical Frisco ISD class curves (~${est.estimatedClassSize}/grade). Official rank is only issued by Frisco ISD.</p>
+      <p class="tiny muted" style="margin-top:4px">Estimate combines ${U.esc(shortSchool)} FISD grade-${grade} curves with anonymized classmates. Official rank is published by Frisco ISD.</p>
     </div>`;
   },
 
@@ -1637,6 +1658,8 @@ Views.gpa = {
           schoolName: req.schoolName,
           grade: req.grade,
           gradYear: req.gradYear,
+          classes: req.classes,
+          transcript: req.transcript,
         }),
       });
       if (!res.ok) return;
@@ -1648,12 +1671,31 @@ Views.gpa = {
           const showingSim = App.hasAnyWhatIf() && !this.compareActual;
           card.outerHTML = this.renderCohortRankCard(data.estimate, Store.s, req.grade, req.gpa, req.projectedGpa, showingSim);
           const fresh = root.querySelector('#cohortRankCard');
-          if (fresh) window.FX?.pop?.(fresh.querySelector('.rank-pin.is-you'));
+          if (fresh) {
+            window.FX?.pop?.(fresh.querySelector('.rank-pin.is-you'));
+            fresh.querySelector('[data-a="setGrade"]')?.addEventListener('change', e => this.applyGradeOverride(Number(e.target.value)));
+          }
         }
       }
     } catch { } finally {
       if (this.rankFetching === req.key) this.rankFetching = '';
     }
+  },
+
+  applyGradeOverride(g) {
+    if (![9, 10, 11, 12].includes(g)) return;
+    const s = Store.s;
+    s.profile.grade = g;
+    s.profile.gradeOverride = g;
+    s.profile.gradeAutoDetected = false;
+    const endYear = Number(U.schoolYear().split('-')[1]);
+    s.profile.gradYear = endYear + (12 - g);
+    if (s.student) s.student.grade = g;
+    this.rankCache = {};
+    this.selectedPtId = null;
+    SFX.tap();
+    Store.saveNow();
+    App.refresh();
   },
 
   bind(root) {
@@ -1745,6 +1787,7 @@ Views.gpa = {
         t: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = Number(t.value); c.tierSet = true; c.updatedAt = Date.now(); save(); },
         tb: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.checked; if (t.dataset.k === 'dual') c.tierSet = true; c.updatedAt = Date.now(); save(); },
         incl: t => { s.settings.includeCurrent = t.checked; save(); },
+        setGrade: t => this.applyGradeOverride(Number(t.value)),
       },
     });
   },

@@ -588,15 +588,15 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.5 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.5');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.5');
+t('v12.6 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.6');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.6');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.5.0');
+  assert.equal(pkg.version, '12.6.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.5'"), 'Service worker cache must be bumped to deetwiz-v12.5');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.6'"), 'Service worker cache must be bumped to deetwiz-v12.6');
 });
 t('Store.defaults().settings.homeLayout order & visibility persist locally and across cloud merge', () => {
   const def = Store.defaults();
@@ -653,7 +653,7 @@ t('Study Creator removes manual #srcClass subject dropdown & auto-detects subjec
   const unlockedHtml = Views.study.Creator.html();
   assert.ok(!unlockedHtml.includes('srcClass'), 'Unlocked Creator must NOT include #srcClass manual subject dropdown');
   assert.ok(!unlockedHtml.includes('<select'), 'Unlocked Creator must have zero <select> subject dropdowns');
-  assert.ok(!unlockedHtml.includes('hero-stars'), 'Natural human-crafted v12.5 UI omits AI corner sparkle stars');
+  assert.ok(unlockedHtml.includes('hero-stars'), 'v12.6 Study Creator displays magical twinkling hero stars');
   assert.ok(unlockedHtml.includes('id="srcHint"'), 'Creator retains optional Focus (#srcHint) input');
 
   const sciFolder = ctx.App.ensureFolder('science');
@@ -756,7 +756,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   appCtx.Store.load();
   appCtx.App.welcome();
   const lp = viewEl.innerHTML;
-  assert.ok(!lp.includes('hero-stars'), 'Natural human-crafted v12.5 landing omits AI corner sparkles');
+  assert.ok(lp.includes('hero-stars'), 'v12.6 magical starlight landing restores twinkling hero stars');
   assert.ok(!lp.includes('lp-pillar') && !lp.includes('lp-sec-grid'), 'Landing page middle section must be shortened (no multi-card pillars or 4-box security grid)');
   assert.ok(!lp.includes('STAAR'), 'Landing page must not mention removed STAAR section');
   assert.ok(lp.includes('Built by Tejas, a Frisco ISD student'), 'Landing page must retain exact Tejas founder credit');
@@ -764,7 +764,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.5'), 'Landing page footer must display v12.5');
+  assert.ok(lp.includes('v12.6'), 'Landing page footer must display v12.6');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
   const winterEdge = appCtx.Theme.edgeHtml(appCtx.getActiveSeason(new Date('2026-12-15T18:00:00Z')));
@@ -792,11 +792,13 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(!elProg.includes('staar-card') && !elProg.includes('STAAR'), 'Elementary Progress must not render STAAR section');
   appCtx.Store.exitDemo();
 
-  // CSS enforces DeetWiz Blue (#0a84ff / #005dc8), natural warm human surfaces, Plus Jakarta Sans, and GPA chart/rank rules
+  // CSS enforces unified Starlight Magic palette, Apple SF Pro (no Plus Jakarta Sans), ZERO feTurbulence lag filter, .magic-sky & GPA chart/rank rules
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
-  assert.ok(cssSrc.includes('--accent: #005dc8;') && cssSrc.includes('--accent: #0a84ff;'), 'App accent color must be DeetWiz Blue');
-  assert.ok(!cssSrc.includes('#6645f5') && !cssSrc.includes('#8b6eff'), 'Purple accent hexes must be removed from styles.css');
-  assert.ok(cssSrc.includes('Plus Jakarta Sans') && cssSrc.includes('.traj-svg-box') && cssSrc.includes('.rank-dist'), 'v12.5 typography, interactive trajectory chart & cohort rank CSS must be present');
+  const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.ok(cssSrc.includes('--accent: #0062d6;') && cssSrc.includes('--accent: #0a84ff;'), 'Unified Starlight Blue accent must be set');
+  assert.ok(!cssSrc.includes('feTurbulence'), 'Lag-inducing SVG feTurbulence filter must stay removed');
+  assert.ok(!cssSrc.includes('Plus Jakarta Sans') && !htmlSrc.includes('Plus+Jakarta+Sans'), 'Reverted to native Apple SF Pro (no Plus Jakarta Sans)');
+  assert.ok(htmlSrc.includes('class="magic-sky"') && cssSrc.includes('.magic-sky') && cssSrc.includes('.traj-svg-box') && cssSrc.includes('.rank-dist'), 'v12.6 twinkling starfield, interactive trajectory chart & cohort rank CSS must be present');
 
   // Regression check: Views.home.editing survives App.refresh() on #/home and resets when navigating away
   appCtx.location.hash = '#/home';
@@ -1063,13 +1065,13 @@ t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/E
     const rankRes = await postJson(`http://localhost:${APP_PORT}/api/gpa/rank-estimate`, {
       token: hsToken,
       gpa: 5.05,
-      projectedGpa: 5.20,
+      projectedGpa: 5.35,
     });
     assert.equal(rankRes.status, 200);
     assert.equal(rankRes.json.ok, true);
     assert.equal(rankRes.json.estimate.grade, 10, 'Must auto-detect 10th grade from HAC account 123456');
     assert.ok(rankRes.json.estimate.estimatedRank >= 1 && rankRes.json.estimate.estimatedRank <= rankRes.json.estimate.estimatedClassSize);
-    assert.ok(rankRes.json.estimate.projectedRank <= rankRes.json.estimate.estimatedRank, 'Higher projected GPA must yield equal or better rank');
+    assert.ok(rankRes.json.estimate.projectedRank <= rankRes.json.estimate.estimatedRank, 'Strong senior-year projected GPA (5.35 vs 5.05) must yield equal or better rank');
     assert.equal(rankRes.json.estimate.buckets.length, 14);
     assert.ok(!JSON.stringify(rankRes.json).includes('Jordan'), 'Rank API must never leak peer names or PII');
 
@@ -1107,7 +1109,7 @@ t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypo
   assert.ok(gpaHtml.includes('id="cohortRankCard"') && gpaHtml.includes('10th Grade'));
   Store.exitDemo();
 
-  // Server cohort rank math adapts monotonically to GPA & same-school/same-grade peer pool
+  // Server cohort rank math adapts monotonically to GPA, FISD campus size, grade-level curve & peer pool
   assert.equal(srv.normalizeCampusKey('Emerson High School'), 'emerson');
   assert.equal(srv.normalizeCampusKey('Emerson HS'), 'emerson');
   assert.equal(srv.detectHsGrade(10, 2029), 10);
@@ -1116,6 +1118,35 @@ t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypo
   assert.ok(rHigh.estimatedRank < rMid.estimatedRank, 'Higher GPA must receive better estimated rank');
   assert.equal(rHigh.deetwizPeers.rank, 1, '5.45 must be #1 among provided peer GPAs');
   assert.equal(rHigh.deetwizPeers.total, 6);
+  assert.equal(rHigh.quartileLabel, 'Top 10%');
+  assert.ok(rHigh.top10Cutoff > 4.9 && rHigh.top10Cutoff < 5.5);
+
+  // Campus-calibrated class sizes & grade-level FISD 6.0 adjustments
+  const em9 = srv.computeCohortRankEstimate({ gpa: 5.013, projectedGpa: 5.28, schoolName: 'Emerson High School', grade: 9, peerGpas: [] });
+  const em12 = srv.computeCohortRankEstimate({ gpa: 5.013, projectedGpa: null, schoolName: 'Emerson High School', grade: 12, peerGpas: [] });
+  const wak10 = srv.computeCohortRankEstimate({ gpa: 5.10, projectedGpa: 5.30, schoolName: 'Wakeland High School', grade: 10, peerGpas: [] });
+  const pc10 = srv.computeCohortRankEstimate({ gpa: 5.10, projectedGpa: 5.30, schoolName: 'Panther Creek High School', grade: 10, peerGpas: [] });
+  assert.equal(em9.estimatedClassSize, 460, 'Emerson ~460 students/grade');
+  assert.equal(wak10.estimatedClassSize, 560, 'Wakeland ~560 students/grade');
+  assert.equal(pc10.estimatedClassSize, 340, 'Panther Creek ~340 students/grade');
+  assert.ok(em9.topPct < em12.topPct, 'Same 5.013 GPA must rank higher in 9th grade than 12th grade on FISD 6.0 scale');
+  assert.ok(em9.top10Cutoff < em12.top10Cutoff, '9th grade Top 10% cutoff must be lower than 12th grade cutoff');
+
+  // 5-layer grade auto-detection: accurately detects 9th/10th/11th/12th from active FISD courses even when profile.grade is null!
+  const tejasClasses = [
+    { code: 'ELA11500Y', name: 'GT Humanities I / English I Advanced' },
+    { code: 'MTH12200Y', name: 'Algebra II Advanced' },
+    { code: 'SCI11200Y', name: 'Biology Advanced' },
+    { code: 'SST11500Y', name: 'AP Human Geography' },
+    { code: 'CATE03742Y', name: 'PLTW Intro to Engineering Design' },
+  ];
+  assert.equal(srv.inferGradeFromCourses(tejasClasses, []), 9, 'Server must auto-detect 9th grade from English I / Bio / AP Human Geo');
+  assert.equal(GPA.detectGrade({ grade: null, gradYear: null }, [], tejasClasses), 9, 'Client GPA.detectGrade must detect 9th grade when profile.grade is null');
+  assert.equal(srv.inferGradeFromCourses([{ name: 'English II Advanced' }, { name: 'Chemistry Advanced' }, { name: 'AP World History' }], []), 10);
+  assert.equal(srv.inferGradeFromCourses([{ name: 'AP English Language' }, { name: 'AP US History' }, { name: 'Physics' }], []), 11);
+  assert.equal(srv.inferGradeFromCourses([{ name: 'AP English Literature' }, { name: 'AP US Government' }, { name: 'Macroeconomics' }], []), 12);
+  assert.equal(srv.inferGradeFromCourses([], [{ year: '2025-2026', gradeLevel: 8 }]), 9, 'Only completed 8th-grade HS credit infers active 9th grade');
+  assert.equal(srv.extractHacGrade({ reg: '', report: '<div><span>Grade:</span><span>09</span></div>' }), 9, 'Multi-page HAC grade extraction reads ReportCard header when Registration lacks lblGrade');
 });
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }

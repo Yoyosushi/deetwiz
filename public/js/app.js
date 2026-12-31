@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '' };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.5';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.6';
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
     if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
@@ -191,7 +191,7 @@ window.App = (() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const hr = new Date().getHours();
     document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
-    const col = dark ? '#0c0d10' : '#f6f5f1';
+    const col = dark ? '#060811' : '#f2f6fc';
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
     window.Theme?.applySeason?.(Store.s?.settings?.seasonOverride || 'auto');
   }
@@ -435,11 +435,45 @@ window.App = (() => {
     // Rename legacy "Computer Science" auto-folder cleanly to "Tech & Engineering"
     const tf = s.folders.find(f => f.key === 'tech' && f.name === 'Computer Science');
     if (tf) tf.name = 'Tech & Engineering';
+    backfillDetectedGrade(s);
     s.auth.lastSync = Date.now();
     s.profile.onboarded = true;
     Notif.evaluate();
     Store.saveNow();
     return notes;
+  }
+  function backfillDetectedGrade(s = Store.s) {
+    if (!s?.profile) return false;
+    const hasGrade = s.profile.grade != null && String(s.profile.grade).trim() !== '';
+    const manual = Number(s.profile.gradeOverride);
+    let changed = false;
+    if (Number.isFinite(manual) && manual >= 9 && manual <= 12) {
+      if (s.profile.grade !== manual) { s.profile.grade = manual; changed = true; }
+    } else if (!hasGrade && ((s.classes && s.classes.length) || (s.transcript && s.transcript.length))) {
+      const inferred = GPA.inferGradeFromSchedule(s.classes, s.transcript);
+      if (inferred >= 9 && inferred <= 12) {
+        s.profile.grade = inferred;
+        s.profile.gradeAutoDetected = true;
+        changed = true;
+      }
+    }
+    const gNum = Number(String(s.profile.grade ?? '').match(/\d+/)?.[0]);
+    if (Number.isFinite(gNum) && gNum >= 1 && gNum <= 12) {
+      const endYear = Number(U.schoolYear().split('-')[1]);
+      const expectedGrad = endYear + (12 - gNum);
+      if (!s.profile.gradYear || s.profile.gradeAutoDetected || (Number.isFinite(manual) && s.profile.gradYear !== expectedGrad)) {
+        if (s.profile.gradYear !== expectedGrad) { s.profile.gradYear = expectedGrad; changed = true; }
+      }
+    }
+    s.student = {
+      ...(s.student || {}),
+      name: s.profile.name,
+      firstName: s.profile.firstName,
+      grade: s.profile.grade,
+      campus: s.profile.schoolName,
+      schoolLevel: schoolLevel(s),
+    };
+    return changed;
   }
   function ensureFolder(key) {
     const s = Store.s; let f = s.folders.find(x => x.key === key);
@@ -1471,7 +1505,9 @@ window.App = (() => {
   })();
 
   function init() {
-    Store.load(); applyTheme(); buildNav(); syncSidebarLegal(); setupMobileAppGuards(); window.LiquidGlass?.init(); Telemetry.start();
+    Store.load();
+    if (backfillDetectedGrade(Store.s)) Store.save();
+    applyTheme(); buildNav(); syncSidebarLegal(); setupMobileAppGuards(); window.LiquidGlass?.init(); Telemetry.start();
     const syncScroll = () => document.body.classList.toggle('scrolled', scrollY > 10);
     addEventListener('scroll', syncScroll, { passive: true });
     syncScroll();
@@ -1530,7 +1566,7 @@ window.App = (() => {
         window.StudyJobs?.resume?.();
         syncBgJobPill();
         const changed = await Store.pullCloud();
-        if (changed) { applyTheme(); refresh(); }
+        if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); }
         if (Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true });
       }
     });
@@ -1554,7 +1590,7 @@ window.App = (() => {
         Notif.evaluate(); updateChrome();
         autoEnableStandaloneNotifications();
         // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
-        Store.pullCloud().then(changed => { if (changed) { applyTheme(); refresh(); } });
+        Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); } });
         if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);
       }
     }

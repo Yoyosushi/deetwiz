@@ -414,8 +414,8 @@ small { font-size: 13px; }
   flex-direction: column;
   padding: 18px 14px 16px;
   background: var(--sidebar);
-  backdrop-filter: saturate(200%) blur(28px);
-  -webkit-backdrop-filter: saturate(200%) blur(28px);
+  backdrop-filter: saturate(170%) blur(16px);
+  -webkit-backdrop-filter: saturate(170%) blur(16px);
   border: 1px solid var(--glass-border);
   box-shadow: var(--shadow);
   overflow-y: auto;
@@ -628,8 +628,8 @@ small { font-size: 13px; }
 }
 body.scrolled .topbar {
   background: var(--glass);
-  backdrop-filter: saturate(195%) blur(26px);
-  -webkit-backdrop-filter: saturate(195%) blur(26px);
+  backdrop-filter: saturate(170%) blur(16px);
+  -webkit-backdrop-filter: saturate(170%) blur(16px);
   border-bottom-color: var(--glass-border);
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 }
@@ -2601,8 +2601,8 @@ details.card summary::-webkit-details-marker { display: none; }
   max-height: min(88vh, 88dvh);
   overflow-y: auto;
   background: var(--glass-modal);
-  backdrop-filter: saturate(185%) blur(24px);
-  -webkit-backdrop-filter: saturate(185%) blur(24px);
+  backdrop-filter: saturate(170%) blur(16px);
+  -webkit-backdrop-filter: saturate(170%) blur(16px);
   border: 1px solid var(--glass-border);
   border-radius: 26px;
   padding: 24px;
@@ -2660,8 +2660,8 @@ details.card summary::-webkit-details-marker { display: none; }
   padding: 11px 18px;
   border-radius: 99px;
   background: var(--glass-modal);
-  backdrop-filter: blur(28px) saturate(200%);
-  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
   border: 1px solid var(--glass-border);
   color: var(--text);
   font-size: 13.5px;
@@ -2875,34 +2875,13 @@ details.card summary::-webkit-details-marker { display: none; }
 .sem-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 3px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sem-pts { color: var(--text-2); }
 
-/* Rich Apple Staggered Cascade, Bar Grow, Check Pop & Tab Icon Spring Animations */
-.view.enter > .card {
-  animation: cardLift 0.42s var(--spring) both;
-}
-.view.enter > :nth-child(2) { animation-delay: 0.035s; }
-.view.enter > :nth-child(3) { animation-delay: 0.07s; }
-.view.enter > :nth-child(4) { animation-delay: 0.105s; }
-.view.enter > :nth-child(5) { animation-delay: 0.14s; }
-.view.enter .class-tile, .view.enter .metric, .view.enter .folder-card {
-  animation: tilePop 0.44s var(--spring) both;
-}
-.view.enter .class-tile:nth-child(2), .view.enter .metric:nth-child(2), .view.enter .folder-card:nth-child(2) { animation-delay: 0.035s; }
-.view.enter .class-tile:nth-child(3), .view.enter .metric:nth-child(3), .view.enter .folder-card:nth-child(3) { animation-delay: 0.07s; }
-.view.enter .class-tile:nth-child(4), .view.enter .metric:nth-child(4), .view.enter .folder-card:nth-child(4) { animation-delay: 0.105s; }
-.view.enter .class-tile:nth-child(5), .view.enter .folder-card:nth-child(5) { animation-delay: 0.14s; }
-.view.enter .class-tile:nth-child(6), .view.enter .folder-card:nth-child(6) { animation-delay: 0.175s; }
-.view.enter .class-tile:nth-child(7), .view.enter .folder-card:nth-child(7) { animation-delay: 0.21s; }
-.view.enter .class-tile:nth-child(8), .view.enter .folder-card:nth-child(8) { animation-delay: 0.245s; }
-@keyframes cardLift { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
-@keyframes tilePop { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
-.view.enter .bar-fill, .view.enter .stack-bar i { animation: barGrow 0.65s var(--ease) both; transform-origin: left center; }
+/* Clean Bar Grow, Check Pop & Tab Pop (deduplicated — cards animate ONCE via appleCardIn for locked 60-120fps) */
+.view.enter .bar-fill, .view.enter .stack-bar i { animation: barGrow 0.6s var(--ease) both; transform-origin: left center; }
 @keyframes barGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.check-circle.checked { animation: checkPop 0.38s var(--spring); }
+.check-circle.checked { animation: checkPop 0.36s var(--spring); }
 @keyframes checkPop { 0% { transform: scale(0.72); } 55% { transform: scale(1.2); } 100% { transform: scale(1); } }
-.tabbar a.active .ico { animation: tabPop 0.42s var(--spring); }
+.tabbar a.active .ico { animation: tabPop 0.4s var(--spring); }
 @keyframes tabPop { 0% { transform: scale(0.78) translateY(2.5px); } 52% { transform: scale(1.18) translateY(-2px); } 100% { transform: scale(1); } }
-.view.enter .g-bubble, .view.enter .stock-pill { animation: bubbleIn 0.32s var(--spring) both; }
-@keyframes bubbleIn { from { transform: scale(0.9); opacity: 0.72; } to { transform: none; opacity: 1; } }
 
 /* ------------------------------ 15-Second Apple Keynote Intro ------------------------------ */
 .intro-overlay {
@@ -3935,16 +3914,7 @@ details.card summary::-webkit-details-marker { display: none; }
   border-color: color-mix(in srgb, var(--violet) 34%, transparent);
 }
 
-/* Fine paper grain over the backdrop so surfaces feel like a material, not a template */
-.ambient-bg::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/></svg>");
-}
-[data-theme="light"] .ambient-bg::after { opacity: 0.035; }
+/* Clean GPU-accelerated backdrop with zero SVG fractal noise filters */
 
 /* Cards sit on a smooth backdrop, so blurring behind them costs GPU time for no visible gain.
    Keep real blur only where content scrolls underneath (top bar, tab bar, sidebar, sheets). */
@@ -4044,88 +4014,280 @@ a.list-row:active { transform: scale(0.985); }
 .metric .m-val { display: inline-block; transition: transform 0.22s var(--spring); }
 
 /* =========================================================================
-   v12.5 — Natural Human-Crafted Surfaces (Zero AI Neon Fog), Plus Jakarta
-   Sans Editorial Type, Interactive GPA Trajectory Chart, Hypothetical
-   Cohort Rank Curve, and Playful Animations Everywhere
+   v12.6 — Unified Magical Starlight Theme, Native Apple SF Pro Typography,
+   Twinkling Viewport Starfield (.magic-sky) + Hero Stars, Zero-Lag GPU
+   Motion, Campus-Calibrated Standing Cutoffs & Decluttered Polish
    ========================================================================= */
 :root {
-  --bg: #f6f5f1;
-  --surface: #ffffff;
+  /* Unified Celestial Sky (Light Mode) — Sapphire Blue <-> Starlight Violet <-> Ice Cyan */
+  --bg: #f2f6fc;
+  --surface: rgba(255, 255, 255, 0.90);
   --surface-solid: #ffffff;
-  --surface-2: #efeee9;
-  --surface-3: #e5e4dd;
-  --sidebar: rgba(255, 255, 255, 0.78);
-  --glass: rgba(246, 245, 241, 0.78);
-  --glass-dock: rgba(255, 255, 255, 0.80);
-  --glass-modal: rgba(255, 255, 255, 0.92);
-  --glass-pill: #efeee9;
+  --surface-2: #e9f0fa;
+  --surface-3: #dce7f7;
+  --sidebar: rgba(255, 255, 255, 0.80);
+  --glass: rgba(242, 246, 252, 0.80);
+  --glass-dock: rgba(255, 255, 255, 0.84);
+  --glass-modal: rgba(255, 255, 255, 0.94);
+  --glass-pill: rgba(255, 255, 255, 0.78);
   --glass-lens: #ffffff;
-  --glass-border: rgba(18, 22, 30, 0.085);
-  --glass-rim: rgba(255, 255, 255, 0.92);
-  --season-glow-1: rgba(10, 132, 255, 0.045);
-  --season-glow-2: rgba(106, 85, 224, 0.035);
-  --season-glow-3: transparent;
-  --shadow: 0 1px 2px rgba(15, 20, 28, 0.05), 0 6px 18px rgba(15, 20, 28, 0.04);
-  --shadow-sm: 0 1px 2px rgba(15, 20, 28, 0.05);
-  --shadow-lg: 0 14px 36px rgba(15, 20, 28, 0.12), 0 2px 6px rgba(15, 20, 28, 0.05);
+  --glass-border: rgba(34, 72, 148, 0.11);
+  --glass-rim: rgba(255, 255, 255, 0.96);
+  --text: #0b1220;
+  --text-2: #2b3850;
+  --muted: #5a6a85;
+  --sep: rgba(26, 56, 120, 0.085);
+  --sep-strong: rgba(26, 56, 120, 0.17);
+
+  --accent: #0062d6;
+  --accent-hover: #0051b4;
+  --accent-soft: rgba(0, 98, 214, 0.12);
+  --blue: var(--accent);
+  --blue-hover: var(--accent-hover);
+  --blue-soft: var(--accent-soft);
+  --violet: #6350e6;
+  --violet-soft: rgba(99, 80, 230, 0.12);
+  --flare-a: #0a84ff;
+  --flare-b: #7b68ff;
+  --flare-c: #5ac8fa;
+  --wiz-star: #5856d6;
+  --season-glow-1: rgba(10, 132, 255, 0.15);
+  --season-glow-2: rgba(114, 92, 255, 0.13);
+  --season-glow-3: rgba(90, 200, 250, 0.11);
+  --ring-study: #0a84ff;
+  --ring-study-bg: rgba(10, 132, 255, 0.18);
+  --ring-goals: #28c750;
+  --ring-goals-bg: rgba(40, 199, 80, 0.17);
+  --ring-move: #6350e6;
+  --ring-move-bg: rgba(99, 80, 230, 0.16);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 4px 18px rgba(18, 44, 96, 0.06), 0 1px 2px rgba(18, 44, 96, 0.05);
+  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px rgba(18, 44, 96, 0.05);
+  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 16px 38px rgba(18, 44, 96, 0.12);
 }
 
 [data-theme="dark"] {
-  /* Warm graphite & layered matte ink — like Spotify / Apple Stocks / Arc (zero neon AI mist) */
-  --bg: #0c0d10;
-  --surface: #14161c;
-  --surface-solid: #14161c;
-  --surface-2: #1c1f27;
-  --surface-3: #252934;
-  --sidebar: rgba(20, 22, 28, 0.78);
-  --glass: rgba(12, 13, 16, 0.76);
-  --glass-dock: rgba(22, 24, 31, 0.76);
-  --glass-modal: rgba(20, 22, 28, 0.90);
-  --glass-pill: #1e212a;
-  --glass-lens: rgba(255, 255, 255, 0.12);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-rim: rgba(255, 255, 255, 0.10);
-  --season-glow-1: rgba(10, 132, 255, 0.065);
-  --season-glow-2: rgba(138, 122, 255, 0.055);
-  --season-glow-3: transparent;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.34), 0 8px 24px rgba(0, 0, 0, 0.24);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-lg: 0 18px 46px rgba(0, 0, 0, 0.54), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  /* Unified Starlight Obsidian (Dark Mode) — Deep Midnight Sky + Sapphire/Violet Magic */
+  --bg: #060811;
+  --surface: rgba(15, 21, 37, 0.86);
+  --surface-solid: #0f1525;
+  --surface-2: rgba(23, 32, 54, 0.86);
+  --surface-3: rgba(34, 46, 76, 0.90);
+  --sidebar: rgba(11, 16, 30, 0.82);
+  --glass: rgba(8, 12, 23, 0.80);
+  --glass-dock: rgba(13, 19, 34, 0.82);
+  --glass-modal: rgba(13, 19, 35, 0.94);
+  --glass-pill: rgba(26, 36, 62, 0.82);
+  --glass-lens: rgba(120, 168, 255, 0.18);
+  --glass-border: rgba(138, 178, 255, 0.15);
+  --glass-rim: rgba(186, 214, 255, 0.22);
+  --text: #f3f7ff;
+  --text-2: #cdd8ee;
+  --muted: #8a9bb8;
+  --sep: rgba(138, 178, 255, 0.11);
+  --sep-strong: rgba(138, 178, 255, 0.22);
+
+  --accent: #0a84ff;
+  --accent-hover: #339bff;
+  --accent-soft: rgba(10, 132, 255, 0.20);
+  --blue: var(--accent);
+  --blue-hover: var(--accent-hover);
+  --blue-soft: var(--accent-soft);
+  --violet: #9e8cff;
+  --violet-soft: rgba(158, 140, 255, 0.18);
+  --flare-a: #0a84ff;
+  --flare-b: #8b78ff;
+  --flare-c: #eaf4ff;
+  --wiz-star: #9cc6ff;
+  --season-glow-1: rgba(10, 132, 255, 0.22);
+  --season-glow-2: rgba(139, 120, 255, 0.18);
+  --season-glow-3: rgba(100, 210, 255, 0.12);
+  --ring-study: #0a84ff;
+  --ring-study-bg: rgba(10, 132, 255, 0.24);
+  --ring-goals: #30d158;
+  --ring-goals-bg: rgba(48, 209, 88, 0.22);
+  --ring-move: #9e8cff;
+  --ring-move-bg: rgba(158, 140, 255, 0.24);
+  --shadow: inset 0 1px 0 rgba(186, 214, 255, 0.14), 0 8px 26px rgba(2, 4, 12, 0.42), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: inset 0 1px 0 rgba(186, 214, 255, 0.12), 0 3px 10px rgba(2, 4, 12, 0.34);
+  --shadow-lg: inset 0 1px 0 rgba(186, 214, 255, 0.18), 0 20px 50px rgba(2, 4, 12, 0.62), 0 0 0 1px rgba(138, 178, 255, 0.14);
 }
 
-/* Warm humanist Plus Jakarta Sans typography + crisp JetBrains Mono accents */
+/* Native Apple SF Pro Typography (Instant Zero-Latency System Stack) */
 body {
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
 }
 h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
-  letter-spacing: -0.03em;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -0.028em;
 }
 .stock-pill, .pts, .traj-finish-pill b, .delta-chip {
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-/* Handcrafted hero cards: warm studio surface, NO glowing AI neon top bar or sparkle icons */
+/* Pure-GPU Twinkling Magical Starfield (.magic-sky) — Zero JS Timers, Zero Layout Cost */
+.magic-sky {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.magic-sky i {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  font-style: normal;
+  line-height: 1;
+  user-select: none;
+  animation: skyTwinkle var(--d, 4.5s) ease-in-out var(--dl, 0s) infinite;
+  will-change: opacity, transform;
+}
+.magic-sky .ms-s {
+  font-size: 13px;
+  color: #a8cbff;
+  text-shadow: 0 0 10px rgba(10, 132, 255, 0.55);
+}
+.magic-sky .ms-s:nth-child(odd) {
+  color: #c2b5ff;
+  text-shadow: 0 0 10px rgba(139, 120, 255, 0.55);
+}
+.magic-sky .ms-s.sm { font-size: 9.5px; }
+.magic-sky .ms-d {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #dceaff;
+  box-shadow: 0 0 6px rgba(100, 210, 255, 0.7);
+}
+[data-theme="light"] .magic-sky .ms-s {
+  color: rgba(0, 98, 214, 0.34);
+  text-shadow: none;
+}
+[data-theme="light"] .magic-sky .ms-s:nth-child(odd) {
+  color: rgba(99, 80, 230, 0.32);
+}
+[data-theme="light"] .magic-sky .ms-d {
+  background: rgba(0, 98, 214, 0.28);
+  box-shadow: none;
+}
+@keyframes skyTwinkle {
+  0%, 100% { opacity: 0.20; transform: scale(0.84); }
+  50% { opacity: 0.85; transform: scale(1.16); }
+}
+
+/* Luminous Starlight Hero Cards + Twinkling 4-Point Wizard Stars + Prism Rim */
 .hero-living, .hero-magic, .hero-flare {
-  background: var(--surface);
+  background:
+    radial-gradient(64% 82% at 92% 0%, var(--season-glow-1) 0%, transparent 66%),
+    radial-gradient(50% 72% at 6% 100%, var(--season-glow-2) 0%, transparent 72%),
+    var(--surface);
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--glass-border));
   box-shadow: var(--shadow);
 }
-[data-theme="dark"] .hero-flare {
-  background: linear-gradient(155deg, #171a22 0%, #14161c 55%, #161722 100%);
-}
+[data-theme="light"] .hero-living,
+[data-theme="light"] .hero-magic,
 [data-theme="light"] .hero-flare {
-  background: linear-gradient(155deg, #ffffff 0%, #fcfcfa 60%, #f8f7fe 100%);
+  background:
+    radial-gradient(64% 80% at 94% 0%, rgba(10, 132, 255, 0.11) 0%, transparent 64%),
+    radial-gradient(48% 68% at 6% 100%, rgba(99, 80, 230, 0.09) 0%, transparent 68%),
+    var(--surface-solid);
 }
-.hero-living::before, .hero-magic::before { display: none; }
-.hero-flare::before {
+.hero-living::before, .hero-magic::before, .hero-flare::before {
+  display: block;
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 2%;
+  right: 2%;
   height: 2px;
-  left: 0;
-  right: 0;
-  opacity: 0.72;
-  background: linear-gradient(90deg, var(--accent) 0%, var(--violet) 52%, transparent 94%);
+  background: linear-gradient(90deg, transparent 2%, var(--flare-a) 28%, var(--flare-b) 58%, var(--flare-c) 82%, transparent 98%);
+  opacity: 0.92;
+  pointer-events: none;
 }
-.hero-stars { display: none !important; }
+.hero-stars {
+  display: inline-flex !important;
+  top: 13px;
+  right: 16px;
+  gap: 7px;
+}
+.hero-stars i {
+  font-style: normal;
+  line-height: 1;
+  display: inline-block;
+  animation: ogStarTwinkle 3.4s ease-in-out infinite;
+  text-shadow: 0 0 8px color-mix(in srgb, var(--flare-a) 55%, transparent);
+}
+.hero-stars i.st-lg { font-size: 14px; color: var(--flare-a); animation-delay: 0s; }
+.hero-stars i.st-md { font-size: 12px; color: var(--violet); animation-delay: 0.65s; }
+.hero-stars i.st-sm { font-size: 10px; color: var(--flare-c); animation-delay: 1.3s; }
+.hero-stars i.st-xs { font-size: 8.5px; color: var(--flare-a); animation-delay: 1.95s; }
+[data-theme="light"] .hero-stars i.st-sm { color: var(--violet); }
+[data-theme="light"] .hero-stars i { text-shadow: none; }
+
+/* Unified Magical Primary Button Gradient */
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 68%, var(--violet)) 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 6px 20px color-mix(in srgb, var(--accent) 44%, transparent);
+}
+
+/* Celebratory 4-Point Wizard Star Burst (.apple-burst) */
+.apple-burst i {
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1;
+  background: none !important;
+  color: var(--c, var(--accent));
+  text-shadow: 0 0 8px var(--c, var(--accent));
+}
+
+/* 1-Tap Compact Grade Selector Pill on Standing Header */
+.grade-chip-sel {
+  appearance: auto;
+  width: auto;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+[data-theme="dark"] .grade-chip-sel option { background: #0f1525; color: #f3f7ff; }
+
+/* Est. Top 10% Cutoff Marker inside Standing Distribution Bar (bottom-anchored so it NEVER collides with top You/12th pins!) */
+.rank-card .card-head { padding-top: 12px; }
+.rank-cutoff {
+  position: absolute;
+  top: 32px;
+  bottom: 24px;
+  width: 0;
+  border-left: 1.5px dashed color-mix(in srgb, var(--green) 72%, transparent);
+  pointer-events: none;
+  z-index: 2;
+}
+.rank-cutoff span {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-solid);
+  border: 1px solid color-mix(in srgb, var(--green) 36%, transparent);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--green-text);
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
 
 /* ---------------- Interactive Semester-by-Semester GPA Progression & Trajectory ---------------- */
 .gpa-traj-wrap {
@@ -4358,7 +4520,7 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   margin-top: 7px;
   font-size: 10.5px;
   color: var(--muted);
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
 }
 .rank-skel {
   display: grid;

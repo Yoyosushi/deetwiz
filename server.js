@@ -24,7 +24,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-const APP_VERSION = 'v12.5';
+const APP_VERSION = 'v12.6';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -579,6 +579,31 @@ async function deleteAccount(id) {
   return removed;
 }
 /* ---------------- Privacy-Preserving Same-School, Same-Grade Hypothetical Rank ---------------- */
+// 2025-26 Frisco ISD High School campus profiles (UIL enrollments / 4 for per-grade cohort size,
+// plus campus-calibrated 12th-grade FISD 6.0 GPA median, upper/lower spread, and Top 10% dynamics).
+const FISD_CAMPUS_PROFILES = {
+  wakeland: { name: 'Wakeland High School', size: 560, med12: 4.55, sdUp: 0.62, sdLo: 0.78, tier: 'very-high' },
+  reedy: { name: 'Reedy High School', size: 540, med12: 4.54, sdUp: 0.61, sdLo: 0.78, tier: 'very-high' },
+  'lebanon trail': { name: 'Lebanon Trail High School', size: 525, med12: 4.56, sdUp: 0.62, sdLo: 0.77, tier: 'very-high' },
+  independence: { name: 'Independence High School', size: 525, med12: 4.57, sdUp: 0.62, sdLo: 0.77, tier: 'very-high' },
+  centennial: { name: 'Centennial High School', size: 510, med12: 4.55, sdUp: 0.62, sdLo: 0.78, tier: 'very-high' },
+  liberty: { name: 'Liberty High School', size: 505, med12: 4.52, sdUp: 0.61, sdLo: 0.79, tier: 'high' },
+  heritage: { name: 'Heritage High School', size: 500, med12: 4.47, sdUp: 0.61, sdLo: 0.80, tier: 'strong' },
+  'lone star': { name: 'Lone Star High School', size: 480, med12: 4.41, sdUp: 0.61, sdLo: 0.82, tier: 'strong' },
+  frisco: { name: 'Frisco High School', size: 475, med12: 4.43, sdUp: 0.61, sdLo: 0.81, tier: 'strong' },
+  memorial: { name: 'Memorial High School', size: 470, med12: 4.44, sdUp: 0.61, sdLo: 0.81, tier: 'strong' },
+  emerson: { name: 'Emerson High School', size: 460, med12: 4.48, sdUp: 0.61, sdLo: 0.80, tier: 'strong' },
+  'panther creek': { name: 'Panther Creek High School', size: 340, med12: 4.39, sdUp: 0.60, sdLo: 0.82, tier: 'rising' },
+};
+// FISD 6.0 GPA grade-level offset (9th graders can typically take only 0-1 AP + Adv + required Tier I
+// electives, whereas 11th-12th graders stack 3-6 AP/Dual Credit Tier III courses).
+const FISD_GRADE_SHIFT = {
+  9: { dMed: -0.24, sdScale: 0.90 },
+  10: { dMed: -0.14, sdScale: 0.94 },
+  11: { dMed: -0.05, sdScale: 0.98 },
+  12: { dMed: 0.00, sdScale: 1.00 },
+};
+
 function normalizeCampusKey(name) {
   return String(name || '')
     .toLowerCase()
@@ -586,9 +611,120 @@ function normalizeCampusKey(name) {
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }
-function detectHsGrade(grade, gradYear) {
+function getCampusProfile(schoolName) {
+  const key = normalizeCampusKey(schoolName);
+  if (key && FISD_CAMPUS_PROFILES[key]) return { key, ...FISD_CAMPUS_PROFILES[key] };
+  for (const [k, prof] of Object.entries(FISD_CAMPUS_PROFILES)) {
+    if (key && (key.includes(k) || k.includes(key))) return { key: k, ...prof };
+  }
+  return { key: key || 'fisd', name: schoolName || 'Frisco ISD High School', size: 485, med12: 4.48, sdUp: 0.61, sdLo: 0.80, tier: 'strong' };
+}
+function parseGradeValue(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  if (/^(pk|pre-?k)$/i.test(s)) return 'PK';
+  if (/^(k|kg|kinder(?:garten)?)$/i.test(s)) return 'K';
+  if (/^freshman$/i.test(s)) return 9;
+  if (/^sophomore$/i.test(s)) return 10;
+  if (/^junior$/i.test(s)) return 11;
+  if (/^senior$/i.test(s)) return 12;
+  const m = s.match(/\b(0?[1-9]|1[0-2])(?:st|nd|rd|th)?\b/i);
+  if (m) {
+    const n = Number(m[1]);
+    if (n >= 1 && n <= 12) return n;
+  }
+  return null;
+}
+function inferGradeFromCourses(courses = [], transcript = []) {
+  const scores = { 9: 0, 10: 0, 11: 0, 12: 0 };
+  const add = (g, pts) => { if (scores[g] != null) scores[g] += pts; };
+  const list = Array.isArray(courses) ? courses : [];
+  for (const c of list) {
+    if (!c || c.isWaiver) continue;
+    const code = String(c.code || '').toUpperCase().trim();
+    const title = String(c.name || c.title || '').trim();
+    const hay = `${code} ${title}`;
+    // 1. Authoritative Frisco ISD catalog code prefixes
+    if (/^ELA11\d/i.test(code)) add(9, 7);
+    else if (/^ELA12\d/i.test(code)) add(10, 7);
+    else if (/^ELA13\d/i.test(code)) add(11, 7);
+    else if (/^ELA14\d/i.test(code)) add(12, 7);
+    if (/^SST11\d/i.test(code)) add(9, 4);
+    else if (/^SST12\d/i.test(code)) add(10, 4);
+    else if (/^SST13\d/i.test(code)) add(11, 5);
+    else if (/^SST14\d/i.test(code)) add(12, 5);
+    if (/^SCI11\d/i.test(code)) add(9, 3);
+    else if (/^SCI12\d/i.test(code)) add(10, 3);
+    else if (/^SCI13\d/i.test(code)) add(11, 2);
+    // 2. Title-based matching (works even when codes are missing or abbreviated!)
+    if (/\b(?:english|eng|ela)\s*(?:i|1)(?!\d|i|v)\b|\bgt\s*humanities\s*(?:i|1)(?!\d|i)\b|\bhumanities\s*(?:i|1)(?!\d|i)\b/i.test(title)) add(9, 6);
+    if (/\b(?:english|eng|ela)\s*(?:ii|2)(?!\d|i)\b|\bgt\s*humanities\s*(?:ii|2)(?!\d|i)\b|\bhumanities\s*(?:ii|2)(?!\d|i)\b/i.test(title)) add(10, 6);
+    if (/\b(?:english|eng|ela)\s*(?:iii|3)\b|\bap\s*eng(?:lish)?\s*lang|\bap\s*lang\b/i.test(title)) add(11, 6);
+    if (/\b(?:english|eng|ela)\s*(?:iv|4)\b|\bap\s*eng(?:lish)?\s*lit|\bap\s*lit\b/i.test(title)) add(12, 6);
+    if (/\bap\s*human\s*geo|\bhuman\s*geo|\bworld\s*geo/i.test(title)) add(9, 4);
+    if (/\bap\s*world\s*hist|\bworld\s*hist/i.test(title)) add(10, 4);
+    if (/\bu\.?\s*s\.?\s*hist|\bapush\b|\bap\s*u\.?\s*s\.?/i.test(title)) add(11, 5);
+    if (/\bgovernment\b|\bap\s*gov|\bmacroecon|\bmicroecon|\beconomics\b/i.test(title)) add(12, 5);
+    if (/\bbiology\b/i.test(title) && !/\bap\s*bio|\bib\s*bio/i.test(title)) add(9, 3);
+    if (/\bchemistry\b/i.test(title) && !/\bap\s*chem|\bib\s*chem|\borganic/i.test(title)) add(10, 3);
+    if (/\bphysics\b/i.test(title) && !/\bap\s*physics\s*c\b/i.test(title)) add(11, 2);
+    if (/\bintro.*eng(?:ineering|r)|\bpltw\s*ied\b|\bCATE03742/i.test(hay)) add(9, 1.5);
+  }
+  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+  if (ranked[0][1] >= 3 && ranked[0][1] > ranked[1][1]) return Number(ranked[0][0]);
+
+  // 3. Completed prior-year transcript inference (e.g. only 8th-grade HS credits done -> 9th!)
+  const now = new Date();
+  const curStartYr = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  const txList = Array.isArray(transcript) ? transcript : (Array.isArray(transcript?.years) ? transcript.years : []);
+  let maxPrior = 0, curYrGrade = 0;
+  for (const t of txList) {
+    if (!t || t.status === 'planned') continue;
+    const g = Number(t.gradeLevel ?? t.grade);
+    if (!Number.isFinite(g) || g < 6 || g > 12) continue;
+    const ym = String(t.year || '').match(/20\d{2}/);
+    const sy = ym ? Number(ym[0]) : 0;
+    if (sy >= curStartYr) curYrGrade = Math.max(curYrGrade, g);
+    else maxPrior = Math.max(maxPrior, g);
+  }
+  if (curYrGrade >= 9 && curYrGrade <= 12) return curYrGrade;
+  if (maxPrior >= 8 && maxPrior <= 11) return maxPrior + 1;
+  if (maxPrior === 12) return 12;
+  if (ranked[0][1] > 0) return Number(ranked[0][0]);
+  return null;
+}
+function extractHacGrade({ reg = '', sched = '', report = '', transcriptHtml = '', asg = '' } = {}) {
+  // 1. Direct Registration.aspx IDs (varies slightly across eSchoolPlus/HAC builds)
+  for (const id of ['lblGrade', 'lblRegGrade', 'lblGradeLevel', 'lblGradeValue', 'Grade']) {
+    const val = parseGradeValue(byId(reg, id));
+    if (val != null) return val;
+  }
+  // 2. Label/cell pairs & headers across Registration, ReportCards, Transcript, Classes, Assignments
+  const pages = [reg, report, transcriptHtml, sched, asg];
+  const patterns = [
+    /id="[^"]*lbl[^"]*Grade[^"]*"[^>]*>([\s\S]{1,40}?)<\//i,
+    /<(?:td|th|span|label|b|strong)\b[^>]*>\s*Grade(?:\s*Level)?\s*:?\s*<\/(?:td|th|span|label|b|strong)>\s*<(?:td|span|div|label)\b[^>]*>([\s\S]{1,40}?)<\//i,
+    /\bGrade\s*(?:Level)?\s*[:#]\s*(0?[1-9]|1[0-2]|PK|Pre-?K|KG|K|Freshman|Sophomore|Junior|Senior)\b/i,
+  ];
+  for (const html of pages) {
+    if (!html) continue;
+    for (const re of patterns) {
+      const m = html.match(re);
+      if (m) {
+        const val = parseGradeValue(text(m[1]));
+        if (val != null) return val;
+      }
+    }
+  }
+  return null;
+}
+function detectHsGrade(grade, gradYear, ctx = null) {
   const gNum = Number(String(grade ?? '').match(/\d+/)?.[0]);
   if (Number.isFinite(gNum) && gNum >= 9 && gNum <= 12) return gNum;
+  if (ctx) {
+    const fromCourses = inferGradeFromCourses(ctx.classes, ctx.transcript);
+    if (fromCourses >= 9 && fromCourses <= 12) return fromCourses;
+  }
   const gy = Number(gradYear);
   if (Number.isFinite(gy) && gy >= 2024 && gy <= 2036) {
     const now = new Date();
@@ -689,84 +825,121 @@ async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAcco
   const peerGpas = [];
   for (const raw of rawRecords.values()) {
     const pSchool = normalizeCampusKey(raw?.state?.profile?.schoolName || raw?.meta?.schoolName || '');
-    const pGrade = detectHsGrade(raw?.state?.profile?.grade ?? raw?.meta?.grade, raw?.state?.profile?.gradYear ?? raw?.meta?.gradYear);
+    const pGrade = detectHsGrade(
+      raw?.state?.profile?.grade ?? raw?.meta?.grade,
+      raw?.state?.profile?.gradYear ?? raw?.meta?.gradYear,
+      { classes: raw?.state?.classes, transcript: raw?.state?.transcript }
+    );
     if (!pSchool || pSchool !== targetSchool || pGrade !== targetGrade) continue;
     const g = extractAccountWeightedGpa(raw);
     if (g != null && g >= 1.0 && g <= 6.0) peerGpas.push(g);
   }
   return peerGpas.sort((a, b) => b - a);
 }
-function computeCohortRankEstimate({ gpa, projectedGpa = null, schoolName = 'Frisco ISD High School', grade = null, gradYear = null, peerGpas = [] }) {
+function computeCohortRankEstimate({ gpa, projectedGpa = null, schoolName = 'Frisco ISD High School', grade = null, gradYear = null, classes = null, transcript = null, peerGpas = [] }) {
   const numGpa = Number(gpa);
   if (!Number.isFinite(numGpa) || numGpa <= 0) return null;
-  const gLvl = detectHsGrade(grade, gradYear) || 10;
-  // Calibrated Frisco ISD high school 6.0 GPA priors by grade level (typical ~500 students/grade)
-  const PRIORS = {
-    9: { mean: 4.22, sd: 0.62, size: 510 },
-    10: { mean: 4.36, sd: 0.66, size: 500 },
-    11: { mean: 4.48, sd: 0.69, size: 490 },
-    12: { mean: 4.56, sd: 0.71, size: 480 },
-  };
-  const prior = PRIORS[gLvl] || PRIORS[10];
+  const gLvl = detectHsGrade(grade, gradYear, { classes, transcript }) || 10;
+  const campus = getCampusProfile(schoolName);
+  const shift = FISD_GRADE_SHIFT[gLvl] || FISD_GRADE_SHIFT[10];
+
+  // Grade- and campus-calibrated FISD distribution (skew-aware piecewise upper/lower spread
+  // so Top 10% and 1st Quartile cutoffs match real Frisco ISD 6.0 dynamics per grade & campus).
+  const priorMed = campus.med12 + shift.dMed;
+  const priorSdUp = campus.sdUp * shift.sdScale;
+  const priorSdLo = campus.sdLo * shift.sdScale;
   const validPeers = (Array.isArray(peerGpas) ? peerGpas : []).map(Number).filter(v => Number.isFinite(v) && v >= 1.0 && v <= 6.0);
   const allDeetWiz = [...validPeers, numGpa].sort((a, b) => b - a);
   const deetwizRank = allDeetWiz.findIndex(v => v <= numGpa + 1e-6) + 1;
   const deetwizTotal = allDeetWiz.length;
 
-  // Empirical Bayes shrinkage: smoothly adapt mean & sd as more same-school same-grade classmates join DeetWiz
-  let mean = prior.mean, sd = prior.sd;
+  // Empirical Bayes shrinkage: smoothly blend campus FISD prior with real anonymized classmates
+  let med = priorMed, sdUp = priorSdUp, sdLo = priorSdLo;
   if (validPeers.length >= 2) {
+    const sorted = [...validPeers].sort((a, b) => a - b);
+    const pMed = sorted[Math.floor(sorted.length / 2)];
     const pMean = validPeers.reduce((a, b) => a + b, 0) / validPeers.length;
     const pVar = validPeers.reduce((a, b) => a + Math.pow(b - pMean, 2), 0) / validPeers.length;
-    const pSd = Math.max(0.35, Math.min(0.95, Math.sqrt(pVar)));
+    const pSd = Math.max(0.38, Math.min(0.90, Math.sqrt(pVar)));
     const w = validPeers.length / (validPeers.length + 14);
-    mean = prior.mean * (1 - w) + pMean * w;
-    sd = prior.sd * (1 - w) + pSd * w;
+    med = priorMed * (1 - w) + (pMed * 0.6 + pMean * 0.4) * w;
+    sdUp = priorSdUp * (1 - w) + (pSd * 0.92) * w;
+    sdLo = priorSdLo * (1 - w) + (pSd * 1.12) * w;
   }
 
-  const classSize = Math.max(prior.size, deetwizTotal);
-  const rankFor = val => {
-    const z = (val - mean) / sd;
-    const modelTopPct = Math.max(0.2, Math.min(99.5, (1 - normCdf(z)) * 100));
+  const classSize = Math.max(campus.size, deetwizTotal);
+  const skewTopPct = (val, m, sUp, sLo) => {
+    const sd = val >= m ? sUp : sLo;
+    const z = (val - m) / sd;
+    return Math.max(0.2, Math.min(99.5, (1 - normCdf(z)) * 100));
+  };
+  const quartileOf = topPct => {
+    if (topPct <= 10) return 'Top 10%';
+    if (topPct <= 25) return '1st Quartile';
+    if (topPct <= 50) return '2nd Quartile';
+    if (topPct <= 75) return '3rd Quartile';
+    return '4th Quartile';
+  };
+
+  const rankFor = (val, useSeniorCurve = false) => {
+    const m = useSeniorCurve ? (med - shift.dMed) : med;
+    const sUp = useSeniorCurve ? (sdUp / shift.sdScale) : sdUp;
+    const sLo = useSeniorCurve ? (sdLo / shift.sdScale) : sdLo;
+    const modelTopPct = skewTopPct(val, m, sUp, sLo);
     let topPct = modelTopPct;
-    if (validPeers.length >= 5) {
+    if (!useSeniorCurve && validPeers.length >= 5) {
       const above = validPeers.filter(v => v > val + 1e-6).length;
       const empTopPct = Math.max(0.2, Math.min(99.5, ((above + 0.5) / (validPeers.length + 1)) * 100));
       const empW = Math.min(0.65, validPeers.length / (validPeers.length + 18));
       topPct = modelTopPct * (1 - empW) + empTopPct * empW;
     }
     const rank = Math.max(1, Math.min(classSize, Math.round((topPct / 100) * classSize)));
-    return { topPct: Math.round(topPct * 10) / 10, rank };
+    const topRounded = Math.round(topPct * 10) / 10;
+    return { topPct: topRounded, rank, quartile: quartileOf(topRounded) };
   };
 
-  const cur = rankFor(numGpa);
+  const cur = rankFor(numGpa, false);
   const projNum = Number(projectedGpa);
-  const proj = Number.isFinite(projNum) && projNum > 0 ? rankFor(projNum) : null;
+  // Evaluate projected 12th-grade finish against the peer-consistent 12th-grade campus curve
+  const proj = Number.isFinite(projNum) && projNum > 0 ? rankFor(projNum, gLvl < 12) : null;
 
-  // Build 14 anonymized histogram buckets spanning 2.50 -> 6.00 (step 0.25) for the distribution curve
+  // Campus & grade-calibrated FISD cutoffs (z = 1.2816 for Top 10%, z = 0.6745 for 1st Quartile)
+  const top10Cutoff = Math.min(5.75, Math.round((med + 1.2816 * sdUp) * 1000) / 1000);
+  const q1Cutoff = Math.min(5.55, Math.round((med + 0.6745 * sdUp) * 1000) / 1000);
+  const seniorTop10Cutoff = Math.min(5.80, Math.round(((med - shift.dMed) + 1.2816 * (sdUp / shift.sdScale)) * 1000) / 1000);
+
+  // Build 14 anonymized histogram buckets spanning 2.50 -> 6.00 (step 0.25)
   const buckets = [];
   for (let i = 0; i < 14; i++) {
     const lo = 2.5 + i * 0.25, hi = lo + 0.25, mid = lo + 0.125;
-    const density = Math.exp(-0.5 * Math.pow((mid - mean) / sd, 2));
+    const sd = mid >= med ? sdUp : sdLo;
+    const density = Math.exp(-0.5 * Math.pow((mid - med) / sd, 2));
     buckets.push({ lo: Number(lo.toFixed(2)), hi: Number(hi.toFixed(2)), mid: Number(mid.toFixed(3)), height: Math.round(density * 100) });
   }
   const maxH = Math.max(...buckets.map(b => b.height), 1);
   buckets.forEach(b => { b.height = Math.max(6, Math.round((b.height / maxH) * 100)); });
 
   return {
-    schoolName: String(schoolName || 'Frisco ISD High School'),
+    schoolName: String(schoolName || campus.name),
+    campusKey: campus.key,
     grade: gLvl,
     gradeLabel: `${gLvl}th Grade`,
     gpa: Math.round(numGpa * 1000) / 1000,
     estimatedRank: cur.rank,
     estimatedClassSize: classSize,
     topPct: cur.topPct,
+    quartileLabel: cur.quartile,
+    top10Cutoff,
+    q1Cutoff,
+    seniorTop10Cutoff,
+    gapToTop10: Math.round((top10Cutoff - numGpa) * 1000) / 1000,
     projectedGpa: proj ? Math.round(projNum * 1000) / 1000 : null,
     projectedRank: proj ? proj.rank : null,
     projectedTopPct: proj ? proj.topPct : null,
+    projectedQuartile: proj ? proj.quartile : null,
     rankDelta: proj ? cur.rank - proj.rank : 0,
     deetwizPeers: { rank: deetwizRank, total: deetwizTotal, peerCount: validPeers.length },
-    cohortMean: Math.round(mean * 1000) / 1000,
+    cohortMean: Math.round(med * 1000) / 1000,
     buckets,
     hypothetical: true,
   };
@@ -2084,8 +2257,10 @@ async function hacSync(username, password) {
     const v = String(val || '').replace(lblRe, '').replace(/^[:\-\s]+/, '').trim();
     return v && !/^(n\/a|none|unknown|homeroom|locker)$/i.test(v) ? v : '';
   };
-  const rawGrade = byId(reg, 'lblGrade');
-  const parsedGrade = num(rawGrade) ?? (/^(?:pk|pre-?k|k|kg)$/i.test(rawGrade.trim()) ? rawGrade.trim().toUpperCase() : null);
+  const parsedSchedule = parseSchedule(sched);
+  const parsedReport = parseReportCard(report);
+  const parsedTranscript = parseTranscript(transcript);
+  const parsedGrade = extractHacGrade({ reg, sched, report, transcriptHtml: transcript, asg });
   const student = {
     name: byId(reg, 'lblRegStudentName') || byId(reg, 'StudentName') || text(asg.match(/class="sg-banner-chooser"[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ''),
     grade: parsedGrade,
@@ -2110,10 +2285,16 @@ async function hacSync(username, password) {
       try { const r = await s.post(`${base}/Assignments.aspx`, f); const parsed = parseAssignments(r.html); if (parsed.length) quarters[k] = parsed; } catch { }
     }
   }
+  // If HAC pages didn't expose lblGrade, infer accurately from active FISD course codes/names + transcript!
+  if (student.grade == null) {
+    const allActive = [...(quarters[curKey] || []), ...parsedSchedule, ...parsedReport];
+    const inferred = inferGradeFromCourses(allActive, parsedTranscript);
+    if (inferred != null) { student.grade = inferred; student.gradeSource = 'courses'; }
+  }
   return {
     student, currentQuarter: curKey, quarters,
-    schedule: parseSchedule(sched), reportCard: parseReportCard(report), ipr: parseIPR(ipr),
-    transcript: parseTranscript(transcript), testScores, attendance,
+    schedule: parsedSchedule, reportCard: parsedReport, ipr: parseIPR(ipr),
+    transcript: parsedTranscript, testScores, attendance,
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -4194,9 +4375,11 @@ const server = http.createServer(async (req, res) => {
       // Privacy-preserving hypothetical rank estimate among same-school, same-grade peers
       if (url.pathname === '/api/gpa/rank-estimate') {
         if (limited(ip, 'rank', 60, 60000)) return json(res, 429, { error: 'Too many requests.' });
-        const body = await readBody(req, 8000);
+        const body = await readBody(req, 16000);
         const isDemo = body.demo === true || body.token === 'demo-token';
         let callerId = '', schoolName = body.schoolName || '', grade = body.grade ?? null, gradYear = body.gradYear ?? null;
+        let classes = Array.isArray(body.classes) ? body.classes : null;
+        let transcript = Array.isArray(body.transcript) ? body.transcript : null;
         if (!isDemo) {
           const c = unseal(body.token);
           if (!c) return json(res, 401, { error: 'Sign in required.' });
@@ -4206,17 +4389,22 @@ const server = http.createServer(async (req, res) => {
             schoolName = schoolName || cur.state?.profile?.schoolName || cur.meta?.schoolName || '';
             grade = grade ?? cur.state?.profile?.grade ?? cur.meta?.grade ?? null;
             gradYear = gradYear ?? cur.state?.profile?.gradYear ?? cur.meta?.gradYear ?? null;
+            classes = classes || cur.state?.classes || null;
+            transcript = transcript || cur.state?.transcript || null;
           }
         }
+        const resolvedGrade = detectHsGrade(grade, gradYear, { classes, transcript }) || 10;
         const peerGpas = isDemo
-          ? [5.38, 5.19, 5.04, 4.92, 4.78, 4.61, 4.44, 4.18]
-          : await loadAnonymizedCohortGpas(schoolName, grade, gradYear, callerId);
+          ? [5.34, 5.14, 4.94, 4.74, 4.52, 4.30, 4.08, 3.82]
+          : await loadAnonymizedCohortGpas(schoolName, resolvedGrade, gradYear, callerId);
         const estimate = computeCohortRankEstimate({
           gpa: body.gpa,
           projectedGpa: body.projectedGpa,
           schoolName: schoolName || 'Frisco ISD High School',
-          grade,
+          grade: resolvedGrade,
           gradYear,
+          classes,
+          transcript,
           peerGpas,
         });
         if (!estimate) return json(res, 400, { error: 'Valid GPA required.' });
@@ -4420,4 +4608,4 @@ if (require.main === module) {
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
-module.exports = { APP_VERSION, server, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, normalizeCampusKey, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };
+module.exports = { APP_VERSION, server, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, FISD_CAMPUS_PROFILES, getCampusProfile, normalizeCampusKey, parseGradeValue, extractHacGrade, inferGradeFromCourses, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };

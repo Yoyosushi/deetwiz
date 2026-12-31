@@ -451,7 +451,7 @@ Views.account = {
     const levelNames = { elementary: 'Elementary (K–5)', middle: 'Middle School (6–8)', high: 'High School (9–12)' };
 
     return `
-    <div class="card acct-hero hero-living">
+    <div class="card acct-hero hero-living hero-flare">${UI.heroStars()}
       <div class="avatar-lg">${U.esc(U.initials(s.profile.name || s.profile.firstName || 'DW'))}</div>
       <div class="grow">
         <div class="row gap wrap-row" style="align-items:center">
@@ -537,7 +537,19 @@ Views.account = {
           <small class="tiny muted block" style="margin-top:4px">Adapts tabs, grade marks, Progress/GPA &amp; Activities to your grade level.</small>
         </div>
 
-        ${level === 'high' ? `<label style="margin-top:12px">FISD School Email (for Xello)<input type="email" data-a="pStr" data-k="schoolEmail" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="name@k12.friscoisd.org"/></label>` : ''}
+        ${level === 'high' ? `<div style="margin-top:12px">
+          <div class="row-between" style="margin-bottom:6px">
+            <span style="font-weight:600;font-size:13px">Grade Level</span>
+            <small class="tiny muted">${s.profile.gradeOverride ? `Locked · ${s.profile.gradeOverride}th` : `Auto · ${GPA.detectGrade(s.profile, s.transcript, s.classes)}th`}</small>
+          </div>
+          <div class="segmented full sm" role="tablist" aria-label="High school grade level">
+            ${[['auto', 'Auto'], ['9', '9th'], ['10', '10th'], ['11', '11th'], ['12', '12th']].map(([k, l]) => {
+              const cur = s.profile.gradeOverride ? String(s.profile.gradeOverride) : 'auto';
+              return `<button type="button" role="tab" aria-selected="${cur === k}" data-a="hsGrade" data-v="${k}" class="${cur === k ? 'active' : ''}">${l}</button>`;
+            }).join('')}
+          </div>
+        </div>
+        <label style="margin-top:12px">FISD School Email (for Xello)<input type="email" data-a="pStr" data-k="schoolEmail" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="name@k12.friscoisd.org"/></label>` : ''}
       </div>
     </div>
 
@@ -655,6 +667,26 @@ Views.account = {
           App.refresh();
           const label = v === 'auto' ? `Auto (${moreSchoolLevel(s)})` : v === 'elementary' ? 'Elementary (K–5)' : v === 'middle' ? 'Middle School (6–8)' : 'High School (9–12)';
           UI.toast(`Switched view to ${label}.`, 'success', 2600);
+        },
+        hsGrade: t => {
+          const v = t.dataset.v || 'auto';
+          const endYear = Number(U.schoolYear().split('-')[1]);
+          if (v === 'auto') {
+            delete s.profile.gradeOverride;
+            const inferred = GPA.inferGradeFromSchedule(s.classes, s.transcript);
+            if (inferred >= 9 && inferred <= 12) { s.profile.grade = inferred; s.profile.gradYear = endYear + (12 - inferred); }
+          } else {
+            const g = Number(v);
+            s.profile.gradeOverride = g;
+            s.profile.grade = g;
+            s.profile.gradYear = endYear + (12 - g);
+          }
+          if (s.student) s.student.grade = s.profile.grade;
+          if (Views.gpa) Views.gpa.rankCache = {};
+          SFX.good();
+          Store.saveNow();
+          App.refresh();
+          UI.toast(`Grade set to ${v === 'auto' ? `Auto (${s.profile.grade || 9}th)` : `${v}th Grade`}.`, 'success', 2400);
         },
         export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `deetwiz-account-${U.dateKey()}.json`; a.click(); },
       },

@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.5';
+window.DEETWIZ_VERSION = 'v12.6';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -1112,9 +1112,66 @@ window.GPA = (() => {
     const vals = [a, b].filter(v => v != null && v !== '' && !isNaN(v)).map(v => Math.round(Number(v)));
     return vals.length ? Math.round(U.sum(vals) / vals.length) : null;
   }
-  function detectGrade(profile = {}, transcript = []) {
+  function inferGradeFromSchedule(classes = [], transcript = []) {
+    const scores = { 9: 0, 10: 0, 11: 0, 12: 0 };
+    const add = (g, pts) => { if (scores[g] != null) scores[g] += pts; };
+    for (const c of Array.isArray(classes) ? classes : []) {
+      if (!c || c.isWaiver) continue;
+      const code = String(c.code || '').toUpperCase().trim();
+      const title = String(c.name || c.title || '').trim();
+      const hay = `${code} ${title}`;
+      if (/^ELA11\d/i.test(code)) add(9, 7);
+      else if (/^ELA12\d/i.test(code)) add(10, 7);
+      else if (/^ELA13\d/i.test(code)) add(11, 7);
+      else if (/^ELA14\d/i.test(code)) add(12, 7);
+      if (/^SST11\d/i.test(code)) add(9, 4);
+      else if (/^SST12\d/i.test(code)) add(10, 4);
+      else if (/^SST13\d/i.test(code)) add(11, 5);
+      else if (/^SST14\d/i.test(code)) add(12, 5);
+      if (/^SCI11\d/i.test(code)) add(9, 3);
+      else if (/^SCI12\d/i.test(code)) add(10, 3);
+      else if (/^SCI13\d/i.test(code)) add(11, 2);
+      if (/\b(?:english|eng|ela)\s*(?:i|1)(?!\d|i|v)\b|\bgt\s*humanities\s*(?:i|1)(?!\d|i)\b|\bhumanities\s*(?:i|1)(?!\d|i)\b/i.test(title)) add(9, 6);
+      if (/\b(?:english|eng|ela)\s*(?:ii|2)(?!\d|i)\b|\bgt\s*humanities\s*(?:ii|2)(?!\d|i)\b|\bhumanities\s*(?:ii|2)(?!\d|i)\b/i.test(title)) add(10, 6);
+      if (/\b(?:english|eng|ela)\s*(?:iii|3)\b|\bap\s*eng(?:lish)?\s*lang|\bap\s*lang\b/i.test(title)) add(11, 6);
+      if (/\b(?:english|eng|ela)\s*(?:iv|4)\b|\bap\s*eng(?:lish)?\s*lit|\bap\s*lit\b/i.test(title)) add(12, 6);
+      if (/\bap\s*human\s*geo|\bhuman\s*geo|\bworld\s*geo/i.test(title)) add(9, 4);
+      if (/\bap\s*world\s*hist|\bworld\s*hist/i.test(title)) add(10, 4);
+      if (/\bu\.?\s*s\.?\s*hist|\bapush\b|\bap\s*u\.?\s*s\.?/i.test(title)) add(11, 5);
+      if (/\bgovernment\b|\bap\s*gov|\bmacroecon|\bmicroecon|\beconomics\b/i.test(title)) add(12, 5);
+      if (/\bbiology\b/i.test(title) && !/\bap\s*bio|\bib\s*bio/i.test(title)) add(9, 3);
+      if (/\bchemistry\b/i.test(title) && !/\bap\s*chem|\bib\s*chem|\borganic/i.test(title)) add(10, 3);
+      if (/\bphysics\b/i.test(title) && !/\bap\s*physics\s*c\b/i.test(title)) add(11, 2);
+      if (/\bintro.*eng(?:ineering|r)|\bpltw\s*ied\b|\bCATE03742/i.test(hay)) add(9, 1.5);
+    }
+    const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+    if (ranked[0][1] >= 3 && ranked[0][1] > ranked[1][1]) return Number(ranked[0][0]);
+
+    const now = new Date();
+    const curStartYr = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+    let maxPrior = 0, curYrGrade = 0;
+    for (const t of Array.isArray(transcript) ? transcript : []) {
+      if (!t || t.status === 'planned') continue;
+      const g = Number(t.gradeLevel ?? t.grade);
+      if (!Number.isFinite(g) || g < 6 || g > 12) continue;
+      const ym = String(t.year || '').match(/20\d{2}/);
+      const sy = ym ? Number(ym[0]) : 0;
+      if (sy >= curStartYr) curYrGrade = Math.max(curYrGrade, g);
+      else maxPrior = Math.max(maxPrior, g);
+    }
+    if (curYrGrade >= 9 && curYrGrade <= 12) return curYrGrade;
+    if (maxPrior >= 8 && maxPrior <= 11) return maxPrior + 1;
+    if (maxPrior === 12) return 12;
+    if (ranked[0][1] > 0) return Number(ranked[0][0]);
+    return null;
+  }
+  function detectGrade(profile = {}, transcript = [], classes = []) {
+    const manualG = Number(profile?.gradeOverride);
+    if (Number.isFinite(manualG) && manualG >= 9 && manualG <= 12) return manualG;
     const gNum = Number(String(profile?.grade ?? '').match(/\d+/)?.[0]);
     if (Number.isFinite(gNum) && gNum >= 9 && gNum <= 12) return gNum;
+    const inferred = inferGradeFromSchedule(classes, transcript);
+    if (inferred >= 9 && inferred <= 12) return inferred;
     const gy = Number(profile?.gradYear);
     if (Number.isFinite(gy) && gy >= 2024 && gy <= 2036) {
       const now = new Date();
@@ -1123,20 +1180,22 @@ window.GPA = (() => {
       if (derived >= 9 && derived <= 12) return derived;
     }
     const maxTx = Math.max(0, ...(transcript || []).map(t => Number(t.gradeLevel) || 0));
-    if (maxTx >= 9 && maxTx <= 12) return maxTx;
-    return 10;
+    if (maxTx >= 8 && maxTx <= 11) return maxTx + 1;
+    if (maxTx === 12) return 12;
+    return 9;
   }
 
   /**
    * Build chronological semester-by-semester GPA progression + hypothetical
-   * graduation trajectory through 12th S2 that dynamically adapts to pace & rigor.
+   * Frisco ISD graduation trajectory through 12th S2 modeling realistic FISD
+   * multi-year AP / Dual Credit Tier III rigor progression.
    */
   function buildTrajectory(completedCourses = [], currentCourses = [], opts = {}) {
     const gradYear = Number(opts.gradYear || 2028);
     const includeCurrent = opts.includeCurrent !== false;
     const currentSem = opts.currentSem === 's2' ? 's2' : 's1';
     const paceMode = ['current', 'boost', 'high95'].includes(opts.paceMode) ? opts.paceMode : 'current';
-    const detectedGrade = detectGrade(opts.profile || { grade: opts.grade, gradYear }, completedCourses);
+    const detectedGrade = detectGrade(opts.profile || { grade: opts.grade, gradYear }, completedCourses, opts.classes || currentCourses);
 
     // 1. Group completed courses chronologically by (gradeLevel, year) -> S1 & S2
     const done = (completedCourses || []).filter(c => c && c.status !== 'planned' && !c.isWaiver && Number(c.credits) !== 0);
@@ -1239,34 +1298,51 @@ window.GPA = (() => {
 
     if (actualPoints.length) actualPoints[actualPoints.length - 1].isLatestActual = true;
 
-    // 3. Build dynamic hypothetical trajectory from next semester through 12th S2
+    // 3. Build FISD-accurate hypothetical trajectory through 12th S2
+    //    Models Frisco ISD's real multi-year AP / Dual Credit Tier III progression:
+    //    e.g. a 9th grader taking AP Human Geo + Adv classes naturally unlocks more AP/DC
+    //    courses in 10th (+1 AP), 11th (+2–3 AP/DC), and 12th (+3–4 AP/DC).
     const lastActual = actualPoints[actualPoints.length - 1] || null;
     const recent = actualPoints.filter(p => p.termWeighted != null).slice(-3);
-    // Weighted toward most recent semester (reflects active course rigor & What-If pace!)
     let basePace = lastActual?.termWeighted ?? lastActual?.cumWeighted ?? null;
     if (recent.length >= 2) {
       const weights = recent.length === 3 ? [0.2, 0.32, 0.48] : [0.38, 0.62];
       basePace = recent.reduce((acc, p, idx) => acc + p.termWeighted * weights[idx], 0);
     }
-    // Momentum trend (capped gently so projections stay realistic!)
     let momentum = 0;
     if (recent.length >= 2) {
       const rawSlope = (recent[recent.length - 1].termWeighted - recent[0].termWeighted) / (recent.length - 1);
-      momentum = U.clamp(rawSlope * 0.25, -0.08, 0.10);
+      momentum = U.clamp(rawSlope * 0.22, -0.06, 0.08);
     }
-    // Typical semester course weight (credits / 0.5) from active classes or recent semesters
-    const activeWeightedCount = curList.filter(c => !c.passfail && !c.cbe && !c.optOut).reduce((a, c) => a + Math.max(1, Math.round((Number(c.credits) || 0.5) / 0.5)), 0);
+    const activeWeighted = curList.filter(c => !c.passfail && !c.cbe && !c.optOut);
+    const activeWeightedCount = activeWeighted.reduce((a, c) => a + Math.max(1, Math.round((Number(c.credits) || 0.5) / 0.5)), 0);
     const recentAvgWN = recent.length ? Math.round(recent.reduce((a, p) => a + (p.wN || 7), 0) / recent.length) : 7;
     const semLoad = Math.max(4, Math.min(10, activeWeightedCount || recentAvgWN || 7));
 
-    // Average tier ceiling of student's current schedule for "95+ Lock-In" mode
-    const activeTiers = curList.filter(c => !c.passfail && !c.optOut).map(c => effectiveTier(c, gradYear));
-    const avgTierCeil = activeTiers.length
+    // Measure current student rigor profile (AP/Adv share & current numeric average)
+    const activeTiers = activeWeighted.map(c => effectiveTier(c, gradYear));
+    const apCount = activeTiers.filter(t => t === 3).length;
+    const advCount = activeTiers.filter(t => t === 2).length;
+    const highRigorShare = activeTiers.length ? (apCount + advCount) / activeTiers.length : (basePace >= 4.7 ? 0.6 : 0.35);
+    const avgCurCeil = activeTiers.length
       ? activeTiers.reduce((a, t) => a + (TIER_MAX[t] || 5.0), 0) / activeTiers.length
-      : Math.min(6.0, Math.max(5.2, (basePace || 4.8) + 0.35));
-    const high95Pace = U.clamp(avgTierCeil - 0.35, Math.min(5.9, (basePace || 4.8) + 0.08), 5.95);
+      : Math.min(5.7, Math.max(5.1, (basePace || 4.8) + 0.35));
+    const avgCurGrade = lastActual?.courses?.length
+      ? lastActual.courses.reduce((a, c) => a + (Number(c.grade) || 90), 0) / lastActual.courses.length
+      : U.clamp(100 - Math.max(0, (avgCurCeil - (basePace || 4.8)) * 10), 75, 99);
 
-    // Remaining semesters to 12th S2
+    // FISD grade-level AP unlocking lift (only kicks in for higher grades than current!)
+    const gradeLift = (targetGrade, mode) => {
+      const yearsAhead = Math.max(0, targetGrade - detectedGrade);
+      if (yearsAhead === 0) return mode === 'boost' ? 0.08 : 0;
+      const rigorFactor = U.clamp(highRigorShare, 0.25, 1.0);
+      // Students already taking Adv/AP unlock ~0.075 weighted pts/grade naturally as AP catalog opens
+      const naturalStep = yearsAhead * (0.075 * rigorFactor);
+      if (mode === 'boost') return Math.min(0.48, naturalStep + yearsAhead * 0.10 + 0.06);
+      if (mode === 'current') return Math.min(0.32, naturalStep);
+      return Math.min(0.36, naturalStep + yearsAhead * 0.03);
+    };
+
     const futureSlots = [];
     const lastGL = lastActual ? Math.max(detectedGrade, lastActual.gradeLevel >= 9 ? lastActual.gradeLevel : detectedGrade) : detectedGrade;
     const lastSem = lastActual?.gradeLevel === lastGL && lastActual?.sem === 's2' ? 's2' : (lastActual?.gradeLevel === lastGL && lastActual?.sem === 's1' ? 's1' : (currentSem === 's2' ? 's2' : 's1'));
@@ -1282,22 +1358,31 @@ window.GPA = (() => {
       let pWSum = cumWSum, pWN = cumWN, pUSum = cumUSum, pUN = cumUN, pCreds = cumCredits;
       let prevW = lastActual?.cumWeighted ?? basePace;
       const baseUW = U.clamp(lastActual?.cumUnweighted ?? 3.8, 2.0, 4.0);
+      const base95 = Math.max(basePace + 0.06, avgCurCeil - 0.35);
 
       futureSlots.forEach((slot, idx) => {
         const step = idx + 1;
+        const lift = gradeLift(slot.gradeLevel, paceMode);
         let termW = basePace;
-        if (paceMode === 'current') termW = U.clamp(basePace + momentum * Math.min(step, 3), 2.0, 6.0);
-        else if (paceMode === 'boost') termW = U.clamp(basePace + 0.14 + Math.min(step, 3) * 0.05, 2.0, 6.0);
-        else if (paceMode === 'high95') termW = U.clamp(high95Pace, 2.0, 6.0);
+        if (paceMode === 'current') termW = U.clamp(basePace + lift + momentum * Math.min(step, 2), 2.0, 5.95);
+        else if (paceMode === 'boost') termW = U.clamp(basePace + lift, 2.0, 5.98);
+        else if (paceMode === 'high95') termW = U.clamp(base95 + lift, Math.min(5.9, basePace + 0.05), 5.98);
 
-        const termU = paceMode === 'high95' ? 4.0 : paceMode === 'boost' ? Math.min(4.0, baseUW + 0.08) : baseUW;
+        const estAp = Math.min(semLoad - 1, Math.max(apCount, Math.round(apCount + Math.max(0, slot.gradeLevel - detectedGrade) * (paceMode === 'boost' ? 1.5 : highRigorShare >= 0.5 ? 1.0 : 0.4))));
+        const rigorNote = paceMode === 'high95'
+          ? `95+ grades across ~${estAp} AP/DC + Adv`
+          : paceMode === 'boost'
+            ? `~${estAp} AP/DC step-up at ~${Math.round(avgCurGrade)} avg`
+            : `FISD ${slot.gradeLevel}th progression (~${estAp} AP/DC at ~${Math.round(avgCurGrade)} avg)`;
+
+        const termU = paceMode === 'high95' ? 4.0 : paceMode === 'boost' ? Math.min(4.0, baseUW + 0.06) : baseUW;
         pWSum += termW * semLoad;
         pWN += semLoad;
         pUSum += termU * semLoad;
         pUN += semLoad;
         pCreds += semLoad * 0.5;
         const cw = pWSum / pWN;
-        const spread = Math.min(0.24, (0.045 * Math.sqrt(step)) * (semLoad * step / Math.max(1, pWN)) * 3.2);
+        const spread = Math.min(0.24, (0.042 * Math.sqrt(step)) * (semLoad * step / Math.max(1, pWN)) * 3.0);
         projectedPoints.push({
           id: `proj-${idx}`,
           label: slot.label,
@@ -1310,6 +1395,7 @@ window.GPA = (() => {
           cumWeighted: U.round(cw, 4),
           cumUnweighted: U.round(pUSum / pUN, 4),
           termWeighted: U.round(termW, 3),
+          rigorNote,
           delta: U.round(cw - prevW, 4),
           bandLow: U.round(Math.max(2.0, cw - spread), 4),
           bandHigh: U.round(Math.min(6.0, cw + spread), 4),
@@ -1340,7 +1426,7 @@ window.GPA = (() => {
     };
   }
 
-  return { TIER_MAX, effectiveTier, weightedPoints, unweightedPoints, entries, calc, averagePass, avgQuarters, detectGrade, buildTrajectory };
+  return { TIER_MAX, effectiveTier, weightedPoints, unweightedPoints, entries, calc, averagePass, avgQuarters, inferGradeFromSchedule, detectGrade, buildTrajectory };
 })();
 
 /* --------------------------- Gradebook engine --------------------------- */
@@ -1761,7 +1847,7 @@ window.UI = (() => {
       return `<circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.bg}" stroke-width="${sw}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.c}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" data-full="${C.toFixed(2)}" data-target="${off.toFixed(2)}" data-ring-i="${idx}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>`;
     }).join('')}</svg>`;
   }
-  const heroStars = () => '';
+  const heroStars = () => '<span class="hero-stars" aria-hidden="true"><i class="st-lg">✦</i><i class="st-sm">✧</i><i class="st-md">✦</i><i class="st-xs">✧</i><i class="st-sm">✦</i></span>';
   const appIcon = (icoKey, tone = 'blue', size = '') => `<span class="ios-ico ios-${tone}${size ? ` ${size}` : ''}" aria-hidden="true">${Ico[icoKey] ? Ico[icoKey]() : ''}</span>`;
   const bar = (pct, color = 'var(--blue)') => `<div class="bar"><div class="bar-fill" style="width:${U.clamp(pct || 0, 0, 100)}%;background:${color}"></div></div>`;
   const empty = (icon, title, sub, btn = '') => `<div class="empty"><div class="empty-icon">${icon}</div><h3>${title}</h3><p>${sub}</p>${btn}</div>`;
@@ -1877,70 +1963,18 @@ window.Game = (() => {
   return { rings, markActive, logCard, logCheck, addXP, syncStats, LINES, dailyLine };
 })();
 
-/* ------------------- Silky 120fps GPU Liquid Glass Engine -------------------
-   - Desktop Mouse: Pure GPU translate3d() inertial glint (ZERO transform
-     transition fighting, ZERO gradient repaint, locked 120fps!)
-   - Mobile Touch: Crisp self-cleaning 440ms Liquid Glass ripple on tap
-     (NEVER sticks after tapping!)
-   - Sliding Elastic Glass Lens (.lg-lens) on #tabbar & .segmented controls
-     (remembers previous tab geometry across App.refresh() for seamless glides!)
-   - iOS 26 Press-and-Drag Liquid Glass Scrubbing across #tabbar & .segmented
-   --------------------------------------------------------------------------- */
+/* ------------------- Zero-Lag 120fps Liquid Glass Scrubbing & Entry Engine -------------------
+   - ZERO global pointermove layout reflows (no getBoundingClientRect per mouse pixel!)
+   - ZERO dynamic hover/tap DOM node thrashing
+   - Sliding Elastic Glass Lens (.lg-lens) + 120fps cached-geometry scrubbing on #tabbar & .segmented
+   - Wizard star bursts (.apple-burst) + Apple Fitness ring draw-in & chart draw-in
+   ------------------------------------------------------------------------------------------- */
 window.LiquidGlass = (() => {
-  const MOUSE_TARGETS = '.card, .btn, .icon-btn, .pill-btn, .avatar-btn, .mc-opt, .tile';
-  const TOUCH_TARGETS = '.card, .btn, .icon-btn, .pill-btn, .avatar-btn, .list-row, .mc-opt, .tile, .c-day';
   const SCRUB_CONTAINERS = '#tabbar, .segmented';
   const SCRUB_ITEMS = ':scope > a:not([hidden]):not(.disabled), :scope > button:not(:disabled):not([hidden])';
   let initialized = false;
-  let activeEl = null, activeOrb = null, tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
   let scrub = null, suppressClickUntil = 0, activatingScrub = false;
   const segCache = new Map();
-
-  function ensureOrb(el) {
-    let orb = el.querySelector(':scope > .lg-glint');
-    if (!orb) {
-      orb = document.createElement('span');
-      orb.className = 'lg-glint';
-      orb.setAttribute('aria-hidden', 'true');
-      el.prepend(orb);
-    }
-    return orb;
-  }
-
-  function tick() {
-    if (!activeEl || !activeOrb || !activeEl.isConnected) { activeEl = null; activeOrb = null; raf = 0; return; }
-    cx += (tx - cx) * 0.28;
-    cy += (ty - cy) * 0.28;
-    activeOrb.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
-    if (Math.abs(tx - cx) > 0.35 || Math.abs(ty - cy) > 0.35) {
-      raf = requestAnimationFrame(tick);
-    } else {
-      raf = 0;
-    }
-  }
-
-  function clearMouseGlint() {
-    if (activeOrb) activeOrb.style.opacity = '0';
-    activeEl = null; activeOrb = null;
-    if (raf) { cancelAnimationFrame(raf); raf = 0; }
-  }
-
-  function spawnTouchRipple(el, clientX, clientY) {
-    if (!el || !el.isConnected) return;
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    const x = clientX - r.left, y = clientY - r.top;
-    const size = Math.min(260, Math.max(r.width, r.height) * 1.15);
-    const rip = document.createElement('span');
-    rip.className = 'lg-ripple';
-    rip.setAttribute('aria-hidden', 'true');
-    rip.style.width = `${size}px`;
-    rip.style.height = `${size}px`;
-    rip.style.left = `${x - size / 2}px`;
-    rip.style.top = `${y - size / 2}px`;
-    el.appendChild(rip);
-    setTimeout(() => rip.remove(), 460);
-  }
 
   function snapshotLenses(scopeKey = '') {
     if (typeof document === 'undefined' || !scopeKey) return;
@@ -2207,47 +2241,6 @@ window.LiquidGlass = (() => {
 
     addEventListener('blur', () => { if (scrub) endScrub(false); }, { passive: true });
     addEventListener('resize', () => syncLenses(true), { passive: true });
-
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
-
-    // Desktop fine-pointer pure GPU specular glint (zero transform transition fighting!)
-    document.addEventListener('pointermove', e => {
-      if (e.pointerType !== 'mouse') return;
-      const el = e.target?.closest?.(MOUSE_TARGETS);
-      if (!el) { if (activeEl) clearMouseGlint(); return; }
-      const r = el.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      if (el !== activeEl) {
-        if (activeEl) clearMouseGlint();
-        activeEl = el;
-        activeOrb = ensureOrb(el);
-        cx = e.clientX - r.left - 130;
-        cy = e.clientY - r.top - 130;
-        activeOrb.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
-        activeOrb.style.opacity = '1';
-      }
-      tx = e.clientX - r.left - 130;
-      ty = e.clientY - r.top - 130;
-      if (!raf) raf = requestAnimationFrame(tick);
-    }, { passive: true });
-
-    document.addEventListener('pointerleave', clearMouseGlint, { passive: true });
-    addEventListener('blur', clearMouseGlint, { passive: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) clearMouseGlint(); });
-    addEventListener('scroll', () => { if (activeEl) clearMouseGlint(); }, { passive: true });
-
-    // Mobile & Desktop tactile press ripple (self-cleans in 460ms — NEVER sticks!)
-    document.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-        clearMouseGlint();
-        const el = e.target?.closest?.(TOUCH_TARGETS);
-        if (el) spawnTouchRipple(el, e.clientX, e.clientY);
-      } else if (e.pointerType === 'mouse') {
-        const el = e.target?.closest?.('.btn, .icon-btn, .pill-btn, .mc-opt, .tile');
-        if (el) spawnTouchRipple(el, e.clientX, e.clientY);
-      }
-    }, { passive: true });
   }
 
   function sparkle(target) {
@@ -2262,11 +2255,11 @@ window.LiquidGlass = (() => {
     host.setAttribute('aria-hidden', 'true');
     host.style.left = `${cx}px`;
     host.style.top = `${cy}px`;
-    const cols = ['#0a84ff', '#38bdf8', '#30d158', '#64d2ff', '#ff9f0a', '#ff5c8d'];
-    const dirs = [[-28, -22], [26, -24], [-34, 6], [32, 8], [-16, 28], [20, 26], [0, -34], [-22, -30]];
-    host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 18}ms"></i>`).join('');
+    const cols = ['#0a84ff', '#8b78ff', '#64d2ff', '#f5f9ff', '#30d158', '#c4b5fd'];
+    const dirs = [[-30, -24], [28, -26], [-36, 6], [34, 8], [-18, 28], [22, 26], [0, -36], [-24, -32]];
+    host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 18}ms">✦</i>`).join('');
     document.body.appendChild(host);
-    setTimeout(() => host.remove(), 680);
+    setTimeout(() => host.remove(), 700);
   }
 
   /** Authentic Apple Fitness SVG ring draw-in & smooth numeric roll on view navigation */
@@ -2361,7 +2354,7 @@ window.Theme = (() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const hr = new Date().getHours();
     document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
-    const col = dark ? '#040507' : '#eef2f8';
+    const col = dark ? '#060811' : '#f2f6fc';
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
   }
 
