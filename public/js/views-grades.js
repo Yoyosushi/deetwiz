@@ -619,7 +619,7 @@ Views.home = {
           <p class="hero-summary">${U.esc(heroSummary)}</p>
           <div class="hero-actions">
             ${due || fresh ? `<a class="btn btn-primary" href="#/study/smart/all">${Ico.wand()} ${due ? `Study ${due} Card${due > 1 ? 's' : ''}` : 'Start Studying'}</a>` : `<a class="btn btn-primary" href="#/study">${Ico.wand()} New Study Pack</a>`}
-            ${level === 'high' ? `<a class="btn btn-secondary" href="#/gpa/rank">${Ico.wizard()} Hypothetical Rank</a>` : `<a class="btn btn-secondary" href="#/service">${U.esc(serviceCta)}</a>`}
+            ${level === 'high' ? `<a class="btn btn-secondary" href="#/gpa/rank">${Ico.wizard()} Rank</a>` : `<a class="btn btn-secondary" href="#/service">${U.esc(serviceCta)}</a>`}
           </div>
         </div>
         <div class="hero-rings">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 128)}</div>
@@ -864,14 +864,15 @@ Views.grades = {
       const barCol = c.isWaiver ? 'var(--sep-strong)' : toneColor(mk.tone);
       const cname = U.cleanClassName(c.name);
       const meta = c.isWaiver ? 'District waiver · 0 cr' : [c.teacher, n ? `${n} graded` : (mk.numeric == null && mk.display !== '—' ? 'Standards mark' : '')].filter(Boolean).join(' · ');
-      const showTier = level === 'high' && !c.isWaiver && c.tier > 1;
+      const effTier = GPA.effectiveTier(c, s.profile.gradYear);
+      const showTier = level === 'high' && !c.isWaiver;
       const showHsChip = level === 'middle' && isHsCreditCourse(c);
       return `<a class="list-row grade-row" href="#/grades/${c.id}/${q}">
         <span class="period-dot lg ${c.isWaiver ? 'g-none' : mk.gradeClass}">${c.period ?? '·'}</span>
         <div class="grow">
           <div class="grade-row-top">
             <b class="ellipsis">${U.esc(cname)}</b>
-            ${showTier ? `<span class="tier-mini t${c.tier}">${c.tier === 3 ? 'T3' : 'T2'}</span>` : ''}
+            ${showTier ? `<span class="tier-mini t${effTier}">T${effTier}</span>` : ''}
             ${showHsChip ? '<span class="tag tag-blue">HS Credit</span>' : ''}
           </div>
           <small class="muted ellipsis block">${U.esc(meta || 'Active class')}</small>
@@ -1377,7 +1378,6 @@ Views.gpa = {
         <label class="switch"><input type="checkbox" data-a="incl" ${s.settings.includeCurrent ? 'checked' : ''}/><span></span> Include current year</label>
         <div class="btn-row">
           <button class="btn btn-sm btn-secondary" data-a="ref">Scale</button>
-          <button class="btn btn-sm btn-secondary" data-a="addCbe">${Ico.wand()} CBE</button>
           <button class="btn btn-sm btn-primary" data-a="addCourse">${Ico.plus()} Course</button>
         </div>
       </div>
@@ -1385,7 +1385,7 @@ Views.gpa = {
 
     <div class="segmented full" role="tablist">
       <button role="tab" aria-selected="${this.tab === 'overview'}" data-a="gtab" data-t="overview" class="${this.tab === 'overview' ? 'active' : ''}">Semesters</button>
-      <button role="tab" aria-selected="${this.tab === 'rank'}" data-a="gtab" data-t="rank" class="${this.tab === 'rank' ? 'active' : ''}">Hyp. Rank</button>
+      <button role="tab" aria-selected="${this.tab === 'rank'}" data-a="gtab" data-t="rank" class="${this.tab === 'rank' ? 'active' : ''}">Rank</button>
       <button role="tab" aria-selected="${this.tab === 'courses'}" data-a="gtab" data-t="courses" class="${this.tab === 'courses' ? 'active' : ''}">Courses</button>
       <button role="tab" aria-selected="${this.tab === 'credits'}" data-a="gtab" data-t="credits" class="${this.tab === 'credits' ? 'active' : ''}">Credits</button>
     </div>
@@ -1440,7 +1440,7 @@ Views.gpa = {
 
     ${this.tab === 'credits' ? `
     <div class="card">
-      <div class="card-head"><h3>Credits</h3><span class="tag tag-good">${U.fix(creds.total.earned, 1)} / 26</span></div>
+      <div class="card-head"><div><h3>Credits</h3><p class="muted tiny" style="margin-top:2px">Official Frisco ISD 2026–28 Course Catalog · Tap any subject</p></div><span class="tag tag-good">${U.fix(creds.total.earned, 1)} / 26</span></div>
       <div class="cred-list">${FISD.GRAD_REQS.map(r => {
         const o = creds.out[r.key], tot = o.earned + o.prog;
         const hasWaiver = (o.waivedBy || []).length > 0;
@@ -1562,7 +1562,7 @@ Views.gpa = {
 
       <div class="fc-stats">
         <div class="fc-stat">
-          <small class="muted">Now (${grade}th)</small>
+          <small class="muted">Now (${grade}th ${String(traj.currentSem || 's1').toUpperCase()})</small>
           <b class="big-num-sm">${est ? `Top ${U.fix(est.topPct, 1)}%` : '—'}</b>
           <span class="tiny muted">${est ? `~#${est.estimatedRank} of ~${est.estimatedClassSize}` : 'Estimating…'}</span>
         </div>
@@ -1728,6 +1728,7 @@ Views.gpa = {
       click: {
         gtab: t => {
           SFX.tap();
+          this.selectedPtId = null;
           const target = t.dataset.t === 'overview' ? '#/gpa' : `#/gpa/${t.dataset.t}`;
           if (location.hash === target) { this.tab = t.dataset.t; App.refresh(); }
           else location.hash = target;
@@ -1800,7 +1801,7 @@ Views.gpa = {
           <div class="cbe-chips">${CBE_PRESETS.map((p, i) => `<button type="button" class="demo-chip cbe-chip" data-cbe-i="${i}">${U.esc(p.name)}</button>`).join('')}</div>
         </div>
         <label>Course Name<input name="name" id="c-name" list="catalog" value="${U.esc(existing?.name || '')}" placeholder="${kind === 'cbe' ? 'e.g. Spanish II, Algebra I, Health' : 'e.g. Algebra I Advanced'}" required/></label>
-        <datalist id="catalog">${FISD.CATALOG.map(x => `<option value="${U.esc(x.name)}">`).join('')}</datalist>
+        <datalist id="catalog">${[...new Set([...(FISD.OFFICIAL_LIST || []).map(x => x.name), ...FISD.CATALOG.map(x => x.name)])].map(nm => `<option value="${U.esc(nm)}">`).join('')}</datalist>
 
         <div id="ck-cbe-fields" ${kind === 'course' ? 'hidden' : ''}>
           <div class="grid2">

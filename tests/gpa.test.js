@@ -43,7 +43,7 @@ const ctx = {
   },
 };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ['data.js', 'core.js', 'views-grades.js', 'views-study.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), ctx);
+for (const f of ['fisd-catalog.js', 'data.js', 'core.js', 'views-grades.js', 'views-study.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), ctx);
 const { GPA, Book, Notif, SRS, Store, U, Views } = ctx; Store.load();
 let n = 0; const tests = []; const t = (name, fn) => tests.push([name, fn]);
 
@@ -590,17 +590,17 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.11 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.11');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.11');
+t('v12.12 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.12');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.12');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.11.0');
+  assert.equal(pkg.version, '12.12.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.11'"), 'Service worker cache must be bumped to deetwiz-v12.11');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.12'") && swSrc.includes('/js/fisd-catalog.js'), 'Service worker cache must be bumped to deetwiz-v12.12 and cache fisd-catalog.js');
   // Stick cleanly to Render — no leftover Firebase config files
   for (const fb of ['firebase.json', '.firebaserc', 'FIREBASE_MIGRATION.md', 'deploy-firebase.ps1']) {
     assert.equal(fs.existsSync(path.join(__dirname, '..', fb)), false, `${fb} must not exist on Render-only setup`);
@@ -758,7 +758,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   };
   appCtx.window = appCtx;
   vm.createContext(appCtx);
-  for (const f of ['data.js', 'core.js', 'views-grades.js', 'views-study.js', 'views-more.js', 'app.js']) {
+  for (const f of ['fisd-catalog.js', 'data.js', 'core.js', 'views-grades.js', 'views-study.js', 'views-more.js', 'app.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), appCtx);
   }
   appCtx.Store.load();
@@ -772,7 +772,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.11'), 'Landing page footer must display v12.11');
+  assert.ok(lp.includes('v12.12'), 'Landing page footer must display v12.12');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
   const winterEdge = appCtx.Theme.edgeHtml(appCtx.getActiveSeason(new Date('2026-12-15T18:00:00Z')));
@@ -1125,20 +1125,63 @@ t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypo
   assert.ok(tBoost.projectedFinal > tCur.projectedFinal, 'Boost pace mode must project higher 12th S2 GPA than current pace');
   assert.ok(tHigh.projectedFinal >= tCur.projectedFinal - 0.5);
 
-  // GPA overview stays barebones; Hypothetical Rank tab combines progression + standing cleanly (and aliases #/gpa/forecast -> rank)!
+  // GPA overview stays barebones; Rank tab opens Hypothetical Rank cleanly (and aliases #/gpa/forecast -> rank)!
   const ovHtml = Views.gpa.render(['overview']);
   assert.ok(!ovHtml.includes('id="trajChartBox"') && !ovHtml.includes('id="cohortRankCard"'), 'GPA overview must stay barebones without chart or standing wall');
-  assert.ok(ovHtml.includes('data-t="rank"') && ovHtml.includes('Hyp. Rank'), 'GPA tab bar must expose Hyp. Rank tab');
+  assert.ok(ovHtml.includes('data-t="rank"') && ovHtml.includes('>Rank<'), 'GPA tab bar must label tab "Rank"');
   const fcHtml = Views.gpa.render(['rank']);
   assert.ok(fcHtml.includes('Hypothetical Rank') && fcHtml.includes('id="trajChartBox"') && fcHtml.includes('id="trajInspector"') && fcHtml.includes('data-a="pace"'));
   assert.ok(fcHtml.includes('id="cohortRankCard"') && fcHtml.includes('ico-wand') && fcHtml.includes('Steady') && fcHtml.includes('+APs') && fcHtml.includes('95+'));
   // Backward-compatible #/gpa/forecast route alias still opens Hypothetical Rank cleanly
   const fcAlias = Views.gpa.render(['forecast']);
   assert.ok(fcAlias.includes('Hypothetical Rank') && fcAlias.includes('id="trajChartBox"'));
-  // Courses Taken tab exposes 1-tap Add CBE + CBE-friendly UI
+  // Grades tab renders T1, T2, and T3 badges cleanly for high school classes
+  const gradesHtml = Views.grades.render([]);
+  assert.ok(gradesHtml.includes('tier-mini t1">T1<') && gradesHtml.includes('tier-mini t2">T2<') && gradesHtml.includes('tier-mini t3">T3<'), 'Grades tab must show T1, T2, and T3 badges');
+  // Courses Taken tab exposes 1-tap Add CBE inside Courses (not cluttering top GPA card)
+  assert.ok(!ovHtml.includes('data-a="addCbe"'), 'Top GPA card stays clean without duplicate CBE button');
   const cbeTabHtml = Views.gpa.render(['courses']);
   assert.ok(cbeTabHtml.includes('Courses Taken') && cbeTabHtml.includes('data-a="addCbe"') && cbeTabHtml.includes('Add CBE'));
   Store.exitDemo();
+
+  // Official 576-course Frisco ISD Course Catalog (2024-28): Outdoor Rec -> PE, 0.5 cr Health/Speech, exact PLTW/CS3/Multivar tiers & PE/Tech waivers!
+  assert.ok(ctx.FISD.OFFICIAL_LIST.length >= 500, `Expected 500+ official FISD courses, got ${ctx.FISD.OFFICIAL_LIST.length}`);
+  const outRec = ctx.FISD.guessCourse('Lifetime Recreation Outdoor YR', 'PELR1001Y');
+  assert.equal(outRec.subject, 'pe', 'Lifetime Recreation Outdoor YR (PELR1001Y) must map to PE');
+  assert.equal(outRec.tier, 1);
+  assert.equal(outRec.totalCredits, 1);
+  assert.equal(ctx.FISD.guessCourse('Outdoor Recreation').subject, 'pe', '"Outdoor Recreation" must map to PE');
+  assert.equal(ctx.FISD.guessCourse('Health', 'HPE45100').subject, 'health');
+  assert.equal(ctx.FISD.guessCourse('Health', 'HPE45100').totalCredits, 0.5, 'Health is a 0.5-credit semester course');
+  assert.equal(ctx.FISD.guessCourse('Professional Communication', 'ELA25500').subject, 'speech');
+  assert.equal(ctx.FISD.guessCourse('Professional Communication', 'ELA25500').totalCredits, 0.5);
+  assert.equal(ctx.FISD.guessCourse('Floral Design 1', 'CATE01800Y').subject, 'finearts');
+  assert.equal(ctx.FISD.guessCourse('Dance 1 YR', 'FNA51101Y').peWaiverEligible, true);
+  assert.equal(ctx.FISD.guessCourse('Band Master', 'FNA25101').peWaiverEligible, true);
+  assert.equal(ctx.FISD.guessCourse('PLTW Dig Electronics YR@CTEC', 'CATE03744Y').tier, 2);
+  assert.equal(ctx.FISD.guessCourse('PLTW Civil Engr Arch YR@CTEC', 'CATE03747Y').tier, 2);
+  assert.equal(ctx.FISD.guessCourse('Computer Sci 3 Adv YR', 'TEC22200Y').tier, 3);
+  assert.equal(ctx.FISD.guessCourse('Multivariable Calculus', 'MTH38100Y').tier, 3);
+  assert.equal(ctx.FISD.guessCourse('Rehabilitation Aide', 'COL04200Y').passfail, false, '2-credit CTE Rehabilitation Aide must NOT be marked passfail');
+  assert.equal(ctx.FISD.guessCourse('Rehabilitation Aide', 'COL04200Y').totalCredits, 2);
+
+  // Official 2026-27 FISD Calendar date-aware S1 vs S2 resolution: Dec 31 (Winter Break) MUST stay S1/Q2 even if HAC dropdown flipped to empty Q3!
+  const dec31 = new Date('2026-12-31T18:00:00Z');
+  const jan06 = new Date('2027-01-06T18:00:00Z');
+  assert.equal(ctx.FISD.calendarPeriod(dec31).semester, 's1');
+  assert.equal(ctx.FISD.calendarPeriod(dec31).quarter, 'q2');
+  assert.equal(ctx.FISD.calendarPeriod(dec31).s2Started, false);
+  assert.equal(ctx.FISD.calendarPeriod(jan06).semester, 's2');
+  assert.equal(ctx.FISD.calendarPeriod(jan06).quarter, 'q3');
+  Store.startFreshForAccount('date-sem-test', '556677', 'tok-ds');
+  Store.s.hac.currentQuarter = 'q3'; // HAC flipped dropdown during Winter Break with empty Q3!
+  Store.s.classes = [{ id: 'c-bio', code: 'SCI11200Y', name: 'Biology Advanced', tier: 2, q: { q1: { avg: 95 }, q2: { avg: 97 }, q3: { avg: null, assignments: [] } }, rc: { q1: 95, q2: 97 } }];
+  assert.equal(Book.currentQuarter(dec31), 'q2', 'Dec 31 with empty Q3 must stay on Q2 (S1) per official FISD calendar');
+  assert.equal(Book.semOf(Book.currentQuarter(dec31)), 's1');
+  const decTraj = GPA.buildTrajectory([], [{ id: 'c-bio', code: 'SCI11200Y', name: 'Biology Advanced', s1: 96, s2: null, tier: 2, credits: 0.5 }], { gradYear: 2030, grade: 9, profile: { grade: 9, gradYear: 2030 }, includeCurrent: true, currentSem: 's2', now: dec31 });
+  assert.equal(decTraj.currentSem, 's1', 'Hypothetical Rank on Dec 31 must resolve current semester as S1 (not S2!)');
+  assert.equal(decTraj.points.find(p => p.isLatestActual)?.shortLabel, '9th S1');
+  Store.removeAccount('date-sem-test');
 
   // Regression: 9th grader with prior/current 9th courses + CBE must NEVER get duplicate 9th S1 / 9th S2 on the chart!
   const dupTraj = GPA.buildTrajectory(

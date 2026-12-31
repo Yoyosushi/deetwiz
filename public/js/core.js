@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.11';
+window.DEETWIZ_VERSION = 'v12.12';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -1306,7 +1306,10 @@ window.GPA = (() => {
   function buildTrajectory(completedCourses = [], currentCourses = [], opts = {}) {
     const gradYear = Number(opts.gradYear || 2028);
     const includeCurrent = opts.includeCurrent !== false;
-    const currentSem = opts.currentSem === 's2' ? 's2' : 's1';
+    const calInfo = typeof FISD?.calendarPeriod === 'function' ? FISD.calendarPeriod(opts.now || new Date()) : { semester: 's1', s2Started: false };
+    const s2Allowed = opts.allowFutureS2 === true || calInfo.s2Started;
+    const hasActiveS2 = (currentCourses || []).some(c => c && !c.isWaiver && !c.passfail && !c.cbe && c.s2 != null && c.s2 !== '' && !isNaN(Number(c.s2)));
+    const currentSem = (opts.currentSem === 's2' && (s2Allowed || hasActiveS2)) ? 's2' : 's1';
     const paceMode = ['current', 'boost', 'high95'].includes(opts.paceMode) ? opts.paceMode : 'current';
     const detectedGrade = detectGrade(opts.profile || { grade: opts.grade, gradYear }, completedCourses, opts.classes || currentCourses);
 
@@ -1366,7 +1369,10 @@ window.GPA = (() => {
         pushBucket(`g8-ms`, { order: 800, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's2');
       } else {
         pushBucket(`g${gl}-s1`, { order: gl * 100 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1`, shortLabel: `${gl}th S1`, isCurrent: false }, c, 's1');
-        pushBucket(`g${gl}-s2`, { order: gl * 100 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2`, shortLabel: `${gl}th S2`, isCurrent: false }, c, 's2');
+        // Do not promote an unfinished/placeholder current-year S2 to an actual point before FISD S2 starts
+        if (gl < detectedGrade || s2Allowed) {
+          pushBucket(`g${gl}-s2`, { order: gl * 100 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2`, shortLabel: `${gl}th S2`, isCurrent: false }, c, 's2');
+        }
       }
     }
 
@@ -1377,7 +1383,7 @@ window.GPA = (() => {
       if (c.s1 != null && !isNaN(Number(c.s1))) {
         pushBucket(`g${gl}-s1`, { order: gl * 100 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: opts.simulated && currentSem === 's1' ? 'What-If' : `${gl}th S1`, isCurrent: currentSem === 's1' }, c, 's1');
       }
-      if (c.s2 != null && !isNaN(Number(c.s2))) {
+      if ((s2Allowed || hasActiveS2) && c.s2 != null && !isNaN(Number(c.s2))) {
         pushBucket(`g${gl}-s2`, { order: gl * 100 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: opts.simulated ? 'What-If' : `${gl}th S2`, isCurrent: true }, c, 's2');
       }
     }
@@ -1555,17 +1561,38 @@ window.GPA = (() => {
 
 /* --------------------------- Gradebook engine --------------------------- */
 window.Book = (() => {
-  const QUARTERS = [
-    { key: 'q1', name: 'Q1', long: 'Quarter 1', start: '2026-08-12', end: '2026-10-08' },
-    { key: 'q2', name: 'Q2', long: 'Quarter 2', start: '2026-10-14', end: '2026-12-18' },
-    { key: 'q3', name: 'Q3', long: 'Quarter 3', start: '2027-01-05', end: '2027-03-12' },
-    { key: 'q4', name: 'Q4', long: 'Quarter 4', start: '2027-03-22', end: '2027-05-14' },
-  ];
+  const QUARTERS = (typeof FISD !== 'undefined' && Array.isArray(FISD.GRADING_PERIODS))
+    ? FISD.GRADING_PERIODS.map(q => ({ ...q }))
+    : [
+        { key: 'q1', name: 'Q1', long: 'Quarter 1', start: '2026-08-12', end: '2026-10-08' },
+        { key: 'q2', name: 'Q2', long: 'Quarter 2', start: '2026-10-14', end: '2026-12-18' },
+        { key: 'q3', name: 'Q3', long: 'Quarter 3', start: '2027-01-05', end: '2027-03-05' },
+        { key: 'q4', name: 'Q4', long: 'Quarter 4', start: '2027-03-08', end: '2027-05-14' },
+      ];
   const qIndex = q => Number(String(q).slice(1));
-  function currentQuarter() {
-    const s = Store.s; if (s.settings.currentQuarter) return s.settings.currentQuarter;
-    if (s.hac.currentQuarter) return s.hac.currentQuarter;
-    const t = U.dateKey(); for (let i = QUARTERS.length - 1; i >= 0; i--) if (t >= QUARTERS[i].start) return QUARTERS[i].key;
+  function hasQuarterData(s, q) {
+    return (s?.classes || []).some(c => {
+      if (!c || c.isWaiver) return false;
+      if (c.rc?.[q] != null && c.rc[q] !== '') return true;
+      const qd = c.q?.[q];
+      return !!(qd && (qd.avg != null || (qd.assignments || []).some(a => a.score != null)));
+    });
+  }
+  function currentQuarter(now = new Date()) {
+    const s = Store.s;
+    if (s.settings?.currentQuarter) return s.settings.currentQuarter;
+    const cal = typeof FISD?.calendarPeriod === 'function' ? FISD.calendarPeriod(now) : null;
+    const hacQ = s.hac?.currentQuarter || '';
+    if (hacQ) {
+      // Never jump ahead to an empty Q3/Q4 before FISD S2 starts (e.g., during Winter Break right after S1 ends!)
+      if ((hacQ === 'q3' || hacQ === 'q4') && cal && !cal.s2Started && !hasQuarterData(s, hacQ)) {
+        return hasQuarterData(s, 'q2') ? 'q2' : (cal.quarter || 'q2');
+      }
+      return hacQ;
+    }
+    if (cal?.quarter) return cal.quarter;
+    const t = U.dateKey(now);
+    for (let i = QUARTERS.length - 1; i >= 0; i--) if (t >= QUARTERS[i].start) return QUARTERS[i].key;
     return 'q1';
   }
   const semOf = q => qIndex(q) <= 2 ? 's1' : 's2';

@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.11';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.12';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -450,12 +450,52 @@ window.App = (() => {
     const tf = s.folders.find(f => f.key === 'tech' && f.name === 'Computer Science');
     if (tf) tf.name = 'Tech & Engineering';
     backfillDetectedGrade(s);
+    reconcileOfficialCourses(s);
     s.auth.lastSync = Date.now();
     s.profile.onboarded = true;
     Notif.evaluate();
     Store.saveNow();
     return notes;
   }
+  /** Auto-reconcile saved classes & HAC transcript rows against Frisco ISD's official 576-course catalog (preserving manual user overrides!) */
+  function reconcileOfficialCourses(s = Store.s) {
+    if (!s || typeof FISD?.guessCourse !== 'function') return false;
+    let changed = false;
+    for (const c of s.classes || []) {
+      if (!c) continue;
+      const g = FISD.guessCourse(c.name, c.code);
+      if (!g) continue;
+      if (!c.subjectSet && g.subject && c.subject !== g.subject) { c.subject = g.subject; changed = true; }
+      if (g.totalCredits != null && c.totalCredits !== g.totalCredits && !c.isWaiver) { c.totalCredits = g.totalCredits; changed = true; }
+      if (!!g.techWaiverEligible !== !!c.techWaiverEligible) { c.techWaiverEligible = !!g.techWaiverEligible; changed = true; }
+      if (!!g.peWaiverEligible !== !!c.peWaiverEligible) { c.peWaiverEligible = !!g.peWaiverEligible; changed = true; }
+      if (!!g.loteSubEligible !== !!c.loteSubEligible) { c.loteSubEligible = !!g.loteSubEligible; changed = true; }
+      if (!!g.socialDual !== !!c.socialDual) { c.socialDual = !!g.socialDual; changed = true; }
+      if (!!g.optOutEligible !== !!c.optOutEligible) { c.optOutEligible = !!g.optOutEligible; changed = true; }
+      if (g.ruleSource && c.ruleSource !== g.ruleSource) { c.ruleSource = g.ruleSource; changed = true; }
+      if (!c.tierSet && !c.isWaiver) {
+        if (c.tier !== g.tier) { c.tier = g.tier; c.defaultTier = g.tier; changed = true; }
+        if (!!c.dual !== !!g.dual) { c.dual = !!g.dual; changed = true; }
+        if (g.credits != null && c.credits !== g.credits) { c.credits = g.credits; changed = true; }
+      }
+    }
+    for (const t of s.transcript || []) {
+      if (!t || t.source === 'manual') continue;
+      const g = FISD.guessCourse(t.name, t.code);
+      if (!g) continue;
+      if (g.subject && t.subject !== g.subject) { t.subject = g.subject; changed = true; }
+      if (g.totalCredits != null && t.totalCredits !== g.totalCredits && !t.isWaiver) { t.totalCredits = g.totalCredits; changed = true; }
+      if (!!g.techWaiverEligible !== !!t.techWaiverEligible) { t.techWaiverEligible = !!g.techWaiverEligible; changed = true; }
+      if (!!g.peWaiverEligible !== !!t.peWaiverEligible) { t.peWaiverEligible = !!g.peWaiverEligible; changed = true; }
+      if (!!g.socialDual !== !!t.socialDual) { t.socialDual = !!g.socialDual; changed = true; }
+      if (!t.tierSet && !t.cbe && !t.isWaiver) {
+        if (t.tier !== g.tier) { t.tier = g.tier; t.defaultTier = g.tier; changed = true; }
+        if (!!t.dual !== !!g.dual) { t.dual = !!g.dual; changed = true; }
+      }
+    }
+    return changed;
+  }
+
   function backfillDetectedGrade(s = Store.s) {
     if (!s?.profile) return false;
     const hasGrade = s.profile.grade != null && String(s.profile.grade).trim() !== '';
@@ -971,13 +1011,14 @@ window.App = (() => {
     const s = Store.s, yr = U.schoolYear();
     const tx = s.transcript.filter(t => t.source === 'hac' && t.year === yr);
     const ovMap = useWhatIf ? whatIfMap : null;
+    const cal = typeof FISD?.calendarPeriod === 'function' ? FISD.calendarPeriod() : { s2Started: true };
     return s.classes.filter(c => !c.isWaiver && Number(c.credits) !== 0).map(c => {
       const t = tx.find(t => (t.code && c.code && codeOf(t.code) === codeOf(c.code)) || U.normalize(t.name) === U.normalize(c.name));
       const b1 = Book.semesterBreakdown(c, 's1', ovMap), b2 = Book.semesterBreakdown(c, 's2', ovMap);
       const s1 = t?.s1 != null && !b1.simulated ? null : b1.grade;
-      const s2has = ['q3', 'q4'].some(q => Book.quarterGrade(c, q, ovMap?.[`${c.id}:${q}`]) != null) || c.rc?.s2 != null;
+      const s2has = ['q3', 'q4'].some(q => Book.quarterGrade(c, q, ovMap?.[`${c.id}:${q}`]) != null) || (cal.s2Started && c.rc?.s2 != null);
       const s2 = t?.s2 != null && !b2.simulated ? null : (s2has ? b2.grade : null);
-      return { id: c.id, code: c.code, name: c.name, tier: c.tier, dual: c.dual, credits: c.credits ?? 0.5, subject: c.subject, passfail: c.passfail, optOut: c.optOut, s1, s2, b1, b2, simulated: b1.simulated || b2.simulated, current: true, gradeLevel: s.profile.grade };
+      return { id: c.id, code: c.code, name: c.name, tier: c.tier, dual: c.dual, credits: c.credits ?? 0.5, totalCredits: c.totalCredits ?? null, subject: c.subject, passfail: c.passfail, optOut: c.optOut, s1, s2, b1, b2, simulated: b1.simulated || b2.simulated, current: true, gradeLevel: s.profile.grade };
     });
   }
   function gpaNow(opts = {}) {
@@ -988,42 +1029,69 @@ window.App = (() => {
   function creditSummary() {
     const s = Store.s, bySub = {};
     Object.keys(FISD.SUBJECTS).forEach(k => bySub[k] = { earned: 0, prog: 0, items: [], waivedBy: [] });
-    const add = (c, kind, amt, note = '') => {
+    const addTo = (subKey, c, kind, amt, note = '') => {
       if (!amt || amt <= 0) return;
-      const bucket = bySub[c.subject] || bySub.elective;
-      bucket[kind] += amt;
-      bucket.items.push({ name: U.cleanClassName(c.name), code: c.code || '', credits: amt, status: kind, note });
+      const bucket = bySub[subKey] || bySub.elective;
+      bucket[kind] = U.round(bucket[kind] + amt, 2);
+      bucket.items.push({ name: U.cleanClassName(c.name), code: c.code || '', credits: U.round(amt, 2), status: kind, note });
+    };
+    const addWaivers = c => {
+      const cname = U.cleanClassName(c.name);
+      if (c.techWaiverEligible && bySub.tech && !bySub.tech.waivedBy.some(w => w.includes(cname))) {
+        bySub.tech.waivedBy.push(`${cname} (satisfies Tech Apps)`);
+      }
+      if (c.peWaiverEligible && bySub.pe && !bySub.pe.waivedBy.some(w => w.includes(cname))) {
+        const isBand = /\bband\b/i.test(cname);
+        bySub.pe.waivedBy.push(isBand ? `${cname} (0.5 cr fall PE waiver)` : `${cname} (satisfies PE substitution)`);
+      }
     };
     for (const c of completedCourses()) {
-      if (c.isWaiver || Number(c.credits) === 0) continue;
+      if (c.isWaiver || Number(c.credits) === 0) {
+        if (c.waiverSatisfies && bySub[c.waiverSatisfies]) bySub[c.waiverSatisfies].waivedBy.push(U.cleanClassName(c.name));
+        continue;
+      }
       const per = Number(c.credits) || 0.5, ap = GPA.averagePass(c.s1, c.s2);
       let amt = 0;
       for (const sem of ['s1', 's2']) { const g = c[sem]; if (g == null || g === '' || isNaN(Number(g))) continue; if (Number(g) >= 70 || ap) amt += per; }
       if (amt === 0 && (c.cbe || c.passfail)) {
-        amt = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : (per * (c.fullYear === false ? 1 : 2));
+        amt = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : (Number(c.totalCredits) > 0 ? Number(c.totalCredits) : (per * (c.fullYear === false ? 1 : 2)));
       }
-      if (amt > 0) add(c, 'earned', amt, c.cbe ? 'CBE' : (c.year || ''));
+      if (amt > 0) {
+        if (c.socialDual && amt >= 1) {
+          addTo('english', c, 'earned', amt / 2, c.year || '');
+          addTo('social', c, 'earned', amt / 2, c.year || '');
+        } else {
+          addTo(c.subject, c, 'earned', amt, c.cbe ? 'CBE' : (c.year || ''));
+        }
+        addWaivers(c);
+      }
     }
     for (const c of s.classes) {
       if (c.isWaiver || Number(c.credits) === 0) {
         if (c.waiverSatisfies && bySub[c.waiverSatisfies]) bySub[c.waiverSatisfies].waivedBy.push(U.cleanClassName(c.name));
         continue;
       }
-      add(c, 'prog', (Number(c.credits) || 0.5) * 2, 'In progress');
-      if (c.techWaiverEligible && bySub.tech) bySub.tech.waivedBy.push(`${U.cleanClassName(c.name)} (waiver eligible)`);
+      const yrCr = Number(c.totalCredits) > 0 ? Number(c.totalCredits) : ((Number(c.credits) || 0.5) * 2);
+      if (c.socialDual && yrCr >= 2) {
+        addTo('english', c, 'prog', 1, 'In progress');
+        addTo('social', c, 'prog', 1, 'In progress');
+      } else {
+        addTo(c.subject, c, 'prog', yrCr, 'In progress');
+      }
+      addWaivers(c);
     }
     const out = {}, spill = { earned: 0, prog: 0, items: [] };
     for (const r of FISD.GRAD_REQS) {
       if (r.key === 'elective') continue;
       const b = bySub[r.key]; let room = r.need; const o = { items: [...b.items], waivedBy: [...b.waivedBy] };
       for (const k of ['earned', 'prog']) {
-        const take = Math.min(room, b[k]); o[k] = take; room -= take;
-        if (b[k] - take > 0) { spill[k] += b[k] - take; spill.items.push({ name: `Overflow from ${FISD.SUBJECTS[r.key]}`, code: '', credits: U.round(b[k] - take, 2), status: k, note: 'Counts toward electives' }); }
+        const take = Math.min(room, b[k]); o[k] = U.round(take, 2); room = U.round(room - take, 2);
+        if (b[k] - take > 0.001) { spill[k] = U.round(spill[k] + (b[k] - take), 2); spill.items.push({ name: `Overflow from ${FISD.SUBJECTS[r.key]}`, code: '', credits: U.round(b[k] - take, 2), status: k, note: 'Counts toward electives' }); }
       }
       out[r.key] = o;
     }
-    out.elective = { earned: bySub.elective.earned + spill.earned, prog: bySub.elective.prog + spill.prog, items: [...bySub.elective.items, ...spill.items], waivedBy: [] };
-    const total = { earned: U.sum(Object.values(bySub).map(x => x.earned)), prog: U.sum(Object.values(bySub).map(x => x.prog)) };
+    out.elective = { earned: U.round(bySub.elective.earned + spill.earned, 2), prog: U.round(bySub.elective.prog + spill.prog, 2), items: [...bySub.elective.items, ...spill.items], waivedBy: [] };
+    const total = { earned: U.round(U.sum(Object.values(bySub).map(x => x.earned)), 2), prog: U.round(U.sum(Object.values(bySub).map(x => x.prog)), 2) };
     return { out, total };
   }
 
@@ -1432,7 +1500,9 @@ window.App = (() => {
 
   function init() {
     Store.load();
-    if (backfillDetectedGrade(Store.s)) Store.save();
+    const gChg = backfillDetectedGrade(Store.s);
+    const cChg = reconcileOfficialCourses(Store.s);
+    if (gChg || cChg) Store.save();
     applyTheme(); buildNav(); syncSidebarLegal(); setupMobileAppGuards(); window.LiquidGlass?.init(); Telemetry.start();
     let wasScrolled = false;
     const syncScroll = () => {
@@ -1496,7 +1566,7 @@ window.App = (() => {
         window.StudyJobs?.resume?.();
         syncBgJobPill();
         const changed = await Store.pullCloud();
-        if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); }
+        if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refresh(); }
         if (Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true });
       }
     });
@@ -1520,12 +1590,12 @@ window.App = (() => {
         Notif.evaluate(); updateChrome();
         autoEnableStandaloneNotifications();
         // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
-        Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); } });
+        Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refresh(); } });
         // Keep phone & computer in sync automatically every 90s while active
         setInterval(async () => {
           if (document.visibilityState === 'visible' && Store.s.auth.token && !Store.isDemo()) {
             const changed = await Store.pullCloud();
-            if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); }
+            if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refresh(); }
           }
         }, 90000);
         if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);

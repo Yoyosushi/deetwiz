@@ -141,33 +141,102 @@ window.FISD = (() => {
     credits: flags.includes('2') ? 1.0 : 0.5,
   }));
 
-  // Official 2026-27 Frisco ISD Course Catalog code mapping (exact codes from friscoisd.org/o/fisd/page/2026-27-course-catalog)
+  // Official 2026-27 Frisco ISD Course Catalog code mapping (fallback subset; full 576-course official DB loads from fisd-catalog.js)
   const COURSE_CODES = {
-    ELA11500Y: { name: 'GT Humanities I / English I Advanced', tier: 2, subject: 'english', credits: 0.5 },
-    ELA11200Y: { name: 'English I Advanced', tier: 2, subject: 'english', credits: 0.5 },
-    ELA11100Y: { name: 'English I', tier: 1, subject: 'english', credits: 0.5 },
-    ELA12200Y: { name: 'English II Advanced', tier: 2, subject: 'english', credits: 0.5 },
-    ELA12100Y: { name: 'English II', tier: 1, subject: 'english', credits: 0.5 },
-    MTH11200Y: { name: 'Algebra I Advanced', tier: 2, subject: 'math', credits: 0.5 },
-    MTH11100Y: { name: 'Algebra I', tier: 1, subject: 'math', credits: 0.5 },
-    MTH12200Y: { name: 'Algebra II Advanced', tier: 2, subject: 'math', credits: 0.5 },
-    MTH12100Y: { name: 'Algebra II', tier: 1, subject: 'math', credits: 0.5 },
-    MTH21200Y: { name: 'Geometry Advanced', tier: 2, subject: 'math', credits: 0.5 },
-    MTH21100Y: { name: 'Geometry', tier: 1, subject: 'math', credits: 0.5 },
-    SCI11200Y: { name: 'Biology Advanced', tier: 2, subject: 'science', credits: 0.5 },
-    SCI11100Y: { name: 'Biology', tier: 1, subject: 'science', credits: 0.5 },
-    SST11500Y: { name: 'AP Human Geography', tier: 3, subject: 'social', credits: 0.5 },
-    CATE03742Y: { name: 'PLTW Introduction to Engineering Design', tier: 1, subject: 'tech', credits: 0.5 },
-    CATE03743Y: { name: 'PLTW Principles of Engineering', tier: 1, subject: 'elective', credits: 0.5 },
-    CATE03744Y: { name: 'PLTW Civil Engineering & Architecture', tier: 2, subject: 'elective', credits: 0.5 },
-    CATE03745Y: { name: 'PLTW Aerospace Engineering', tier: 2, subject: 'elective', credits: 0.5 },
-    CATE03746Y: { name: 'PLTW Digital Electronics', tier: 2, subject: 'elective', credits: 0.5 },
-    CATE03749Y: { name: 'PLTW Engineering Design & Development', tier: 2, subject: 'elective', credits: 0.5 },
-    TEC21200Y: { name: 'Computer Science I Advanced', tier: 2, subject: 'tech', credits: 0.5 },
-    TEC21100Y: { name: 'Computer Science I', tier: 1, subject: 'tech', credits: 0.5 },
-    TEC22400Y: { name: '3D Modeling & Animation', tier: 1, subject: 'finearts', credits: 0.5, techWaiverEligible: true },
-    CATE11210Y: { name: 'Survey of Business, Marketing & Finance', tier: 1, subject: 'elective', credits: 0.5 },
+    ELA11500Y: { name: 'GT Humanities I / English I Advanced', tier: 2, subject: 'english', credits: 0.5, totalCredits: 1 },
+    ELA11200Y: { name: 'English I Advanced', tier: 2, subject: 'english', credits: 0.5, totalCredits: 1 },
+    ELA11100Y: { name: 'English I', tier: 1, subject: 'english', credits: 0.5, totalCredits: 1 },
+    ELA12200Y: { name: 'English II Advanced', tier: 2, subject: 'english', credits: 0.5, totalCredits: 1 },
+    ELA12100Y: { name: 'English II', tier: 1, subject: 'english', credits: 0.5, totalCredits: 1 },
+    MTH11200Y: { name: 'Algebra I Advanced', tier: 2, subject: 'math', credits: 0.5, totalCredits: 1 },
+    MTH11100Y: { name: 'Algebra I', tier: 1, subject: 'math', credits: 0.5, totalCredits: 1 },
+    MTH12200Y: { name: 'Algebra II Advanced', tier: 2, subject: 'math', credits: 0.5, totalCredits: 1 },
+    MTH12100Y: { name: 'Algebra II', tier: 1, subject: 'math', credits: 0.5, totalCredits: 1 },
+    MTH21200Y: { name: 'Geometry Advanced', tier: 2, subject: 'math', credits: 0.5, totalCredits: 1 },
+    MTH21100Y: { name: 'Geometry', tier: 1, subject: 'math', credits: 0.5, totalCredits: 1 },
+    SCI11200Y: { name: 'Biology Advanced', tier: 2, subject: 'science', credits: 0.5, totalCredits: 1 },
+    SCI11100Y: { name: 'Biology', tier: 1, subject: 'science', credits: 0.5, totalCredits: 1 },
+    SST11500Y: { name: 'AP Human Geography', tier: 3, subject: 'social', credits: 0.5, totalCredits: 1 },
+    CATE03742Y: { name: 'PLTW Introduction to Engineering Design', tier: 1, subject: 'tech', credits: 0.5, totalCredits: 1 },
+    CATE03743Y: { name: 'PLTW Principles of Engineering', tier: 1, subject: 'elective', credits: 0.5, totalCredits: 1 },
+    CATE03744Y: { name: 'PLTW Digital Electronics', tier: 2, subject: 'elective', credits: 0.5, totalCredits: 1 },
+    CATE03745Y: { name: 'PLTW Aerospace Engineering', tier: 2, subject: 'elective', credits: 0.5, totalCredits: 1 },
+    CATE03747Y: { name: 'PLTW Civil Engineering & Architecture', tier: 2, subject: 'elective', credits: 0.5, totalCredits: 1 },
+    CATE03749Y: { name: 'PLTW Engineering Design & Development', tier: 2, subject: 'elective', credits: 0.5, totalCredits: 1 },
+    TEC21200Y: { name: 'Computer Science I Advanced', tier: 2, subject: 'tech', credits: 0.5, totalCredits: 1 },
+    TEC21100Y: { name: 'Computer Science I', tier: 1, subject: 'tech', credits: 0.5, totalCredits: 1 },
+    TEC22200Y: { name: 'Computer Science III Advanced', tier: 3, subject: 'tech', credits: 0.5, totalCredits: 1 },
+    TEC22400Y: { name: '3D Modeling & Animation', tier: 1, subject: 'finearts', credits: 0.5, totalCredits: 1, techWaiverEligible: true },
+    CATE11210Y: { name: 'Survey of Business, Marketing & Finance', tier: 1, subject: 'elective', credits: 0.5, totalCredits: 1 },
+    PELR1001Y: { name: 'Lifetime Recreation and Outdoor Education', tier: 1, subject: 'pe', credits: 0.5, totalCredits: 1 },
+    PELF1001Y: { name: 'Lifetime Fitness and Wellness', tier: 1, subject: 'pe', credits: 0.5, totalCredits: 1 },
+    PESB1001Y: { name: 'Skills-Based Activities', tier: 1, subject: 'pe', credits: 0.5, totalCredits: 1 },
+    HPE45100: { name: 'Health Education', tier: 1, subject: 'health', credits: 0.5, totalCredits: 0.5 },
+    ELA25500: { name: 'Professional Communication', tier: 1, subject: 'speech', credits: 0.5, totalCredits: 0.5 },
   };
+
+  // Index the full 576-course Official Frisco ISD Course Catalog (from resources.friscoisd.org/api/v2/CourseCatalog)
+  const OFFICIAL_BY_CODE = Object.create(null);
+  const OFFICIAL_BY_TEXT = Object.create(null);
+  const OFFICIAL_LIST = [];
+  const normKey = s => String(s || '')
+    .toLowerCase()
+    .replace(/\s*@[a-z0-9_-]+/g, '')
+    .replace(/\b(yr|sem|sm|s1|s2|hs|lc|nc)\b/g, ' ')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const buildOfficialEntry = ([code, name, hac, tier, subject, totalCr, flags = '']) => ({
+    code,
+    name,
+    hac,
+    tier,
+    subject,
+    totalCredits: Number(totalCr) || 1,
+    credits: Number(totalCr) >= 2 ? 1.0 : 0.5,
+    dual: flags.includes('d'),
+    passfail: flags.includes('p'),
+    optOutEligible: flags.includes('o'),
+    techWaiverEligible: flags.includes('t'),
+    peWaiverEligible: flags.includes('e'),
+    loteSubEligible: flags.includes('l'),
+    socialDual: flags.includes('s'),
+    fineArtsDual: flags.includes('f'),
+    mathDual: flags.includes('m'),
+    ruleSource: `FISD Official Catalog (${code})`,
+  });
+  if (typeof window !== 'undefined' && Array.isArray(window.FISD_OFFICIAL_CATALOG)) {
+    for (const tuple of window.FISD_OFFICIAL_CATALOG) {
+      const e = buildOfficialEntry(tuple);
+      OFFICIAL_LIST.push(e);
+      OFFICIAL_BY_CODE[e.code] = e;
+      const kName = normKey(e.name);
+      const kHac = normKey(e.hac);
+      if (kName && !OFFICIAL_BY_TEXT[kName]) OFFICIAL_BY_TEXT[kName] = e;
+      if (kHac && !OFFICIAL_BY_TEXT[kHac]) OFFICIAL_BY_TEXT[kHac] = e;
+    }
+  }
+  function lookupOfficialCatalog(rawName, cleanCode) {
+    if (cleanCode) {
+      if (OFFICIAL_BY_CODE[cleanCode]) return OFFICIAL_BY_CODE[cleanCode];
+      // Match semester/section variants like PELR1001A / PELR1001S1 / FNA25101A / CATE03742A
+      const stem = cleanCode.replace(/(?:[YSAB]|[SF][12]|YR|SM)$/, '');
+      if (stem.length >= 7) {
+        const hit = OFFICIAL_BY_CODE[`${stem}Y`] || OFFICIAL_BY_CODE[`${stem}YR`] || OFFICIAL_BY_CODE[`${stem}S`] || OFFICIAL_BY_CODE[stem];
+        if (hit) return hit;
+      }
+      // Campus Band / Choir / Orchestra / Athletics prefix codes
+      if (/^FNA25101|^FNA25201/.test(cleanCode) && OFFICIAL_BY_CODE.FNA25101) return OFFICIAL_BY_CODE.FNA25101;
+      if (/^FNA25914|^FNA31113/.test(cleanCode) && OFFICIAL_BY_CODE.FNA25914) return OFFICIAL_BY_CODE.FNA25914;
+      if (/^FNA26101|^FNA26205/.test(cleanCode) && OFFICIAL_BY_CODE.FNA26101) return OFFICIAL_BY_CODE.FNA26101;
+    }
+    const nk = normKey(rawName);
+    if (nk && OFFICIAL_BY_TEXT[nk]) return OFFICIAL_BY_TEXT[nk];
+    const expK = normKey(expandHacTitle(rawName));
+    if (expK && OFFICIAL_BY_TEXT[expK]) return OFFICIAL_BY_TEXT[expK];
+    return null;
+  }
 
   function expandHacTitle(raw) {
     return String(raw || '')
@@ -179,7 +248,8 @@ window.FISD = (() => {
       .replace(/\bcomp\s*sci\b/gi, 'Computer Science')
       .replace(/\bhum\s*geo\b/gi, 'Human Geography')
       .replace(/\bbus\s*mktg\b/gi, 'Business Marketing')
-      .replace(/\bprof\.?\s*comm(unications)?\b/gi, 'Professional Communications')
+      .replace(/\bprof\.?\s*comm(unications)?\b/gi, 'Professional Communication')
+      .replace(/\brec\b/gi, 'Recreation')
       .replace(/\bintro\b/gi, 'Introduction')
       .replace(/\badv\b/gi, 'Advanced')
       .replace(/\b1\b/g, 'I').replace(/\b2\b/g, 'II').replace(/\b3\b/g, 'III').replace(/\b4\b/g, 'IV')
@@ -195,68 +265,76 @@ window.FISD = (() => {
     if (/\bwaiver\b/i.test(rawName)) {
       return {
         name: rawName, tier: 1, subject: 'elective', dual: false, passfail: true, optOutEligible: false,
-        credits: 0, isWaiver: true, waiverSatisfies: /tech/i.test(rawName) ? 'tech' : /\bpe\b|phys/i.test(rawName) ? 'pe' : null,
+        credits: 0, totalCredits: 0, isWaiver: true, waiverSatisfies: /tech/i.test(rawName) ? 'tech' : /\bpe\b|phys/i.test(rawName) ? 'pe' : null,
         ruleSource: 'FISD Zero-Credit Waiver',
       };
     }
 
-    // 1. Exact Frisco ISD Course Catalog Code match (highest authority!)
+    // 1. Official Frisco ISD 576-Course Catalog Database (exact code -> HAC desc -> official name!)
+    const official = lookupOfficialCatalog(rawName, cleanCode);
+    if (official) return { ...official };
+
+    // 2. Fallback exact code table (for environments where fisd-catalog.js wasn't loaded)
     if (cleanCode && COURSE_CODES[cleanCode]) {
       const m = COURSE_CODES[cleanCode];
-      return { dual: false, passfail: false, optOutEligible: false, ...m, code: cleanCode, ruleSource: `FISD Catalog (${cleanCode})` };
+      return { dual: false, passfail: false, optOutEligible: false, totalCredits: 1, ...m, code: cleanCode, ruleSource: `FISD Catalog (${cleanCode})` };
     }
 
     const expanded = expandHacTitle(rawName);
     const n = expanded.toLowerCase();
 
-    // 2. Strict FISD Tier Rules (2026-27 Academic Guide pp. 35-37)
-    // Tier III: AP, IB, DC MATH 2415/2320, CS III Advanced
-    // Tier II: Advanced, GT, Honors, Dual Credit (Tier III for 2030+), Academic Decathlon, ISM,
-    //          and ONLY upper-level PLTW (Civil, Aerospace, Digital Electronics, Engineering Design & Development)
-    // Tier I: On-level, PLTW Intro to Engineering Design (IED), PLTW Principles of Engineering (POE), all other courses
+    // 3. Strict FISD Tier Rules (2026-27 Academic Guide pp. 35-37)
     const isUpperPLTW = /civil\s*eng|aerospace\s*eng|digital\s*elec|engineering\s*design\s*(&|and)\s*dev|\b(cea|edd)\b/i.test(expanded);
     const isIntroPLTW = /intro(duction)?\s*(to\s*)?eng(ineering)?\s*des|\bied\b|principles\s*of\s*eng(ineering)?|\bpoe\b/i.test(expanded);
     let hTier = 1, hDual = false;
-    if (/\bap\b|\bib\b|calc(ulus)?\s*iii|2415|2320|computer\s*science\s*iii/i.test(expanded)) hTier = 3;
-    else if (!isIntroPLTW && (/\badvanced\b|\bgt\b|\bhonors\b|acad(emic)?\s*dec|mentorship/i.test(expanded) || isUpperPLTW)) hTier = 2;
+    if (/\bap\b|\bib\b|calc(ulus)?\s*iii|multivariable|2415|2320|computer\s*science\s*iii/i.test(expanded)) hTier = 3;
+    else if (!isIntroPLTW && (/\badvanced\b|\bgt\b|\bhonors\b|acad(emic)?\s*dec|mentorship|\bism\b/i.test(expanded) || isUpperPLTW)) hTier = 2;
     if (/\bdc\b|\bdual\b/i.test(expanded)) { hDual = true; if (hTier < 2) hTier = 2; }
 
-    // 3. Catalog name match (using expanded HAC title so "3d Modeling Anim", "Computer Science 1 Adv", "PLTW Intro Engr Des" all match!)
+    // 4. Built-in Catalog name match (using expanded HAC title)
     const exact = CATALOG.find(c => c.name.toLowerCase() === n);
-    if (exact) return { ...exact, techWaiverEligible: /3d modeling/i.test(exact.name), ruleSource: 'FISD Catalog' };
+    if (exact) return { ...exact, totalCredits: exact.credits >= 1 ? 2 : (exact.subject === 'health' || exact.subject === 'speech' ? 0.5 : 1), techWaiverEligible: /3d modeling/i.test(exact.name), ruleSource: 'FISD Catalog' };
     if (n.length > 3) {
       const contained = CATALOG.filter(c => c.name.toLowerCase().includes(n) && (isIntroPLTW ? c.tier === 1 : c.tier >= hTier)).sort((a, b) => a.name.length - b.name.length)[0];
-      if (contained) return { ...contained, tier: isIntroPLTW ? 1 : Math.max(contained.tier, hTier), dual: contained.dual || hDual, techWaiverEligible: /3d modeling/i.test(contained.name), ruleSource: 'FISD Catalog' };
+      if (contained) return { ...contained, tier: isIntroPLTW ? 1 : Math.max(contained.tier, hTier), dual: contained.dual || hDual, totalCredits: contained.credits >= 1 ? 2 : 1, techWaiverEligible: /3d modeling/i.test(contained.name), ruleSource: 'FISD Catalog' };
       const sub = CATALOG.filter(c => n.includes(c.name.toLowerCase()) && (isIntroPLTW ? c.tier === 1 : c.tier >= hTier)).sort((a, b) => b.name.length - a.name.length)[0];
-      if (sub) return { ...sub, tier: isIntroPLTW ? 1 : Math.max(sub.tier, hTier), dual: sub.dual || hDual, techWaiverEligible: /3d modeling/i.test(sub.name), ruleSource: 'FISD Catalog' };
+      if (sub) return { ...sub, tier: isIntroPLTW ? 1 : Math.max(sub.tier, hTier), dual: sub.dual || hDual, totalCredits: sub.credits >= 1 ? 2 : 1, techWaiverEligible: /3d modeling/i.test(sub.name), ruleSource: 'FISD Catalog' };
     }
 
-    // 4. Subject detection with strict word boundaries (Computer Science & Engineering checked BEFORE English & Science!)
+    // 5. Official FISD Code-Prefix & Subject Rules (PE/Outdoor, Tech, Fine Arts, Core)
     let subject = 'elective';
-    const isCS = /computer\s*science|\bcs\s*[i123]|\bcybersecurity|mobile\s*app|digital\s*media|a\/v\s*prod|business\s*info|web\s*tech|survey\s*of\s*info/i.test(expanded);
+    const isCS = /computer\s*science|\bcs\s*[i123]|\bcybersecurity|mobile\s*app|digital\s*media|a\/v\s*prod|audio\/?video\s*prod|business\s*(info|comm)|web\s*(tech|design)|survey\s*of\s*(info|arch)|esports|yearbook|newspaper|journalism|photojournalism/i.test(expanded);
     const isEngr = /engineering|\bpltw\b/i.test(expanded);
     const is3D = /3d\s*modeling/i.test(expanded);
+    const isPe = /^(?:PE|SUBA|ATH)/i.test(cleanCode) || /\bathlet|\btennis\b|\bgolf\b|\bswim|\bsoccer\b|\bfootball\b|\bbasketball\b|\bbaseball\b|\bsoftball\b|\bvolleyball\b|\bwrestling\b|\bdiving\b|\bcross\s*country\b|\btrack\b|\bpe\b|\bfitness\b|\boutdoor\b|\brecreation\b|\bwellness\b|\blifetime\b|\bskills[- ]based\b|\bpartners\s*pe\b|\btrainer\b|\bocpe\b|\bcheer\b|\bdrill\b|\bcolor\s*guard\b/i.test(expanded);
     if (is3D) subject = 'finearts';
+    else if (isPe) subject = 'pe';
     else if (isCS || isIntroPLTW) subject = 'tech';
     else if (isEngr) subject = 'elective';
     else if (/^ELA/i.test(cleanCode) || /\benglish\b|\bela\b|\blit(erature)?\b|\bcomposition\b|\bhumanities\b/i.test(expanded)) subject = 'english';
-    else if (/^MTH/i.test(cleanCode) || /\balg(ebra)?\b|\bgeom(etry)?\b|\bcalc(ulus)?\b|\bstat(istics)?\b|\bmath\b|\bprecal/i.test(expanded)) subject = 'math';
-    else if (/^SCI/i.test(cleanCode) || /\bbio(logy)?\b|\bchem(istry)?\b|\bphys(ics)?\b|\banat(omy)?\b|\bastron|\bforens|\bipc\b|\benviron|\baquatic|\bearth\s*sys|\bscience\b/i.test(expanded)) subject = 'science';
+    else if (/^MTH/i.test(cleanCode) || /\balg(ebra)?\b|\bgeom(etry)?\b|\bcalc(ulus)?\b|\bstat(istics)?\b|\bmath\b|\bprecal|\baqr\b/i.test(expanded)) subject = 'math';
+    else if (/^SCI/i.test(cleanCode) || /\bbio(logy)?\b|\bchem(istry)?\b|\bphys(ics)?\b|\banat(omy)?\b|\bastron|\bforens|\bpathophys|\bmicrobio|\bfood\s*sci|\banimal\s*sci|\bplant.*soil|\bipc\b|\benviron|\baquatic|\bearth\s*sys|\bscience\b/i.test(expanded)) subject = 'science';
     else if (/^SST/i.test(cleanCode) || /\bhist(ory)?\b|\bgeog(raphy)?\b|\bgov(ernment)?\b|\becon(omics)?\b/i.test(expanded)) subject = 'social';
-    else if (/\bspan(ish)?\b|\bfren(ch)?\b|\bchin(ese)?\b|sign\s*lang|\basl\b|\blatin\b/i.test(expanded)) subject = 'lote';
-    else if (/\bband\b|\borch(estra)?\b|\bchoir\b|\bart\b|\btheat(re|er)\b|\bdance\b|\bmusic\b|\bfloral\b/i.test(expanded)) subject = 'finearts';
-    else if (/\bathlet|\btennis\b|\bgolf\b|\bswim|\bsoccer\b|\bfootball\b|\bbasketball\b|\btrack\b|\bpe\b|\bfitness\b|\bcheer\b|\bdrill\b/i.test(expanded)) subject = 'pe';
-    else if (/^health/i.test(expanded)) subject = 'health';
-    else if (/prof(essional)?\s*comm|\bspeech\b|\bdebate\b|\bavid\b|\bseminar\b/i.test(expanded)) subject = 'speech';
+    else if (/^(?:FLG|WLG)/i.test(cleanCode) || /\bspan(ish)?\b|\bfren(ch)?\b|\bchin(ese)?\b|sign\s*lang|\basl\b|\blatin\b/i.test(expanded)) subject = 'lote';
+    else if (/^FNA/i.test(cleanCode) || /\bband\b|\borch(estra)?\b|\bchoir\b|\bart\b|\btheat(re|er)\b|\bdance\b|\bmusic\b|\bfloral\b/i.test(expanded)) subject = 'finearts';
+    else if (/^HPE45/i.test(cleanCode) || /^health/i.test(expanded)) subject = 'health';
+    else if (/prof(essional)?\s*(comm|std.*agribus)|\bspeech\b|\bdebate\b|\bpublic\s*speak|\bavid\b|\bseminar\b/i.test(expanded)) subject = 'speech';
     else if (/^TEC/i.test(cleanCode)) subject = 'tech';
+
+    const isHalfYear = (subject === 'health' && !/health\s*science/i.test(expanded))
+      || (subject === 'speech' && /prof(essional)?\s*comm|intro.*speech/i.test(expanded))
+      || /\bgov(ernment)?\b|\becon(omics)?\b|\bsociology\b|\bpsychology\b(?!.*ap)/i.test(expanded);
+    const isBandOrDancePe = /\bband\b|\bdance\s*i\b|\bdrill\b|\bcolor\s*guard\b/i.test(expanded);
 
     return {
       name: rawName, tier: hTier, subject, dual: hDual,
-      passfail: /\baide\b|\btutor\b|\bwaiver\b|\boff\s*period\b/i.test(expanded),
-      optOutEligible: /\bband\b|\borch|\bchoir\b|\btheat|\bdance\b|\bathlet|\btennis\b|\bcheer\b|\bguard\b|\bdrill\b/i.test(expanded),
+      passfail: /\boffice\s*aide\b|\blibrary\s*aide\b|\bband\s*aide\b|\bpeer\s*tutor|\bwaiver\b|\boff\s*period\b|\bsat\s*prep\b/i.test(expanded),
+      optOutEligible: /\bband\b|\borch|\bchoir\b|\btheat|\bdance\b|\bathlet|\btennis\b|\bcheer\b|\bguard\b|\bdrill\b|\btrainer\b/i.test(expanded),
       techWaiverEligible: is3D,
+      peWaiverEligible: subject === 'finearts' && isBandOrDancePe,
       credits: 0.5,
-      ruleSource: 'FISD Tier Rule',
+      totalCredits: isHalfYear ? 0.5 : 1,
+      ruleSource: 'FISD Official Rule',
     };
   }
 
@@ -603,6 +681,33 @@ window.FISD = (() => {
     return SEASONAL_MAP.classic;
   }
 
+  // Official 2026-27 Frisco ISD Student Instructional Calendar grading periods
+  const GRADING_PERIODS = [
+    { key: 'q1', sem: 's1', name: 'Q1', long: 'Quarter 1', start: '2026-08-12', end: '2026-10-08' },
+    { key: 'q2', sem: 's1', name: 'Q2', long: 'Quarter 2', start: '2026-10-14', end: '2026-12-18' },
+    { key: 'q3', sem: 's2', name: 'Q3', long: 'Quarter 3', start: '2027-01-05', end: '2027-03-05' },
+    { key: 'q4', sem: 's2', name: 'Q4', long: 'Quarter 4', start: '2027-03-08', end: '2027-05-14' },
+  ];
+
+  /** Resolve official FISD quarter & semester from America/Chicago calendar date (Dec 19 - Jan 4 Winter Break stays S1/Q2!) */
+  function calendarPeriod(date = new Date()) {
+    const { year, month, day } = chicagoMonthDay(date);
+    const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const q3Start = GRADING_PERIODS[2].start;
+    if (iso >= GRADING_PERIODS[0].start && iso <= '2027-07-31') {
+      if (iso < q3Start) {
+        const q = iso >= GRADING_PERIODS[1].start ? 'q2' : 'q1';
+        return { quarter: q, semester: 's1', s2Started: false, iso };
+      }
+      const q = iso >= GRADING_PERIODS[3].start ? 'q4' : 'q3';
+      return { quarter: q, semester: 's2', s2Started: true, iso };
+    }
+    // Generic multi-year FISD calendar fallback (Fall: Aug-Dec = S1; Spring: Jan 5 - Jul = S2)
+    if (month >= 8) return { quarter: month >= 10 && (month > 10 || day >= 14) ? 'q2' : 'q1', semester: 's1', s2Started: false, iso };
+    if (month === 1 && day < 5) return { quarter: 'q2', semester: 's1', s2Started: false, iso };
+    return { quarter: (month > 3 || (month === 3 && day >= 8)) ? 'q4' : 'q3', semester: 's2', s2Started: true, iso };
+  }
+
   // type: school | holiday | exam | deadline | info
   const CALENDAR = [
     { date: '2026-08-12', title: 'First day of school', type: 'school' },
@@ -694,7 +799,8 @@ window.FISD = (() => {
   ];
 
   const api = {
-    TIERS, SUBJECTS, GRAD_REQS, ENDORSEMENTS, CATALOG, COURSE_CODES, guessCourse,
+    TIERS, SUBJECTS, GRAD_REQS, ENDORSEMENTS, CATALOG, COURSE_CODES, OFFICIAL_LIST, guessCourse,
+    GRADING_PERIODS, calendarPeriod,
     SCHOOLS, MIDDLE_SCHOOLS, ELEMENTARY_SCHOOLS, schoolByName, getCampusInfo,
     getSchoolLevel, formatGradeMark,
     SEASONAL_THEMES, getActiveSeason,
