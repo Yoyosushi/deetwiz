@@ -27,7 +27,7 @@ const zlib = require('zlib');
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved.
  * Proprietary software. Unauthorized copying, cloning, or redistribution is prohibited.
  * See LICENSE for full terms. */
-const APP_VERSION = 'v12.18';
+const APP_VERSION = 'v12.19';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -4709,27 +4709,22 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/gpa/rank-estimate') {
         if (limited(ip, 'rank', 60, 60000)) return json(res, 429, { error: 'Too many requests.' });
         const body = await readBody(req, 16000);
-        const isDemo = body.demo === true || body.token === 'demo-token';
-        let callerId = '', schoolName = body.schoolName || '', grade = body.grade ?? null, gradYear = body.gradYear ?? null;
+        const c = unseal(body.token);
+        if (!c) return json(res, 401, { error: 'Sign in required.' });
+        const callerId = c.id || acctId(c.u);
+        let schoolName = body.schoolName || '', grade = body.grade ?? null, gradYear = body.gradYear ?? null;
         let classes = Array.isArray(body.classes) ? body.classes : null;
         let transcript = Array.isArray(body.transcript) ? body.transcript : null;
-        if (!isDemo) {
-          const c = unseal(body.token);
-          if (!c) return json(res, 401, { error: 'Sign in required.' });
-          callerId = c.id || acctId(c.u);
-          const cur = await loadAccount(callerId);
-          if (cur) {
-            schoolName = schoolName || cur.state?.profile?.schoolName || cur.meta?.schoolName || '';
-            grade = grade ?? cur.state?.profile?.grade ?? cur.meta?.grade ?? null;
-            gradYear = gradYear ?? cur.state?.profile?.gradYear ?? cur.meta?.gradYear ?? null;
-            classes = classes || cur.state?.classes || null;
-            transcript = transcript || cur.state?.transcript || null;
-          }
+        const cur = await loadAccount(callerId);
+        if (cur) {
+          schoolName = schoolName || cur.state?.profile?.schoolName || cur.meta?.schoolName || '';
+          grade = grade ?? cur.state?.profile?.grade ?? cur.meta?.grade ?? null;
+          gradYear = gradYear ?? cur.state?.profile?.gradYear ?? cur.meta?.gradYear ?? null;
+          classes = classes || cur.state?.classes || null;
+          transcript = transcript || cur.state?.transcript || null;
         }
         const resolvedGrade = detectHsGrade(grade, gradYear, { classes, transcript }) || 10;
-        const peerGpas = isDemo
-          ? [5.34, 5.14, 4.94, 4.74, 4.52, 4.30, 4.08, 3.82]
-          : await loadAnonymizedCohortGpas(schoolName, resolvedGrade, gradYear, callerId);
+        const peerGpas = await loadAnonymizedCohortGpas(schoolName, resolvedGrade, gradYear, callerId);
         const estimate = computeCohortRankEstimate({
           gpa: body.gpa,
           projectedGpa: body.projectedGpa,
@@ -4907,8 +4902,12 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return fs.createReadStream(path.join(PUBLIC, 'admin.html')).pipe(res);
     }
+    if (url.pathname === '/privacy' || url.pathname === '/privacy/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return fs.createReadStream(path.join(PUBLIC, 'privacy.html')).pipe(res);
+    }
     if (url.pathname === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(`User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`); }
-    if (url.pathname === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); return res.end(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc><changefreq>weekly</changefreq></url></urlset>`); }
+    if (url.pathname === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); return res.end(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc><changefreq>weekly</changefreq></url><url><loc>${origin}/privacy</loc><changefreq>monthly</changefreq></url></urlset>`); }
 
     let file = path.normalize(path.join(PUBLIC, decodeURIComponent(url.pathname)));
     if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }

@@ -19,11 +19,11 @@
   <meta property="og:url" content="https://deetwiz.onrender.com/" />
   <meta property="og:image" content="https://deetwiz.onrender.com/logo.jpg" />
   <meta property="og:type" content="website" />
-  <link rel="manifest" href="manifest.webmanifest?v=12.18" />
+  <link rel="manifest" href="manifest.webmanifest?v=12.19" />
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
   <link rel="icon" href="logo.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="css/styles.css?v=12.18" />
+  <link rel="stylesheet" href="css/styles.css?v=12.19" />
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"WebApplication","name":"DeetWiz™","applicationCategory":"EducationalApplication","operatingSystem":"Any","copyrightHolder":{"@type":"Person","name":"Tejas"},"copyrightYear":2026,"description":"HAC grades, Canvas integration, FISD weighted GPA, attendance & absence reporting, community service, and smart studying for Frisco ISD students.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
   </script>
@@ -83,12 +83,6 @@
         </div>
         <button type="button" class="btn btn-sm btn-primary install-bar-cta" id="installBarBtn">Install App</button>
       </div>
-      <div class="demo-bar" id="demoBar" hidden>
-        <span class="demo-dot" aria-hidden="true"></span>
-        <span class="grow ellipsis"><b>Demo Mode</b> · Sample Frisco ISD student</span>
-        <button type="button" class="btn btn-sm btn-primary" id="demoSignIn">Sign In with HAC</button>
-        <button type="button" class="icon-btn sm" id="demoExit" aria-label="Exit demo" title="Exit Demo">✕</button>
-      </div>
       <div class="pull-sync" id="pullSync" aria-hidden="true"></div>
       <header class="topbar" id="topbar">
         <div class="topbar-left">
@@ -105,7 +99,11 @@
       </header>
       <section class="view" id="view" aria-live="polite"></section>
       <footer class="app-copyright-bar" id="appCopyrightBar">
-        <button type="button" id="appLegalLink" class="app-legal-btn">© 2026 Tejas · DeetWiz™ · All Rights Reserved · Terms</button>
+        <span class="app-legal-copy">© 2026 Tejas · DeetWiz™ · All Rights Reserved</span>
+        <span class="app-legal-sep" aria-hidden="true">·</span>
+        <button type="button" id="appPrivacyLink" class="app-legal-btn">Privacy Policy</button>
+        <span class="app-legal-sep" aria-hidden="true">·</span>
+        <button type="button" id="appLegalLink" class="app-legal-btn">Terms</button>
       </footer>
     </main>
   </div>
@@ -114,12 +112,12 @@
   <div id="toasts" class="toasts"></div>
   <noscript>DeetWiz requires JavaScript.</noscript>
 
-  <script src="js/fisd-catalog.js?v=12.18"></script>
-  <script src="js/data.js?v=12.18"></script>
-  <script src="js/core.js?v=12.18"></script>
-  <script src="js/views-grades.js?v=12.18"></script>
-  <script src="js/views-study.js?v=12.18"></script>
-  <script src="js/views-more.js?v=12.18"></script>
-  <script src="js/app.js?v=12.18"></script>
+  <script src="js/fisd-catalog.js?v=12.19"></script>
+  <script src="js/data.js?v=12.19"></script>
+  <script src="js/core.js?v=12.19"></script>
+  <script src="js/views-grades.js?v=12.19"></script>
+  <script src="js/views-study.js?v=12.19"></script>
+  <script src="js/views-more.js?v=12.19"></script>
+  <script src="js/app.js?v=12.19"></script>
 </body>
 </html>

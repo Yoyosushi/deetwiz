@@ -62,7 +62,7 @@ function moreCelebrate(el = null, big = true) {
 Views.service = {
   render() {
     const s = Store.s, level = moreSchoolLevel(s);
-    const syncBanner = s.auth?.cloudNeedsRelogin && !Store.isDemo()
+    const syncBanner = s.auth?.cloudNeedsRelogin
       ? `<div class="card alert-card" style="padding:12px 16px"><div class="row-between gap"><div><b>Cloud Sync paused on this device</b><small class="muted block">Sign in once so service hours sync between phone &amp; computer.</small></div><button class="btn btn-sm btn-primary" data-a="relogin">Reconnect</button></div></div>`
       : '';
     if (level === 'elementary') return syncBanner + this.renderElementary(s);
@@ -466,21 +466,10 @@ Views.account = {
         <div class="btn-row" style="margin-top:8px">
           <button class="btn btn-sm btn-primary" data-a="sync">${Ico.sync()} Sync</button>
           <button class="btn btn-sm btn-secondary" data-a="addAcct">${Ico.plus()} Add Student</button>
-          ${Store.isDemo() ? '<button class="btn btn-sm btn-secondary" data-a="exitDemoSign">Sign In</button>' : '<button class="btn btn-sm btn-secondary" data-a="signout">Sign Out</button>'}
+          <button class="btn btn-sm btn-secondary" data-a="signout">Sign Out</button>
         </div>
       </div>
     </div>
-
-    ${Store.isDemo() ? `<div class="card">
-      <div class="row-between wrap-row" style="gap:10px">
-        <b>Switch Demo</b>
-        <div class="demo-chips">
-          <button type="button" class="demo-chip ${level === 'high' ? 'active' : ''}" data-a="demoLvl" data-lvl="high">High (10th)</button>
-          <button type="button" class="demo-chip ${level === 'middle' ? 'active' : ''}" data-a="demoLvl" data-lvl="middle">Middle (7th)</button>
-          <button type="button" class="demo-chip ${level === 'elementary' ? 'active' : ''}" data-a="demoLvl" data-lvl="elementary">Elem (4th)</button>
-        </div>
-      </div>
-    </div>` : ''}
 
     ${accts.length > 1 ? `<div class="card">
       <div class="card-head"><h3>Switch Student</h3></div>
@@ -509,6 +498,7 @@ Views.account = {
           <div class="list-row">${UI.appIcon('bell', 'red')}<div class="grow"><b>Alerts</b><small class="muted block">${nPerm === 'granted' ? 'On' : 'Off'}</small></div>${nPerm === 'granted' ? '<button class="btn btn-sm btn-secondary" data-a="testNotif">Test</button>' : `<button class="btn btn-sm btn-primary" data-a="reqNotif" ${nPerm === 'unsupported' ? 'disabled' : ''}>Enable</button>`}</div>
           <label class="list-row">${UI.appIcon('spark', 'pink')}<span class="grow">Sound</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
           <div class="list-row">${UI.appIcon('phone', 'blue')}<div class="grow"><b>Install App</b><small class="muted block">Home Screen</small></div><button class="btn btn-sm btn-secondary" data-a="install">Steps</button></div>
+          <div class="list-row">${UI.appIcon('lock', 'green')}<div class="grow"><b>Privacy Policy</b><small class="muted block">How your data is protected</small></div><button class="btn btn-sm btn-secondary" data-a="privacy">Read</button></div>
         </div>
         <div class="segmented full sm">
           ${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-a="appear" data-v="${k}" class="${app === k ? 'active' : ''}">${l}</button>`).join('')}
@@ -551,11 +541,11 @@ Views.account = {
           <button class="btn btn-sm btn-secondary" data-a="reconnect">Update HAC Password</button>
           ${level === 'high' ? '<button class="btn btn-sm btn-secondary" data-a="xelloGuide">Xello Guide</button>' : ''}
           <button class="btn btn-sm btn-secondary" data-a="faq">FISD FAQ</button>
-          <button class="btn btn-sm btn-secondary" data-a="privacy">Privacy</button>
+          <button class="btn btn-sm btn-secondary" data-a="privacy">Privacy Policy</button>
           <button class="btn btn-sm btn-secondary" data-a="terms">Copyright &amp; Terms</button>
           <button class="btn btn-sm btn-secondary" data-a="export">Export</button>
           <label class="btn btn-sm btn-secondary">Import<input type="file" accept=".json" data-a="import" hidden/></label>
-          ${!Store.isDemo() ? '<button class="btn btn-sm btn-danger" data-a="delCloud">Delete Cloud Data</button>' : ''}
+          <button class="btn btn-sm btn-danger" data-a="delCloud">Delete Cloud Data</button>
         </div>
 
         <div class="link-pills">${FISD.LINKS.slice(0, 6).map(l => `<a class="btn btn-sm btn-secondary" href="${l.url}" target="_blank" rel="noopener">${U.esc(l.name)} ${Ico.ext()}</a>`).join('')}</div>
@@ -627,7 +617,6 @@ Views.account = {
       click: {
         sync: () => App.sync(),
         syncCloud: async () => {
-          if (Store.isDemo()) return UI.toast('Demo Mode — sign in with HAC to sync across devices.', 'info');
           SFX.tap();
           const res = await Store.syncCloudNow();
           if (res.ok) { SFX.good(); App.applyTheme(); App.refresh(); UI.toast(res.changed ? 'Synced latest updates from your other devices!' : 'Cloud account is up to date across all devices.', 'success', 3000); }
@@ -654,8 +643,6 @@ Views.account = {
         terms: () => App.termsModal?.(),
         signout: () => App.signOut(),
         delCloud: () => App.deleteCloudAccount(),
-        exitDemoSign: () => App.exitDemo(true),
-        demoLvl: t => { SFX.tap(); App.startDemo(t.dataset.lvl || 'high'); },
         appear: t => { s.profile.appearance = t.dataset.v; SFX.tap(); Store.saveNow(); App.applyTheme(); App.refresh(); },
         schoolLvl: t => {
           const v = t.dataset.v || 'auto';

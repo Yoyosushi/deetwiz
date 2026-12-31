@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.18';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.19';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -89,6 +89,12 @@ window.App = (() => {
   function route() {
     UI.close();
     let [id, ...rest] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
+    if (id === 'privacy') {
+      if (!Store.s.auth.token || !Store.s.profile.onboarded) welcome();
+      else { current = 'home'; render(false); }
+      privacyModal();
+      return;
+    }
     if (ALIAS[id]) id = ALIAS[id];
     const allRoutes = getAllRoutes();
     current = allRoutes.find(r => r.id === id) ? id : 'home';
@@ -133,7 +139,7 @@ window.App = (() => {
     window.StudyJobs?.syncView();
     syncBgJobPill();
     // Auto-pull cross-device cloud updates (service hours, packs, CBE courses) smoothly on navigation
-    if (animate && !Store.isDemo() && ['home', 'service', 'study', 'gpa', 'account'].includes(current)) {
+    if (animate && ['home', 'service', 'study', 'gpa', 'account'].includes(current)) {
       Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); } });
     }
   }
@@ -163,15 +169,6 @@ window.App = (() => {
       buildNav(level);
       document.querySelectorAll('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === current));
       window.LiquidGlass?.syncLenses(true);
-    }
-    const demoBar = document.getElementById('demoBar');
-    if (demoBar) {
-      demoBar.hidden = !Store.isDemo();
-      const lbl = demoBar.querySelector('.grow');
-      if (lbl && Store.isDemo()) {
-        const tag = level === 'elementary' ? 'Elementary (4th)' : level === 'middle' ? 'Middle School (7th)' : 'High School (10th)';
-        lbl.innerHTML = `<b>Demo Mode</b> · ${U.esc(tag)} · ${U.esc(Store.s.profile.schoolName || 'Frisco ISD')}`;
-      }
     }
     const s = Store.s, mono = U.initials(s.profile.name || s.profile.firstName || 'DW');
     const accts = Store.listAccounts();
@@ -595,10 +592,6 @@ window.App = (() => {
     return { isNew: r.isNew, restored: !!r.account, canvasConnected: !!r.canvas?.connected, notes };
   }
   async function sync({ quiet = false } = {}) {
-    if (Store.isDemo()) {
-      if (!quiet) UI.toast('You’re in Demo Mode — sign in with HAC to sync your real classes.', 'info', 3400);
-      return;
-    }
     if (syncing || !Store.s.auth.token) return;
     const myEpoch = syncEpoch, targetAcct = Store.s.auth.accountId;
     syncing = true; updateChrome();
@@ -617,10 +610,6 @@ window.App = (() => {
     }
   }
   async function refreshTestScores() {
-    if (Store.isDemo()) {
-      UI.toast('Demo Mode — sign in with HAC to pull live STAAR & EOC scores.', 'info', 3400);
-      return Store.s.testScores;
-    }
     if (!Store.s.auth.token) return null;
     try {
       const r = await api('/api/hac/test-scores', { token: Store.s.auth.token });
@@ -794,21 +783,37 @@ window.App = (() => {
 
   function privacyModal() {
     const emailHtml = appConfig.contactEmail
-      ? `<p class="tiny muted" style="margin-top:12px">Questions or security concerns? Reach out via <a class="text-link" href="mailto:${U.esc(appConfig.contactEmail)}">${U.esc(appConfig.contactEmail)}</a>.</p>`
+      ? `<p class="tiny muted" style="margin-top:10px">Questions or privacy requests? Contact <a class="text-link" href="mailto:${U.esc(appConfig.contactEmail)}">${U.esc(appConfig.contactEmail)}</a>.</p>`
       : '';
-    UI.modal(`<h2>Security & Privacy</h2>
-      <p class="muted small">Built by <b>Tejas, a Frisco ISD student</b>. <b>DeetWiz™</b> is an independent student project and is <b>not affiliated with or endorsed by Frisco ISD</b>.</p>
+    UI.modal(`<h2>DeetWiz™ Privacy Policy</h2>
+      <p class="muted small">Effective December 31, 2026 · Built by <b>Tejas, a Frisco ISD student</b>. <b>DeetWiz™</b> is an independent student project and is <b>not affiliated with or endorsed by Frisco ISD</b>.</p>
       <div class="sec-flow" aria-label="How DeetWiz handles your credentials">
         <span>Your Device</span><i aria-hidden="true">→</i><span>AES-256-GCM Token</span><i aria-hidden="true">→</i><span>FISD HAC</span>
       </div>
-      <ul class="bullet-list small muted">
-        <li><b>Passwords are never saved to a database:</b> Your HAC Student ID and password are sealed inside an encrypted session token (AES-256-GCM) solely to fetch your grades, attendance, and Canvas coursework on your behalf.</li>
-        <li><b>Encrypted Cloud Account:</b> Study packs, service hours, and preferences are stored encrypted per student ID so they sync between your phone and computer.</li>
-        <li><b>Zero Ads or Trackers:</b> We never sell student data, run third-party ad scripts, or share your info.</li>
-        <li><b>Full Control &amp; 1-Tap Deletion:</b> Try everything first in Demo Mode without signing in, or permanently delete your encrypted cloud account anytime in Account Settings.</li>
-      </ul>
+      <div class="pp-summary-grid">
+        <div class="pp-pill-card"><b>Passwords Never Saved</b><small>Sealed only inside your device’s AES-256-GCM session token — never stored in any database.</small></div>
+        <div class="pp-pill-card"><b>Zero Ads or Trackers</b><small>No third-party ad scripts, no behavioral tracking, and zero selling of student data.</small></div>
+        <div class="pp-pill-card"><b>1-Tap Deletion</b><small>Export or permanently erase your entire cloud account anytime in Account Settings.</small></div>
+      </div>
+      <div class="pp-sec">
+        <h4>1. What Information DeetWiz™ Uses</h4>
+        <ul class="bullet-list small muted">
+          <li><b>HAC Credentials (Session-Only):</b> Sent over HTTPS and sealed into an encrypted session token on your device solely to fetch your live classes, grades, schedule, transcript, and attendance from Frisco ISD HAC. Never written to a database or log.</li>
+          <li><b>Encrypted Cloud Account:</b> Study packs, flashcards, service hours, reminders, GPA overrides, and preferences are stored encrypted (AES-256-GCM) under a hashed Student ID so they sync across your phone and laptop.</li>
+          <li><b>Optional Canvas Sync:</b> If you connect Canvas (<code>fisd.instructure.com</code>), your token or calendar link is stored encrypted solely to display your upcoming assignments.</li>
+          <li><b>Anonymous Aggregates:</b> Active session counts, PWA installs, and anonymized same-campus/same-grade GPA distributions for Hypothetical Rank — never exposing individual names, IDs, or personal grades to other students.</li>
+        </ul>
+      </div>
+      <div class="pp-sec">
+        <h4>2. Protection, AI Study Packs &amp; Your Control</h4>
+        <ul class="bullet-list small muted">
+          <li><b>Read-Only School Access:</b> DeetWiz™ never alters official HAC grades, attendance, or Canvas work. Absence notes and Xello links open official Frisco ISD forms directly for you.</li>
+          <li><b>AI Study Packs:</b> Only the notes, files, or YouTube links you choose to submit for a study pack are processed by the AI generator — your HAC credentials and grades are never sent to AI.</li>
+          <li><b>Your Rights (K–12 &amp; Parents):</b> Export your JSON data or permanently delete your encrypted cloud account anytime via <b>Account → More Settings → Delete Cloud Data</b> (never touches your real FISD HAC account).</li>
+        </ul>
+      </div>
       ${emailHtml}
-      <p class="tiny muted" style="margin-top:10px">Copyright © 2026 Tejas. DeetWiz™ and its logo, code, and design are proprietary. All Rights Reserved.</p>
+      <p class="tiny muted" style="margin-top:10px">Full standalone page: <a class="text-link" href="/privacy" target="_blank" rel="noopener">deetwiz.onrender.com/privacy</a> · Copyright © 2026 Tejas · All Rights Reserved.</p>
       <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-close>Done</button>`, { wide: true });
   }
 
@@ -823,43 +828,7 @@ window.App = (() => {
       <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-close>Got It</button>`, { wide: true });
   }
 
-  function startDemo(level = 'high') {
-    const lvl = ['elementary', 'middle', 'high'].includes(level) ? level : 'high';
-    syncEpoch++; syncing = false; resetViewsState();
-    Store.enterDemo(lvl);
-    applyTheme();
-    buildNav(schoolLevel());
-    document.body.classList.remove('gate');
-    Notif.evaluate();
-    SFX.good();
-    const msg = lvl === 'elementary'
-      ? 'Elementary Demo (4th Grade) — explore Classes, Study & Badges!'
-      : lvl === 'middle'
-        ? 'Middle School Demo (7th Grade) — explore Progress, HS Credits & Study!'
-        : 'High School Demo — explore FISD 6.0 GPA, What-If grades & Smart Study!';
-    UI.toast(msg, 'success', 3800);
-    location.hash = '#/home';
-    route();
-  }
-
-  function exitDemo(focusSignIn = false) {
-    if (!Store.isDemo()) return;
-    resetViewsState();
-    Store.exitDemo();
-    applyTheme();
-    const demoBar = document.getElementById('demoBar');
-    if (demoBar) demoBar.hidden = true;
-    route();
-    if (focusSignIn) {
-      setTimeout(() => {
-        document.getElementById('signin')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        document.getElementById('hac-u')?.focus();
-      }, 120);
-    }
-  }
-
   async function deleteCloudAccount() {
-    if (Store.isDemo()) { exitDemo(true); return; }
     const ok = await UI.confirm({
       title: 'Delete Cloud Account Permanently?',
       message: 'This permanently erases your encrypted DeetWiz cloud account (study packs, service logs, settings, and Canvas token) from our server and removes it from this device. Your real Frisco ISD HAC account is never touched.',
@@ -879,24 +848,16 @@ window.App = (() => {
     }
   }
 
-  /* ---------------- Startup Landing Page (Value-First · Live Demo · Security · Founder) ---------------- */
+  /* ---------------- Startup Landing Page (Value-First · Privacy Policy · Security · Founder) ---------------- */
   function welcome() {
     document.body.classList.add('gate');
     syncInstallBar();
-    const demoBar = document.getElementById('demoBar');
-    if (demoBar) demoBar.hidden = true;
     document.title = 'DeetWiz™ — Built for Frisco ISD Students';
     const view = document.getElementById('view');
     const ver = appVersion();
     const contactLine = appConfig.contactEmail
       ? `<a class="btn btn-sm btn-secondary" href="mailto:${U.esc(appConfig.contactEmail)}">${Ico.mail()} ${U.esc(appConfig.contactEmail)}</a>`
       : `<button type="button" class="btn btn-sm btn-secondary" id="lpLegalBtn">Terms &amp; Legal</button>`;
-
-    const sea = window.Theme?.getSeason?.() || (typeof window.getActiveSeason === 'function' ? window.getActiveSeason(new Date(), Store.s?.settings?.seasonOverride || 'auto') : null);
-    const todayShort = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    const lpSeasonPill = sea && sea.id !== 'classic'
-      ? `<span class="season-pill">${U.esc(sea.icon || sea.emoji || '✨')} ${U.esc(sea.badge || sea.shortName || sea.name)} · ${U.esc(todayShort)}</span>`
-      : '';
 
     view.innerHTML = `
       <div class="lp-wrap">
@@ -907,12 +868,12 @@ window.App = (() => {
           </a>
           <nav class="lp-links" aria-label="Landing sections">
             <a href="#why" data-lp-scroll="why">Why DeetWiz</a>
-            <a href="#security" data-lp-scroll="security">Security</a>
+            <a href="#security" data-lp-scroll="security">Privacy</a>
             <a href="#signin" data-lp-scroll="signin">Sign In</a>
           </nav>
           <div class="lp-nav-cta">
-            <button type="button" class="btn btn-sm btn-secondary" id="lpNavSign">Sign In</button>
-            <button type="button" class="btn btn-sm btn-primary" id="lpNavDemo">Try Demo</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="lpNavPriv">Privacy Policy</button>
+            <button type="button" class="btn btn-sm btn-primary" id="lpNavSign">Sign In</button>
           </div>
         </header>
 
@@ -922,15 +883,10 @@ window.App = (() => {
             <h1>Grades, GPA &amp; Study — in one place.</h1>
             <p class="lp-lead">Live HAC grades, exact 6.0 FISD GPA, absence alerts, and smart flashcards.</p>
             <div class="lp-cta-row">
-              <button type="button" class="btn btn-primary btn-lg" id="lpDemoBtn">${Ico.wand()} Try Live Demo</button>
-              <button type="button" class="btn btn-secondary btn-lg" id="lpSignBtn">Sign In</button>
+              <button type="button" class="btn btn-primary btn-lg" id="lpSignBtn">${Ico.wand()} Sign In with HAC</button>
+              <button type="button" class="btn btn-secondary btn-lg" id="lpHeroPriv">${Ico.lock()} Privacy Policy</button>
             </div>
-            <div class="demo-chips" role="group" aria-label="Try a grade-level demo" style="margin-top:4px">
-              <button type="button" class="demo-chip active" data-demo-lvl="high">High School</button>
-              <button type="button" class="demo-chip" data-demo-lvl="middle">Middle</button>
-              <button type="button" class="demo-chip" data-demo-lvl="elementary">Elementary</button>
-            </div>
-            <p class="tiny muted lp-trust-line">${Ico.lock()} Password never saved · © 2026 Tejas · DeetWiz™</p>
+            <p class="tiny muted lp-trust-line">${Ico.lock()} Password never saved · 100% Free · © 2026 Tejas · DeetWiz™</p>
           </div>
 
           <div class="lp-preview" aria-label="Preview of DeetWiz grades and GPA">
@@ -963,16 +919,16 @@ window.App = (() => {
 
         <section class="lp-auth-split" id="signin">
           <div class="card lp-founder" id="security">
-            <span class="lp-kicker">Privacy</span>
+            <span class="lp-kicker">Privacy Policy</span>
             <h2>Built by Tejas, a Frisco ISD student.</h2>
             <ul class="bullet-list small" style="margin:6px 0 4px;color:var(--text-2)">
               <li>AES-256 encrypted session · zero password DB storage</li>
               <li>Zero ads or trackers · independent from FISD</li>
-              <li>1-tap account deletion anytime</li>
+              <li>1-tap permanent account deletion anytime</li>
             </ul>
             <div class="btn-row" style="margin-top:10px">
+              <button type="button" class="btn btn-sm btn-primary" id="lpSecModal">${Ico.lock()} Read Privacy Policy</button>
               ${contactLine}
-              <button type="button" class="btn btn-sm btn-secondary" id="lpSecModal">Security</button>
             </div>
           </div>
 
@@ -990,17 +946,15 @@ window.App = (() => {
               <div class="pw-wrap"><input id="hac-p" name="p" type="password" placeholder="HAC password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="pwEye" aria-label="Show password">Show</button></div>
             </div>
             <button class="btn btn-primary btn-lg btn-block" id="hacGo">${Ico.wand()} Sign In with HAC</button>
-            <button type="button" class="btn btn-secondary btn-block" id="lpDemoBtn3">Try Live Demo</button>
             <p class="tiny danger center" id="hacMsg" role="alert"></p>
-            <p class="tiny muted center gate-note">${Ico.lock()} Independent app · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Privacy</button></p>
+            <p class="tiny muted center gate-note">${Ico.lock()} Independent app · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Privacy Policy</button></p>
           </form>
         </section>
 
         <footer class="lp-foot">
           <small class="muted">DeetWiz™ · © 2026 Tejas · All Rights Reserved · Independent &amp; not affiliated with Frisco ISD · ${U.esc(ver)}</small>
           <div class="btn-row">
-            <button type="button" class="text-link tiny" id="lpFootDemo">Live Demo</button>
-            <button type="button" class="text-link tiny" id="lpFootPriv">Security</button>
+            <button type="button" class="text-link tiny" id="lpFootPriv">Privacy Policy</button>
             <button type="button" class="text-link tiny" id="lpFootTerms">Terms</button>
           </div>
         </footer>
@@ -1015,13 +969,7 @@ window.App = (() => {
     view.querySelector('#lpTop').onclick = e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); };
     view.querySelector('#lpNavSign').onclick = () => scrollToSec('signin');
     view.querySelector('#lpSignBtn').onclick = () => scrollToSec('signin');
-    [view.querySelector('#lpNavDemo'), view.querySelector('#lpDemoBtn'), view.querySelector('#lpDemoBtn3'), view.querySelector('#lpFootDemo')].forEach(b => {
-      if (b) b.onclick = () => startDemo('high');
-    });
-    view.querySelectorAll('[data-demo-lvl]').forEach(b => {
-      b.onclick = () => startDemo(b.dataset.demoLvl || 'high');
-    });
-    [view.querySelector('#privBtn'), view.querySelector('#lpSecModal'), view.querySelector('#lpFootPriv')].forEach(b => {
+    [view.querySelector('#privBtn'), view.querySelector('#lpSecModal'), view.querySelector('#lpNavPriv'), view.querySelector('#lpHeroPriv'), view.querySelector('#lpFootPriv')].forEach(b => {
       if (b) b.onclick = () => privacyModal();
     });
     [view.querySelector('#lpLegalBtn'), view.querySelector('#lpFootTerms')].forEach(b => {
@@ -1653,10 +1601,9 @@ window.App = (() => {
     document.getElementById('sidebarSearch')?.addEventListener('click', () => { SFX.tap(); openSpotlight(); });
     document.getElementById('acctBtn').onclick = () => { SFX.tap(); accountSwitcher(); };
     document.getElementById('sidebarAcct').onclick = () => { SFX.tap(); accountSwitcher(); };
+    document.getElementById('appPrivacyLink')?.addEventListener('click', () => { SFX.tap(); privacyModal(); });
     document.getElementById('appLegalLink')?.addEventListener('click', () => { SFX.tap(); termsModal(); });
     document.getElementById('installBarBtn')?.addEventListener('click', () => { SFX.tap(); installGuide({ manual: true, enforceWait: false }); });
-    document.getElementById('demoSignIn')?.addEventListener('click', () => exitDemo(true));
-    document.getElementById('demoExit')?.addEventListener('click', () => exitDemo(false));
     if (location.protocol !== 'file:') {
       fetch('/api/config').then(r => r.ok ? r.json() : null).then(cfg => {
         if (!cfg) return;
@@ -1705,24 +1652,22 @@ window.App = (() => {
       window.BgStudy?.resume?.();
       window.StudyJobs?.resume?.();
       syncBgJobPill();
-      if (!Store.isDemo()) {
-        Notif.evaluate(); updateChrome();
-        autoEnableStandaloneNotifications();
-        // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
-        Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refresh(); } });
-        // Keep phone & computer in sync automatically every 90s while active
-        setInterval(async () => {
-          if (document.visibilityState === 'visible' && Store.s.auth.token && !Store.isDemo()) {
-            const changed = await Store.pullCloud();
-            if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refresh(); }
-          }
-        }, 90000);
-        if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);
-      }
+      Notif.evaluate(); updateChrome();
+      autoEnableStandaloneNotifications();
+      // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
+      Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refresh(); } });
+      // Keep phone & computer in sync automatically every 90s while active
+      setInterval(async () => {
+        if (document.visibilityState === 'visible' && Store.s.auth.token) {
+          const changed = await Store.pullCloud();
+          if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refresh(); }
+        }
+      }, 90000);
+      if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);
     }
   }
 
-  return { init, render, refresh, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

@@ -561,27 +561,15 @@ t('Async background Study Job completes independently, saves to cloud & caches r
   assert.equal(cached.cached, true, 'Identical source should hit instant LRU cache');
   await srv.deleteAccount(aid);
 });
-t('Live Demo sandbox (Store.enterDemo / exitDemo) stays strictly isolated from real accounts', () => {
-  Store.startFreshForAccount('real-student-iso', '271359', 'tok-real');
-  Store.s.profile.name = 'Real Student';
-  Store.s.profile.onboarded = true;
-  Store.saveLocal();
-  assert.equal(Store.isDemo(), false);
-  // Enter Demo Mode
-  Store.enterDemo();
-  assert.equal(Store.isDemo(), true);
-  assert.equal(Store.s.profile.firstName, 'Maya');
-  assert.ok(Store.s.classes.length >= 6, 'Demo must include realistic FISD schedule');
-  assert.ok(Store.s.packs.length >= 1, 'Demo must include a playable study pack');
-  assert.equal(Store.s.classes.find(c => c.code === 'CATE03742Y')?.tier, 1, 'Demo PLTW IED follows strict FISD Tier I');
-  // Mutating demo & calling saveNow() must NOT overwrite real localStorage account
-  Store.s.profile.name = 'Demo Edited';
-  Store.saveNow();
-  // Exit Demo Mode restores the real student cleanly
-  Store.exitDemo();
-  assert.equal(Store.isDemo(), false);
-  assert.equal(Store.s.profile.name, 'Real Student');
-  Store.removeAccount('real-student-iso');
+t('Demo Mode is completely removed and Privacy Policy is built into the app', () => {
+  assert.equal(Store.enterDemo, undefined, 'Store.enterDemo must be removed');
+  assert.equal(Store.exitDemo, undefined, 'Store.exitDemo must be removed');
+  assert.equal(Store.isDemo, undefined, 'Store.isDemo must be removed');
+  const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.ok(!idxHtml.includes('id="demoBar"') && !idxHtml.includes('Demo Mode'), 'index.html must not contain Demo Mode bar');
+  assert.ok(idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('Privacy Policy'), 'index.html must expose Privacy Policy link');
+  const privHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'privacy.html'), 'utf8');
+  assert.ok(privHtml.includes('DeetWiz™ Privacy Policy') && privHtml.includes('AES-256-GCM') && !privHtml.includes('Demo Mode'), 'public/privacy.html must contain complete Privacy Policy with no Demo Mode reference');
 });
 t('Self-serve account deletion removes account from storage cleanly', async () => {
   const aid = srv.acctId('self-delete-student');
@@ -590,23 +578,23 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.18 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.18');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.18');
+t('v12.19 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.19');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.19');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.18.0');
+  assert.equal(pkg.version, '12.19.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™'), 'Signed-in app must show visible copyright bar');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™'), 'Signed-in app must show visible copyright & privacy bar');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.18'") && swSrc.includes('/js/fisd-catalog.js'), 'Service worker cache must be bumped to deetwiz-v12.18 and cache fisd-catalog.js');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.19'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v12.19 and cache fisd-catalog.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -752,7 +740,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
     querySelector: () => makeEl(), querySelectorAll: () => [],
   });
   const viewEl = makeEl();
-  const els = { view: viewEl, demoBar: makeEl() };
+  const els = { view: viewEl };
   const appCtx = {
     window: {}, URL, URLSearchParams, structuredClone, console, setTimeout, clearTimeout, setInterval, clearInterval,
     requestAnimationFrame: fn => fn(0), performance: { now: () => 0 },
@@ -786,11 +774,12 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(!lp.includes('lp-pillar') && !lp.includes('lp-sec-grid'), 'Landing page middle section must be shortened (no multi-card pillars or 4-box security grid)');
   assert.ok(!lp.includes('STAAR'), 'Landing page must not mention removed STAAR section');
   assert.ok(lp.includes('Built by Tejas, a Frisco ISD student'), 'Landing page must retain exact Tejas founder credit');
-  assert.ok(lp.includes('id="lpDemoBtn"'), 'Landing page must retain #lpDemoBtn');
+  assert.ok(!lp.includes('lpDemoBtn') && !lp.includes('Try Live Demo') && !lp.includes('Try Demo'), 'Landing page must have Demo Mode completely removed');
+  assert.ok(lp.includes('id="lpNavPriv"') && lp.includes('id="lpHeroPriv"') && lp.includes('Privacy Policy'), 'Landing page must surface Privacy Policy prominently');
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.18') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v12.18, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v12.19') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v12.19, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -800,8 +789,30 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.equal(typeof appCtx.LiquidGlass?.init, 'function');
   assert.equal(typeof appCtx.LiquidGlass?.syncLenses, 'function');
 
+  // Helper to hydrate realistic K-12 test accounts cleanly (without Demo Mode)
+  const seedStudent = (level) => {
+    appCtx.Store.startFreshForAccount(`qa-${level}`, `qa-${level}`, 'tok-qa');
+    const st = appCtx.Store.s;
+    st.profile.onboarded = true;
+    if (level === 'high') {
+      st.profile.name = 'Maya Patel'; st.profile.firstName = 'Maya'; st.profile.schoolName = 'Emerson High School'; st.profile.grade = 10; st.profile.gradYear = 2029;
+      st.classes = [
+        { id: 'c1', code: 'SCI12500Y', name: 'AP Chemistry', period: 1, tier: 3, credits: 0.5, totalCredits: 1, subject: 'science', q: { q1: { average: 95 }, q2: { average: 94.8 } }, rc: { q1: 95, q2: 95, s1: 95 } },
+        { id: 'c2', code: 'MTH12200Y', name: 'Algebra II Advanced', period: 2, tier: 2, credits: 0.5, totalCredits: 1, subject: 'math', q: { q1: { average: 96 }, q2: { average: 95.4 } }, rc: { q1: 96, q2: 95, s1: 96 } },
+        { id: 'c3', code: 'CATE03742Y', name: 'PLTW Intro to Engineering Design', period: 3, tier: 1, credits: 0.5, totalCredits: 1, subject: 'tech', q: { q1: { average: 99 }, q2: { average: 99 } }, rc: { q1: 99, q2: 99, s1: 99 } },
+      ];
+      st.transcript = [{ id: 't1', year: '2025-2026', gradeLevel: 9, name: 'Biology Advanced', tier: 2, s1: 95, s2: 96, credits: 0.5, totalCredits: 1, subject: 'science', status: 'done' }];
+    } else if (level === 'middle') {
+      st.profile.name = 'Ethan Brooks'; st.profile.firstName = 'Ethan'; st.profile.schoolName = 'Wester Middle School'; st.profile.grade = 7; st.profile.gradYear = 2032;
+      st.classes = [{ id: 'm1', code: 'MTH11200Y', name: 'Algebra I Advanced', period: 1, tier: 2, hsCredit: true, credits: 0.5, subject: 'math', q: { q1: { average: 94 }, q2: { average: 95 } } }];
+    } else {
+      st.profile.name = 'Chloe Rivera'; st.profile.firstName = 'Chloe'; st.profile.schoolName = 'Bledsoe Elementary'; st.profile.grade = 4; st.profile.gradYear = 2035;
+      st.classes = [{ id: 'e1', code: 'EL04MTH', name: 'Math 4', period: 1, tier: 1, credits: 0, subject: 'math', q: { q1: { average: 'E' }, q2: { average: 'E' } } }];
+    }
+  };
+
   // Study hub must NOT render the removed 4-box game stat bar (.study-hero-stats / XP Level)
-  appCtx.Store.enterDemo('high');
+  seedStudent('high');
   const homeHtml = appCtx.Views.home.render();
   assert.ok(!homeHtml.includes('season-pill') && !homeHtml.includes('streak-pill') && !homeHtml.includes('xp-pill'), 'Today hero has no badge soup');
   assert.ok(homeHtml.includes('hero-summary') && homeHtml.includes('hero-metric'), 'Today hero shows big number + plain-language summary');
@@ -811,13 +822,12 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   // STAAR & EOC section must be completely removed across HS, Middle & Elementary Progress/Credits views
   const hsCreds = appCtx.Views.gpa.render(['credits']);
   assert.ok(!hsCreds.includes('staar-card') && !hsCreds.includes('Texas Student Portal'), 'HS Credits must not render STAAR/EOC section');
-  appCtx.Store.enterDemo('middle');
+  seedStudent('middle');
   const msProg = appCtx.Views.gpa.render([]);
   assert.ok(!msProg.includes('staar-card') && !msProg.includes('STAAR'), 'Middle School Progress must not render STAAR section');
-  appCtx.Store.enterDemo('elementary');
+  seedStudent('elementary');
   const elProg = appCtx.Views.gpa.render([]);
   assert.ok(!elProg.includes('staar-card') && !elProg.includes('STAAR'), 'Elementary Progress must not render STAAR section');
-  appCtx.Store.exitDemo();
 
   // CSS enforces unified Starlight Magic palette, Apple SF Pro (no Plus Jakarta Sans), ZERO feTurbulence lag filter, .magic-sky & GPA chart/rank rules
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
@@ -833,12 +843,17 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   appCtx.LiquidGlass.castDust(160, 280);
   assert.ok(appended.some(el => el.className === 'wand-burst' && el.innerHTML.includes('✦')), 'castSparkle must append .wand-burst sparkle host');
   assert.ok(appended.some(el => el.className === 'wand-dust'), 'castDust must append .wand-dust stardust particle');
-  appCtx.Store.enterDemo('high');
+  seedStudent('high');
   const acctHtml = appCtx.Views.account.render();
   assert.ok(acctHtml.includes('fold-card') && acctHtml.includes('More Settings &amp; FISD Tools'), 'Account collapses secondary settings into a clean drawer');
+  assert.ok(acctHtml.includes('Privacy Policy') && !acctHtml.includes('Switch Demo'), 'Account exposes Privacy Policy and removes Switch Demo');
+  // In-app Privacy Policy modal renders complete policy with zero Demo Mode references
+  let modalHtml = '';
+  appCtx.document.body.appendChild = el => { if (el.id === 'modal') modalHtml = el.innerHTML; return el; };
+  appCtx.App.privacyModal();
+  assert.ok(modalHtml.includes('DeetWiz™ Privacy Policy') && modalHtml.includes('AES-256-GCM') && modalHtml.includes('/privacy') && !modalHtml.includes('Demo Mode'), 'privacyModal must render complete Privacy Policy');
   const homeQuickHtml = appCtx.Views.home.render();
   assert.ok(homeQuickHtml.includes('quick-grid') && homeQuickHtml.includes('quick-tile') && homeQuickHtml.includes('GPA 4.0') && !homeQuickHtml.includes('— cr earned'), 'High school Today renders 1-tap Quick Launch Grid with real earned credits');
-  appCtx.Store.exitDemo();
   assert.ok(appCtx.Views.study.Creator.estRange('youtube').includes('22') && appCtx.Views.study.Creator.estRange('text').includes('16'), 'Study Creator shows honest real-world ETA ranges instead of misleadingly short times');
 
   // Regression check: Views.home.editing survives App.refresh() on #/home and resets when navigating away
@@ -924,16 +939,6 @@ t('FISD_DATA.getSchoolLevel() & FISD_DATA.formatGradeMark() support full K-12 El
   assert.equal(srv.parseGradeMark('E').average, 'E');
   assert.equal(srv.parseGradeMark('S').rawAverage, 'S');
   assert.equal(srv.parseGradeMark('Cycle Average 95.4').average, 95.4);
-
-  // K-12 Demo modes (high, middle, elementary) build valid isolated states with zero NaN
-  for (const lvl of ['high', 'middle', 'elementary']) {
-    Store.enterDemo(lvl);
-    assert.equal(Store.isDemo(), true);
-    assert.equal(Store.s.student.schoolLevel, lvl);
-    assert.ok(Store.s.classes.length >= 5);
-    assert.ok(Store.s.testScores.scores.length >= 2);
-    Store.exitDemo();
-  }
 });
 t('Progressive Study Pack structure (15+ cards, 12+ Easy/Medium/Hard Qs, conditional visuals & XSS safety)', () => {
   const richNotes = `# Cellular Respiration & Thermodynamics
@@ -1102,7 +1107,7 @@ t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/E
     assert.equal(postSt.status, 200);
     assert.equal(postSt.json.status, 'done');
 
-    // 4. Privacy-preserving same-school same-grade hypothetical rank endpoint (real token & demo mode)
+    // 4. Privacy-preserving same-school same-grade hypothetical rank endpoint & standalone /privacy route
     const rankRes = await postJson(`http://localhost:${APP_PORT}/api/gpa/rank-estimate`, {
       token: hsToken,
       gpa: 5.05,
@@ -1116,11 +1121,17 @@ t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/E
     assert.equal(rankRes.json.estimate.buckets.length, 14);
     assert.ok(!JSON.stringify(rankRes.json).includes('Jordan'), 'Rank API must never leak peer names or PII');
 
-    const demoRank = await postJson(`http://localhost:${APP_PORT}/api/gpa/rank-estimate`, {
+    // Demo bypass must be rejected with 401 now that Demo Mode is removed
+    const unauthRank = await postJson(`http://localhost:${APP_PORT}/api/gpa/rank-estimate`, {
       demo: true, gpa: 4.97, projectedGpa: 5.15, schoolName: 'Emerson High School', grade: 10, gradYear: 2029,
     });
-    assert.equal(demoRank.status, 200);
-    assert.ok(demoRank.json.estimate.deetwizPeers.total >= 5);
+    assert.equal(unauthRank.status, 401, 'Unauthenticated/demo rank requests must be rejected with 401');
+
+    // Standalone GET /privacy serves the complete Privacy Policy page
+    const privPage = await fetch(`http://localhost:${APP_PORT}/privacy`);
+    assert.equal(privPage.status, 200, 'GET /privacy must return HTTP 200');
+    const privBody = await privPage.text();
+    assert.ok(privBody.includes('DeetWiz™ Privacy Policy') && privBody.includes('AES-256-GCM'), '/privacy must serve the full Privacy Policy HTML');
   } finally {
     try { mockProc.kill(); } catch { }
     try { appProc.kill(); } catch { }
@@ -1129,7 +1140,18 @@ t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/E
   }
 });
 t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypothetical trajectory to 12th S2', () => {
-  Store.enterDemo('high');
+  Store.startFreshForAccount('traj-test-10', 'traj10', 'tok-traj');
+  Store.s.profile = { ...Store.s.profile, name: 'Maya Patel', firstName: 'Maya', schoolName: 'Emerson High School', grade: 10, gradYear: 2029, onboarded: true };
+  Store.s.transcript = [
+    { id: 'ms1', year: '2024-2025', gradeLevel: 8, name: 'Algebra I Advanced', tier: 2, s1: 94, s2: 96, credits: 0.5, totalCredits: 1, subject: 'math', status: 'done' },
+    { id: 'g9a', year: '2025-2026', gradeLevel: 9, name: 'Biology Advanced', tier: 2, s1: 93, s2: 95, credits: 0.5, totalCredits: 1, subject: 'science', status: 'done' },
+    { id: 'g9b', year: '2025-2026', gradeLevel: 9, name: 'AP Human Geography', tier: 3, s1: 92, s2: 94, credits: 0.5, totalCredits: 1, subject: 'social', status: 'done' },
+  ];
+  Store.s.classes = [
+    { id: 'h1', code: 'SCI12500Y', name: 'AP Chemistry', period: 1, tier: 3, credits: 0.5, totalCredits: 1, subject: 'science', q: { q1: { average: 95 }, q2: { average: 95 } }, rc: { q1: 95, q2: 95, s1: 95 } },
+    { id: 'h2', code: 'MTH12200Y', name: 'Algebra II Advanced', period: 2, tier: 2, credits: 0.5, totalCredits: 1, subject: 'math', q: { q1: { average: 94 }, q2: { average: 96 } }, rc: { q1: 94, q2: 96, s1: 95 } },
+    { id: 'h3', code: 'CATE03742Y', name: 'PLTW Intro to Engineering Design', period: 3, tier: 1, credits: 0.5, totalCredits: 1, subject: 'tech', q: { q1: { average: 99 }, q2: { average: 99 } }, rc: { q1: 99, q2: 99, s1: 99 } },
+  ];
   const cur = ctx.App.currentAsCourses({ useWhatIf: false });
   const done = Store.s.transcript.filter(t => t.status !== 'planned');
   const tCur = GPA.buildTrajectory(done, cur, { gradYear: 2029, profile: Store.s.profile, includeCurrent: true, currentSem: 's1', paceMode: 'current' });
@@ -1161,7 +1183,7 @@ t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypo
   assert.ok(!ovHtml.includes('data-a="addCbe"'), 'Top GPA card stays clean without duplicate CBE button');
   const cbeTabHtml = Views.gpa.render(['courses']);
   assert.ok(cbeTabHtml.includes('Courses Taken') && cbeTabHtml.includes('data-a="addCbe"') && cbeTabHtml.includes('Add CBE'));
-  Store.exitDemo();
+  Store.removeAccount('traj-test-10');
 
   // Official 576-course Frisco ISD Course Catalog (2024-28): Outdoor Rec -> PE, 0.5 cr Health/Speech, exact PLTW/CS3/Multivar tiers & PE/Tech waivers!
   assert.ok(ctx.FISD.OFFICIAL_LIST.length >= 500, `Expected 500+ official FISD courses, got ${ctx.FISD.OFFICIAL_LIST.length}`);

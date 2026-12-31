@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v12.18';
+window.DEETWIZ_VERSION = 'v12.19';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -387,13 +387,10 @@ window.Store = (() => {
     }
     return c;
   }
-  let localT, cloudT, cloudDirty = false, cloudInFlight = false, demoMode = false, demoLevel = 'high', lastPullAt = 0;
+  let localT, cloudT, cloudDirty = false, cloudInFlight = false, lastPullAt = 0;
   function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); cloudDirty = false; }
-  function isDemo() { return demoMode; }
-  function getDemoLevel() { return demoLevel; }
   function save() {
     syncMirrors(state);
-    if (demoMode) return;
     state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
     clearTimeout(localT); localT = setTimeout(saveLocal, 100);
     if (state.auth?.token && state.profile?.onboarded) {
@@ -403,18 +400,17 @@ window.Store = (() => {
   }
   function saveLocal() {
     syncMirrors(state);
-    if (demoMode || !state?.auth?.accountId) return;
+    if (!state?.auth?.accountId) return;
     try { localStorage.setItem(acctKey(state.auth.accountId), JSON.stringify(state)); upsertRegistry(state); } catch { }
   }
   function saveNow() {
     syncMirrors(state);
-    if (demoMode) return;
     state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
     cancelTimers(); saveLocal();
     if (state.auth?.token && state.profile?.onboarded) { cloudDirty = true; pushCloud(); }
   }
   async function pushCloud({ keepalive = false } = {}) {
-    if (demoMode || !state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
+    if (!state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
     const snapId = state.auth.accountId, snapTok = state.auth.token, snapPayload = cloudPayload();
     const body = JSON.stringify({ token: snapTok, state: snapPayload });
     cloudDirty = false;
@@ -445,7 +441,6 @@ window.Store = (() => {
     return false;
   }
   function flushCloudOnHide() {
-    if (demoMode) return;
     saveLocal();
     if ((cloudDirty || cloudInFlight) && state?.auth?.token && state?.profile?.onboarded) {
       clearTimeout(cloudT);
@@ -742,7 +737,7 @@ window.Store = (() => {
   }
   let pulling = false;
   async function pullCloud({ force = false } = {}) {
-    if (demoMode || pulling || !state?.auth?.token || !state?.profile?.onboarded || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
+    if (pulling || !state?.auth?.token || !state?.profile?.onboarded || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
     if (!force && Date.now() - lastPullAt < 18000) return false;
     const snapId = state.auth.accountId, snapTok = state.auth.token;
     pulling = true;
@@ -782,13 +777,12 @@ window.Store = (() => {
     finally { clearTimeout(to); pulling = false; }
   }
   async function syncCloudNow() {
-    if (demoMode || !state?.auth?.token) return { ok: false, changed: false };
+    if (!state?.auth?.token) return { ok: false, changed: false };
     const changed = await pullCloud({ force: true });
     const ok = await pushCloud();
     return { ok, changed };
   }
   function startFreshForAccount(accountId, user, token) {
-    demoMode = false;
     cancelTimers();
     saveLocal();
     state = defaults();
@@ -832,350 +826,9 @@ window.Store = (() => {
     if (state?.auth?.accountId) removeAccount(state.auth.accountId);
     else { try { localStorage.removeItem(ACTIVE_KEY); localStorage.removeItem(LEGACY_KEY); } catch { } state = defaults(); }
   }
-  function buildDemoState(level = 'high') {
-    const lvl = (level === 'elementary' || level === 'middle' || level === 'high') ? level : 'high';
-    const today = U.dateKey(), ago2 = U.dateKey(new Date(Date.now() - 2 * 864e5)), ago14 = U.dateKey(new Date(Date.now() - 14 * 864e5));
-    const in1 = U.dateKey(new Date(Date.now() + 864e5)), in3 = U.dateKey(new Date(Date.now() + 3 * 864e5)), in5 = U.dateKey(new Date(Date.now() + 5 * 864e5));
-    const cats = [{ name: 'Assessment of Learning', weight: 60 }, { name: 'Progress Check for Learning', weight: 40 }];
-    const mkAsg = (rows) => rows.map(([name, category, score, total, date]) => ({ name, category, score, total, weight: 1, date }));
-    const d = defaults();
-    d.auth = { token: 'demo-session', accountId: `demo-${lvl}`, user: 'Demo Student', lastSync: Date.now() - 180000, cloudSavedAt: 0 };
-
-    if (lvl === 'elementary') {
-      d.profile = { name: 'Chloe Rivera', firstName: 'Chloe', school: 'BLE', schoolName: 'Bledsoe Elementary', schoolEmail: '', homeroom: 'Room 114', locker: '', gradYear: 2035, grade: 4, onboarded: true, appearance: 'dark' };
-      d.student = { name: 'Chloe Rivera', firstName: 'Chloe', grade: 4, campus: 'Bledsoe Elementary', schoolLevel: 'elementary' };
-      d.testScores = {
-        syncedAt: new Date().toISOString(),
-        portalUrl: 'https://www.texasassessment.gov/',
-        portalLinkFound: true,
-        hacPath: 'HAC → Grades → Texas Test Scores → Click here to go to the Texas Student Portal (English version)',
-        accessCode: 'BLE26C',
-        years: ['2025-26'],
-        scores: [
-          { year: '2025-26', testName: 'Grade 3 Math STAAR', subject: 'Math', category: 'STAAR', date: '2026-04-22', scaleScore: 1645, performance: 'Masters', passed: true },
-          { year: '2025-26', testName: 'Grade 3 Reading (RLA) STAAR', subject: 'Reading', category: 'STAAR', date: '2026-04-15', scaleScore: 1560, performance: 'Meets', passed: true },
-        ],
-        eocs: {},
-        standardized: [],
-        portalScraped: true,
-      };
-      d.hac = {
-        currentQuarter: 'q2',
-        gpa: {},
-        eocs: {},
-        testScores: d.testScores.scores,
-        ipr: [],
-        attendance: {
-          absences: 1, excused: 1, unexcused: 0, tardies: 0,
-          records: [{ date: ago14, kind: 'absence', excused: true, code: 'E', label: 'Doctor Visit (Excused)' }],
-        },
-        fetchedAt: new Date().toISOString(),
-      };
-      d.canvas = {
-        connected: true, method: 'demo', message: '',
-        courses: [
-          { id: 301, name: 'Math 4', code: 'MTH04100Y', url: 'https://fisd.instructure.com' },
-          { id: 302, name: 'Reading & Writing 4', code: 'ELA04100Y', url: 'https://fisd.instructure.com' },
-          { id: 303, name: 'Science 4', code: 'SCI04100Y', url: 'https://fisd.instructure.com' },
-        ],
-        items: [
-          { id: 'demo-es-1', title: 'Fractions Number Line Practice', due: in1, type: 'assignment', courseId: 301, courseName: 'Math 4', points: 100, submitted: false },
-          { id: 'demo-es-2', title: 'Book Club Reading Log', due: in3, type: 'assignment', courseId: 302, courseName: 'Reading & Writing 4', points: 100, submitted: false },
-          { id: 'demo-es-3', title: 'Food Web Poster', due: in5, type: 'assignment', courseId: 303, courseName: 'Science 4', points: 100, submitted: false },
-        ],
-        announcements: [], missing: [], fetchedAt: new Date().toISOString(),
-      };
-      d.classes = [
-        { id: 'demo-e1', key: 'MTH04100Y', code: 'MTH04100Y', name: 'Math 4', period: 1, teacher: 'Hannah Kim', room: '114', tier: 1, defaultTier: 1, dual: false, subject: 'math', credits: 0, color: '#8b6eff', rc: { q1: 95 }, unseenDelta: { q2: { delta: 2.0, label: 'Fractions Quiz', at: Date.now(), seen: false, sessionId: null } }, q: { q1: { avg: 95, categories: cats, assignments: [] }, q2: { avg: 96.0, categories: cats, assignments: mkAsg([['Equivalent Fractions Quiz', 'Assessment of Learning', 98, 100, ago2], ['Multiplication Facts', 'Progress Check for Learning', 94, 100, ago14]]) } }, upcoming: [] },
-        { id: 'demo-e2', key: 'ELA04100Y', code: 'ELA04100Y', name: 'Reading & Writing 4', period: 2, teacher: 'Hannah Kim', room: '114', tier: 1, defaultTier: 1, dual: false, subject: 'english', credits: 0, color: '#ff9f0a', rc: { q1: 93 }, unseenDelta: {}, q: { q1: { avg: 93, categories: cats, assignments: [] }, q2: { avg: 94.0, categories: cats, assignments: mkAsg([['Main Idea Passage', 'Assessment of Learning', 95, 100, ago14], ['Personal Narrative Draft', 'Progress Check for Learning', 93, 100, ago2]]) } }, upcoming: [] },
-        { id: 'demo-e3', key: 'SCI04100Y', code: 'SCI04100Y', name: 'Science 4', period: 3, teacher: 'Devon Flores', room: '118', tier: 1, defaultTier: 1, dual: false, subject: 'science', credits: 0, color: '#30d158', rc: { q1: 96 }, unseenDelta: {}, q: { q1: { avg: 96, categories: cats, assignments: [] }, q2: { avg: 97.5, categories: cats, assignments: mkAsg([['Ecosystems Lab', 'Assessment of Learning', 98, 100, ago14], ['Water Cycle Check', 'Progress Check for Learning', 97, 100, ago2]]) } }, upcoming: [] },
-        { id: 'demo-e4', key: 'SST04100Y', code: 'SST04100Y', name: 'Social Studies 4', period: 4, teacher: 'Devon Flores', room: '118', tier: 1, defaultTier: 1, dual: false, subject: 'social', credits: 0, color: '#f5c451', rc: { q1: 'E' }, unseenDelta: {}, q: { q1: { avg: 'E', rawAvg: 'E', categories: [], assignments: [] }, q2: { avg: 'E', rawAvg: 'E', categories: [], assignments: [] } }, upcoming: [] },
-        { id: 'demo-e5', key: 'ART04100Y', code: 'ART04100Y', name: 'Art', period: 5, teacher: 'Maya Lin', room: 'Art Studio', tier: 1, defaultTier: 1, dual: false, subject: 'finearts', credits: 0, color: '#ff5c8d', rc: { q1: 'E' }, unseenDelta: {}, q: { q1: { avg: 'E', rawAvg: 'E', categories: [], assignments: [] }, q2: { avg: 'E', rawAvg: 'E', categories: [], assignments: [] } }, upcoming: [] },
-        { id: 'demo-e6', key: 'PED04100Y', code: 'PED04100Y', name: 'Physical Education', period: 6, teacher: 'Coach Marcus', room: 'Gym', tier: 1, defaultTier: 1, dual: false, subject: 'pe', credits: 0, color: '#4ce0d2', rc: { q1: 'S' }, unseenDelta: {}, q: { q1: { avg: 'S', rawAvg: 'S', categories: [], assignments: [] }, q2: { avg: 'S', rawAvg: 'S', categories: [], assignments: [] } }, upcoming: [] },
-      ];
-      d.folders = [
-        { id: 'df-sci', key: 'science', name: 'Science', color: '#30d158' },
-        { id: 'df-math', key: 'math', name: 'Math', color: '#8b6eff' },
-        { id: 'df-ela', key: 'english', name: 'Reading & Writing', color: '#ff9f0a' },
-      ];
-      d.packs = [{
-        id: 'demo-pack-es', folderId: 'df-sci', title: 'Ecosystems & Food Webs',
-        summary: 'Energy flows from the Sun to producers (plants), then to consumers (animals), and finally decomposers recycle nutrients back into soil.',
-        keyPoints: ['Producers make their own food using sunlight', 'Consumers eat plants or other animals for energy', 'Decomposers break down dead matter into rich soil', 'Arrows in a food web show which way energy moves'],
-        conceptMap: { center: 'Food Webs', branches: [{ label: 'Sun', detail: 'Main source of energy' }, { label: 'Producers', detail: 'Plants make food' }, { label: 'Consumers', detail: 'Herbivores & carnivores' }, { label: 'Decomposers', detail: 'Fungi & bacteria recycle' }] },
-        source: { type: 'text', label: '4th Grade Science Notes' }, created: Date.now() - 864e5, updatedAt: Date.now() - 864e5,
-        cards: [
-          { id: 'ec1', front: 'Producer', back: 'An organism like grass or trees that makes its own food using sunlight', tier: 'easy', visual: null },
-          { id: 'ec2', front: 'Consumer', back: 'An animal that gets energy by eating plants or other animals', tier: 'easy', visual: null },
-          { id: 'ec3', front: 'Decomposer', back: 'Fungi, worms, or bacteria that break down dead plants and animals into soil', tier: 'easy', visual: null },
-          { id: 'ec4', front: 'Herbivore', back: 'A consumer that eats only plants (like rabbits and deer)', tier: 'easy', visual: null },
-          { id: 'ec5', front: 'Carnivore', back: 'A consumer that eats only other animals (like hawks and lions)', tier: 'easy', visual: null },
-          { id: 'ec6', front: 'Omnivore', back: 'A consumer that eats both plants and animals (like bears and humans)', tier: 'medium', visual: null },
-          { id: 'ec7', front: 'Food Chain Arrow', back: 'Points in the direction that energy flows (from food to eater)', tier: 'medium', visual: { type: 'flowchart', title: 'Energy Flow in a Food Chain', steps: ['Sun', 'Grass (Producer)', 'Rabbit (Consumer)', 'Hawk (Top Consumer)'] } },
-          { id: 'ec8', front: 'Photosynthesis', back: 'How plants use sunlight, water, and carbon dioxide to make sugar and oxygen', tier: 'medium', visual: null },
-          { id: 'ec9', front: 'Habitat', back: 'The natural home where a plant or animal lives and finds food and shelter', tier: 'medium', visual: null },
-          { id: 'ec10', front: 'Predator vs. Prey', back: 'A predator hunts other animals; prey is the animal being hunted', tier: 'medium', visual: { type: 'comparison', title: 'Predator vs. Prey', left: { title: 'Predator', points: ['Hunts for food', 'Hawk, wolf, fox'] }, right: { title: 'Prey', points: ['Hunted for food', 'Rabbit, mouse, deer'] } } },
-          { id: 'ec11', front: 'Water Cycle', back: 'Continuous movement of water: evaporation, condensation, precipitation, collection', tier: 'hard', visual: { type: 'cycle', title: 'The Water Cycle', steps: ['Evaporation', 'Condensation', 'Precipitation', 'Collection'] } },
-          { id: 'ec12', front: 'Food Web', back: 'Many overlapping food chains connected together in one ecosystem', tier: 'hard', visual: null },
-          { id: 'ec13', front: 'Apex Predator', back: 'A top consumer with no natural predators in its ecosystem', tier: 'hard', visual: null },
-          { id: 'ec14', front: 'Ecosystem Balance', back: 'Removing one species affects the populations of other species connected to it', tier: 'hard', visual: null },
-          { id: 'ec15', front: 'Nutrient Cycling', back: 'Decomposers return minerals to soil so new producers can grow', tier: 'hard', visual: null },
-        ],
-        questions: [
-          { q: 'Where does almost all energy in a food web start?', choices: ['The Sun', 'Decomposers', 'Rocks', 'Wind'], answer: 0, tier: 'easy', hint: 'Think about what plants need to grow.', explain: 'Plants capture sunlight to make food, starting every food chain.', whyRight: 'Plants capture sunlight to make food, starting every food chain.', wrongReasons: ['', 'Decomposers recycle nutrients at the end.', 'Rocks are nonliving and do not provide food energy.', 'Wind moves air but does not power photosynthesis.'], whyWrong: ['', 'Decomposers recycle nutrients at the end.', 'Rocks are nonliving and do not provide food energy.', 'Wind moves air but does not power photosynthesis.'], sourceQuote: 'Energy flows from the Sun to producers.', sourceRef: 'Science Notes', visual: { type: 'flowchart', title: 'How Energy Travels', steps: ['Sun', 'Producers', 'Consumers', 'Decomposers'] } },
-          { q: 'Which organism is a producer?', choices: ['Oak tree', 'Rabbit', 'Hawk', 'Earthworm'], answer: 0, tier: 'easy', hint: 'Producers make their own food.', explain: 'An oak tree uses photosynthesis to make its own food.', whyRight: 'An oak tree uses photosynthesis to make its own food.', wrongReasons: ['', 'Rabbits eat plants (consumers).', 'Hawks hunt animals (consumers).', 'Earthworms break down dead matter (decomposers).'], whyWrong: ['', 'Rabbits eat plants (consumers).', 'Hawks hunt animals (consumers).', 'Earthworms break down dead matter (decomposers).'], sourceQuote: 'Producers make their own food using sunlight.', sourceRef: 'Science Notes', visual: null },
-          { q: 'What does an arrow from grass to a rabbit mean?', choices: ['Energy moves from grass to rabbit', 'Grass eats the rabbit', 'The rabbit gives sunlight to grass', 'They live in different places'], answer: 0, tier: 'medium', hint: 'Follow the energy!', explain: 'Food web arrows point from the organism eaten to the organism that gets the energy.', whyRight: 'Food web arrows point from the organism eaten to the organism that gets the energy.', wrongReasons: ['', 'Grass is a producer; rabbits eat grass.', 'The Sun gives sunlight to grass, not rabbits.', 'Arrows show energy transfer, not location.'], whyWrong: ['', 'Grass is a producer; rabbits eat grass.', 'The Sun gives sunlight to grass, not rabbits.', 'Arrows show energy transfer, not location.'], sourceQuote: 'Arrows in a food web show which way energy moves.', sourceRef: 'Science Notes', visual: null },
-          { q: 'What happens if all frogs disappear from a pond food web?', choices: ['Insect populations rise because fewer predators eat them', 'Insects vanish immediately', 'The Sun stops shining', 'Plants turn into carnivores'], answer: 0, tier: 'hard', hint: 'Think about what frogs eat.', explain: 'Without frogs eating insects, more insects survive and multiply.', whyRight: 'Without frogs eating insects, more insects survive and multiply.', wrongReasons: ['', 'Insects actually increase when their predator disappears.', 'Food web changes do not affect sunlight.', 'Plants always stay producers.'], whyWrong: ['', 'Insects actually increase when their predator disappears.', 'The Sun is unaffected by pond animals.', 'Plants cannot become carnivores.'], sourceQuote: 'Removing one species affects connected populations.', sourceRef: 'Science Notes', visual: { type: 'comparison', title: 'Pond Change Effect', left: { title: 'Fewer Frogs', points: ['Less insect hunting', 'Snakes have less food'] }, right: { title: 'More Insects', points: ['Higher survival rate', 'More plants eaten'] } } },
-        ],
-      }];
-      d.service = [
-        { id: 'de-act1', org: 'Bledsoe Reading Club', activity: 'Read 5 Chapter Books', hours: 5, date: ago14, supervisor: 'Ms. Kim', contact: '', desc: 'Completed 5 mystery books and shared book talks!', xello: true, xelloAt: Date.now() - 864e5 },
-        { id: 'de-act2', org: 'Kindness Crew', activity: 'Helped New Student Tour', hours: 2, date: ago2, supervisor: 'Ms. Kim', contact: '', desc: 'Showed a new classmate the library and cafeteria.', xello: true, xelloAt: Date.now() - 432e5 },
-      ];
-      d.ring = { date: today, cardsToday: 8, checksToday: 2, closed: false };
-      d.game = { xp: 190, streak: 4, bestStreak: 7, lastActive: today, freezes: 1, activity: { [today]: 2 }, stats: { cards: 42, correct: 39, sessions: 5, packs: 1, ringsClosed: 2 } };
-      d.studyStats = { xp: 190, level: 2, cardsToday: 8, streak: 4 };
-      return syncMirrors(d);
-    }
-
-    if (lvl === 'middle') {
-      d.profile = { name: 'Ethan Brooks', firstName: 'Ethan', school: 'SMS', schoolName: 'Scoggins Middle School', schoolEmail: 'ethan.brooks.2032@k12.friscoisd.org', homeroom: 'C108', locker: '412', gradYear: 2032, grade: 7, onboarded: true, appearance: 'dark' };
-      d.student = { name: 'Ethan Brooks', firstName: 'Ethan', grade: 7, campus: 'Scoggins Middle School', schoolLevel: 'middle' };
-      d.testScores = {
-        syncedAt: new Date().toISOString(),
-        portalUrl: 'https://www.texasassessment.gov/',
-        portalLinkFound: true,
-        hacPath: 'HAC → Grades → Texas Test Scores → Click here to go to the Texas Student Portal (English version)',
-        accessCode: 'SMS26E',
-        years: ['2025-26', '2024-25'],
-        scores: [
-          { year: '2025-26', testName: 'Grade 6 Math STAAR', subject: 'Math', category: 'STAAR', date: '2026-04-23', scaleScore: 1895, performance: 'Masters', passed: true },
-          { year: '2025-26', testName: 'Grade 6 Reading (RLA) STAAR', subject: 'Reading', category: 'STAAR', date: '2026-04-16', scaleScore: 1740, performance: 'Meets', passed: true },
-          { year: '2024-25', testName: 'Grade 5 Math STAAR', subject: 'Math', category: 'STAAR', date: '2025-04-24', scaleScore: 1830, performance: 'Masters', passed: true },
-          { year: '2024-25', testName: 'Grade 5 Science STAAR', subject: 'Science', category: 'STAAR', date: '2025-04-18', scaleScore: 4390, performance: 'Masters', passed: true },
-          { year: '2024-25', testName: 'Grade 5 Reading (RLA) STAAR', subject: 'Reading', category: 'STAAR', date: '2025-04-15', scaleScore: 1690, performance: 'Meets', passed: true },
-        ],
-        eocs: {},
-        standardized: [],
-        portalScraped: true,
-      };
-      d.hac = {
-        currentQuarter: 'q2',
-        gpa: { weighted: 5.0, unweighted: 4.0 },
-        eocs: {},
-        testScores: d.testScores.scores,
-        ipr: [],
-        attendance: {
-          absences: 1, excused: 0, unexcused: 1, tardies: 1,
-          records: [
-            { date: ago2, kind: 'absence', excused: false, code: 'U', label: 'Unexcused Absence (Morning)' },
-            { date: ago14, kind: 'tardy', excused: false, code: 'T', label: 'Tardy · Period 1' },
-          ],
-        },
-        fetchedAt: new Date().toISOString(),
-      };
-      d.canvas = {
-        connected: true, method: 'demo', message: '',
-        courses: [
-          { id: 201, name: 'Algebra I Advanced', code: 'MTH11200Y', url: 'https://fisd.instructure.com' },
-          { id: 202, name: 'Science 7 Advanced', code: 'SCI07200Y', url: 'https://fisd.instructure.com' },
-          { id: 203, name: 'Texas History 7', code: 'SST07100Y', url: 'https://fisd.instructure.com' },
-        ],
-        items: [
-          { id: 'demo-ms-1', title: 'Slope-Intercept Word Problems', due: in1, type: 'assignment', courseId: 201, courseName: 'Algebra I Advanced', points: 100, submitted: false },
-          { id: 'demo-ms-2', title: 'Cell Organelles Lab Quiz', due: in3, type: 'quiz', courseId: 202, courseName: 'Science 7 Advanced', points: 50, submitted: false },
-          { id: 'demo-ms-3', title: 'Texas Revolution Timeline', due: in5, type: 'assignment', courseId: 203, courseName: 'Texas History 7', points: 100, submitted: false },
-        ],
-        announcements: [], missing: [], fetchedAt: new Date().toISOString(),
-      };
-      d.classes = [
-        { id: 'demo-m1', key: 'MTH11200Y', code: 'MTH11200Y', name: 'Algebra I Advanced', period: 1, teacher: 'Carlos Vega', room: '204', tier: 2, defaultTier: 2, ruleSource: 'FISD HS Credit (Tier II)', dual: false, hsCredit: true, subject: 'math', credits: 0.5, color: '#8b6eff', rc: { q1: 93 }, unseenDelta: { q2: { delta: 1.4, label: 'Linear Systems Quiz', at: Date.now(), seen: false, sessionId: null } }, q: { q1: { avg: 93, categories: cats, assignments: [] }, q2: { avg: 94.6, categories: cats, assignments: mkAsg([['Linear Functions Test', 'Assessment of Learning', 95, 100, ago14], ['Slope & Intercepts Quiz', 'Progress Check for Learning', 94, 100, ago2]]) } }, upcoming: [] },
-        { id: 'demo-m2', key: 'SCI07200Y', code: 'SCI07200Y', name: 'Science 7 Advanced', period: 2, teacher: 'Priya Nair', room: '112', tier: 2, defaultTier: 2, dual: false, subject: 'science', credits: 0, color: '#30d158', rc: { q1: 94 }, unseenDelta: {}, q: { q1: { avg: 94, categories: cats, assignments: [] }, q2: { avg: 93.4, categories: cats, assignments: mkAsg([['Cell Structure Exam', 'Assessment of Learning', 92, 100, ago14], ['Microscope Lab', 'Progress Check for Learning', 96, 100, ago2]]) } }, upcoming: [] },
-        { id: 'demo-m3', key: 'ELA07200Y', code: 'ELA07200Y', name: 'ELAR 7 Advanced', period: 3, teacher: 'Taylor Scott', room: '106', tier: 2, defaultTier: 2, dual: false, subject: 'english', credits: 0, color: '#ff9f0a', rc: { q1: 90 }, unseenDelta: {}, q: { q1: { avg: 90, categories: cats, assignments: [] }, q2: { avg: 89.2, categories: cats, assignments: mkAsg([['Argument Essay', 'Assessment of Learning', 88, 100, ago14], ['Grammar Check 5', 'Progress Check for Learning', 91, 100, ago2]]) } }, upcoming: [] },
-        { id: 'demo-m4', key: 'SST07100Y', code: 'SST07100Y', name: 'Texas History 7', period: 4, teacher: 'Samir Patel', room: '218', tier: 1, defaultTier: 1, dual: false, subject: 'social', credits: 0, color: '#f5c451', rc: { q1: 95 }, unseenDelta: {}, q: { q1: { avg: 95, categories: cats, assignments: [] }, q2: { avg: 95.8, categories: cats, assignments: mkAsg([['Texas Republic Test', 'Assessment of Learning', 96, 100, ago14], ['Primary Source Map', 'Progress Check for Learning', 95, 100, ago2]]) } }, upcoming: [] },
-        { id: 'demo-m5', key: 'TEC07100Y', code: 'TEC07100Y', name: 'Digital Media & Coding', period: 5, teacher: 'Jordan Hayes', room: 'Lab B', tier: 1, defaultTier: 1, dual: false, subject: 'tech', credits: 0, color: '#4ce0d2', rc: { q1: 97 }, unseenDelta: {}, q: { q1: { avg: 97, categories: cats, assignments: [] }, q2: { avg: 98.0, categories: cats, assignments: mkAsg([['Web Game Project', 'Assessment of Learning', 98, 100, ago14], ['CSS Layout Sprint', 'Progress Check for Learning', 98, 100, ago2]]) } }, upcoming: [] },
-        { id: 'demo-m6', key: 'BND07100Y', code: 'BND07100Y', name: 'Symphonic Band 7', period: 6, teacher: 'Claire Bennett', room: 'Band Hall', tier: 1, defaultTier: 1, dual: false, subject: 'finearts', credits: 0, color: '#ff5c8d', rc: { q1: 99 }, unseenDelta: {}, q: { q1: { avg: 99, categories: cats, assignments: [] }, q2: { avg: 99.0, categories: cats, assignments: mkAsg([['Scale Pass-Off', 'Assessment of Learning', 99, 100, ago2]]) } }, upcoming: [] },
-        { id: 'demo-m7', key: 'PED07100Y', code: 'PED07100Y', name: 'Athletics 7', period: 7, teacher: 'Coach Davis', room: 'Fieldhouse', tier: 1, defaultTier: 1, dual: false, subject: 'pe', credits: 0, color: '#34d399', rc: { q1: 98 }, unseenDelta: {}, q: { q1: { avg: 98, categories: cats, assignments: [] }, q2: { avg: 97.5, categories: cats, assignments: mkAsg([['Weekly Conditioning', 'Progress Check for Learning', 97.5, 100, ago2]]) } }, upcoming: [] },
-      ];
-      d.folders = [
-        { id: 'df-math', key: 'math', name: 'Math', color: '#8b6eff' },
-        { id: 'df-sci', key: 'science', name: 'Science', color: '#30d158' },
-        { id: 'df-soc', key: 'social', name: 'Social Studies', color: '#f5c451' },
-      ];
-      d.packs = [{
-        id: 'demo-pack-ms', folderId: 'df-math', title: 'Linear Functions & Slope',
-        summary: 'Linear equations model constant rates of change using slope (m) and y-intercept (b). Parallel lines share the same slope, while perpendicular lines have opposite-reciprocal slopes.',
-        keyPoints: ['Slope formula: m = (y₂ - y₁) / (x₂ - x₁)', 'Slope-intercept form: y = mx + b', 'Parallel lines have identical slopes', 'Perpendicular slopes multiply to -1'],
-        conceptMap: { center: 'Linear Functions', branches: [{ label: 'Slope (m)', detail: 'Rise over run' }, { label: 'y-Intercept (b)', detail: 'Where line crosses y-axis' }, { label: 'Parallel', detail: 'Same slope, different b' }, { label: 'Perpendicular', detail: 'Negative reciprocal slope' }] },
-        source: { type: 'text', label: 'Algebra I Adv Unit 4' }, created: Date.now() - 864e5, updatedAt: Date.now() - 864e5,
-        cards: [
-          { id: 'mc1', front: 'Slope-Intercept Form', back: 'y = mx + b, where m is slope and b is y-intercept', tier: 'easy', visual: { type: 'formula', title: 'Slope-Intercept Form', formula: 'y = m·x + b', parts: [{ sym: 'm', meaning: 'Slope (rate of change)' }, { sym: 'b', meaning: 'y-intercept (start value)' }] } },
-          { id: 'mc2', front: 'Slope (m)', back: 'Constant rate of change: rise divided by run', tier: 'easy', visual: null },
-          { id: 'mc3', front: 'y-Intercept (b)', back: 'The y-value where a line crosses the y-axis (x = 0)', tier: 'easy', visual: null },
-          { id: 'mc4', front: 'Zero Slope', back: 'A horizontal line (y = c) where y never changes', tier: 'easy', visual: null },
-          { id: 'mc5', front: 'Undefined Slope', back: 'A vertical line (x = c) where run = 0', tier: 'easy', visual: null },
-          { id: 'mc6', front: 'Point-Slope Form', back: 'y - y₁ = m(x - x₁), great when given slope and one point', tier: 'medium', visual: null },
-          { id: 'mc7', front: 'Standard Form', back: 'Ax + By = C, useful for finding x- and y-intercepts quickly', tier: 'medium', visual: null },
-          { id: 'mc8', front: 'Parallel Lines', back: 'Lines in the same plane with identical slopes that never intersect', tier: 'medium', visual: null },
-          { id: 'mc9', front: 'Perpendicular Lines', back: 'Lines intersecting at 90° whose slopes are opposite reciprocals', tier: 'medium', visual: null },
-          { id: 'mc10', front: 'x-Intercept', back: 'Point where the line crosses the x-axis (set y = 0 and solve for x)', tier: 'medium', visual: null },
-          { id: 'mc11', front: 'Direct Variation', back: 'y = kx — a proportional line passing through the origin (0, 0)', tier: 'hard', visual: null },
-          { id: 'mc12', front: 'System of Equations', back: 'Two or more equations solved together; intersection point is the solution', tier: 'hard', visual: null },
-          { id: 'mc13', front: 'Line of Best Fit', back: 'Linear model estimating trend through a scatter plot', tier: 'hard', visual: null },
-          { id: 'mc14', front: 'Domain of a Linear Function', back: 'All real numbers unless restricted by a real-world situation', tier: 'hard', visual: null },
-          { id: 'mc15', front: 'Rate of Change from Table', back: 'Divide change in output (Δy) by change in input (Δx)', tier: 'hard', visual: { type: 'graph', title: 'Line y = 2x + 1', xLabel: 'x', yLabel: 'y', points: [{ x: 0, y: 1, label: '(0,1)' }, { x: 1, y: 3, label: '(1,3)' }, { x: 2, y: 5, label: '(2,5)' }, { x: 3, y: 7, label: '(3,7)' }] } },
-        ],
-        questions: [
-          { q: 'In y = 3x - 4, what is the slope?', choices: ['3', '-4', '4', '-3'], answer: 0, tier: 'easy', hint: 'Look at the coefficient of x.', explain: 'In y = mx + b, m is the slope, so m = 3.', whyRight: 'In y = mx + b, m is the slope, so m = 3.', wrongReasons: ['', '-4 is the y-intercept (b).', '4 is the opposite of the y-intercept.', 'The sign in front of 3x is positive.'], whyWrong: ['', '-4 is the y-intercept (b).', '4 is the opposite of the y-intercept.', 'The sign in front of 3x is positive.'], sourceQuote: 'Slope-intercept form: y = mx + b.', sourceRef: 'Algebra I Notes', visual: { type: 'formula', title: 'Identify m and b', formula: 'y = 3x - 4', parts: [{ sym: '3', meaning: 'Slope (m)' }, { sym: '-4', meaning: 'y-intercept (b)' }] } },
-          { q: 'What is the slope through (1, 3) and (3, 7)?', choices: ['2', '4', '1/2', '-2'], answer: 0, tier: 'medium', hint: 'Use (y₂ - y₁) / (x₂ - x₁).', explain: '(7 - 3) / (3 - 1) = 4 / 2 = 2.', whyRight: '(7 - 3) / (3 - 1) = 4 / 2 = 2.', wrongReasons: ['', '4 is only the rise before dividing by run = 2.', '1/2 flips run over rise.', 'Both x and y increase, so slope is positive.'], whyWrong: ['', '4 is only the rise before dividing by run = 2.', '1/2 flips run over rise.', 'Both x and y increase, so slope is positive.'], sourceQuote: 'Slope formula: m = (y₂ - y₁) / (x₂ - x₁).', sourceRef: 'Algebra I Notes', visual: { type: 'graph', title: 'Rise = 4, Run = 2 → m = 2', xLabel: 'x', yLabel: 'y', points: [{ x: 1, y: 3, label: '(1,3)' }, { x: 2, y: 5 }, { x: 3, y: 7, label: '(3,7)' }] } },
-          { q: 'Which slope is perpendicular to y = (2/3)x + 5?', choices: ['-3/2', '2/3', '3/2', '-2/3'], answer: 0, tier: 'hard', hint: 'Flip the fraction AND change the sign.', explain: 'Perpendicular slopes are negative reciprocals: (2/3) × (-3/2) = -1.', whyRight: 'Perpendicular slopes are negative reciprocals: (2/3) × (-3/2) = -1.', wrongReasons: ['', '2/3 is parallel, not perpendicular.', '3/2 flips without changing the sign.', '-2/3 negates without flipping.'], whyWrong: ['', '2/3 is parallel, not perpendicular.', '3/2 flips without changing the sign.', '-2/3 negates without flipping.'], sourceQuote: 'Perpendicular slopes multiply to -1.', sourceRef: 'Algebra I Notes', visual: { type: 'comparison', title: 'Parallel vs. Perpendicular', left: { title: 'Parallel', points: ['Same slope (m)', 'Example: 2/3 & 2/3'] }, right: { title: 'Perpendicular', points: ['Negative reciprocal (-1/m)', 'Example: 2/3 & -3/2'] } } },
-        ],
-      }];
-      d.service = [
-        { id: 'dm-s1', org: 'Scoggins NJHS', activity: 'Campus Recycling Drive', hours: 6.5, date: ago14, supervisor: 'Ms. Morales', contact: '', desc: 'Organized classroom recycling pickup with NJHS team.', xello: true, xelloAt: Date.now() - 864e5 },
-        { id: 'dm-s2', org: 'Frisco Public Library', activity: 'Youth Book Buddy', hours: 6, date: ago2, supervisor: 'L. Chen', contact: '', desc: 'Read with elementary students on Saturday morning.', xello: false },
-      ];
-      d.ring = { date: today, cardsToday: 11, checksToday: 2, closed: false };
-      d.game = { xp: 260, streak: 5, bestStreak: 9, lastActive: today, freezes: 1, activity: { [today]: 2 }, stats: { cards: 64, correct: 59, sessions: 6, packs: 1, ringsClosed: 3 } };
-      d.studyStats = { xp: 260, level: 3, cardsToday: 11, streak: 5 };
-      return syncMirrors(d);
-    }
-
-    // Default: High School (Emerson High School, 10th grade, Maya Patel, 8 classes + multi-year EOC/STAAR)
-    d.profile = { name: 'Maya Patel', firstName: 'Maya', school: 'EHS', schoolName: 'Emerson High School', schoolEmail: 'maya.patel.2029@k12.friscoisd.org', homeroom: 'B214', locker: '', gradYear: 2029, grade: 10, onboarded: true, appearance: 'dark' };
-    d.student = { name: 'Maya Patel', firstName: 'Maya', grade: 10, campus: 'Emerson High School', schoolLevel: 'high' };
-    d.testScores = {
-      syncedAt: new Date().toISOString(),
-      portalUrl: 'https://www.texasassessment.gov/',
-      portalLinkFound: true,
-      hacPath: 'HAC → Grades → Texas Test Scores → Click here to go to the Texas Student Portal (English version)',
-      accessCode: 'EHS26M',
-      years: ['2025-26', '2024-25'],
-      scores: [
-        { year: '2025-26', testName: 'English I EOC', subject: 'English', category: 'EOC', date: '2026-04-14', scaleScore: 4510, performance: 'Masters', passed: true },
-        { year: '2025-26', testName: 'Biology EOC', subject: 'Science', category: 'EOC', date: '2026-04-28', scaleScore: 4490, performance: 'Masters', passed: true },
-        { year: '2024-25', testName: 'Algebra I EOC', subject: 'Math', category: 'EOC', date: '2025-05-06', scaleScore: 4680, performance: 'Masters', passed: true },
-        { year: '2024-25', testName: 'Grade 8 Science STAAR', subject: 'Science', category: 'STAAR', date: '2025-04-22', scaleScore: 4410, performance: 'Masters', passed: true },
-        { year: '2024-25', testName: 'Grade 8 Social Studies STAAR', subject: 'Social Studies', category: 'STAAR', date: '2025-04-24', scaleScore: 4120, performance: 'Meets', passed: true },
-      ],
-      eocs: { eng1: { status: 'Masters', score: 4510 }, alg1: { status: 'Masters', score: 4680 }, bio: { status: 'Masters', score: 4490 } },
-      standardized: [{ name: 'PSAT/NMSQT', date: 'Oct 2026', score: 1380, level: '98th percentile' }],
-      portalScraped: true,
-    };
-    d.hac = {
-      currentQuarter: 'q2',
-      gpa: { weighted: 5.24, unweighted: 3.92 },
-      eocs: { eng1: { status: 'Masters', score: 4510 }, alg1: { status: 'Masters', score: 4680 }, bio: { status: 'Masters', score: 4490 } },
-      testScores: [{ name: 'PSAT/NMSQT', date: 'Oct 2026', score: 1380, level: '98th percentile' }],
-      ipr: [],
-      attendance: {
-        absences: 2, excused: 1, unexcused: 1, tardies: 1,
-        records: [
-          { date: ago2, kind: 'absence', excused: false, code: 'U', label: 'Unexcused Absence (Periods 1–2)' },
-          { date: ago14, kind: 'absence', excused: true, code: 'E', label: 'Medical Appointment (Excused)' },
-          { date: ago14, kind: 'tardy', excused: false, code: 'T', label: 'Tardy · Period 1' },
-        ],
-      },
-      fetchedAt: new Date().toISOString(),
-    };
-    d.canvas = {
-      connected: true, method: 'demo', message: '',
-      courses: [
-        { id: 101, name: 'AP Chemistry', code: 'SCI12500Y', url: 'https://fisd.instructure.com' },
-        { id: 102, name: 'Algebra II Advanced', code: 'MTH12200Y', url: 'https://fisd.instructure.com' },
-        { id: 103, name: 'AP World History', code: 'SST12500Y', url: 'https://fisd.instructure.com' },
-      ],
-      items: [
-        { id: 'demo-cv-1', title: 'Stoichiometry Lab Report', due: in1, type: 'assignment', courseId: 101, courseName: 'AP Chemistry', points: 100, submitted: false },
-        { id: 'demo-cv-2', title: 'Polynomials Quiz Review', due: in3, type: 'quiz', courseId: 102, courseName: 'Algebra II Advanced', points: 50, submitted: false },
-        { id: 'demo-cv-3', title: 'Unit 4 DBQ Outline', due: in5, type: 'assignment', courseId: 103, courseName: 'AP World History', points: 100, submitted: false },
-      ],
-      announcements: [], missing: [], fetchedAt: new Date().toISOString(),
-    };
-    d.classes = [
-      { id: 'demo-c1', key: 'SCI12500Y', code: 'SCI12500Y', name: 'AP Chemistry', period: 1, teacher: 'Anika Patel', room: 'C204', tier: 3, defaultTier: 3, ruleSource: 'FISD AP Tier III', dual: false, subject: 'science', credits: 0.5, color: '#30d158', rc: { q1: 94 }, unseenDelta: { q2: { delta: 1.6, label: 'Thermodynamics Quiz', at: Date.now(), seen: false, sessionId: null } }, q: { q1: { avg: 94, categories: cats, assignments: [] }, q2: { avg: 92.8, categories: cats, assignments: mkAsg([['Unit 3 Exam: Reactions', 'Assessment of Learning', 91, 100, ago14], ['Stoichiometry Test', 'Assessment of Learning', 95, 100, ago2], ['Gas Laws Lab', 'Progress Check for Learning', 96, 100, ago14], ['Thermodynamics Quiz', 'Progress Check for Learning', 89, 100, ago2]]) } }, upcoming: [] },
-      { id: 'demo-c2', key: 'MTH12200Y', code: 'MTH12200Y', name: 'Algebra II Advanced', period: 2, teacher: 'Minh Nguyen', room: 'A118', tier: 2, defaultTier: 2, ruleSource: 'FISD Advanced Tier II', dual: false, subject: 'math', credits: 0.5, color: '#8b6eff', rc: { q1: 96 }, unseenDelta: {}, q: { q1: { avg: 96, categories: cats, assignments: [] }, q2: { avg: 95.4, categories: cats, assignments: mkAsg([['Quadratics Test', 'Assessment of Learning', 96, 100, ago14], ['Polynomials Check', 'Progress Check for Learning', 94, 100, ago2]]) } }, upcoming: [] },
-      { id: 'demo-c3', key: 'ELA12200Y', code: 'ELA12200Y', name: 'English II Advanced', period: 3, teacher: 'Dana Brooks', room: 'B105', tier: 2, defaultTier: 2, ruleSource: 'FISD Advanced Tier II', dual: false, subject: 'english', credits: 0.5, color: '#ff9f0a', rc: { q1: 91 }, unseenDelta: {}, q: { q1: { avg: 91, categories: cats, assignments: [] }, q2: { avg: 88.6, categories: cats, assignments: mkAsg([['Rhetorical Essay', 'Assessment of Learning', 87, 100, ago14], ['Socratic Seminar', 'Progress Check for Learning', 91, 100, ago2]]) } }, upcoming: [] },
-      { id: 'demo-c4', key: 'SST12500Y', code: 'SST12500Y', name: 'AP World History', period: 4, teacher: 'Luis Garcia', room: 'B212', tier: 3, defaultTier: 3, ruleSource: 'FISD AP Tier III', dual: false, subject: 'social', credits: 0.5, color: '#bf5af2', rc: { q1: 95 }, unseenDelta: { q2: { delta: -1.4, label: 'SAQ Timed Write', at: Date.now(), seen: false, sessionId: null } }, q: { q1: { avg: 95, categories: cats, assignments: [] }, q2: { avg: 93.2, categories: cats, assignments: mkAsg([['Unit 3 MCQ Exam', 'Assessment of Learning', 95, 100, ago14], ['SAQ Timed Write', 'Progress Check for Learning', 90, 100, ago2]]) } }, upcoming: [] },
-      { id: 'demo-c5', key: 'CATE03742Y', code: 'CATE03742Y', name: 'PLTW Intro to Engineering Design', period: 5, teacher: 'Jordan Ellis', room: 'D108', tier: 1, defaultTier: 1, ruleSource: '2026-27 FISD Catalog (Tier I)', dual: false, subject: 'tech', credits: 0.5, color: '#4ce0d2', rc: { q1: 98 }, unseenDelta: {}, q: { q1: { avg: 98, categories: cats, assignments: [] }, q2: { avg: 98.5, categories: cats, assignments: mkAsg([['CAD Assembly Project', 'Assessment of Learning', 99, 100, ago14], ['Isometric Sketching', 'Progress Check for Learning', 98, 100, ago2]]) } }, upcoming: [] },
-      { id: 'demo-c6', key: 'TEC21200Y', code: 'TEC21200Y', name: 'Computer Science 1 Advanced', period: 6, teacher: 'Rachel Kim', room: 'D204', tier: 2, defaultTier: 2, ruleSource: 'FISD Advanced Tier II', dual: false, subject: 'tech', credits: 0.5, color: '#30d158', rc: { q1: 97 }, unseenDelta: {}, q: { q1: { avg: 97, categories: cats, assignments: [] }, q2: { avg: 96.8, categories: cats, assignments: mkAsg([['Java Loops Lab', 'Assessment of Learning', 97, 100, ago14], ['Arrays Quiz', 'Progress Check for Learning', 96, 100, ago2]]) } }, upcoming: [] },
-      { id: 'demo-c7', key: 'WLG22100Y', code: 'WLG22100Y', name: 'Spanish II', period: 7, teacher: 'Elena Ruiz', room: 'A209', tier: 1, defaultTier: 1, ruleSource: 'FISD Tier I', dual: false, subject: 'lote', credits: 0.5, color: '#ff375f', rc: { q1: 93 }, unseenDelta: {}, q: { q1: { avg: 93, categories: cats, assignments: [] }, q2: { avg: 94.0, categories: cats, assignments: mkAsg([['Preterite Oral Check', 'Assessment of Learning', 94, 100, ago14], ['Vocab Quiz 4', 'Progress Check for Learning', 94, 100, ago2]]) } }, upcoming: [] },
-      { id: 'demo-c8', key: 'ART11100Y', code: 'ART11100Y', name: 'Art I', period: 8, teacher: 'Nora Vance', room: 'F102', tier: 1, defaultTier: 1, ruleSource: 'FISD Tier I', dual: false, subject: 'finearts', credits: 0.5, color: '#f5c451', rc: { q1: 97 }, unseenDelta: {}, q: { q1: { avg: 97, categories: cats, assignments: [] }, q2: { avg: 97.5, categories: cats, assignments: mkAsg([['Perspective Drawing', 'Assessment of Learning', 98, 100, ago14], ['Color Theory Sketch', 'Progress Check for Learning', 97, 100, ago2]]) } }, upcoming: [] },
-    ];
-    d.transcript = [
-      { id: 'dt0', source: 'hac', code: 'MTH11200Y', year: '2024-2025', gradeLevel: 8, name: 'Algebra I Advanced', s1: 95, s2: 96, credits: 0.5, tier: 2, subject: 'math', status: 'completed' },
-      { id: 'dt1', source: 'hac', code: 'ELA11200Y', year: '2025-2026', gradeLevel: 9, name: 'English I Advanced', s1: 94, s2: 95, credits: 0.5, tier: 2, subject: 'english', status: 'completed' },
-      { id: 'dt2', source: 'hac', code: 'MTH11200Y', year: '2025-2026', gradeLevel: 9, name: 'Geometry Advanced', s1: 96, s2: 97, credits: 0.5, tier: 2, subject: 'math', status: 'completed' },
-      { id: 'dt3', source: 'hac', code: 'SCI11200Y', year: '2025-2026', gradeLevel: 9, name: 'Biology Advanced', s1: 95, s2: 96, credits: 0.5, tier: 2, subject: 'science', status: 'completed' },
-      { id: 'dt4', source: 'hac', code: 'SST11500Y', year: '2025-2026', gradeLevel: 9, name: 'AP Human Geography', s1: 93, s2: 95, credits: 0.5, tier: 3, subject: 'social', status: 'completed' },
-      { id: 'dt5', source: 'hac', code: 'WLG12100Y', year: '2025-2026', gradeLevel: 9, name: 'Spanish I', s1: 95, s2: 94, credits: 0.5, tier: 1, subject: 'lote', status: 'completed' },
-      { id: 'dt6', source: 'hac', code: 'ART11100Y', year: '2025-2026', gradeLevel: 9, name: 'Art I', s1: 98, s2: 99, credits: 0.5, tier: 1, subject: 'finearts', status: 'completed' },
-    ];
-    d.folders = [
-      { id: 'df-sci', key: 'science', name: 'Science', color: '#30d158' },
-      { id: 'df-math', key: 'math', name: 'Math', color: '#8b6eff' },
-      { id: 'df-soc', key: 'social', name: 'Social Studies', color: '#bf5af2' },
-      { id: 'df-tech', key: 'tech', name: 'Tech & Engineering', color: '#4ce0d2' },
-    ];
-    d.packs = [{
-      id: 'demo-pack-1', folderId: 'df-sci', title: 'Chemical Bonding & IMF',
-      summary: 'Intermolecular forces determine boiling point, vapor pressure, and solubility. Hydrogen bonding is the strongest dipole attraction among small molecules, while London dispersion forces strengthen with larger electron clouds.',
-      keyPoints: ['London dispersion forces occur in all molecules and grow with polarizability', 'Hydrogen bonding requires H bonded directly to N, O, or F', 'Stronger IMFs lead to higher boiling points and lower vapor pressure', 'Ionic bonds are electrostatic attractions between oppositely charged ions'],
-      conceptMap: { center: 'Bonding & IMFs', branches: [{ label: 'Ionic Bonds', detail: 'Electrostatic attraction · lattice energy' }, { label: 'Hydrogen Bonding', detail: 'H bonded to N, O, or F' }, { label: 'Dipole-Dipole', detail: 'Polar molecules align partial charges' }, { label: 'London Dispersion', detail: 'Temporary dipoles · grows with electrons' }] },
-      source: { type: 'text', label: 'AP Chem Unit 3 Notes' }, created: Date.now() - 864e5, updatedAt: Date.now() - 864e5,
-      cards: [
-        { id: 'dc1', front: 'London Dispersion Forces', back: 'Temporary dipoles present in all molecules; stronger with larger electron clouds', tier: 'easy', visual: null },
-        { id: 'dc2', front: 'Hydrogen Bonding', back: 'Strong dipole attraction when H is covalently bonded to N, O, or F', tier: 'easy', visual: null },
-        { id: 'dc3', front: 'Dipole-Dipole Attraction', back: 'Electrostatic attraction between the positive end of one polar molecule and negative end of another', tier: 'easy', visual: null },
-        { id: 'dc4', front: 'Ionic Bond', back: 'Electrostatic attraction between oppositely charged cations and anions', tier: 'easy', visual: null },
-        { id: 'dc5', front: 'Covalent Bond', back: 'Sharing of valence electrons between two nonmetal atoms', tier: 'easy', visual: null },
-        { id: 'dc6', front: 'Polarizability', back: 'How easily an electron cloud distorts to create an instantaneous dipole', tier: 'medium', visual: null },
-        { id: 'dc7', front: 'Vapor Pressure', back: 'Pressure of vapor in equilibrium with liquid; lower when IMFs are strong', tier: 'medium', visual: null },
-        { id: 'dc8', front: 'Hybridization (sp³)', back: 'Four electron domains arranged in a tetrahedral geometry (~109.5°)', tier: 'medium', visual: null },
-        { id: 'dc9', front: 'Surface Tension', back: 'Inward cohesive pull on surface molecules; increases with stronger IMFs', tier: 'medium', visual: null },
-        { id: 'dc10', front: 'Viscosity', back: 'Resistance of a liquid to flow; rises with stronger IMFs and lower temperature', tier: 'medium', visual: null },
-        { id: 'dc11', front: 'Lattice Energy (Coulomb’s Law)', back: 'Energy required to separate an ionic crystal into gaseous ions; scales with q₁q₂ / r', tier: 'hard', visual: { type: 'formula', title: 'Coulomb’s Law for Lattice Energy', formula: 'E ∝ (q₁ · q₂) / r', parts: [{ sym: 'q₁, q₂', meaning: 'Ion charges (bigger = stronger)' }, { sym: 'r', meaning: 'Distance between ion centers' }] } },
-        { id: 'dc12', front: 'Ion-Dipole Interaction', back: 'Attraction between a full ion charge and a polar solvent like water during dissolution', tier: 'hard', visual: null },
-        { id: 'dc13', front: 'Boiling Point vs. IMF Strength', back: 'Stronger intermolecular attractions require more thermal energy to enter the gas phase', tier: 'hard', visual: { type: 'flowchart', title: 'IMF Strength → Boiling Point', steps: ['Stronger IMFs', 'Tighter Liquid Packing', 'Lower Vapor Pressure', 'Higher Boiling Point'] } },
-        { id: 'dc14', front: 'Network Covalent Solid', back: 'Continuous web of covalent bonds (diamond, SiO₂) with extremely high melting points', tier: 'hard', visual: null },
-        { id: 'dc15', front: 'Resonance Structures', back: 'Multiple valid Lewis structures showing delocalized electrons and equal intermediate bond orders', tier: 'hard', visual: null },
-      ],
-      questions: [
-        { q: 'Which intermolecular force is present in ALL atoms and molecules?', choices: ['London dispersion forces', 'Hydrogen bonding', 'Ion-dipole forces', 'Metallic bonding'], answer: 0, tier: 'easy', hint: 'Even nonpolar noble gases experience this.', explain: 'Temporary shifts in electron clouds create instantaneous dipoles in every substance.', whyRight: 'Temporary shifts in electron clouds create instantaneous dipoles in every substance.', wrongReasons: ['', 'Requires H bonded to N, O, or F.', 'Requires ions plus a polar molecule.', 'Only occurs in metals.'], whyWrong: ['', 'Requires H bonded to N, O, or F.', 'Requires ions plus a polar molecule.', 'Only occurs in metals.'], sourceQuote: 'London dispersion forces occur in all molecules.', sourceRef: 'AP Chem Unit 3', visual: null },
-        { q: 'Why does H₂O boil much higher than H₂S?', choices: ['Water forms hydrogen bonds between molecules', 'Water has a larger molar mass', 'H₂S is an ionic solid', 'Water has only London dispersion forces'], answer: 0, tier: 'easy', hint: 'Check which atoms H is covalently bonded to.', explain: 'Oxygen is small and highly electronegative, allowing strong intermolecular hydrogen bonds between H₂O molecules.', whyRight: 'Oxygen is small and highly electronegative, allowing strong intermolecular hydrogen bonds between H₂O molecules.', wrongReasons: ['', 'H₂S actually has a larger molar mass (34 g/mol vs 18 g/mol).', 'H₂S is a covalent molecular gas, not an ionic compound.', 'Water has dispersion, dipole-dipole, and hydrogen bonding — not dispersion alone.'], whyWrong: ['', 'H₂S actually has a larger molar mass (34 g/mol vs 18 g/mol).', 'H₂S is a covalent molecular gas, not an ionic compound.', 'Water has dispersion, dipole-dipole, and hydrogen bonding — not dispersion alone.'], sourceQuote: 'Hydrogen bonding requires H bonded directly to N, O, or F.', sourceRef: 'AP Chem Unit 3', visual: { type: 'comparison', title: 'H₂O vs. H₂S IMFs', left: { title: 'H₂O (100°C BP)', points: ['H bonded to O → H-bonding', 'Strong intermolecular pull'] }, right: { title: 'H₂S (-60°C BP)', points: ['Dipole-dipole + LDF only', 'Weak intermolecular pull'] } } },
-        { q: 'Which bond type involves sharing valence electrons between two nonmetals?', choices: ['Covalent bond', 'Ionic bond', 'Metallic bond', 'Ion-dipole attraction'], answer: 0, tier: 'easy', hint: 'Nonmetals have similar electronegativities.', explain: 'Nonmetals share electron pairs to complete valence shells in covalent bonds.', whyRight: 'Nonmetals share electron pairs to complete valence shells in covalent bonds.', wrongReasons: ['', 'Ionic bonds transfer electrons between metals and nonmetals.', 'Metallic bonds occur among metal cations in a sea of delocalized electrons.', 'Ion-dipole is an intermolecular attraction, not an intramolecular bond.'], whyWrong: ['', 'Ionic bonds transfer electrons between metals and nonmetals.', 'Metallic bonds occur among metal cations in a sea of delocalized electrons.', 'Ion-dipole is an intermolecular attraction, not an intramolecular bond.'], sourceQuote: 'Covalent bonds share valence electrons between nonmetals.', sourceRef: 'AP Chem Unit 3', visual: null },
-        { q: 'As intermolecular forces increase, vapor pressure at a given temperature:', choices: ['Increases rapidly', 'Decreases', 'Stays constant', 'Becomes identical to atmospheric pressure'], answer: 1, tier: 'medium', hint: 'Stronger attractions hold molecules inside the liquid.', explain: 'Stronger IMFs hold liquid molecules together more tightly, so fewer escape into the gas phase.', whyRight: 'Stronger IMFs hold liquid molecules together more tightly, so fewer escape into the gas phase.', wrongReasons: ['Stronger attractions prevent molecules from vaporizing, lowering vapor pressure.', '', 'Vapor pressure directly depends on IMF strength and temperature.', 'Boiling occurs when vapor pressure equals atmospheric pressure, regardless of IMF.'], whyWrong: ['Stronger attractions prevent molecules from vaporizing, lowering vapor pressure.', '', 'Vapor pressure directly depends on IMF strength and temperature.', 'Boiling occurs when vapor pressure equals atmospheric pressure, regardless of IMF.'], sourceQuote: 'Stronger IMFs lead to higher boiling points and lower vapor pressure.', sourceRef: 'AP Chem Unit 3', visual: { type: 'flowchart', title: 'IMF Impact on Vapor Pressure', steps: ['Stronger IMFs', 'Fewer Molecules Escape', 'Lower Vapor Pressure'] } },
-        { q: 'Why does I₂ (solid) have stronger London dispersion forces than F₂ (gas)?', choices: ['I₂ has a much larger, more polarizable electron cloud', 'I₂ forms hydrogen bonds', 'F₂ is an ionic crystal', 'I₂ has a permanent dipole moment'], answer: 0, tier: 'medium', hint: 'Compare the total number of electrons in I₂ vs F₂.', explain: 'More electrons make the cloud easier to distort (higher polarizability), strengthening dispersion forces.', whyRight: 'More electrons make the cloud easier to distort (higher polarizability), strengthening dispersion forces.', wrongReasons: ['', 'Neither I₂ nor F₂ contains hydrogen.', 'F₂ is a nonpolar covalent diatomic gas.', 'I₂ is symmetric and nonpolar with no permanent dipole.'], whyWrong: ['', 'Neither I₂ nor F₂ contains hydrogen.', 'F₂ is a nonpolar covalent diatomic gas.', 'I₂ is symmetric and nonpolar with no permanent dipole.'], sourceQuote: 'London dispersion forces strengthen with larger, more polarizable electron clouds.', sourceRef: 'AP Chem Unit 3', visual: null },
-        { q: 'What molecular geometry corresponds to four bonding electron domains around a central atom (sp³)?', choices: ['Tetrahedral (~109.5°)', 'Linear (180°)', 'Trigonal planar (120°)', 'Octahedral (90°)'], answer: 0, tier: 'medium', hint: 'Four electron pairs repel equally in 3D space.', explain: 'Four electron domains hybridize as sp³ and spread to 109.5° in a tetrahedral arrangement.', whyRight: 'Four electron domains hybridize as sp³ and spread to 109.5° in a tetrahedral arrangement.', wrongReasons: ['', 'Linear corresponds to 2 electron domains (sp).', 'Trigonal planar corresponds to 3 electron domains (sp²).', 'Octahedral requires 6 electron domains.'], whyWrong: ['', 'Linear corresponds to 2 electron domains (sp).', 'Trigonal planar corresponds to 3 electron domains (sp²).', 'Octahedral requires 6 electron domains.'], sourceQuote: 'Hybridization (sp³): four electron domains arranged in a tetrahedral geometry.', sourceRef: 'AP Chem Unit 3', visual: null },
-        { q: 'Which ionic compound has the greatest lattice energy?', choices: ['MgO', 'NaCl', 'KBr', 'NaF'], answer: 0, tier: 'hard', hint: 'Compare ion charges (q₁ × q₂) first using Coulomb’s Law.', explain: 'Mg²⁺ and O²⁻ have ±2 charges (product 4) and small ionic radii, giving a far larger Coulombic attraction than ±1 salts.', whyRight: 'Mg²⁺ and O²⁻ have ±2 charges (product 4) and small ionic radii, giving a far larger Coulombic attraction than ±1 salts.', wrongReasons: ['', 'Na⁺ and Cl⁻ only carry ±1 charges.', 'K⁺ and Br⁻ have ±1 charges and large radii.', 'Na⁺ and F⁻ have ±1 charges, much smaller product than ±2.'], whyWrong: ['', 'Na⁺ and Cl⁻ only carry ±1 charges.', 'K⁺ and Br⁻ have ±1 charges and large radii.', 'Na⁺ and F⁻ have ±1 charges, much smaller product than ±2.'], sourceQuote: 'Lattice energy rises with higher ion charges and smaller ionic radius.', sourceRef: 'AP Chem Unit 3', visual: { type: 'formula', title: 'Coulomb’s Law', formula: 'E ∝ (q₁ · q₂) / r', parts: [{ sym: 'MgO', meaning: '(+2)(-2) → 4× charge factor' }, { sym: 'NaCl', meaning: '(+1)(-1) → 1× charge factor' }] } },
-        { q: 'Why does diamond melt far higher than dry ice (solid CO₂)?', choices: ['Diamond is a network covalent solid with continuous covalent bonds', 'CO₂ has stronger hydrogen bonding', 'Diamond is held together only by dispersion forces', 'CO₂ is an ionic lattice'], answer: 0, tier: 'hard', hint: 'Distinguish covalent bonds throughout a crystal vs weak forces between separate molecules.', explain: 'Melting diamond requires breaking strong covalent C–C bonds throughout the entire 3D network, whereas CO₂ only breaks weak dispersion forces between molecules.', whyRight: 'Melting diamond requires breaking strong covalent C–C bonds throughout the entire 3D network, whereas CO₂ only breaks weak dispersion forces between molecules.', wrongReasons: ['', 'CO₂ has no hydrogen atoms and is nonpolar.', 'Diamond’s structure is covalent network, not molecular dispersion.', 'CO₂ is a molecular covalent compound, not ionic.'], whyWrong: ['', 'CO₂ has no hydrogen atoms and is nonpolar.', 'Diamond’s structure is covalent network, not molecular dispersion.', 'CO₂ is a molecular covalent compound, not ionic.'], sourceQuote: 'Network covalent solids have extremely high melting points.', sourceRef: 'AP Chem Unit 3', visual: null },
-        { q: 'When NaCl dissolves in water, which intermolecular attraction stabilizes the separated Na⁺ and Cl⁻ ions?', choices: ['Ion-dipole attractions', 'London dispersion only', 'Hydrogen bonding between Na⁺ and Cl⁻', 'Metallic bonding'], answer: 0, tier: 'hard', hint: 'Full ionic charges interact with polar H₂O molecules.', explain: 'Water’s partially negative oxygen faces Na⁺ while its partially positive hydrogens face Cl⁻, creating strong ion-dipole attractions.', whyRight: 'Water’s partially negative oxygen faces Na⁺ while its partially positive hydrogens face Cl⁻, creating strong ion-dipole attractions.', wrongReasons: ['', 'Full ionic charges produce much stronger ion-dipole forces than dispersion alone.', 'Neither Na⁺ nor Cl⁻ contains hydrogen.', 'Dissolved aqueous ions do not form metallic bonds.'], whyWrong: ['', 'Full ionic charges produce much stronger ion-dipole forces than dispersion alone.', 'Neither Na⁺ nor Cl⁻ contains hydrogen.', 'Dissolved aqueous ions do not form metallic bonds.'], sourceQuote: 'Ion-dipole interaction attracts full ion charges to polar water molecules.', sourceRef: 'AP Chem Unit 3', visual: null },
-      ],
-    }];
-    d.service = [
-      { id: 'ds1', org: 'Frisco Family Services', activity: 'Food Pantry Volunteer', hours: 14.5, date: ago14, supervisor: 'M. Torres', contact: '', desc: 'Sorted and stocked pantry shelves.', xello: true, xelloAt: Date.now() - 864e5 },
-      { id: 'ds2', org: 'Frisco Public Library', activity: 'Teen Tech Helper', hours: 10, date: ago2, supervisor: 'L. Chen', contact: '', desc: 'Assisted seniors with iPads and laptops.', xello: false },
-    ];
-    d.ring = { date: today, cardsToday: 9, checksToday: 2, closed: false };
-    d.game = { xp: 340, streak: 6, bestStreak: 11, lastActive: today, freezes: 1, activity: { [today]: 2 }, stats: { cards: 84, correct: 76, sessions: 7, packs: 1, ringsClosed: 4 } };
-    d.studyStats = { xp: 340, level: 4, cardsToday: 9, streak: 6 };
-    return syncMirrors(d);
-  }
-  function enterDemo(level = 'high') {
-    cancelTimers();
-    demoMode = true;
-    demoLevel = (level === 'elementary' || level === 'middle' || level === 'high') ? level : 'high';
-    state = buildDemoState(demoLevel);
-    return state;
-  }
-  function exitDemo() {
-    if (!demoMode) return;
-    demoMode = false;
-    load();
-  }
   function exportJSON() { return JSON.stringify(cloudPayload(), null, 2); }
-  function importJSON(txt) { if (demoMode) return; const keepAuth = state.auth; state = syncMirrors(deepMerge(defaults(), JSON.parse(txt))); state.auth = keepAuth; saveNow(); }
-  return { load, save, saveLocal, saveNow, cloudPayload, pushCloud, flushCloudOnHide, pullCloud, syncCloudNow, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, enterDemo, exitDemo, isDemo, getDemoLevel, exportJSON, importJSON, get s() { return state; }, defaults };
+  function importJSON(txt) { const keepAuth = state.auth; state = syncMirrors(deepMerge(defaults(), JSON.parse(txt))); state.auth = keepAuth; saveNow(); }
+  return { load, save, saveLocal, saveNow, cloudPayload, pushCloud, flushCloudOnHide, pullCloud, syncCloudNow, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, exportJSON, importJSON, get s() { return state; }, defaults };
 })();
 
 /* --------------------------- FISD GPA engine --------------------------- */
@@ -2900,7 +2553,7 @@ window.BgStudy = (() => {
   function setJob(job, eventName = 'progress') {
     if (Store.s) Store.s.activeStudyJob = job ? { ...job, updatedAt: Date.now() } : null;
     saveMirror(Store.s?.activeStudyJob || null);
-    if (Store.s && !Store.isDemo()) Store.save();
+    if (Store.s) Store.save();
     if (job && job.status === 'running') registerSwSync();
     emit({ job: Store.s?.activeStudyJob || null, event: eventName });
     return Store.s?.activeStudyJob || null;
@@ -2914,7 +2567,7 @@ window.BgStudy = (() => {
     stopPoll();
     if (Store.s) Store.s.activeStudyJob = null;
     saveMirror(null);
-    if (Store.s && !Store.isDemo()) Store.save();
+    if (Store.s) Store.save();
     emit({ job: null, event: 'clear' });
   }
 
@@ -3073,7 +2726,7 @@ window.BgStudy = (() => {
         stopPoll();
         if (Store.s) Store.s.activeStudyJob = null;
         saveMirror(null);
-        if (Store.s && !Store.isDemo()) Store.save();
+        if (Store.s) Store.save();
         emit({ job: { ...latest, status: ev, error: errMsg }, event: ev, error: errMsg });
         if (ev === 'error') UI.toast(U.esc(errMsg), 'error', 4200);
         return null;

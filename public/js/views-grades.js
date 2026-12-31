@@ -1292,7 +1292,7 @@ Views.gpa = {
     const defaultSel = pts.find(p => p.isLatestActual) || pts[pts.length - 1] || null;
     const selPt = pts.find(p => p.id === this.selectedPtId) || defaultSel;
     const detectedGrade = traj.currentGrade || GPA.detectGrade(s.profile, doneAll, s.classes);
-    const rankKey = `${s.auth.accountId || 'demo'}|${s.profile.schoolName || ''}|${detectedGrade}|${U.fix(gpa.weighted, 3)}|${U.fix(traj.projectedFinal, 3)}|${this.paceMode}`;
+    const rankKey = `${s.auth.accountId || 'acct'}|${s.profile.schoolName || ''}|${detectedGrade}|${U.fix(gpa.weighted, 3)}|${U.fix(traj.projectedFinal, 3)}|${this.paceMode}`;
     // Instant deterministic FISD estimate eliminates flicker & random rank drift across sessions!
     const localEst = (gpa.weighted != null && typeof GPA.estimateRank === 'function')
       ? GPA.estimateRank({ gpa: gpa.weighted, projectedGpa: traj.projectedFinal, schoolName: s.profile.schoolName || 'Frisco ISD High School', grade: detectedGrade })
@@ -1628,7 +1628,6 @@ Views.gpa = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           token: Store.s?.auth?.token || null,
-          demo: Store.isDemo(),
           gpa: req.gpa,
           projectedGpa: req.projectedGpa,
           schoolName: req.schoolName,
