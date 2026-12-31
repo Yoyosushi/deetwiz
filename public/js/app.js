@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.1';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -159,7 +159,8 @@ window.App = (() => {
     const bar = document.getElementById('installBar');
     if (!bar) return;
     const inApp = !!U.detectInAppBrowser(navigator.userAgent, isStandalone());
-    const show = isMobile() && !isStandalone() && !inApp;
+    const onGate = document.body.classList.contains('gate');
+    const show = isMobile() && !isStandalone() && !inApp && !onGate;
     bar.hidden = !show;
     document.body.classList.toggle('has-install-bar', show);
   }
@@ -851,94 +852,44 @@ window.App = (() => {
     }
   }
 
-  /* ---------------- Startup Landing Page (Value-First · Privacy Policy · Security · Founder) ---------------- */
+  /* ---------------- Calm Apple-Grade First Launch (Zero Clutter · Instant Sign-In Above the Fold) ---------------- */
   function welcome() {
     document.body.classList.add('gate');
     syncInstallBar();
     document.title = 'DeetWiz™ — Built for Frisco ISD Students';
     const view = document.getElementById('view');
     const ver = appVersion();
-    const contactLine = appConfig.contactEmail
-      ? `<a class="btn btn-sm btn-secondary" href="mailto:${U.esc(appConfig.contactEmail)}">${Ico.mail()} ${U.esc(appConfig.contactEmail)}</a>`
-      : `<button type="button" class="btn btn-sm btn-secondary" id="lpLegalBtn">Terms &amp; Legal</button>`;
+    const showMobInstall = isMobile() && !isStandalone() && !U.detectInAppBrowser(navigator.userAgent, isStandalone());
 
     view.innerHTML = `
       <div class="lp-wrap">
         <header class="lp-nav">
           <a class="lp-brand" href="#top" id="lpTop">
             <span class="brand-mark"><img src="logo.jpg" alt="DeetWiz" class="brand-logo" /></span>
-            <span><b>DeetWiz</b><small>Frisco ISD</small></span>
+            <span><b>DeetWiz</b><small>For Frisco ISD</small></span>
           </a>
-          <nav class="lp-links" aria-label="Landing sections">
-            <a href="#why" data-lp-scroll="why">Why DeetWiz</a>
-            <a href="#security" data-lp-scroll="security">Privacy</a>
-            <a href="#signin" data-lp-scroll="signin">Sign In</a>
-          </nav>
           <div class="lp-nav-cta">
-            <button type="button" class="btn btn-sm btn-secondary" id="lpNavPriv">Privacy Policy</button>
-            <button type="button" class="btn btn-sm btn-primary" id="lpNavSign">Sign In</button>
+            ${showMobInstall ? `<button type="button" class="btn btn-sm btn-secondary lp-install-pill" id="lpInstallBtn">${Ico.phone()} Install App</button>` : ''}
+            <button type="button" class="text-link lp-nav-link" id="lpNavPriv">Privacy</button>
           </div>
         </header>
 
-        <section class="card lp-hero hero-flare">${UI.heroStars()}
-          <div class="lp-hero-copy">
+        <section class="lp-stage" id="signin">
+          <div class="lp-pitch">
             <span class="lp-kicker">${Ico.wand()} Frisco ISD · K–12</span>
-            <h1>Grades, GPA &amp; Study — in one place.</h1>
-            <p class="lp-lead">Live HAC grades, exact 6.0 FISD GPA, absence alerts, and smart flashcards.</p>
-            <div class="lp-cta-row">
-              <button type="button" class="btn btn-primary btn-lg" id="lpSignBtn">${Ico.wand()} Sign In with HAC</button>
-              <button type="button" class="btn btn-secondary btn-lg" id="lpHeroPriv">${Ico.lock()} Privacy Policy</button>
-            </div>
-            <p class="tiny muted lp-trust-line">${Ico.lock()} Password never saved · 100% Free · © 2026 Tejas · DeetWiz™</p>
-          </div>
-
-          <div class="lp-preview" aria-label="Preview of DeetWiz grades and GPA">
-            <div class="lp-prev-head">
-              <div><small class="muted block">FISD Weighted GPA</small><b class="lp-prev-gpa">5.240</b></div>
-              <span class="tag tag-good">Live What-If</span>
-            </div>
-            <div class="lp-prev-rows">
-              <div class="lp-prev-row"><span class="period-dot g-a">1</span><div class="grow"><b>AP Chemistry</b><small class="muted block">Tier III · +1.6</small></div><span class="stock-pill g-a">94.8</span></div>
-              <div class="lp-prev-row"><span class="period-dot g-a">2</span><div class="grow"><b>Algebra II Advanced</b><small class="muted block">Tier II</small></div><span class="stock-pill g-a">95.4</span></div>
-              <div class="lp-prev-row"><span class="period-dot g-b">3</span><div class="grow"><b>English II Advanced</b><small class="muted block">Tier II</small></div><span class="stock-pill g-b">88.6</span></div>
-            </div>
-          </div>
-        </section>
-
-        <section class="lp-grid-3" id="why" aria-label="Why DeetWiz">
-          <div class="card row gap" style="padding:12px 15px;gap:11px">
-            ${UI.appIcon('gpa', 'blue')}
-            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">6.0 FISD GPA</b><small class="muted block">What-If &amp; Forecast</small></div>
-          </div>
-          <div class="card row gap" style="padding:12px 15px;gap:11px">
-            ${UI.appIcon('calendar', 'red')}
-            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Absence Alerts</b><small class="muted block">1-tap campus notes</small></div>
-          </div>
-          <div class="card row gap" style="padding:12px 15px;gap:11px">
-            ${UI.appIcon('study', 'teal')}
-            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Smart Study</b><small class="muted block">Instant flashcards</small></div>
-          </div>
-        </section>
-
-        <section class="lp-auth-split" id="signin">
-          <div class="card lp-founder" id="security">
-            <span class="lp-kicker">Privacy Policy</span>
-            <h2>Built by Tejas, a Frisco ISD student.</h2>
-            <ul class="bullet-list small" style="margin:6px 0 4px;color:var(--text-2)">
-              <li>AES-256 encrypted session · zero password DB storage</li>
-              <li>Zero ads or trackers · independent from FISD</li>
-              <li>1-tap permanent account deletion anytime</li>
+            <h1>Frisco ISD,<br/>upgraded.</h1>
+            <p class="lp-lead">Live HAC grades, exact 6.0 GPA, and smart study — sign in once and stay logged in.</p>
+            <ul class="lp-points" id="why">
+              <li><span class="lp-dot blue" aria-hidden="true"></span><span><b>Exact 6.0 FISD GPA</b> · What-If &amp; rank forecast</span></li>
+              <li><span class="lp-dot green" aria-hidden="true"></span><span><b>Instant Sync</b> · HAC grades, attendance &amp; Canvas</span></li>
+              <li><span class="lp-dot violet" aria-hidden="true"></span><span><b>Smart Study</b> · Flashcards &amp; quizzes from any notes</span></li>
             </ul>
-            <div class="btn-row" style="margin-top:10px">
-              <button type="button" class="btn btn-sm btn-primary" id="lpSecModal">${Ico.lock()} Read Privacy Policy</button>
-              ${contactLine}
-            </div>
           </div>
 
-          <form class="card gate-card lp-signin-card" id="hacForm">
-            <div>
-              <h3>Sign In with HAC</h3>
-              <p class="muted small">Syncs classes, GPA, attendance &amp; Canvas.</p>
+          <form class="card gate-card lp-signin-card hero-flare" id="hacForm">${UI.heroStars()}
+            <div class="lp-form-head">
+              <h2>Sign in with HAC</h2>
+              <p class="muted small">Use your Frisco ISD Student ID &amp; HAC password.</p>
             </div>
             <div class="gate-field">
               <label for="hac-u">Student ID</label>
@@ -948,10 +899,34 @@ window.App = (() => {
               <label for="hac-p">HAC Password</label>
               <div class="pw-wrap"><input id="hac-p" name="p" type="password" placeholder="HAC password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="pwEye" aria-label="Show password">Show</button></div>
             </div>
-            <button class="btn btn-primary btn-lg btn-block" id="hacGo">${Ico.wand()} Sign In with HAC</button>
+            <button class="btn btn-primary btn-lg btn-block" id="hacGo">${Ico.wand()} Sign In</button>
             <p class="tiny danger center" id="hacMsg" role="alert"></p>
-            <p class="tiny muted center gate-note">${Ico.lock()} Independent app · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Privacy Policy</button></p>
+            <p class="tiny muted center gate-note" id="security">${Ico.lock()} Password never saved · 100% Free · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Privacy Policy</button></p>
           </form>
+        </section>
+
+        <section class="lp-peek" aria-label="Preview of DeetWiz">
+          <div class="lp-peek-head">
+            <span class="tiny muted lp-peek-lbl">WHAT YOU GET</span>
+            <span class="tiny muted">Built by Tejas, a Frisco ISD student</span>
+          </div>
+          <div class="card lp-peek-card">
+            <div class="lp-prev-head">
+              <div><small class="muted block">FISD Weighted GPA</small><b class="lp-prev-gpa">5.240</b></div>
+              <span class="tag tag-good">Live What-If</span>
+            </div>
+            <div class="lp-prev-rows">
+              <div class="lp-prev-row"><span class="period-dot g-a">1</span><div class="grow"><b>AP Chemistry</b><small class="muted block">Tier III · +1.6</small></div><span class="stock-pill g-a">94.8</span></div>
+              <div class="lp-prev-row"><span class="period-dot g-a">2</span><div class="grow"><b>Algebra II Advanced</b><small class="muted block">Tier II</small></div><span class="stock-pill g-a">95.4</span></div>
+              <div class="lp-prev-row"><span class="period-dot g-b">3</span><div class="grow"><b>English II Advanced</b><small class="muted block">Tier II</small></div><span class="stock-pill g-b">88.6</span></div>
+            </div>
+            <div class="lp-peek-tags" aria-hidden="true">
+              <span>6.0 FISD GPA</span>
+              <span>Absence Notes</span>
+              <span>Smart Study</span>
+              <span>Xello Service</span>
+            </div>
+          </div>
         </section>
 
         <footer class="lp-foot">
@@ -963,32 +938,24 @@ window.App = (() => {
         </footer>
       </div>`;
 
-    const scrollToSec = id => {
-      const target = view.querySelector(`#${id}`);
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      if (id === 'signin') setTimeout(() => view.querySelector('#hac-u')?.focus(), 320);
-    };
-    view.querySelectorAll('[data-lp-scroll]').forEach(a => a.onclick = e => { e.preventDefault(); scrollToSec(a.dataset.lpScroll); });
     view.querySelector('#lpTop').onclick = e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); };
-    view.querySelector('#lpNavSign').onclick = () => scrollToSec('signin');
-    view.querySelector('#lpSignBtn').onclick = () => scrollToSec('signin');
-    [view.querySelector('#privBtn'), view.querySelector('#lpSecModal'), view.querySelector('#lpNavPriv'), view.querySelector('#lpHeroPriv'), view.querySelector('#lpFootPriv')].forEach(b => {
+    view.querySelector('#lpInstallBtn')?.addEventListener('click', () => installGuide({ manual: true, enforceWait: false }));
+    [view.querySelector('#privBtn'), view.querySelector('#lpNavPriv'), view.querySelector('#lpFootPriv')].forEach(b => {
       if (b) b.onclick = () => privacyModal();
     });
-    [view.querySelector('#lpLegalBtn'), view.querySelector('#lpFootTerms')].forEach(b => {
-      if (b) b.onclick = () => termsModal();
-    });
+    const termsBtn = view.querySelector('#lpFootTerms');
+    if (termsBtn) termsBtn.onclick = () => termsModal();
     view.querySelector('#pwEye').onclick = e => { const i = view.querySelector('#hac-p'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; e.target.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
     view.querySelector('#hacForm').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target), btn = view.querySelector('#hacGo'), msg = view.querySelector('#hacMsg');
-      btn.disabled = true; msg.textContent = ''; btn.textContent = 'Connecting HAC…';
+      btn.disabled = true; msg.textContent = ''; btn.textContent = 'Signing in…';
       try {
         const res = await signIn(f.get('u').trim(), f.get('p'));
         Game.markActive(); SFX.good();
         UI.toast(`Welcome${res.restored ? ' back' : ''}, ${U.esc(Store.s.profile.firstName)}.`, 'success');
         location.hash = '#/home'; route();
-        if (shouldAutoInstallGuide()) setTimeout(() => installGuide({ manual: false, enforceWait: true }), 600);
-      } catch (err) { SFX.bad(); msg.textContent = err.message; btn.disabled = false; btn.textContent = 'Sign In with HAC'; }
+        if (shouldAutoInstallGuide()) setTimeout(() => installGuide({ manual: false, enforceWait: true }), 550);
+      } catch (err) { SFX.bad(); msg.textContent = err.message; btn.disabled = false; btn.innerHTML = `${Ico.wand()} Sign In`; }
     };
   }
 
@@ -1260,7 +1227,7 @@ window.App = (() => {
         deferredInstall.prompt();
         const choice = await deferredInstall.userChoice.catch(() => null);
         if (choice?.outcome === 'accepted') {
-          try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { }
+          try { localStorage.setItem('deetwiz-install-seen', '1'); } catch { }
           syncInstallBar();
           done();
         }
@@ -1277,7 +1244,7 @@ window.App = (() => {
     window.LiquidGlass?.syncLenses(true);
     okBtn.onclick = () => {
       if (okBtn.disabled) return;
-      try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { }
+      try { localStorage.setItem('deetwiz-install-seen', '1'); } catch { }
       done();
     };
     wireNative();
@@ -1285,7 +1252,7 @@ window.App = (() => {
   function shouldAutoInstallGuide() {
     if (!isMobile() || isStandalone()) return false;
     if (U.detectInAppBrowser(navigator.userAgent, isStandalone())) return false;
-    try { if (sessionStorage.getItem('deetwiz-install-seen') === '1') return false; } catch { }
+    try { if (localStorage.getItem('deetwiz-install-seen') === '1') return false; } catch { }
     return true;
   }
 
@@ -1645,12 +1612,15 @@ window.App = (() => {
     syncInstallBar();
 
     // Social Story Breakout: Detect Snapchat/Instagram/TikTok in-app browser FIRST so users jump to Safari/Chrome cleanly.
+    // Never ambush cold signed-out visitors with a locked install sheet before they even see DeetWiz;
+    // trigger the guided install prompt only after sign-in (or anytime via the clean Install App button).
+    const signedInNow = !!(Store.s.auth.token && Store.s.profile.onboarded);
     const previewIab = (() => { try { return new URLSearchParams(location.search).get('iab') || ''; } catch { return ''; } })();
     const iabDismissed = (() => { try { return sessionStorage.getItem('deetwiz-iab-dismissed') === '1'; } catch { return false; } })();
     const iab = previewIab ? U.detectInAppBrowser(previewIab, false) : (!iabDismissed ? U.detectInAppBrowser(navigator.userAgent, isStandalone()) : null);
     if (iab) {
-      inAppBrowserGate(iab, () => { syncInstallBar(); if (shouldAutoInstallGuide()) installGuide({ manual: false, enforceWait: true }); }, !!previewIab);
-    } else if (shouldAutoInstallGuide()) {
+      inAppBrowserGate(iab, () => { syncInstallBar(); if (signedInNow && shouldAutoInstallGuide()) installGuide({ manual: false, enforceWait: true }); }, !!previewIab);
+    } else if (signedInNow && shouldAutoInstallGuide()) {
       installGuide({ manual: false, enforceWait: true });
     }
 
