@@ -1780,6 +1780,7 @@ Views.gpa = {
           if (!item) return;
           item.subject = t.value;
           item.subjectSet = true;
+          item.creditAreaEdited = true;
           item.updatedAt = Date.now();
           SFX.good();
           save();
@@ -1805,7 +1806,7 @@ Views.gpa = {
       { name: 'Spanish III', subject: 'lote', cr: 1.0 },
       { name: 'Algebra I', subject: 'math', cr: 1.0 },
       { name: 'Geometry', subject: 'math', cr: 1.0 },
-      { name: 'Health', subject: 'elective', cr: 0.5 },
+      { name: 'Health', subject: 'health', cr: 0.5 },
       { name: 'World Geography', subject: 'social', cr: 1.0 },
       { name: 'IPC (Integrated Physics & Chem)', subject: 'science', cr: 1.0 },
     ];
@@ -1950,10 +1951,12 @@ Views.gpa = {
 
     $('#cf').onsubmit = e => {
       e.preventDefault(); const name = $('#c-name').value.trim(); if (!name) return;
+      const guess = FISD.guessCourse(name);
       if (kind !== 'course') {
         const earnedCr = Number($('#c-cbe-cr').value) || 1.0;
         const lvl = Number($('#c-cbe-lvl').value) || 8;
-        const sub = $('#c-cbe-sub').value || 'elective';
+        const rawSub = $('#c-cbe-sub').value || 'elective';
+        const sub = (!subTouched && guess?.subject && guess.subject !== 'elective') ? guess.subject : rawSub;
         const score = valNum('#c-cbe-score');
         const fullYear = earnedCr >= 1;
         const obj = {
@@ -1964,7 +1967,8 @@ Views.gpa = {
           tierSet: true,
           dual: false,
           subject: sub,
-          subjectSet: true,
+          subjectSet: subTouched,
+          creditAreaEdited: subTouched,
           credits: 0.5,
           earnedCredits: earnedCr,
           fullYear,
@@ -1981,12 +1985,13 @@ Views.gpa = {
         };
         if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
         SFX.ring(); triggerCelebrate(null, true); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses';
-        UI.toast(`${U.esc(name)} (+${earnedCr.toFixed(1)} cr) saved — excluded from GPA!`, 'success', 3200);
+        UI.toast(`${U.esc(name)} (+${earnedCr.toFixed(1)} ${U.esc(FISD.SUBJECTS[sub] || 'cr')}) saved — excluded from GPA!`, 'success', 3200);
         return;
       }
       const { s1, s2 } = computeSems(); if (s1 == null && s2 == null) return UI.toast('Enter at least one grade.', 'error');
-      const lvl = Number($('#c-lvl').value), guess = FISD.guessCourse(name);
-      const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: Number($('#c-tier').value), tierSet: true, dual: $('#c-dual').checked, subject: $('#c-sub').value, subjectSet: subTouched, optOutEligible: guess.optOutEligible || $('#c-sub').value === 'finearts' || $('#c-sub').value === 'pe', credits: Number($('#c-cr').value), totalCredits: guess.totalCredits || (Number($('#c-cr').value) >= 1 ? 2 : 1), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, cbe: false, passfail: false, optOut: $('#c-opt').checked, status: 'completed', updatedAt: Date.now() };
+      const lvl = Number($('#c-lvl').value);
+      const regSub = (!subTouched && guess?.subject && guess.subject !== 'elective') ? guess.subject : $('#c-sub').value;
+      const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: Number($('#c-tier').value), tierSet: true, dual: $('#c-dual').checked, subject: regSub, subjectSet: subTouched, creditAreaEdited: subTouched, optOutEligible: guess.optOutEligible || regSub === 'finearts' || regSub === 'pe', credits: Number($('#c-cr').value), totalCredits: guess.totalCredits || (Number($('#c-cr').value) >= 1 ? 2 : 1), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, cbe: false, passfail: false, optOut: $('#c-opt').checked, status: 'completed', updatedAt: Date.now() };
       if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
       SFX.good(); triggerCelebrate(null, (s1 != null && s1 >= 90) || (s2 != null && s2 >= 90)); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses'; UI.toast(`${U.esc(name)} saved to your GPA.`, 'success');
     };

@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.13';
+window.DEETWIZ_VERSION = 'v12.14';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {

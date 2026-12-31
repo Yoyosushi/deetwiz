@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.13';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.14';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -484,9 +484,10 @@ window.App = (() => {
       const g = FISD.guessCourse(t.name, t.code);
       if (!g) continue;
       if (t.source === 'manual') {
-        // Auto-upgrade legacy manual courses that defaulted to 'elective' when the official FISD catalog knows a specific credit area!
-        if (!t.subjectSet && t.subject === 'elective' && g.subject && g.subject !== 'elective') {
+        // Auto-upgrade legacy manual/CBE courses stuck on 'elective' (including old Health CBE preset that wrote subjectSet:true!)
+        if (!t.creditAreaEdited && g.subject && g.subject !== 'elective' && (t.subject === 'elective' || (!t.subjectSet && t.subject !== g.subject))) {
           t.subject = g.subject;
+          t.subjectSet = false;
           changed = true;
         }
         continue;
