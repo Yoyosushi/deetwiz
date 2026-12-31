@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.14';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.15';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -1108,6 +1108,29 @@ window.App = (() => {
   function installGuide({ manual = false, enforceWait = false, onDone } = {}) {
     let plat = isAndroid() ? 'android' : 'safari';
     const waitSec = enforceWait ? 5 : 0;
+    const mockAddToHomeRow = `
+      <div class="mock-frame" aria-hidden="true">
+        <svg viewBox="0 0 320 56" class="mock-svg">
+          <rect x="6" y="4" width="308" height="48" rx="14" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.8"/>
+          <text x="22" y="33" fill="var(--text)" font-size="13.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Add to Home Screen</text>
+          <rect x="276" y="15" width="24" height="24" rx="6" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+          <path d="M288 21v12M282 27h12" stroke="var(--blue)" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>`;
+    const mockTapAddCard = `
+      <div class="mock-frame" aria-hidden="true">
+        <div class="mock-confirm">
+          <div class="mock-confirm-bar">
+            <span class="muted tiny">Cancel</span>
+            <b style="font-size:12px">Add to Home Screen</b>
+            <span class="mock-add-pill">Add</span>
+          </div>
+          <div class="mock-app-preview">
+            <img src="logo.jpg" alt="" class="mock-app-icon" />
+            <div><b style="font-size:13px;display:block">DeetWiz</b><small class="tiny muted">deetwiz.onrender.com</small></div>
+          </div>
+        </div>
+      </div>`;
     const iosSafariSteps = () => `
       <div class="install-steps">
         <div class="install-step">
@@ -1115,34 +1138,91 @@ window.App = (() => {
           <div class="mock-frame" aria-hidden="true">
             <svg viewBox="0 0 320 64" class="mock-svg">
               <rect x="6" y="6" width="308" height="52" rx="16" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <path d="M36 26l-7 6 7 6M78 26l7 6-7 6" stroke="var(--muted)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
               <rect x="136" y="12" width="48" height="40" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
               <g transform="translate(148 20)" stroke="var(--blue)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 14V2"/><path d="M8 6l4-4 4 4"/><path d="M5 10v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10"/>
+              </g>
+              <rect x="234" y="23" width="16" height="18" rx="3" fill="none" stroke="var(--muted)" stroke-width="1.8" opacity="0.55"/>
+              <rect x="276" y="24" width="14" height="14" rx="3" fill="none" stroke="var(--muted)" stroke-width="1.8" opacity="0.55"/>
+            </svg>
+          </div>
+        </div>
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">2</span><b>Tap More (⋯)</b></div>
+          <div class="mock-frame" aria-hidden="true">
+            <svg viewBox="0 0 320 66" class="mock-svg">
+              <rect x="6" y="4" width="308" height="58" rx="15" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <rect x="22" y="14" width="34" height="34" rx="9" fill="var(--surface-2)" stroke="var(--sep)" stroke-width="1"/>
+              <rect x="74" y="14" width="34" height="34" rx="9" fill="var(--surface-2)" stroke="var(--sep)" stroke-width="1"/>
+              <rect x="126" y="14" width="34" height="34" rx="9" fill="var(--surface-2)" stroke="var(--sep)" stroke-width="1"/>
+              <rect x="178" y="14" width="34" height="34" rx="9" fill="var(--surface-2)" stroke="var(--sep)" stroke-width="1"/>
+              <rect x="234" y="10" width="68" height="46" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+              <circle cx="256" cy="27" r="2.8" fill="var(--blue)"/><circle cx="268" cy="27" r="2.8" fill="var(--blue)"/><circle cx="280" cy="27" r="2.8" fill="var(--blue)"/>
+              <text x="268" y="48" text-anchor="middle" fill="var(--blue)" font-size="10.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">More</text>
+            </svg>
+          </div>
+        </div>
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">3</span><b>Add to Home Screen</b></div>
+          ${mockAddToHomeRow}
+        </div>
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">4</span><b>Tap Add</b></div>
+          ${mockTapAddCard}
+        </div>
+      </div>`;
+    const iosChromeSteps = () => `
+      <div class="install-steps">
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">1</span><b>Tap Share (top right)</b></div>
+          <div class="mock-frame" aria-hidden="true">
+            <svg viewBox="0 0 320 58" class="mock-svg">
+              <rect x="6" y="6" width="308" height="46" rx="23" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <text x="26" y="33.5" fill="var(--muted)" font-size="12" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">deetwiz.onrender.com</text>
+              <rect x="262" y="10" width="46" height="38" rx="19" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+              <g transform="translate(273 17)" stroke="var(--blue)" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 14V2"/><path d="M8 6l4-4 4 4"/><path d="M5 10v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10"/>
               </g>
             </svg>
           </div>
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">2</span><b>Tap More (⋯)</b></div>
+          <div class="step-meta"><span class="step-num">2</span><b>Add to Home Screen</b></div>
+          ${mockAddToHomeRow}
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">3</span><b>Add to Home Screen</b></div>
+          <div class="step-meta"><span class="step-num">3</span><b>Tap Add</b></div>
+          ${mockTapAddCard}
         </div>
-        <div class="install-step">
-          <div class="step-meta"><span class="step-num">4</span><b>Tap Add</b></div>
-        </div>
-      </div>`;
-    const iosChromeSteps = () => `
-      <div class="install-steps">
-        <div class="install-step"><div class="step-meta"><span class="step-num">1</span><b>Tap Share (top right)</b></div></div>
-        <div class="install-step"><div class="step-meta"><span class="step-num">2</span><b>Add to Home Screen</b></div></div>
-        <div class="install-step"><div class="step-meta"><span class="step-num">3</span><b>Tap Add</b></div></div>
       </div>`;
     const androidSteps = () => `
       <div class="install-steps">
         ${deferredInstall ? '<button type="button" class="btn btn-primary btn-lg btn-block" id="nativeInstallBtn">Install DeetWiz</button>' : ''}
-        <div class="install-step"><div class="step-meta"><span class="step-num">1</span><b>Tap Menu (⋮)</b></div></div>
-        <div class="install-step"><div class="step-meta"><span class="step-num">2</span><b>Tap Install App</b></div></div>
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">1</span><b>Tap Menu (⋮)</b></div>
+          <div class="mock-frame" aria-hidden="true">
+            <svg viewBox="0 0 320 56" class="mock-svg">
+              <rect x="6" y="6" width="308" height="44" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <rect x="18" y="13" width="234" height="30" rx="15" fill="var(--surface-2)"/>
+              <text x="34" y="32" fill="var(--muted)" font-size="11.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">deetwiz.onrender.com</text>
+              <rect x="266" y="10" width="40" height="36" rx="11" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+              <circle cx="286" cy="20" r="2.3" fill="var(--blue)"/><circle cx="286" cy="28" r="2.3" fill="var(--blue)"/><circle cx="286" cy="36" r="2.3" fill="var(--blue)"/>
+            </svg>
+          </div>
+        </div>
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">2</span><b>Tap Install App</b></div>
+          <div class="mock-frame" aria-hidden="true">
+            <svg viewBox="0 0 320 56" class="mock-svg">
+              <rect x="6" y="4" width="308" height="48" rx="14" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.8"/>
+              <rect x="20" y="16" width="16" height="24" rx="3.5" fill="none" stroke="var(--blue)" stroke-width="1.9"/>
+              <path d="M28 21v9M24.5 26.5L28 30l3.5-3.5" stroke="var(--blue)" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="48" y="33" fill="var(--text)" font-size="13.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Install app</text>
+              <text x="298" y="32" text-anchor="end" fill="var(--blue)" font-size="11.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Add</text>
+            </svg>
+          </div>
+        </div>
       </div>`;
     const paneFor = p => p === 'safari' ? iosSafariSteps() : p === 'chrome' ? iosChromeSteps() : androidSteps();
     const renderBody = () => `

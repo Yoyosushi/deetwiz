@@ -24,7 +24,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-const APP_VERSION = 'v12.14';
+const APP_VERSION = 'v12.15';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
