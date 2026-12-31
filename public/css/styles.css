@@ -736,7 +736,7 @@ body.scrolled .page-title {
   width: 100%;
   max-width: 1040px;
   margin: 0 auto;
-  padding: 16px 24px 44px;
+  padding: 16px 24px 12px;
   display: flex;
   flex-direction: column;
   gap: 13px;
@@ -2207,7 +2207,7 @@ a.metric:active { transform: scale(0.985); }
   justify-content: center;
   flex-wrap: wrap;
   gap: 4px;
-  padding: 6px 16px 26px;
+  padding: 4px 16px 24px;
 }
 body.gate .app-copyright-bar { display: none; }
 .app-legal-btn {
@@ -3096,8 +3096,11 @@ details.card summary::-webkit-details-marker { display: none; }
   .topbar .avatar-btn { font-size: 14px; }
 
   .view {
-    padding: 8px calc(env(safe-area-inset-right, 0px) + 14px) calc(var(--tabbar-h) + 34px + env(safe-area-inset-bottom, 0px)) calc(env(safe-area-inset-left, 0px) + 14px);
+    padding: 8px calc(env(safe-area-inset-right, 0px) + 14px) 10px calc(env(safe-area-inset-left, 0px) + 14px);
     gap: 11px;
+  }
+  .app-copyright-bar {
+    padding: 2px 14px calc(var(--tabbar-h) + 26px + env(safe-area-inset-bottom, 0px));
   }
   .card { padding: 14px 15px; border-radius: 16px; }
   .inset-list { margin: 0 -15px -4px; }
