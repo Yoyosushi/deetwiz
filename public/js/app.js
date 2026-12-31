@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.2';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.3';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -1227,7 +1227,7 @@ window.App = (() => {
         deferredInstall.prompt();
         const choice = await deferredInstall.userChoice.catch(() => null);
         if (choice?.outcome === 'accepted') {
-          try { localStorage.setItem('deetwiz-install-seen', '1'); } catch { }
+          try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { }
           syncInstallBar();
           done();
         }
@@ -1244,7 +1244,7 @@ window.App = (() => {
     window.LiquidGlass?.syncLenses(true);
     okBtn.onclick = () => {
       if (okBtn.disabled) return;
-      try { localStorage.setItem('deetwiz-install-seen', '1'); } catch { }
+      try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { }
       done();
     };
     wireNative();
@@ -1252,7 +1252,7 @@ window.App = (() => {
   function shouldAutoInstallGuide() {
     if (!isMobile() || isStandalone()) return false;
     if (U.detectInAppBrowser(navigator.userAgent, isStandalone())) return false;
-    try { if (localStorage.getItem('deetwiz-install-seen') === '1') return false; } catch { }
+    try { if (sessionStorage.getItem('deetwiz-install-seen') === '1') return false; } catch { }
     return true;
   }
 
@@ -1611,16 +1611,14 @@ window.App = (() => {
     route();
     syncInstallBar();
 
-    // Social Story Breakout: Detect Snapchat/Instagram/TikTok in-app browser FIRST so users jump to Safari/Chrome cleanly.
-    // Never ambush cold signed-out visitors with a locked install sheet before they even see DeetWiz;
-    // trigger the guided install prompt only after sign-in (or anytime via the clean Install App button).
-    const signedInNow = !!(Store.s.auth.token && Store.s.profile.onboarded);
+    // Social Story Breakout: Detect Snapchat/Instagram/TikTok in-app browser FIRST so users jump to Safari/Chrome cleanly,
+    // then immediately auto-open the 5s visual Safari/Chrome/Android Install Guide on mobile web!
     const previewIab = (() => { try { return new URLSearchParams(location.search).get('iab') || ''; } catch { return ''; } })();
     const iabDismissed = (() => { try { return sessionStorage.getItem('deetwiz-iab-dismissed') === '1'; } catch { return false; } })();
     const iab = previewIab ? U.detectInAppBrowser(previewIab, false) : (!iabDismissed ? U.detectInAppBrowser(navigator.userAgent, isStandalone()) : null);
     if (iab) {
-      inAppBrowserGate(iab, () => { syncInstallBar(); if (signedInNow && shouldAutoInstallGuide()) installGuide({ manual: false, enforceWait: true }); }, !!previewIab);
-    } else if (signedInNow && shouldAutoInstallGuide()) {
+      inAppBrowserGate(iab, () => { syncInstallBar(); if (shouldAutoInstallGuide()) installGuide({ manual: false, enforceWait: true }); }, !!previewIab);
+    } else if (shouldAutoInstallGuide()) {
       installGuide({ manual: false, enforceWait: true });
     }
 

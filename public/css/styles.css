@@ -781,34 +781,15 @@ body.scrolled .page-title {
   to { opacity: 1; transform: none; }
 }
 
-/* Gate (Calm Apple-Grade First Launch & Instant Sign-In — zero AI blue background glow) */
+/* Gate (Calm First Launch — matches logged-in app's solid deep blue palette with zero ambient glow) */
 body.gate .sidebar, body.gate .topbar, body.gate .tabbar, body.gate .app-copyright-bar { display: none !important; }
 body.gate .ambient-bg { background: var(--bg) !important; }
 body.gate .magic-sky { display: none !important; }
-[data-theme="dark"] body.gate {
-  --bg: #090a0d;
-  --surface: #14161b;
-  --surface-solid: #14161b;
-  --surface-2: #1c1f26;
-  --sep: rgba(255, 255, 255, 0.08);
-  --sep-strong: rgba(255, 255, 255, 0.14);
-  --glass-border: rgba(255, 255, 255, 0.10);
-}
-[data-theme="light"] body.gate {
-  --bg: #f5f5f7;
-  --surface: #ffffff;
-  --surface-solid: #ffffff;
-  --surface-2: #f0f1f4;
-}
 body.gate .lp-signin-card,
 body.gate .lp-signin-card.hero-flare {
   background: var(--surface-solid) !important;
   border-color: var(--sep-strong) !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22) !important;
-}
-[data-theme="light"] body.gate .lp-signin-card,
-[data-theme="light"] body.gate .lp-signin-card.hero-flare {
-  box-shadow: 0 8px 26px rgba(15, 23, 42, 0.07) !important;
+  box-shadow: var(--shadow-sm) !important;
 }
 body.gate .lp-signin-card::before,
 body.gate .lp-signin-card .hero-stars {
