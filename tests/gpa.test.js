@@ -588,15 +588,15 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.1 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.1');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.1');
+t('v12.2 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.2');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.2');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.1.0');
+  assert.equal(pkg.version, '12.2.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.1'"), 'Service worker cache must be bumped to deetwiz-v12.1');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.2'"), 'Service worker cache must be bumped to deetwiz-v12.2');
 });
 t('Store.defaults().settings.homeLayout order & visibility persist locally and across cloud merge', () => {
   const def = Store.defaults();
@@ -653,7 +653,7 @@ t('Study Creator removes manual #srcClass subject dropdown & auto-detects subjec
   const unlockedHtml = Views.study.Creator.html();
   assert.ok(!unlockedHtml.includes('srcClass'), 'Unlocked Creator must NOT include #srcClass manual subject dropdown');
   assert.ok(!unlockedHtml.includes('<select'), 'Unlocked Creator must have zero <select> subject dropdowns');
-  assert.ok(!unlockedHtml.includes('hero-stars'), 'Creator must not contain .hero-stars AI sparkles');
+  assert.ok(unlockedHtml.includes('hero-stars'), 'Creator hero restores subtle OG .hero-stars corner flair');
   assert.ok(unlockedHtml.includes('id="srcHint"'), 'Creator retains optional Focus (#srcHint) input');
 
   const sciFolder = ctx.App.ensureFolder('science');
@@ -718,7 +718,7 @@ t('Smart Teacher Email modal helper & class-row mailTeacher buttons appear acros
   assert.ok(gpaHtml.includes('data-a="mailTeacher"') && gpaHtml.includes('data-id="cls-phys"'), 'GPA Semesters rows must include mailTeacher button');
   Store.removeAccount('mail-test-1');
 });
-t('Shortened v12 Landing Page removes .hero-stars AI sparkles & retains Tejas credit, #lpDemoBtn, #hacForm & #privBtn', () => {
+t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat bar & STAAR UI, and uses transparent Liquid Glass', () => {
   const makeEl = () => ({
     innerHTML: '', textContent: '', hidden: false, value: '', type: 'password', style: {}, dataset: {},
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
@@ -756,16 +756,41 @@ t('Shortened v12 Landing Page removes .hero-stars AI sparkles & retains Tejas cr
   appCtx.Store.load();
   appCtx.App.welcome();
   const lp = viewEl.innerHTML;
-  assert.ok(!lp.includes('hero-stars'), 'Landing page must not include .hero-stars AI sparkles');
+  assert.ok(lp.includes('hero-stars'), 'Landing hero must include subtle OG .hero-stars');
   assert.ok(!lp.includes('lp-pillar') && !lp.includes('lp-sec-grid'), 'Landing page middle section must be shortened (no multi-card pillars or 4-box security grid)');
+  assert.ok(!lp.includes('STAAR'), 'Landing page must not mention removed STAAR section');
   assert.ok(lp.includes('Built by Tejas, a Frisco ISD student'), 'Landing page must retain exact Tejas founder credit');
   assert.ok(lp.includes('id="lpDemoBtn"'), 'Landing page must retain #lpDemoBtn');
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.1'), 'Landing page footer must display v12.1');
+  assert.ok(lp.includes('v12.2'), 'Landing page footer must display v12.2');
   assert.equal(typeof appCtx.LiquidGlass?.init, 'function');
   assert.equal(typeof appCtx.LiquidGlass?.syncLenses, 'function');
+
+  // Study hub must NOT render the removed 4-box game stat bar (.study-hero-stats / XP Level)
+  appCtx.Store.enterDemo('high');
+  const studyHtml = appCtx.Views.study.hub();
+  assert.ok(!studyHtml.includes('study-hero-stats'), 'Study menu must not contain removed 4-box game stat bar');
+  assert.ok(!studyHtml.includes('XP Level'), 'Study menu must not contain XP Level box');
+  // STAAR & EOC section must be completely removed across HS, Middle & Elementary Progress/Credits views
+  const hsCreds = appCtx.Views.gpa.render(['credits']);
+  assert.ok(!hsCreds.includes('staar-card') && !hsCreds.includes('Texas Student Portal'), 'HS Credits must not render STAAR/EOC section');
+  appCtx.Store.enterDemo('middle');
+  const msProg = appCtx.Views.gpa.render([]);
+  assert.ok(!msProg.includes('staar-card') && !msProg.includes('STAAR'), 'Middle School Progress must not render STAAR section');
+  appCtx.Store.enterDemo('elementary');
+  const elProg = appCtx.Views.gpa.render([]);
+  assert.ok(!elProg.includes('staar-card') && !elProg.includes('STAAR'), 'Elementary Progress must not render STAAR section');
+  appCtx.Store.exitDemo();
+
+  // CSS enforces DeetWiz Blue (#0a84ff / #005dc8), transparent crystal Liquid Glass, and visible .hero-stars
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
+  assert.ok(cssSrc.includes('--accent: #005dc8;') && cssSrc.includes('--accent: #0a84ff;'), 'App accent color must be DeetWiz Blue');
+  assert.ok(!cssSrc.includes('#6645f5') && !cssSrc.includes('#8b6eff'), 'Purple accent hexes must be removed from styles.css');
+  assert.ok(cssSrc.includes('--surface: rgba(255, 255, 255, 0.042);'), 'Dark mode Liquid Glass must be ultra-transparent');
+  assert.ok(!cssSrc.includes('.hero-stars {\n  display: none'), 'OG .hero-stars must be visible');
+
   // Regression check: Views.home.editing survives App.refresh() on #/home and resets when navigating away
   appCtx.location.hash = '#/home';
   appCtx.Views.home.editing = true;

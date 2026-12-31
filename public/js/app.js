@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '' };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.1';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.2';
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
     if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
@@ -109,7 +109,7 @@ window.App = (() => {
     const subMap = {
       home: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase(),
       grades: `${Book.currentQuarter().toUpperCase()} · ${U.schoolYear()}`,
-      gpa: level === 'elementary' ? 'MY PROGRESS · STAAR & GOALS' : level === 'middle' ? 'PROGRESS · STAAR & HS CREDITS' : 'FRISCO ISD · 6.0 SCALE',
+      gpa: level === 'elementary' ? 'MY PROGRESS & GOALS' : level === 'middle' ? 'PROGRESS & HS CREDITS' : 'FRISCO ISD · 6.0 SCALE',
       study: level === 'elementary' ? 'FUN STUDY STUDIO' : 'SMART STUDY STUDIO',
       calendar: new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' }).toUpperCase(),
       service: level === 'elementary' ? 'KINDNESS, READING & BADGES' : level === 'middle' ? 'NJHS & COMMUNITY · 20H GOAL' : 'GRADUATION CORD · 100H',
@@ -182,7 +182,7 @@ window.App = (() => {
     const badge = id => (id === 'study' || id === 'calendar') ? '<span class="badge-dot" hidden></span>' : '';
     const item = r => `<a href="#/${r.id}" data-route="${r.id}">${Ico[r.icon]()}<span>${r.label}</span>${badge(r.id)}</a>`;
     document.getElementById('nav').innerHTML = tabs.map(item).join('');
-    document.getElementById('tabbar').innerHTML = tabs.map(r => `<a href="#/${r.id}" data-route="${r.id}"><span class="tb-ico">${Ico[r.icon]()}${badge(r.id)}</span><small>${r.label}</small></a>`).join('');
+    document.getElementById('tabbar').innerHTML = tabs.map(r => `<a href="#/${r.id}" data-route="${r.id}" draggable="false"><span class="tb-ico">${Ico[r.icon]()}${badge(r.id)}</span><small>${r.label}</small></a>`).join('');
   }
   function isDark() { return document.documentElement.dataset.theme === 'dark'; }
   function applyTheme() {
@@ -191,7 +191,7 @@ window.App = (() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const hr = new Date().getHours();
     document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
-    const col = dark ? '#07070a' : '#f5f5f7';
+    const col = dark ? '#040507' : '#eef2f8';
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
     window.Theme?.applySeason?.(Store.s?.settings?.seasonOverride || 'auto');
   }
@@ -714,9 +714,9 @@ window.App = (() => {
     Notif.evaluate();
     SFX.good();
     const msg = lvl === 'elementary'
-      ? 'Elementary Demo (4th Grade) — explore classes, STAAR scores & Badges!'
+      ? 'Elementary Demo (4th Grade) — explore Classes, Study & Badges!'
       : lvl === 'middle'
-        ? 'Middle School Demo (7th Grade) — explore Progress, STAAR & HS Credits!'
+        ? 'Middle School Demo (7th Grade) — explore Progress, HS Credits & Study!'
         : 'High School Demo — explore FISD 6.0 GPA, What-If grades & Smart Study!';
     UI.toast(msg, 'success', 3800);
     location.hash = '#/home';
@@ -796,14 +796,14 @@ window.App = (() => {
           </div>
         </header>
 
-        <section class="card lp-hero hero-flare">
+        <section class="card lp-hero hero-flare">${UI.heroStars()}
           <div class="lp-hero-copy">
             <div class="row gap wrap-row" style="align-items:center">
               <span class="lp-kicker">For Frisco ISD Students · K–12</span>
               ${lpSeasonPill}
             </div>
             <h1>Know where you stand — in ten seconds, not five tabs.</h1>
-            <p class="lp-lead">Stop jumping between HAC, GPA spreadsheets, STAAR portals, and flashcards. DeetWiz puts Frisco ISD grades, exact 6.0 GPA, STAAR/EOC scores, 3-day absence alerts, and fast study packs in one place — built for Elementary, Middle &amp; High School.</p>
+            <p class="lp-lead">Stop jumping between HAC, GPA spreadsheets, Canvas, and flashcards. DeetWiz puts Frisco ISD grades, exact 6.0 GPA, 3-day absence alerts, and smart study packs in one place — built for Elementary, Middle &amp; High School.</p>
             <div class="lp-cta-row">
               <button type="button" class="btn btn-primary btn-lg" id="lpDemoBtn">Try Live Demo — No Sign-In</button>
               <button type="button" class="btn btn-secondary btn-lg" id="lpSignBtn">Sign In with HAC</button>
@@ -833,14 +833,14 @@ window.App = (() => {
         <section class="lp-grid-3" id="why" aria-label="Why DeetWiz">
           <div class="card row gap" style="padding:12px 15px;gap:11px">
             ${UI.appIcon('gpa', 'blue')}
-            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Exact 6.0 GPA &amp; STAAR</b><small class="muted block">FISD Tier I–III math &amp; STAAR/EOC</small></div>
+            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Exact 6.0 FISD GPA</b><small class="muted block">FISD Tier I–III &amp; What-If math</small></div>
           </div>
           <div class="card row gap" style="padding:12px 15px;gap:11px">
             ${UI.appIcon('calendar', 'red')}
             <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">3-Day Absence Alerts</b><small class="muted block">Flags HAC absences &amp; pre-fills notes</small></div>
           </div>
           <div class="card row gap" style="padding:12px 15px;gap:11px">
-            ${UI.appIcon('study', 'purple')}
+            ${UI.appIcon('study', 'teal')}
             <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Background Study Packs</b><small class="muted block">Easy → Hard flashcards &amp; quizzes</small></div>
           </div>
         </section>

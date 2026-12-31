@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.1';
+window.DEETWIZ_VERSION = 'v12.2';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -1532,6 +1532,7 @@ window.UI = (() => {
       return `<circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.bg}" stroke-width="${sw}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.c}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" data-full="${C.toFixed(2)}" data-target="${off.toFixed(2)}" data-ring-i="${idx}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>`;
     }).join('')}</svg>`;
   }
+  const heroStars = () => '<span class="hero-stars" aria-hidden="true"><i>✦</i><i>✦</i><i>✦</i><i>✦</i></span>';
   const appIcon = (icoKey, tone = 'blue', size = '') => `<span class="ios-ico ios-${tone}${size ? ` ${size}` : ''}" aria-hidden="true">${Ico[icoKey] ? Ico[icoKey]() : ''}</span>`;
   const bar = (pct, color = 'var(--blue)') => `<div class="bar"><div class="bar-fill" style="width:${U.clamp(pct || 0, 0, 100)}%;background:${color}"></div></div>`;
   const empty = (icon, title, sub, btn = '') => `<div class="empty"><div class="empty-icon">${icon}</div><h3>${title}</h3><p>${sub}</p>${btn}</div>`;
@@ -1540,7 +1541,7 @@ window.UI = (() => {
     const min = Math.min(...v) - 0.05, max = Math.max(...v) + 0.05, y = val => h - ((val - min) / (max - min || 1)) * h;
     return `<svg class="spark" viewBox="-2 -4 ${w + 4} ${h + 8}" preserveAspectRatio="none"><polyline points="${v.map((val, i) => `${(i / (v.length - 1)) * w},${y(val)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
   }
-  return { toast, modal, close, isLocked, confirm: confirmSheet, prompt: promptSheet, ring, activityRings, appIcon, bar, empty, sparkline };
+  return { toast, modal, close, isLocked, confirm: confirmSheet, prompt: promptSheet, ring, activityRings, heroStars, appIcon, bar, empty, sparkline };
 })();
 
 /* ------------------- Apple Activity Rings & Quiet Streaks ------------------- */
@@ -1758,19 +1759,16 @@ window.LiquidGlass = (() => {
     const prevX = Number(lens.dataset.x);
     const wasScrubbed = lens.dataset.scrubbed === '1';
     delete lens.dataset.scrubbed;
-    const moved = !instant && ((!isNaN(prevX) && Math.abs(prevX - x) > 1.5) || wasScrubbed);
     if (instant) lens.classList.add('no-anim');
     lens.style.opacity = '1';
-    lens.style.width = `${w}px`;
-    lens.style.height = `${h}px`;
+    if (lens.dataset.w !== String(w)) { lens.style.width = `${w}px`; lens.dataset.w = String(w); }
+    if (lens.dataset.h !== String(h)) { lens.style.height = `${h}px`; lens.dataset.h = String(h); }
     lens.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     lens.dataset.x = String(x);
     if (cacheKey) segCache.set(cacheKey, { x, y, w, h, scrubbed: false });
-    if (instant) { void lens.offsetWidth; lens.classList.remove('no-anim'); }
-    else if (moved) {
-      lens.classList.remove('lg-morph');
-      void lens.offsetWidth;
-      lens.classList.add('lg-morph');
+    if (instant) { requestAnimationFrame(() => lens.classList.remove('no-anim')); }
+    else if (wasScrubbed || (!isNaN(prevX) && Math.abs(prevX - x) > 1.5)) {
+      lens.classList.remove('no-anim');
     }
   }
 
@@ -1802,56 +1800,89 @@ window.LiquidGlass = (() => {
       if (seed) {
         lens.style.width = `${seed.offsetWidth}px`;
         lens.style.height = `${seed.offsetHeight}px`;
+        lens.dataset.w = String(seed.offsetWidth);
+        lens.dataset.h = String(seed.offsetHeight);
         lens.style.transform = `translate3d(${seed.offsetLeft}px, ${seed.offsetTop}px, 0)`;
         lens.dataset.x = String(seed.offsetLeft);
       }
       lens.style.opacity = '1';
-      void lens.offsetWidth;
-      lens.classList.remove('no-anim');
+      requestAnimationFrame(() => lens.classList.remove('no-anim'));
     }
     return lens;
   }
 
-  function pickScrubTarget(items, localX) {
-    for (const it of items) {
-      if (localX >= it.offsetLeft && localX <= it.offsetLeft + it.offsetWidth) return it;
+  function measureScrubGeometry(container) {
+    const items = scrubItems(container);
+    if (!items.length) return null;
+    const rect = container.getBoundingClientRect();
+    if (!rect.width) return null;
+    const boxes = items.map(el => ({
+      el,
+      x: el.offsetLeft,
+      y: el.offsetTop,
+      w: el.offsetWidth,
+      h: el.offsetHeight,
+      cx: el.offsetLeft + el.offsetWidth / 2,
+    }));
+    const first = boxes[0], last = boxes[boxes.length - 1];
+    return {
+      boxes,
+      rectLeft: rect.left + (container.clientLeft || 0),
+      scrollLeft: container.scrollLeft || 0,
+      minX: first.x,
+      maxRight: last.x + last.w,
+    };
+  }
+
+  function pickScrubBox(boxes, localX) {
+    for (const b of boxes) {
+      if (localX >= b.x && localX <= b.x + b.w) return b;
     }
-    let best = items[0], bestDist = Infinity;
-    for (const it of items) {
-      const dist = Math.abs((it.offsetLeft + it.offsetWidth / 2) - localX);
-      if (dist < bestDist) { bestDist = dist; best = it; }
+    let best = boxes[0], bestDist = Infinity;
+    for (const b of boxes) {
+      const dist = Math.abs(b.cx - localX);
+      if (dist < bestDist) { bestDist = dist; best = b; }
     }
     return best;
   }
 
+  function scrubFrame() {
+    if (!scrub || !scrub.active || !scrub.container.isConnected) { if (scrub) scrub.raf = 0; return; }
+    const s = scrub;
+    const dx = s.targetX - s.curX;
+    s.curX = Math.abs(dx) < 0.25 ? s.targetX : s.curX + dx * 0.42;
+    s.lens.style.transform = `translate3d(${s.curX.toFixed(1)}px, ${s.curY}px, 0) scale(1.05)`;
+    s.lens.dataset.x = String(s.curX);
+    s.lens.dataset.scrubbed = '1';
+    if (Math.abs(s.targetX - s.curX) >= 0.25) {
+      s.raf = requestAnimationFrame(scrubFrame);
+    } else {
+      s.raf = 0;
+    }
+  }
+
   function updateScrub(clientX) {
-    if (!scrub || !scrub.container.isConnected) return;
-    const { container } = scrub;
-    const items = scrubItems(container);
-    if (!items.length) return;
-    const rect = container.getBoundingClientRect();
-    if (!rect.width) return;
-    const localX = (clientX - rect.left - (container.clientLeft || 0)) + (container.scrollLeft || 0);
-    const target = pickScrubTarget(items, localX);
-    scrub.target = target;
-    for (const it of items) it.classList.toggle('lg-scrub-over', it === target);
-    const lens = ensureScrubLens(container, target);
-    const w = target.offsetWidth, h = target.offsetHeight, y = target.offsetTop;
-    const first = items[0], last = items[items.length - 1];
-    const minX = first.offsetLeft;
-    const maxX = Math.max(minX, last.offsetLeft + last.offsetWidth - w);
-    const x = U.clamp(localX - w / 2, minX, maxX);
-    lens.style.opacity = '1';
-    lens.style.width = `${w}px`;
-    lens.style.height = `${h}px`;
-    lens.style.transform = `translate3d(${x.toFixed(1)}px, ${y}px, 0) scale(1.06)`;
-    lens.dataset.x = String(x);
-    lens.dataset.scrubbed = '1';
+    if (!scrub || !scrub.container.isConnected || !scrub.geo) return;
+    const s = scrub, geo = s.geo;
+    const localX = (clientX - geo.rectLeft) + geo.scrollLeft;
+    const box = pickScrubBox(geo.boxes, localX);
+    if (s.target !== box.el) {
+      if (s.target) s.target.classList.remove('lg-scrub-over');
+      s.target = box.el;
+      s.target.classList.add('lg-scrub-over');
+      if (s.lens.dataset.w !== String(box.w)) { s.lens.style.width = `${box.w}px`; s.lens.dataset.w = String(box.w); }
+      if (s.lens.dataset.h !== String(box.h)) { s.lens.style.height = `${box.h}px`; s.lens.dataset.h = String(box.h); }
+      s.curY = box.y;
+    }
+    const maxX = Math.max(geo.minX, geo.maxRight - box.w);
+    s.targetX = U.clamp(localX - box.w / 2, geo.minX, maxX);
+    if (!s.raf) s.raf = requestAnimationFrame(scrubFrame);
   }
 
   function endScrub(commit) {
     if (!scrub) return;
-    const { container, pointerId, active, target } = scrub;
+    const { container, pointerId, active, target, raf: sRaf } = scrub;
+    if (sRaf) cancelAnimationFrame(sRaf);
     scrub = null;
     if (!active) return;
     try { if (container.hasPointerCapture?.(pointerId)) container.releasePointerCapture(pointerId); } catch { }
@@ -1886,6 +1917,11 @@ window.LiquidGlass = (() => {
     if (initialized || typeof document === 'undefined') return;
     initialized = true;
 
+    // Prevent native HTML link-drag inside #tabbar / .segmented so mouse & touch scrubbing works directly on tabs
+    document.addEventListener('dragstart', e => {
+      if (e.target?.closest?.(SCRUB_CONTAINERS)) e.preventDefault();
+    });
+
     // Suppress accidental native click immediately following a horizontal scrub gesture
     document.addEventListener('click', e => {
       if (activatingScrub) return;
@@ -1896,7 +1932,7 @@ window.LiquidGlass = (() => {
       }
     }, true);
 
-    // iOS 26 Press-and-Drag Liquid Glass Scrubbing on #tabbar & .segmented
+    // iOS 26 120fps Press-and-Drag Liquid Glass Scrubbing on #tabbar & .segmented (Zero layout reflow per frame!)
     document.addEventListener('pointerdown', e => {
       suppressClickUntil = 0;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1904,17 +1940,28 @@ window.LiquidGlass = (() => {
       if (!container) return;
       const items = scrubItems(container);
       if (!items.length) return;
-      scrub = { container, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, active: false, target: null };
+      scrub = { container, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, active: false, target: null, geo: null, lens: null, curX: 0, curY: 0, targetX: 0, raf: 0 };
     }, { passive: true });
 
     document.addEventListener('pointermove', e => {
       if (!scrub || e.pointerId !== scrub.pointerId) return;
-      if (!scrub.container.isConnected) { scrub = null; return; }
+      if (!scrub.container.isConnected) { if (scrub.raf) cancelAnimationFrame(scrub.raf); scrub = null; return; }
       const dx = e.clientX - scrub.startX, dy = e.clientY - scrub.startY;
       if (!scrub.active) {
         if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.3) { scrub = null; return; }
-        if (Math.abs(dx) <= 6) return;
+        if (Math.abs(dx) <= 5) return;
+        const geo = measureScrubGeometry(scrub.container);
+        if (!geo) { scrub = null; return; }
+        const lens = ensureScrubLens(scrub.container, geo.boxes[0].el);
+        const startBox = pickScrubBox(geo.boxes, (scrub.startX - geo.rectLeft) + geo.scrollLeft);
         scrub.active = true;
+        scrub.geo = geo;
+        scrub.lens = lens;
+        scrub.curX = Number(lens.dataset.x);
+        if (isNaN(scrub.curX)) scrub.curX = startBox.x;
+        scrub.curY = startBox.y;
+        scrub.targetX = scrub.curX;
+        lens.style.opacity = '1';
         scrub.container.classList.add('lg-scrubbing');
         try { scrub.container.setPointerCapture?.(e.pointerId); } catch { }
       }
@@ -1986,7 +2033,7 @@ window.LiquidGlass = (() => {
     host.setAttribute('aria-hidden', 'true');
     host.style.left = `${cx}px`;
     host.style.top = `${cy}px`;
-    const cols = ['#8b6eff', '#4ce0d2', '#f6c453', '#30d158', '#ff5c8d', '#ffb020'];
+    const cols = ['#0a84ff', '#38bdf8', '#30d158', '#64d2ff', '#ff9f0a', '#ff5c8d'];
     const dirs = [[-28, -22], [26, -24], [-34, 6], [32, 8], [-16, 28], [20, 26], [0, -34], [-22, -30]];
     host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 18}ms"></i>`).join('');
     document.body.appendChild(host);
@@ -2046,9 +2093,9 @@ window.Theme = (() => {
     if (typeof window.getActiveSeason === 'function') return window.getActiveSeason(date, ov);
     return {
       id: 'classic', name: 'DeetWiz Signature', shortName: 'Signature', badge: 'Signature', icon: '✦',
-      flareA: '#8B6EFF', flareB: '#4CE0D2', flareC: '#F6C453',
-      glow1: 'rgba(139, 110, 255, 0.13)', glow2: 'rgba(76, 224, 210, 0.09)',
-      glowLight1: 'rgba(102, 69, 245, 0.10)', glowLight2: 'rgba(20, 184, 166, 0.08)',
+      flareA: '#0A84FF', flareB: '#5E5CE6', flareC: '#F5F9FF',
+      glow1: 'rgba(10, 132, 255, 0.22)', glow2: 'rgba(94, 92, 230, 0.16)',
+      glowLight1: 'rgba(10, 132, 255, 0.16)', glowLight2: 'rgba(94, 92, 230, 0.12)',
       particleKind: 'none', particleCount: 0,
     };
   }
@@ -2061,7 +2108,7 @@ window.Theme = (() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const hr = new Date().getHours();
     document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
-    const col = dark ? '#07070a' : '#f5f5f7';
+    const col = dark ? '#040507' : '#eef2f8';
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
   }
 
@@ -2090,7 +2137,7 @@ window.Theme = (() => {
     }
     const kind = season.particleKind || 'spark';
     layer.dataset.kind = kind;
-    const colors = [season.flareA || '#8B6EFF', season.flareB || '#4CE0D2', season.flareC || '#F6C453'];
+    const colors = [season.flareA || '#0A84FF', season.flareB || '#5E5CE6', season.flareC || '#F5F9FF'];
     let html = '';
     for (let i = 0; i < count; i++) {
       const left = ((i * 8.4 + ((i * 19) % 7) + 3) % 94).toFixed(1);
@@ -2139,12 +2186,12 @@ window.FX = (() => {
     if (typeof document === 'undefined' || !document.body || reducedMotion()) return;
     const season = window.Theme?.getSeason?.();
     const palette = opts.colors || [
-      season?.flareA || '#8B6EFF',
-      season?.flareB || '#4CE0D2',
-      season?.flareC || '#F6C453',
+      season?.flareA || '#0A84FF',
+      '#38BDF8',
       '#30D158',
+      '#5E5CE6',
+      '#FF9F0A',
       '#FF5C8D',
-      '#FFB020',
     ];
     const count = U.clamp(Number(opts.count) || 44, 12, 90);
     const duration = U.clamp(Number(opts.duration) || 1350, 500, 2600);

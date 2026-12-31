@@ -113,7 +113,7 @@ function getSchoolLevel() {
 }
 
 /* ---------- Conditional Visual Diagram Renderer (100% XSS-Safe, Data-Driven) ---------- */
-const VIS_PALETTE = ['var(--accent)', 'var(--green)', 'var(--orange)', 'var(--purple)', '#38bdf8', '#ff375f'];
+const VIS_PALETTE = ['var(--accent)', 'var(--green)', 'var(--orange)', '#38bdf8', '#5e5ce6', '#ff375f'];
 function svgTrunc(str, max) {
   const s = String(str || '').replace(/\s+/g, ' ').trim();
   return s.length > max ? s.slice(0, max - 1) + '…' : s;
@@ -386,7 +386,7 @@ function renderConceptDiagram(p) {
   const cm = buildConceptMap(p);
   if (!cm) return '';
   const branches = cm.branches.slice(0, 6);
-  const cols = ['#7c5cff', '#30d158', '#ff9f0a', '#bf5af2', '#38bdf8', '#ff375f'];
+  const cols = ['#0a84ff', '#30d158', '#ff9f0a', '#38bdf8', '#5e5ce6', '#ff375f'];
   const left = branches.filter((_, i) => i % 2 === 0);
   const right = branches.filter((_, i) => i % 2 === 1);
   const rows = Math.max(left.length, right.length, 1);
@@ -470,9 +470,9 @@ function renderAnswerBreakdown(q, pickedIdx) {
 
 /* ---------- Automatic Subject & Folder Detection (Zero Manual Picker Needed) ---------- */
 const SUBJECT_FALLBACK_META = {
-  science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#7c5cff' },
+  science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#0a84ff' },
   english: { name: 'English', color: '#ff9f0a' }, social: { name: 'Social Studies', color: '#fa243c' },
-  lote: { name: 'World Language', color: '#bf5af2' }, tech: { name: 'Tech & Engineering', color: '#38bdf8' },
+  lote: { name: 'World Language', color: '#5e5ce6' }, tech: { name: 'Tech & Engineering', color: '#38bdf8' },
   finearts: { name: 'Fine Arts', color: '#ff375f' }, other: { name: 'Other', color: '#8e8e93' },
 };
 const SUBJECT_PATTERNS = [
@@ -1147,7 +1147,7 @@ const Creator = {
     const subPrompt = lvl === 'elementary'
       ? 'Drop notes, a worksheet photo, or a video — we build Easy → Hard cards & diagrams for you!'
       : 'Generates 15–28 progressive Easy → Medium → Hard cards, quizzes & diagrams in the background.';
-    return `<div class="card creator hero-living hero-flare" id="creator">
+    return `<div class="card creator hero-living hero-flare" id="creator">${UI.heroStars()}
       <div class="card-head">
         <div>
           <h3>Create Study Pack</h3>
@@ -1309,65 +1309,39 @@ Views.study = {
   },
   hub() {
     const s = Store.s, due = SRS.dueCount(), fresh = SRS.newCount();
-    const allCards = s.packs.flatMap(p => p.cards || []);
-    const allSt = SRS.stats(allCards);
     const stats = getStudyStats();
     const lvl = getSchoolLevel();
     const ringGoal = 15;
     const ringLeft = Math.max(0, ringGoal - stats.cardsToday);
     const ringNudge = ringLeft === 0
-      ? 'Today’s Study ring closed ✓ — keep stacking XP!'
+      ? 'Today’s Study ring is closed ✓'
       : `${ringLeft} more card${ringLeft === 1 ? '' : 's'} to close today’s Study ring`;
     const recent = [...s.packs].sort((a, b) => (b.lastStudied || b.created) - (a.lastStudied || a.created)).slice(0, 5);
     const ctaTitle = due
-      ? `${due} card${due > 1 ? 's' : ''} ready to level up`
+      ? `${due} card${due > 1 ? 's' : ''} ready to study`
       : fresh
         ? `${fresh} fresh card${fresh > 1 ? 's' : ''} waiting`
-        : 'Run a Smart Study ladder';
+        : 'Start Smart Study';
 
     return `
-    <div class="metrics-4 study-hero-stats">
-      <div class="card stat-pop">
-        <span class="m-label">Mastery</span>
-        <b class="big-num-sm ${allSt.pct >= 80 ? 'good' : allSt.pct >= 40 ? 'blue' : ''}" data-count="${allSt.pct}" data-suffix="%">${allSt.pct}%</b>
-        <span class="m-sub">${allSt.total ? `${allSt.mastered}/${allSt.total} mastered` : 'Ready to start'}</span>
-      </div>
-      <div class="card stat-pop">
-        <span class="m-label">Study Streak</span>
-        <b class="big-num-sm">${stats.streak}d</b>
-        <span class="streak-pill" style="align-self:flex-start;margin-top:2px">🔥 ${stats.streak ? 'Keep it rolling!' : 'Start today!'}</span>
-      </div>
-      <div class="card stat-pop">
-        <span class="m-label">XP Level</span>
-        <div class="row" style="align-items:baseline;gap:8px"><b class="big-num-sm">Lv ${stats.level}</b><span class="xp-pill">${stats.xp} XP</span></div>
-        ${UI.bar(stats.xpPct, 'var(--accent)')}
-      </div>
-      <div class="card stat-pop">
-        <span class="m-label">Study Packs</span>
-        <b class="big-num-sm" data-count="${s.packs.length}">${s.packs.length}</b>
-        <span class="m-sub">${allSt.total} total card${allSt.total === 1 ? '' : 's'}</span>
-      </div>
-    </div>
-
     ${(due || fresh || s.packs.length) ? `<a class="card review-bar hero-living" href="#/study/smart/all">
       ${UI.appIcon('study', 'blue')}
       <div class="grow">
         <b class="block">${U.esc(ctaTitle)}</b>
-        <small class="muted block">${U.esc(ringNudge)} · Warm-Up → Level Up → Boss</small>
+        <small class="muted block">${U.esc(ringNudge)}</small>
       </div>
-      <span class="btn btn-primary btn-sm">Play</span>
+      <span class="btn btn-primary btn-sm">Study</span>
     </a>` : ''}
 
     ${Creator.html()}
 
-    ${!s.packs.length ? `<div class="card center" style="padding:26px 20px">
-      <h3 style="margin-bottom:6px">${lvl === 'elementary' ? 'Build your first awesome study deck!' : 'Turn any notes or video into a mastery game'}</h3>
-      <p class="muted small" style="max-width:460px;margin:0 auto 14px">Drop notes, a worksheet photo, PDF, or YouTube link above. We build Easy → Medium → Hard questions + helpful visual diagrams in the background while you do other stuff.</p>
+    ${!s.packs.length ? `<div class="card center" style="padding:24px 20px">
+      <h3 style="margin-bottom:6px">${lvl === 'elementary' ? 'Build your first awesome study deck!' : 'Turn any notes or video into a Smart Study pack'}</h3>
+      <p class="muted small" style="max-width:460px;margin:0 auto 14px">Drop notes, a worksheet photo, PDF, or YouTube link above. We build progressive Easy → Medium → Hard questions and helpful visual diagrams in the background.</p>
       <div class="row center" style="gap:8px;flex-wrap:wrap">
-        <span class="tag tier-easy">1 · Warm-Up</span>
-        <span class="tag tier-med">2 · Level Up</span>
-        <span class="tag tier-hard">3 · Boss Mastery</span>
-        <span class="xp-pill">+20 XP per pack</span>
+        <span class="tag tier-easy">1 · Easy</span>
+        <span class="tag tier-med">2 · Medium</span>
+        <span class="tag tier-hard">3 · Hard</span>
       </div>
     </div>` : ''}
 

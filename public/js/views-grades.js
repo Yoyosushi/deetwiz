@@ -427,135 +427,12 @@ function emailTeacherModal(classId, { assignmentIdx = null, q = null } = {}) {
   return m;
 }
 
-/* ---------------- Multi-Year STAAR & EOC Test Scores Helper ---------------- */
-function collectTestScores(s = Store.s) {
-  const ts = s.testScores || {};
-  const scores = Array.isArray(ts.scores) && ts.scores.length ? ts.scores.map(x => ({ ...x })) : [];
-  if (!scores.length && s.hac?.eocs && Object.keys(s.hac.eocs).length) {
-    for (const e of FISD.EOCS) {
-      const hit = s.hac.eocs[e.key];
-      if (!hit) continue;
-      const st = String(hit.status || '').toLowerCase();
-      const perf = /master/.test(st) ? 'Masters' : /meet/.test(st) ? 'Meets' : /approach/.test(st) ? 'Approaches' : /did not|fail/.test(st) ? 'Did Not Meet' : U.titleCase(hit.status || 'Passed');
-      scores.push({
-        year: hit.year || U.schoolYear(),
-        testName: `${e.name} EOC`,
-        subject: e.name,
-        category: 'EOC',
-        date: hit.date || '',
-        scaleScore: hit.score || null,
-        performance: perf,
-        passed: perf !== 'Did Not Meet',
-      });
-    }
-  }
-  const yearSet = new Set(Array.isArray(ts.years) ? ts.years.filter(Boolean) : []);
-  scores.forEach(x => { if (x.year) yearSet.add(x.year); });
-  const years = [...yearSet].sort((a, b) => String(b).localeCompare(String(a)));
-  const standardized = Array.isArray(ts.standardized) && ts.standardized.length
-    ? ts.standardized
-    : (Array.isArray(s.hac?.testScores) ? s.hac.testScores.filter(x => x && !/staar|eoc/i.test(String(x.name || ''))) : []);
-  return {
-    syncedAt: ts.syncedAt || s.hac?.fetchedAt || null,
-    portalUrl: ts.portalUrl || 'https://www.texasassessment.gov/',
-    portalLinkFound: !!ts.portalLinkFound,
-    hacPath: ts.hacPath || 'HAC → Grades → Texas Test Scores → "Click here to go to the Texas Student Portal (English version)"',
-    accessCode: ts.accessCode || '',
-    years,
-    scores,
-    eocs: ts.eocs || s.hac?.eocs || {},
-    standardized,
-    portalScraped: !!ts.portalScraped,
-  };
-}
-
-function staarPerfClass(perf) {
-  const p = String(perf || '').toLowerCase();
-  if (p.includes('master')) return 'staar-masters';
-  if (p.includes('meet')) return 'staar-meets';
-  if (p.includes('approach')) return 'staar-approaches';
-  if (p.includes('did not') || p.includes('not meet') || p.includes('fail')) return 'staar-dnm';
-  return '';
-}
-
-function renderStaarCard(s, level, selectedYear = 'all', loading = false) {
-  const ts = collectTestScores(s);
-  const activeYear = (selectedYear !== 'all' && ts.years.includes(selectedYear)) ? selectedYear : 'all';
-  const shown = activeYear === 'all' ? ts.scores : ts.scores.filter(x => x.year === activeYear);
-  const mastersCount = ts.scores.filter(x => /master/i.test(x.performance || '')).length;
-  const passedEocs = FISD.EOCS.filter(e => ts.eocs?.[e.key] || ts.scores.some(sc => sc.category === 'EOC' && sc.passed && U.normalize(sc.testName || sc.subject).includes(U.normalize(e.name)))).length;
-  const title = level === 'elementary' ? 'STAAR Test Scores' : 'STAAR & EOC Test Scores';
-
-  return `<div class="card staar-card">
-    <div class="card-head">
-      <div>
-        <h3>${title}${mastersCount ? ` <span class="staar-pill staar-masters">${mastersCount} Masters</span>` : ''}</h3>
-        <p class="muted small">${level === 'high' ? `${passedEocs}/${FISD.EOCS.length} graduation EOCs cleared · Switch years below or jump straight into Texas Student Portal.` : 'Switch school years below or open the official Texas Student Portal in 1 tap.'}</p>
-      </div>
-      <button type="button" class="btn btn-sm btn-secondary" data-a="refreshStaar" ${loading ? 'disabled' : ''}>
-        <span class="${loading ? 'spin' : ''}">${Ico.sync()}</span> ${loading ? 'Refreshing…' : 'Refresh from HAC'}
-      </button>
-    </div>
-
-    ${ts.years.length ? `<div class="staar-years" role="tablist" aria-label="Filter STAAR and EOC scores by school year">
-      <button type="button" role="tab" aria-selected="${activeYear === 'all'}" class="btn btn-sm ${activeYear === 'all' ? 'btn-primary' : 'btn-secondary'}" data-a="staarYear" data-yr="all">All Years (${ts.scores.length})</button>
-      ${ts.years.map(y => `<button type="button" role="tab" aria-selected="${activeYear === y}" class="btn btn-sm ${activeYear === y ? 'btn-primary' : 'btn-secondary'}" data-a="staarYear" data-yr="${U.esc(y)}">${U.esc(y)}</button>`).join('')}
-    </div>` : ''}
-
-    ${shown.length ? `<div class="inset-list" style="margin-top:8px">${shown.map(sc => {
-      const perf = sc.performance || (sc.passed ? 'Passed' : 'Recorded');
-      const pCls = staarPerfClass(perf);
-      return `<div class="list-row">
-        <div class="grow">
-          <div class="row gap wrap-row">
-            <b>${U.esc(sc.testName || sc.subject || 'STAAR Assessment')}</b>
-            ${sc.category ? `<span class="tag">${U.esc(sc.category)}</span>` : ''}
-          </div>
-          <small class="muted block">${[sc.subject && sc.subject !== sc.testName ? sc.subject : '', sc.year || '', sc.date || ''].filter(Boolean).map(U.esc).join(' · ')}</small>
-        </div>
-        ${sc.scaleScore != null && sc.scaleScore !== '' ? `<div style="text-align:right;margin-right:4px"><b class="staar-score" style="font-size:16px">${U.esc(sc.scaleScore)}</b><small class="tiny muted block">Scale</small></div>` : ''}
-        <span class="staar-pill ${pCls}">${U.esc(perf)}</span>
-      </div>`;
-    }).join('')}</div>`
-    : `<div class="empty" style="padding:18px 8px">
-      <h3>No STAAR scores synced yet</h3>
-      <p class="muted small">Tap <b>Refresh from HAC</b> or open the official <b>Texas Student Portal</b> below to view every year of STAAR &amp; EOC results.</p>
-    </div>`}
-
-    ${level === 'high' ? `<div style="margin-top:14px">
-      <div class="row-between" style="margin-bottom:6px"><h4 style="margin:0">5 Required Graduation EOCs</h4><small class="muted">${passedEocs}/5 cleared</small></div>
-      <div class="btn-row">${FISD.EOCS.map(e => {
-        const hit = ts.eocs?.[e.key] || ts.scores.find(sc => sc.category === 'EOC' && U.normalize(sc.testName || sc.subject).includes(U.normalize(e.name)));
-        const perf = hit ? (hit.performance || U.titleCase(hit.status || 'Passed')) : '';
-        return hit
-          ? `<span class="staar-pill ${staarPerfClass(perf)}">✓ ${U.esc(e.name)} · ${U.esc(perf)}</span>`
-          : `<span class="tag">${U.esc(e.name)} · Pending</span>`;
-      }).join('')}</div>
-    </div>` : ''}
-
-    <div class="btn-row" style="margin-top:14px">
-      <a class="btn btn-primary btn-sm" href="${U.esc(ts.portalUrl)}" target="_blank" rel="noopener">Open Texas Student Portal ${Ico.ext()}</a>
-      ${ts.accessCode ? `<button type="button" class="btn btn-secondary btn-sm" data-a="copyAccessCode" data-code="${U.esc(ts.accessCode)}">${Ico.copy()} Copy Access Code (${U.esc(ts.accessCode)})</button>` : ''}
-    </div>
-
-    <details class="fold-card" style="margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--sep)">
-      <summary class="row-between small" style="cursor:pointer;font-weight:600"><span>How to switch past years in HAC → Texas Portal</span><span class="muted tiny">2 steps</span></summary>
-      <p class="tiny muted" style="margin:8px 0 0;line-height:1.5">
-        1. In HAC, go to <b>HAC → Grades → Texas Test Scores</b> and click <b>“Click here to go to the Texas Student Portal (English version)”</b>.<br/>
-        2. Use the school-year switcher at the top of the portal to view all previous STAAR &amp; EOC scores${ts.accessCode ? ` (or paste your Access Code <b>${U.esc(ts.accessCode)}</b> directly on texasassessment.gov)` : ''}.
-      </p>
-    </details>
-
-    ${ts.standardized.length ? `<div style="margin-top:14px"><h4>Standardized Tests</h4><div class="inset-list" style="margin-top:6px">${ts.standardized.map(x => `<div class="list-row"><div class="grow"><b>${U.esc(x.name)}</b><small class="muted block">${U.esc(x.date || '')}${x.level ? ` · ${U.esc(x.level)}` : ''}</small></div><b>${U.esc(x.score)}</b></div>`).join('')}</div></div>` : ''}
-  </div>`;
-}
-
 /* ================================ HOME ================================ */
 const HOME_DEFAULT_ORDER = ['hero', 'absences', 'metrics', 'missing', 'classes', 'upcoming', 'announcements'];
 const HOME_SECTIONS = {
   hero: { label: 'Daily Summary & Rings', desc: 'Big number spotlight, seasonal badge & Activity Rings', icon: 'home', tone: 'blue' },
   absences: { label: 'Unreported Absences', desc: '3-day FISD absence alerts when present', icon: 'alert', tone: 'red', autoHide: true },
-  metrics: { label: 'Key Stats & Goals', desc: 'GPA or Average, Streak/XP, STAAR/Credits & Service', icon: 'gpa', tone: 'green' },
+  metrics: { label: 'Key Stats & Goals', desc: 'GPA or Average, Credits & Service', icon: 'gpa', tone: 'green' },
   missing: { label: 'Missing in Canvas', desc: 'Overdue Canvas assignments when present', icon: 'alert', tone: 'orange', autoHide: true },
   classes: { label: 'Classes', desc: 'Current quarter schedule, grades & teacher email', icon: 'grades', tone: 'indigo' },
   upcoming: { label: 'Up Next', desc: 'Next 7 days of Canvas, HAC & personal reminders', icon: 'calendar', tone: 'purple' },
@@ -621,7 +498,6 @@ Views.home = {
     const greatCount = classMarks.filter(m => m.tone === 'great').length;
     const gradedCount = classMarks.filter(m => m.display !== '—').length;
     const hsCreditCount = level === 'middle' ? activeClasses.filter(isHsCreditCourse).length : 0;
-    const tsInfo = collectTestScores(s);
 
     // Check active holiday break first before counting down to the next holiday
     const activeBreak = FISD.CALENDAR.find(e => e.type === 'holiday' && today >= e.date && today <= (e.end || e.date));
@@ -702,7 +578,7 @@ Views.home = {
         : `Service · ${U.fix(hrs, hrs % 1 ? 1 : 0)}h`;
 
     const widgets = {
-      hero: () => `<div class="card hero-apple hero-living hero-flare">
+      hero: () => `<div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
         <div class="hero-copy">
           <div class="row gap wrap-row" style="align-items:center;margin-bottom:2px">
             <p class="subhead" style="margin:0">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}</p>
@@ -748,23 +624,23 @@ Views.home = {
           const stars = Math.round(hrs);
           return `<div class="metrics-4 apple-metrics">
             <a class="metric card" href="#/grades"><div class="m-top">${UI.appIcon('grades', 'green', 'sm')}<span class="m-label">Standing</span></div><b class="m-val big-num-sm">${overallAvg != null ? `${Math.round(overallAvg)}%` : (gradedCount ? `${greatCount}/${gradedCount}` : '—')}</b><span class="m-sub">${gradedCount ? `${greatCount} Excelling` : 'Classes'}</span></a>
-            <a class="metric card" href="#/study"><div class="m-top">${UI.appIcon('study', 'purple', 'sm')}<span class="m-label">Study XP</span></div><b class="m-val big-num-sm">Lvl ${xpInfo.level}</b><span class="m-sub">${xpInfo.xp} XP · 🔥 ${xpInfo.streak}d</span></a>
-            <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'blue', 'sm')}<span class="m-label">STAAR</span></div><b class="m-val big-num-sm">${tsInfo.scores.length || 'View'}</b><span class="m-sub">${tsInfo.scores.length ? 'Test scores' : 'Texas Portal'}</span></a>
+            <a class="metric card" href="#/study"><div class="m-top">${UI.appIcon('study', 'blue', 'sm')}<span class="m-label">Study Packs</span></div><b class="m-val big-num-sm">${(s.packs || []).length}</b><span class="m-sub">🔥 ${xpInfo.streak}d streak</span></a>
+            <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'teal', 'sm')}<span class="m-label">Classes</span></div><b class="m-val big-num-sm">${activeClasses.length}</b><span class="m-sub">Active this quarter</span></a>
             <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">Badges</span></div><b class="m-val big-num-sm">${stars}<small> ⭐</small></b><span class="m-sub">Kindness &amp; Reading</span></a>
           </div>`;
         }
         if (level === 'middle') {
           return `<div class="metrics-4 apple-metrics">
             <a class="metric card" href="#/grades"><div class="m-top">${UI.appIcon('grades', 'green', 'sm')}<span class="m-label">Overall Avg</span></div><b class="m-val big-num-sm" ${overallAvg != null ? `data-count="${overallAvg}" data-dec="1"` : ''}>${overallAvg != null ? U.fix(overallAvg, 1) : '—'}</b><span class="m-sub">${gradedCount ? `${greatCount}/${gradedCount} A’s` : 'Quarter avg'}</span></a>
-            <a class="metric card" href="#/study"><div class="m-top">${UI.appIcon('study', 'purple', 'sm')}<span class="m-label">Study Level</span></div><b class="m-val big-num-sm">Lvl ${xpInfo.level}</b><span class="m-sub">🔥 ${xpInfo.streak}d · ${xpInfo.xp} XP</span></a>
-            <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'blue', 'sm')}<span class="m-label">${hsCreditCount ? 'HS Credits' : 'STAAR'}</span></div><b class="m-val big-num-sm">${hsCreditCount || tsInfo.scores.length || 'View'}</b><span class="m-sub">${hsCreditCount ? 'Active HS courses' : 'Test scores'}</span></a>
+            <a class="metric card" href="#/study"><div class="m-top">${UI.appIcon('study', 'blue', 'sm')}<span class="m-label">Study Packs</span></div><b class="m-val big-num-sm">${(s.packs || []).length}</b><span class="m-sub">🔥 ${xpInfo.streak}d streak</span></a>
+            <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'teal', 'sm')}<span class="m-label">${hsCreditCount ? 'HS Credits' : 'Classes'}</span></div><b class="m-val big-num-sm">${hsCreditCount || activeClasses.length}</b><span class="m-sub">${hsCreditCount ? 'Active HS courses' : 'This quarter'}</span></a>
             <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">NJHS Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>/20h</small></b><span class="m-sub">${hrs >= 20 ? 'Goal hit! 🎉' : `${U.fix(20 - hrs, 1)}h to go`}</span></a>
           </div>`;
         }
         return `<div class="metrics-4 apple-metrics">
           <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'blue', 'sm')}<span class="m-label">Weighted${simActive ? ' · Sim' : ''}</span></div><b class="m-val big-num-sm" ${gpa.weighted != null ? `data-count="${gpa.weighted}" data-dec="3"` : ''}>${U.fix(gpa.weighted, 3)}</b><span class="m-sub">FISD 6.0</span></a>
           <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('grades', 'green', 'sm')}<span class="m-label">Unweighted</span></div><b class="m-val big-num-sm" ${gpa.unweighted != null ? `data-count="${gpa.unweighted}" data-dec="3"` : ''}>${U.fix(gpa.unweighted, 3)}</b><span class="m-sub">4.0 Scale</span></a>
-          <a class="metric card" href="#/gpa/credits"><div class="m-top">${UI.appIcon('study', 'purple', 'sm')}<span class="m-label">Credits</span></div><b class="m-val big-num-sm">${U.fix(creds.total.earned, 1)}<small>/26</small></b><span class="m-sub">+${U.fix(creds.total.prog, 1)} active</span></a>
+          <a class="metric card" href="#/gpa/credits"><div class="m-top">${UI.appIcon('study', 'teal', 'sm')}<span class="m-label">Credits</span></div><b class="m-val big-num-sm">${U.fix(creds.total.earned, 1)}<small>/26</small></b><span class="m-sub">+${U.fix(creds.total.prog, 1)} active</span></a>
           <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>/100h</small></b><span class="m-sub">${hrs >= 100 ? 'Cord earned! 🎉' : `${U.fix(Math.max(0, 100 - hrs), 0)}h to Cord`}</span></a>
         </div>`;
       },
@@ -1233,8 +1109,6 @@ Views.grades = {
 Views.gpa = {
   tab: 'overview',
   compareActual: false,
-  staarYear: 'all',
-  staarLoading: false,
   render(params) {
     const s = Store.s, level = getSchoolLevel(s);
     if (level === 'elementary') return this.renderElementary(s);
@@ -1256,7 +1130,7 @@ Views.gpa = {
     const starGoal = stars < 10 ? 10 : stars < 25 ? 25 : 50;
 
     return `
-    <div class="card hero-apple hero-living hero-flare">
+    <div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
       <div class="hero-copy">
         <p class="subhead">My Progress${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:6px 0">
@@ -1264,23 +1138,21 @@ Views.gpa = {
           <span class="muted">${graded ? `${excelling} of ${graded} classes Excelling!` : 'Keep going strong!'}</span>
         </div>
         <div class="hero-stats-grid">
-          <a class="stat-pop" href="#/study"><b>Lvl ${xpInfo.level}</b><small>⚡ ${xpInfo.xp} Study XP</small></a>
+          <a class="stat-pop" href="#/study"><b>${(s.packs || []).length}</b><small>📚 Study Packs</small></a>
           <a class="stat-pop" href="#/study"><b>🔥 ${xpInfo.streak}d</b><small>Study Streak</small></a>
           <a class="stat-pop" href="#/service"><b>⭐ ${stars}</b><small>Badges &amp; Stars</small></a>
         </div>
       </div>
-      <div class="hero-rings">${UI.ring(Math.min(100, xpInfo.xpInLevel), 116, 9, 'var(--accent)', `<b>Lvl ${xpInfo.level}</b><small>${xpInfo.xpToNext} XP left</small>`)}</div>
+      <div class="hero-rings">${UI.ring(Math.min(100, Math.round(stars / starGoal * 100)), 116, 9, 'var(--accent)', `<b>${stars}/${starGoal}</b><small>Stars</small>`)}</div>
     </div>
-
-    ${renderStaarCard(s, 'elementary', this.staarYear, this.staarLoading)}
 
     <div class="grid-2">
       <div class="card">
-        <div class="card-head"><h3>Study XP &amp; Goals</h3><a class="text-link small" href="#/study">Study Studio</a></div>
+        <div class="card-head"><h3>Goals &amp; Stars</h3><a class="text-link small" href="#/study">Study Studio</a></div>
         <div class="cat-block">
-          <div class="row-between"><span>Next Study Level (Level ${xpInfo.level + 1})</span><b>${xpInfo.xpInLevel} / 100 XP</b></div>
-          ${UI.bar(xpInfo.xpInLevel, 'var(--accent)')}
-          <small class="muted">Play flashcards &amp; quizzes to level up!</small>
+          <div class="row-between"><span>Today’s Study Goal</span><b>${xpInfo.cardsToday} / 15 cards</b></div>
+          ${UI.bar(Math.min(100, Math.round(xpInfo.cardsToday / 15 * 100)), 'var(--accent)')}
+          <small class="muted">Play flashcards &amp; quizzes to close your daily Study ring!</small>
         </div>
         <div class="cat-block" style="margin-top:12px">
           <div class="row-between"><span>Reading &amp; Kindness Stars</span><b>${stars} / ${starGoal} ⭐</b></div>
@@ -1314,7 +1186,7 @@ Views.gpa = {
     const hrs = U.sum((s.service || []).map(x => Number(x.hours) || 0));
 
     return `
-    <div class="card hero-apple hero-living hero-flare">
+    <div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
       <div class="hero-copy">
         <p class="subhead">Middle School Progress${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:6px 0">
@@ -1323,7 +1195,7 @@ Views.gpa = {
         </div>
         <div class="hero-stats-grid">
           <a class="stat-pop" href="#/study"><b>🔥 ${xpInfo.streak}d</b><small>Study Streak</small></a>
-          <a class="stat-pop" href="#/study"><b>Lvl ${xpInfo.level}</b><small>⚡ ${xpInfo.xp} Study XP</small></a>
+          <a class="stat-pop" href="#/study"><b>${(s.packs || []).length}</b><small>📚 Study Packs</small></a>
           ${hsActive.length ? `<div class="stat-pop"><b>🎓 ${hsActive.length}</b><small>HS Credit${hsActive.length === 1 ? '' : 's'}</small></div>` : ''}
           <a class="stat-pop" href="#/service"><b>${U.fix(hrs, hrs % 1 ? 1 : 0)}/20h</b><small>🤝 NJHS Service</small></a>
         </div>
@@ -1361,8 +1233,6 @@ Views.gpa = {
         </div>`).join('')}
       </div>
     </div>` : ''}
-
-    ${renderStaarCard(s, 'middle', this.staarYear, this.staarLoading)}
 
     <div class="card">
       <div class="card-head"><h3>Classes · ${cq.toUpperCase()}</h3><a class="text-link small" href="#/grades">Open Gradebook</a></div>
@@ -1432,7 +1302,7 @@ Views.gpa = {
       </div>
     </div>` : ''}
 
-    <div class="card gpa-unified hero-living hero-flare">
+    <div class="card gpa-unified hero-living hero-flare">${UI.heroStars()}
       <div class="gpa-pair">
         <div class="gpa-col">
           <span class="m-label">Weighted GPA${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</span>
@@ -1459,7 +1329,7 @@ Views.gpa = {
     <div class="segmented full" role="tablist">
       <button role="tab" aria-selected="${this.tab === 'overview'}" data-a="gtab" data-t="overview" class="${this.tab === 'overview' ? 'active' : ''}">Semesters</button>
       <button role="tab" aria-selected="${this.tab === 'courses'}" data-a="gtab" data-t="courses" class="${this.tab === 'courses' ? 'active' : ''}">Courses (${doneAll.length})</button>
-      <button role="tab" aria-selected="${this.tab === 'credits'}" data-a="gtab" data-t="credits" class="${this.tab === 'credits' ? 'active' : ''}">Credits &amp; Exams</button>
+      <button role="tab" aria-selected="${this.tab === 'credits'}" data-a="gtab" data-t="credits" class="${this.tab === 'credits' ? 'active' : ''}">Credits</button>
     </div>
 
     ${this.tab === 'overview' ? `
@@ -1495,29 +1365,25 @@ Views.gpa = {
     </div>` : ''}
 
     ${this.tab === 'credits' ? `
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-head"><h3>Credits Toward Graduation</h3><span class="tag tag-good">${U.fix(creds.total.earned, 1)} / 26 earned</span></div>
-        <p class="muted small">Tap any subject to inspect its exact courses, credits, and waivers. Each course counts once toward 26 credits; zero-credit waivers never inflate totals.</p>
-        <div class="cred-list">${FISD.GRAD_REQS.map(r => {
-          const o = creds.out[r.key], tot = o.earned + o.prog;
-          const hasWaiver = (o.waivedBy || []).length > 0;
-          return `<details class="cred-details">
-            <summary class="cred-row">
-              <div class="row-between"><span>${FISD.SUBJECTS[r.key]}${hasWaiver ? ' <span class="waiver-chip">Waiver</span>' : ''}</span><small class="${tot >= r.need || hasWaiver ? 'good' : 'muted'}"><b>${U.fix(o.earned, 1)}</b>${o.prog ? ` + ${U.fix(o.prog, 1)}` : ''} / ${r.need}</small></div>
-              <div class="stack-bar"><i style="width:${Math.min(100, o.earned / r.need * 100)}%;background:var(--green)"></i><i style="width:${Math.min(100, o.prog / r.need * 100)}%;background:var(--blue)"></i></div>
-            </summary>
-            <div class="cred-items">
-              ${o.items.length ? o.items.map(it => `<div class="cred-item"><span class="grow ellipsis">${U.esc(it.name)}${it.code ? ` <small class="muted">(${U.esc(it.code)})</small>` : ''}</span><small class="${it.status === 'earned' ? 'good' : 'blue'}">+${U.fix(it.credits, 1)} cr · ${it.status === 'earned' ? 'Earned' : 'In progress'}</small></div>`).join('') : '<small class="muted block">No credits recorded in this category yet.</small>'}
-              ${hasWaiver ? o.waivedBy.map(w => `<div class="cred-item"><span class="grow ellipsis">${U.esc(w)}</span><small class="good">Requirement waiver · 0 cr added</small></div>`).join('') : ''}
-              <small class="tiny muted block" style="margin-top:4px">${U.esc(r.note)}</small>
-            </div>
-          </details>`;
-        }).join('')}</div>
-        <p class="tiny muted" style="margin-top:12px">Verify endorsement sequences, same-language LOTE progression, and final graduation eligibility with your counselor and official HAC transcript.</p>
-      </div>
-
-      ${renderStaarCard(s, 'high', this.staarYear, this.staarLoading)}
+    <div class="card">
+      <div class="card-head"><h3>Credits Toward Graduation</h3><span class="tag tag-good">${U.fix(creds.total.earned, 1)} / 26 earned</span></div>
+      <p class="muted small">Tap any subject to inspect its exact courses, credits, and waivers. Each course counts once toward 26 credits; zero-credit waivers never inflate totals.</p>
+      <div class="cred-list">${FISD.GRAD_REQS.map(r => {
+        const o = creds.out[r.key], tot = o.earned + o.prog;
+        const hasWaiver = (o.waivedBy || []).length > 0;
+        return `<details class="cred-details">
+          <summary class="cred-row">
+            <div class="row-between"><span>${FISD.SUBJECTS[r.key]}${hasWaiver ? ' <span class="waiver-chip">Waiver</span>' : ''}</span><small class="${tot >= r.need || hasWaiver ? 'good' : 'muted'}"><b>${U.fix(o.earned, 1)}</b>${o.prog ? ` + ${U.fix(o.prog, 1)}` : ''} / ${r.need}</small></div>
+            <div class="stack-bar"><i style="width:${Math.min(100, o.earned / r.need * 100)}%;background:var(--green)"></i><i style="width:${Math.min(100, o.prog / r.need * 100)}%;background:var(--blue)"></i></div>
+          </summary>
+          <div class="cred-items">
+            ${o.items.length ? o.items.map(it => `<div class="cred-item"><span class="grow ellipsis">${U.esc(it.name)}${it.code ? ` <small class="muted">(${U.esc(it.code)})</small>` : ''}</span><small class="${it.status === 'earned' ? 'good' : 'blue'}">+${U.fix(it.credits, 1)} cr · ${it.status === 'earned' ? 'Earned' : 'In progress'}</small></div>`).join('') : '<small class="muted block">No credits recorded in this category yet.</small>'}
+            ${hasWaiver ? o.waivedBy.map(w => `<div class="cred-item"><span class="grow ellipsis">${U.esc(w)}</span><small class="good">Requirement waiver · 0 cr added</small></div>`).join('') : ''}
+            <small class="tiny muted block" style="margin-top:4px">${U.esc(r.note)}</small>
+          </div>
+        </details>`;
+      }).join('')}</div>
+      <p class="tiny muted" style="margin-top:12px">Verify endorsement sequences, same-language LOTE progression, and final graduation eligibility with your counselor and official HAC transcript.</p>
     </div>` : ''}`;
   },
 
@@ -1541,35 +1407,6 @@ Views.gpa = {
           e.preventDefault(); e.stopPropagation();
           SFX.tap();
           emailTeacherModal(t.dataset.id, { q: Book.currentQuarter() });
-        },
-        staarYear: t => {
-          SFX.tap();
-          this.staarYear = t.dataset.yr || 'all';
-          App.refresh();
-        },
-        copyAccessCode: async t => {
-          const code = t.dataset.code || '';
-          if (!code) return;
-          const ok = await copyText(code);
-          if (ok) {
-            SFX.good();
-            triggerCelebrate(t, false);
-            UI.toast(`Access Code ${U.esc(code)} copied — paste it in Texas Student Portal!`, 'success', 3400);
-          } else {
-            UI.toast(`Access Code: ${U.esc(code)}`, 'info', 4000);
-          }
-        },
-        refreshStaar: async () => {
-          if (this.staarLoading) return;
-          SFX.tap();
-          if (typeof App.refreshTestScores !== 'function') {
-            UI.toast('Tap Sync to refresh HAC test scores.', 'info');
-            return;
-          }
-          this.staarLoading = true;
-          App.refresh();
-          try { await App.refreshTestScores(); }
-          finally { this.staarLoading = false; App.refresh(); }
         },
       },
       change: {

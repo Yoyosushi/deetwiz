@@ -1,51 +1,52 @@
 /* =========================================================================
-   DeetWiz v12.1 — Pure Neutral Frosted Liquid Glass & Signature Prismatic
-   Visual Flare (Zero Blue/Navy Wash · Dynamic Seasonal Themes · K-12 UX)
+   DeetWiz v12.2 — Ultra-Transparent Crystal Liquid Glass, OG DeetWiz Blue
+   Flare & Subtle Corner Stars, Seasonal Harmonies, 120fps Scrubbing & K-12
    ========================================================================= */
 
 :root {
-  --bg: #f5f5f7;
-  --surface: rgba(255, 255, 255, 0.74);
+  --bg: #eef2f8;
+  --surface: rgba(255, 255, 255, 0.34);
   --surface-solid: #ffffff;
-  --surface-2: rgba(242, 242, 245, 0.76);
-  --surface-3: rgba(232, 232, 237, 0.84);
-  --sidebar: rgba(255, 255, 255, 0.70);
-  --glass: rgba(248, 248, 250, 0.82);
-  --glass-dock: rgba(255, 255, 255, 0.78);
-  --glass-modal: rgba(255, 255, 255, 0.86);
-  --glass-pill: rgba(255, 255, 255, 0.74);
-  --glass-lens: rgba(255, 255, 255, 0.94);
-  --glass-rim: rgba(255, 255, 255, 0.94);
-  --glass-border: rgba(20, 20, 26, 0.085);
-  --glass-glint: rgba(102, 69, 245, 0.11);
-  --dw-indigo: rgba(102, 69, 245, 0.075);
-  --dw-indigo-2: rgba(102, 69, 245, 0.12);
-  --dw-indigo-border: rgba(102, 69, 245, 0.22);
-  --text: #111116;
-  --text-2: #34343e;
-  --muted: #666674;
-  --sep: rgba(20, 20, 26, 0.08);
-  --sep-strong: rgba(20, 20, 26, 0.16);
+  --surface-2: rgba(255, 255, 255, 0.44);
+  --surface-3: rgba(255, 255, 255, 0.62);
+  --sidebar: rgba(255, 255, 255, 0.30);
+  --glass: rgba(248, 250, 255, 0.42);
+  --glass-dock: rgba(255, 255, 255, 0.38);
+  --glass-modal: rgba(255, 255, 255, 0.68);
+  --glass-pill: rgba(255, 255, 255, 0.44);
+  --glass-lens: rgba(255, 255, 255, 0.86);
+  --glass-rim: rgba(255, 255, 255, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.56);
+  --glass-glint: rgba(10, 132, 255, 0.14);
+  --dw-indigo: rgba(0, 102, 224, 0.08);
+  --dw-indigo-2: rgba(0, 102, 224, 0.13);
+  --dw-indigo-border: rgba(0, 102, 224, 0.24);
+  --text: #0f1218;
+  --text-2: #303644;
+  --muted: #5d6577;
+  --sep: rgba(15, 23, 42, 0.08);
+  --sep-strong: rgba(15, 23, 42, 0.16);
 
-  /* DeetWiz Signature Prismatic Visual Flare (Violet-Iris → Cyan → Gold) */
-  --accent: #6645f5;
-  --accent-hover: #5534e4;
-  --accent-soft: rgba(102, 69, 245, 0.11);
+  /* OG DeetWiz Blue Core + Luminous Top Rim Flare (Blue → Indigo → Silver) */
+  --accent: #005dc8;
+  --accent-hover: #004ba3;
+  --accent-soft: rgba(0, 93, 200, 0.12);
   --on-accent: #ffffff;
-  --flare-a: #6645f5;
-  --flare-b: #14b8a6;
-  --flare-c: #eab308;
-  --season-glow-1: rgba(102, 69, 245, 0.10);
-  --season-glow-2: rgba(20, 184, 166, 0.08);
+  --flare-a: #0a84ff;
+  --flare-b: #5e5ce6;
+  --flare-c: #d6ecff;
+  --season-glow-1: rgba(10, 132, 255, 0.18);
+  --season-glow-2: rgba(94, 92, 230, 0.14);
+  --season-glow-3: rgba(56, 189, 248, 0.12);
   --ios-blue: var(--accent);
   --ios-blue-soft: var(--accent-soft);
   --apple-rose: var(--accent);
-  --wiz-star: #7c5cff;
+  --wiz-star: #0a84ff;
   --blue: var(--accent);
   --blue-hover: var(--accent-hover);
   --blue-soft: var(--accent-soft);
 
-  /* Strict Semantic Grade Colors (Green / Amber / Red) */
+  /* Strict Semantic Grade Colors (Green / Blue / Amber / Red) */
   --green: #28c750;
   --green-text: #12702a;
   --green-soft: rgba(40, 199, 80, 0.15);
@@ -55,34 +56,34 @@
   --red: #e53935;
   --red-text: #c2182b;
   --red-soft: rgba(229, 57, 53, 0.13);
-  --cyan: #0d9488;
-  --cyan-text: #0f766e;
-  --cyan-soft: rgba(20, 184, 166, 0.12);
-  --purple: #7c5cff;
-  --purple-text: #5b38e6;
-  --purple-soft: rgba(124, 92, 255, 0.14);
+  --cyan: #0284c7;
+  --cyan-text: #0369a1;
+  --cyan-soft: rgba(14, 165, 233, 0.14);
+  --purple: #5e5ce6;
+  --purple-text: #4338ca;
+  --purple-soft: rgba(94, 92, 230, 0.14);
   --gold: #eab308;
   --gold-text: #9a6b00;
   --gold-soft: rgba(234, 179, 8, 0.16);
 
-  --ring-study: #6645f5;
-  --ring-study-bg: rgba(102, 69, 245, 0.16);
+  --ring-study: #0a84ff;
+  --ring-study-bg: rgba(10, 132, 255, 0.18);
   --ring-goals: #28c750;
-  --ring-goals-bg: rgba(40, 199, 80, 0.16);
-  --ring-move: #e5a00d;
-  --ring-move-bg: rgba(229, 160, 13, 0.17);
-  --ring-track: rgba(20, 20, 26, 0.085);
+  --ring-goals-bg: rgba(40, 199, 80, 0.17);
+  --ring-move: #5e5ce6;
+  --ring-move-bg: rgba(94, 92, 230, 0.17);
+  --ring-track: rgba(15, 23, 42, 0.09);
 
-  /* Crisp Neutral Liquid Glass Specular Rim & Soft Elevation */
-  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 6px 24px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 2px 8px rgba(0, 0, 0, 0.045);
-  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 16px 42px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.05);
+  /* Sculpted Crystal Liquid Glass Specular Bevel */
+  --shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.92), inset 0 -0.5px 0 rgba(255, 255, 255, 0.45), 0 8px 30px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.055);
+  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.86), 0 2px 10px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.04);
+  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 18px 46px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06);
   --r-card: 18px;
   --r-md: 12px;
   --r-sm: 9px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --spring: cubic-bezier(0.28, 1.38, 0.42, 1);
-  --liquid: cubic-bezier(0.24, 1.24, 0.36, 1);
+  --liquid: cubic-bezier(0.22, 1.18, 0.36, 1);
   --sidebar-w: 240px;
   --topbar-h: 58px;
   --tabbar-h: 62px;
@@ -90,128 +91,136 @@
 }
 
 [data-theme="dark"] {
-  /* Pure Obsidian Neutral Liquid Glass — ZERO Blue/Navy Tint */
-  --bg: #07070a;
-  --surface: rgba(18, 18, 22, 0.74);
-  --surface-solid: #111115;
-  --surface-2: rgba(28, 28, 34, 0.68);
-  --surface-3: rgba(40, 40, 48, 0.74);
-  --sidebar: rgba(14, 14, 18, 0.76);
-  --glass: rgba(11, 11, 15, 0.80);
-  --glass-dock: rgba(18, 18, 22, 0.80);
-  --glass-modal: rgba(17, 17, 21, 0.88);
-  --glass-pill: rgba(30, 30, 36, 0.72);
-  --glass-lens: rgba(255, 255, 255, 0.14);
-  --glass-rim: rgba(255, 255, 255, 0.16);
-  --glass-border: rgba(255, 255, 255, 0.105);
-  --glass-glint: rgba(139, 110, 255, 0.13);
-  --dw-indigo: rgba(139, 110, 255, 0.11);
-  --dw-indigo-2: rgba(139, 110, 255, 0.17);
-  --dw-indigo-border: rgba(139, 110, 255, 0.28);
-  --text: #f5f5f7;
-  --text-2: #d4d4dc;
-  --muted: #9494a3;
-  --sep: rgba(255, 255, 255, 0.08);
-  --sep-strong: rgba(255, 255, 255, 0.155);
+  /* Ultra-Transparent Crystal Liquid Glass over Pure Jet-Black Obsidian + Flavorful Glow */
+  --bg: #040507;
+  --surface: rgba(255, 255, 255, 0.042);
+  --surface-solid: #0f1116;
+  --surface-2: rgba(255, 255, 255, 0.068);
+  --surface-3: rgba(255, 255, 255, 0.115);
+  --sidebar: rgba(12, 14, 20, 0.28);
+  --glass: rgba(8, 10, 15, 0.34);
+  --glass-dock: rgba(14, 16, 24, 0.30);
+  --glass-modal: rgba(12, 14, 20, 0.60);
+  --glass-pill: rgba(255, 255, 255, 0.075);
+  --glass-lens: rgba(255, 255, 255, 0.16);
+  --glass-rim: rgba(255, 255, 255, 0.28);
+  --glass-border: rgba(255, 255, 255, 0.135);
+  --glass-glint: rgba(10, 132, 255, 0.18);
+  --dw-indigo: rgba(10, 132, 255, 0.10);
+  --dw-indigo-2: rgba(10, 132, 255, 0.16);
+  --dw-indigo-border: rgba(10, 132, 255, 0.30);
+  --text: #f6f7fa;
+  --text-2: #d6dbe6;
+  --muted: #939cad;
+  --sep: rgba(255, 255, 255, 0.09);
+  --sep-strong: rgba(255, 255, 255, 0.18);
 
-  /* Signature DeetWiz Prismatic Violet-Iris-Cyan-Gold Flare */
-  --accent: #8b6eff;
-  --accent-hover: #9f85ff;
-  --accent-soft: rgba(139, 110, 255, 0.17);
+  /* OG DeetWiz Electric Blue Core + Luminous Prism-Silver Rim */
+  --accent: #0a84ff;
+  --accent-hover: #2b9bff;
+  --accent-soft: rgba(10, 132, 255, 0.19);
   --on-accent: #ffffff;
-  --flare-a: #8b6eff;
-  --flare-b: #4ce0d2;
-  --flare-c: #f6c453;
-  --season-glow-1: rgba(139, 110, 255, 0.13);
-  --season-glow-2: rgba(76, 224, 210, 0.09);
+  --flare-a: #0a84ff;
+  --flare-b: #7b61ff;
+  --flare-c: #f5f9ff;
+  --season-glow-1: rgba(10, 132, 255, 0.22);
+  --season-glow-2: rgba(94, 92, 230, 0.16);
+  --season-glow-3: rgba(56, 189, 248, 0.13);
   --ios-blue: var(--accent);
   --ios-blue-soft: var(--accent-soft);
   --apple-rose: var(--accent);
-  --wiz-star: #a78bfa;
+  --wiz-star: #60a5fa;
   --blue: var(--accent);
   --blue-hover: var(--accent-hover);
   --blue-soft: var(--accent-soft);
 
   --green: #30d158;
   --green-text: #45e870;
-  --green-soft: rgba(48, 209, 88, 0.19);
+  --green-soft: rgba(48, 209, 88, 0.20);
   --orange: #ff9f0a;
   --orange-text: #ffbe42;
-  --orange-soft: rgba(255, 159, 10, 0.19);
+  --orange-soft: rgba(255, 159, 10, 0.20);
   --red: #ff453a;
   --red-text: #ff6961;
-  --red-soft: rgba(255, 69, 58, 0.19);
-  --cyan: #4ce0d2;
-  --cyan-text: #7ef2e6;
-  --cyan-soft: rgba(76, 224, 210, 0.15);
-  --purple: #a78bfa;
-  --purple-text: #c4b5fd;
-  --purple-soft: rgba(167, 139, 250, 0.19);
+  --red-soft: rgba(255, 69, 58, 0.20);
+  --cyan: #38bdf8;
+  --cyan-text: #7dd3fc;
+  --cyan-soft: rgba(56, 189, 248, 0.18);
+  --purple: #647bff;
+  --purple-text: #93b4ff;
+  --purple-soft: rgba(100, 123, 255, 0.20);
   --gold: #f6c453;
   --gold-text: #fde08d;
   --gold-soft: rgba(246, 196, 83, 0.18);
 
-  --ring-study: #8b6eff;
-  --ring-study-bg: rgba(139, 110, 255, 0.22);
+  --ring-study: #0a84ff;
+  --ring-study-bg: rgba(10, 132, 255, 0.24);
   --ring-goals: #30d158;
   --ring-goals-bg: rgba(48, 209, 88, 0.22);
-  --ring-move: #f6c453;
-  --ring-move-bg: rgba(246, 196, 83, 0.22);
-  --ring-track: rgba(255, 255, 255, 0.11);
+  --ring-move: #64d2ff;
+  --ring-move-bg: rgba(100, 210, 255, 0.22);
+  --ring-track: rgba(255, 255, 255, 0.12);
 
-  /* Crisp Obsidian Liquid Glass Specular Rim */
-  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 8px 28px rgba(0, 0, 0, 0.46), 0 1px 2px rgba(0, 0, 0, 0.34);
-  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 8px rgba(0, 0, 0, 0.36);
-  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 20px 52px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  /* Sculpted Crystal Glass Refraction Bevel */
+  --shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.20), inset 0 -0.5px 0 rgba(255, 255, 255, 0.06), 0 12px 36px rgba(0, 0, 0, 0.44), 0 1px 2px rgba(0, 0, 0, 0.30);
+  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 12px rgba(0, 0, 0, 0.32);
+  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 22px 58px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.10);
   color-scheme: dark;
 }
 
-/* Crisp Neutral Obsidian / Alabaster Backdrop + Subtle Seasonal Halo (ZERO Navy Blue Wash!) */
+/* Flavorful Luminous Aurora Orbs behind Completely Transparent Liquid Glass */
 .ambient-bg {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(52% 42% at 14% 4%, var(--season-glow-1) 0%, transparent 66%),
-    radial-gradient(48% 40% at 88% 12%, var(--season-glow-2) 0%, transparent 68%),
+    radial-gradient(54% 44% at 14% 6%, var(--season-glow-1) 0%, transparent 64%),
+    radial-gradient(50% 42% at 86% 12%, var(--season-glow-2) 0%, transparent 66%),
+    radial-gradient(46% 42% at 50% 94%, var(--season-glow-3, var(--season-glow-1)) 0%, transparent 66%),
     var(--bg);
   transition: background 0.7s var(--ease);
 }
 [data-tod="morning"] .ambient-bg {
   background:
-    radial-gradient(54% 42% at 84% 4%, var(--season-glow-1) 0%, transparent 66%),
-    radial-gradient(48% 40% at 14% 16%, var(--season-glow-2) 0%, transparent 68%),
+    radial-gradient(56% 44% at 84% 6%, var(--season-glow-1) 0%, transparent 64%),
+    radial-gradient(50% 42% at 14% 20%, var(--season-glow-2) 0%, transparent 66%),
+    radial-gradient(46% 42% at 56% 94%, var(--season-glow-3, var(--season-glow-1)) 0%, transparent 66%),
     var(--bg);
 }
 [data-tod="evening"] .ambient-bg {
   background:
-    radial-gradient(54% 42% at 86% 8%, var(--season-glow-1) 0%, transparent 66%),
-    radial-gradient(48% 40% at 16% 88%, var(--season-glow-2) 0%, transparent 68%),
+    radial-gradient(56% 44% at 86% 8%, var(--season-glow-1) 0%, transparent 64%),
+    radial-gradient(50% 42% at 16% 86%, var(--season-glow-2) 0%, transparent 66%),
+    radial-gradient(42% 38% at 24% 12%, var(--season-glow-3, var(--season-glow-1)) 0%, transparent 64%),
     var(--bg);
 }
 [data-theme="dark"] .ambient-bg {
   background:
-    radial-gradient(48% 38% at 14% 4%, var(--season-glow-1) 0%, transparent 64%),
-    radial-gradient(44% 36% at 88% 14%, var(--season-glow-2) 0%, transparent 66%),
+    radial-gradient(52% 40% at 16% 4%, var(--season-glow-1) 0%, transparent 62%),
+    radial-gradient(48% 38% at 86% 12%, var(--season-glow-2) 0%, transparent 64%),
+    radial-gradient(52% 42% at 52% 96%, var(--season-glow-3, var(--season-glow-1)) 0%, transparent 66%),
     var(--bg);
 }
 [data-theme="dark"][data-tod="morning"] .ambient-bg {
   background:
-    radial-gradient(50% 38% at 84% 4%, var(--season-glow-1) 0%, transparent 64%),
-    radial-gradient(44% 36% at 16% 18%, var(--season-glow-2) 0%, transparent 66%),
+    radial-gradient(54% 40% at 84% 6%, var(--season-glow-1) 0%, transparent 62%),
+    radial-gradient(48% 38% at 14% 18%, var(--season-glow-2) 0%, transparent 64%),
+    radial-gradient(50% 42% at 54% 96%, var(--season-glow-3, var(--season-glow-1)) 0%, transparent 66%),
     var(--bg);
 }
 [data-theme="dark"][data-tod="evening"] .ambient-bg {
   background:
-    radial-gradient(50% 38% at 86% 8%, var(--season-glow-1) 0%, transparent 64%),
-    radial-gradient(44% 36% at 16% 88%, var(--season-glow-2) 0%, transparent 66%),
+    radial-gradient(54% 40% at 86% 8%, var(--season-glow-1) 0%, transparent 62%),
+    radial-gradient(48% 38% at 14% 84%, var(--season-glow-2) 0%, transparent 64%),
+    radial-gradient(46% 38% at 26% 10%, var(--season-glow-3, var(--season-glow-1)) 0%, transparent 62%),
     var(--bg);
 }
 [data-theme="dark"][data-tod="night"] .ambient-bg {
   background:
-    radial-gradient(46% 36% at 22% 4%, var(--season-glow-1) 0%, transparent 64%),
-    radial-gradient(42% 34% at 84% 18%, var(--season-glow-2) 0%, transparent 66%),
+    radial-gradient(50% 38% at 20% 4%, var(--season-glow-1) 0%, transparent 62%),
+    radial-gradient(46% 36% at 84% 16%, var(--season-glow-2) 0%, transparent 64%),
+    radial-gradient(50% 40% at 50% 96%, var(--season-glow-3, var(--season-glow-1)) 0%, transparent 66%),
     var(--bg);
 }
 
@@ -405,8 +414,8 @@ small { font-size: 13px; }
   flex-direction: column;
   padding: 18px 14px 16px;
   background: var(--sidebar);
-  backdrop-filter: saturate(185%) blur(24px);
-  -webkit-backdrop-filter: saturate(185%) blur(24px);
+  backdrop-filter: saturate(200%) blur(28px);
+  -webkit-backdrop-filter: saturate(200%) blur(28px);
   border: 1px solid var(--glass-border);
   box-shadow: var(--shadow);
   overflow-y: auto;
@@ -998,8 +1007,8 @@ body.gate .view { max-width: 1060px; padding: 14px 20px 56px; align-items: stret
 .card {
   position: relative;
   background: var(--surface);
-  backdrop-filter: saturate(185%) blur(24px);
-  -webkit-backdrop-filter: saturate(185%) blur(24px);
+  backdrop-filter: saturate(200%) blur(28px);
+  -webkit-backdrop-filter: saturate(200%) blur(28px);
   border: 1px solid var(--glass-border);
   border-radius: var(--r-card);
   padding: 16px 18px;
@@ -1180,25 +1189,25 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
 .btn.grow { flex: 1 1 auto; min-width: max-content; }
 .btn:active:not(:disabled) { transform: scale(0.94); }
 .btn .ico { width: 15px; height: 15px; }
-/* DeetWiz Signature Prismatic Violet Crystal Primary Button */
+/* OG DeetWiz Electric Blue Crystal Primary Button (WCAG AA 6.18:1 light) */
 .btn-primary {
-  background: linear-gradient(135deg, #6645f5 0%, #7c5cff 55%, #9570ff 100%);
+  background: linear-gradient(135deg, #005dc8 0%, #0a7aff 56%, #2b96ff 100%);
   color: #ffffff;
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.34), 0 8px 22px rgba(102, 69, 245, 0.28);
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.38), 0 8px 22px rgba(0, 93, 200, 0.30);
 }
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #5a38ea 0%, #7352fa 55%, #8d66ff 100%);
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.42), 0 10px 26px rgba(102, 69, 245, 0.36);
+  background: linear-gradient(135deg, #004ea8 0%, #006ce6 56%, #1c8bff 100%);
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.44), 0 10px 26px rgba(0, 93, 200, 0.38);
   transform: translateY(-1px);
 }
 [data-theme="dark"] .btn-primary {
-  background: linear-gradient(135deg, #7c5cff 0%, #8b6eff 52%, #a285ff 100%);
+  background: linear-gradient(135deg, #0070f3 0%, #0a84ff 52%, #38a3ff 100%);
   color: #ffffff;
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.38), 0 8px 24px rgba(139, 110, 255, 0.32), 0 2px 8px rgba(0, 0, 0, 0.42);
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.40), 0 8px 24px rgba(10, 132, 255, 0.34), 0 2px 8px rgba(0, 0, 0, 0.42);
 }
 [data-theme="dark"] .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #8b6eff 0%, #9b80ff 52%, #b098ff 100%);
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.46), 0 12px 28px rgba(139, 110, 255, 0.40), 0 4px 12px rgba(0, 0, 0, 0.48);
+  background: linear-gradient(135deg, #0a84ff 0%, #2b9bff 52%, #52b0ff 100%);
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.48), 0 12px 28px rgba(10, 132, 255, 0.44), 0 4px 12px rgba(0, 0, 0, 0.48);
   transform: translateY(-1px);
 }
 .btn-secondary {
@@ -1242,42 +1251,43 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
 .text-link .ico { width: 14px; height: 14px; }
 
 /* Crisp Neutral Frosted Hero Glass with Subtle Seasonal Prismatic Specular Rim */
+/* OG DeetWiz Luminous Top Rim Flare + Subtle Corner Stars + Flavorful Glass Glow */
 .hero-living, .hero-magic {
   background:
-    radial-gradient(62% 76% at 96% 0%, var(--season-glow-1) 0%, transparent 66%),
+    radial-gradient(62% 76% at 92% 0%, var(--season-glow-1) 0%, transparent 66%),
+    radial-gradient(48% 64% at 8% 100%, var(--season-glow-2) 0%, transparent 70%),
     var(--surface);
   box-shadow: var(--shadow), inset 0 1px 0 var(--glass-rim);
 }
 [data-theme="light"] .hero-living, [data-theme="light"] .hero-magic {
   background:
-    radial-gradient(62% 76% at 96% 0%, var(--season-glow-1) 0%, transparent 68%),
+    radial-gradient(62% 76% at 92% 0%, var(--season-glow-1) 0%, transparent 68%),
     var(--surface);
 }
 .hero-living::before, .hero-magic::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 6%;
-  right: 6%;
+  left: 3%;
+  right: 3%;
   height: 1.5px;
-  background: linear-gradient(90deg, transparent 4%, var(--flare-a) 32%, var(--flare-b) 56%, var(--flare-c) 78%, transparent 96%);
+  background: linear-gradient(90deg, transparent 2%, var(--flare-a) 30%, var(--flare-b) 56%, var(--flare-c) 80%, transparent 98%);
   pointer-events: none;
-  opacity: 0.58;
+  opacity: 0.78;
 }
 
-/* Signature Prismatic Crystal Hero Rim & Refined Neutral Sheen */
 .hero-flare {
   background:
-    radial-gradient(58% 72% at 96% 0%, var(--season-glow-1) 0%, transparent 68%),
-    radial-gradient(46% 64% at 4% 100%, var(--season-glow-2) 0%, transparent 72%),
+    radial-gradient(60% 74% at 92% 0%, var(--season-glow-1) 0%, transparent 66%),
+    radial-gradient(50% 66% at 6% 100%, var(--season-glow-2) 0%, transparent 72%),
     var(--surface);
   border-color: var(--glass-border);
-  box-shadow: var(--shadow), inset 0 1px 0 var(--glass-rim);
+  box-shadow: var(--shadow), 0 0 28px -12px var(--season-glow-1), inset 0 1px 0 var(--glass-rim);
 }
 [data-theme="light"] .hero-flare {
   background:
-    radial-gradient(58% 72% at 96% 0%, var(--season-glow-1) 0%, transparent 70%),
-    linear-gradient(160deg, rgba(255, 255, 255, 0.56) 0%, transparent 58%),
+    radial-gradient(60% 74% at 92% 0%, var(--season-glow-1) 0%, transparent 68%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.44) 0%, transparent 58%),
     var(--surface);
   border-color: var(--glass-border);
 }
@@ -1285,16 +1295,41 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
   content: "";
   position: absolute;
   top: 0;
-  left: 4%;
-  right: 4%;
-  height: 1.5px;
-  background: linear-gradient(90deg, transparent 3%, var(--flare-a) 28%, var(--flare-b) 54%, var(--flare-c) 78%, transparent 97%);
-  opacity: 0.72;
+  left: 2%;
+  right: 2%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 2%, var(--flare-a) 30%, var(--flare-b) 56%, var(--flare-c) 79%, transparent 98%);
+  opacity: 0.92;
   pointer-events: none;
 }
 .card > .hero-stars,
 .hero-stars {
-  display: none !important;
+  position: absolute;
+  top: 13px;
+  right: 18px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  user-select: none;
+}
+.hero-stars i {
+  font-style: normal;
+  line-height: 1;
+  display: inline-block;
+  color: var(--wiz-star);
+  opacity: 0.56;
+  animation: ogStarTwinkle 3.8s ease-in-out infinite;
+}
+.hero-stars i:nth-child(1) { font-size: 10px; color: var(--flare-b); opacity: 0.52; transform: translateY(2px); animation-delay: 0s; }
+.hero-stars i:nth-child(2) { font-size: 14px; color: var(--flare-a); opacity: 0.68; transform: translateY(-2px); animation-delay: 0.8s; }
+.hero-stars i:nth-child(3) { font-size: 8.5px; color: var(--flare-c); opacity: 0.58; transform: translateY(3px); animation-delay: 1.6s; }
+.hero-stars i:nth-child(4) { font-size: 12px; color: var(--flare-b); opacity: 0.58; transform: translateY(-1px); animation-delay: 2.4s; }
+[data-theme="light"] .hero-stars i:nth-child(3) { color: var(--flare-a); }
+@keyframes ogStarTwinkle {
+  0%, 100% { opacity: 0.36; transform: scale(0.92); }
+  50% { opacity: 0.82; transform: scale(1.12); }
 }
 
 /* Floating Background Study Pack Live Pill (Dynamic Island Feel) */
@@ -1363,7 +1398,7 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
 .ios-ico .ico { width: 16px; height: 16px; stroke-width: 2.1; }
 .ios-ico.sm { width: 24px; height: 24px; border-radius: 7px; }
 .ios-ico.sm .ico { width: 13px; height: 13px; }
-.ios-blue { background: linear-gradient(180deg, #987dff 0%, #6645f5 100%); }
+.ios-blue { background: linear-gradient(180deg, #38a3ff 0%, #0a84ff 100%); }
 .ios-green { background: linear-gradient(180deg, #43e069 0%, #28cd41 100%); }
 .ios-orange { background: linear-gradient(180deg, #ffb340 0%, #ff9500 100%); }
 .ios-red { background: linear-gradient(180deg, #ff645b 0%, #ff3b30 100%); }
@@ -1398,7 +1433,7 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
 }
 .stock-pill.lg { min-width: 60px; padding: 5px 11px; font-size: 15.5px; border-radius: 10px; }
 .stock-pill.g-a { background: linear-gradient(180deg, #32d74b 0%, #24b93c 100%); color: #ffffff; }
-.stock-pill.g-b { background: linear-gradient(180deg, #8b6eff 0%, #6645f5 100%); color: #ffffff; }
+.stock-pill.g-b { background: linear-gradient(180deg, #2b9bff 0%, #007aff 100%); color: #ffffff; }
 .stock-pill.g-c { background: linear-gradient(180deg, #ffaa1f 0%, #e88900 100%); color: #ffffff; }
 .stock-pill.g-f { background: linear-gradient(180deg, #ff5349 0%, #e32d24 100%); color: #ffffff; }
 .stock-pill.g-none { background: var(--surface-2); color: var(--muted); box-shadow: none; }
@@ -1520,7 +1555,7 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
 .detail-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: -6px; }
 .detail-nav .back-link { margin-bottom: 0; }
 
-/* Apple iOS 26 Liquid Glass Segmented Control with Sliding & Scrubbable Morphing Lens */
+/* Apple iOS 26 Liquid Glass Segmented Control with 120fps Hardware-Accelerated Scrubbing Lens */
 .segmented {
   position: relative;
   display: inline-flex;
@@ -1528,13 +1563,16 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
   padding: 3px;
   border-radius: 14px;
   background: var(--surface-2);
+  backdrop-filter: saturate(190%) blur(22px);
+  -webkit-backdrop-filter: saturate(190%) blur(22px);
   border: 1px solid var(--glass-border);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   gap: 2px;
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-y;
+  contain: layout style;
 }
 .segmented::-webkit-scrollbar { display: none; }
 .segmented.full { display: flex; width: 100%; }
@@ -1554,15 +1592,15 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
   font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
-  transition: color 0.18s var(--ease), transform 0.2s var(--spring);
+  transition: color 0.16s var(--ease), transform 0.18s var(--ease);
 }
-.segmented > button:active:not(:disabled), .segmented > a:active { transform: scale(0.95); }
+.segmented > button:active:not(:disabled), .segmented > a:active { transform: scale(0.96); }
 .segmented.sm > button, .segmented.sm > a { height: 28px; padding: 0 11px; font-size: 12px; border-radius: 8px; }
 .segmented > .active {
   color: var(--text);
   font-weight: 600;
 }
-/* Sliding & Scrubbable Elastic Liquid Glass Lens (shared by .segmented & .tabbar!) */
+/* 120fps GPU Sliding & Scrubbable Crystal Liquid Glass Lens (transform-only during drag!) */
 .lg-lens {
   position: absolute;
   top: 0;
@@ -1572,54 +1610,46 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
   pointer-events: none;
   background: var(--glass-lens);
   border: 1px solid var(--glass-border);
-  box-shadow: inset 0 1px 0.5px var(--glass-rim), inset 0 -0.5px 0 rgba(255, 255, 255, 0.12), 0 4px 14px rgba(0, 0, 0, 0.12);
-  transition: transform 0.38s var(--liquid), width 0.36s var(--liquid), height 0.36s var(--liquid), box-shadow 0.22s var(--ease), background 0.22s var(--ease), filter 0.22s var(--ease), opacity 0.18s var(--ease);
-  will-change: transform, width;
+  box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 4px 14px rgba(0, 0, 0, 0.14);
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.34s var(--liquid), width 0.28s var(--ease), height 0.28s var(--ease), opacity 0.16s var(--ease);
+  will-change: transform;
 }
 .segmented.sm > .lg-lens { border-radius: 8px; }
 .lg-lens.no-anim { transition: none !important; }
-.lg-lens.lg-morph { animation: lgMorph 0.44s var(--ease); }
-@keyframes lgMorph {
-  0% { filter: brightness(1); }
-  40% { filter: brightness(1.18) saturate(1.12); box-shadow: inset 0 1.5px 1px var(--glass-rim), 0 7px 22px rgba(0, 0, 0, 0.18); }
-  100% { filter: brightness(1); }
-}
-/* iOS 26 Press-and-Drag Liquid Glass Scrubbing State */
+/* iOS 26 Press-and-Drag Liquid Glass Scrubbing State (ZERO CSS transition fighting rAF!) */
 .segmented.lg-scrubbing,
 .tabbar.lg-scrubbing {
   cursor: grabbing;
 }
 .lg-scrubbing > .lg-lens {
   background: rgba(255, 255, 255, 0.24);
-  border-color: rgba(255, 255, 255, 0.36);
+  border-color: rgba(255, 255, 255, 0.42);
   box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.68),
-    inset 0 -1px 1.5px color-mix(in srgb, var(--flare-a) 30%, transparent),
-    0 10px 28px rgba(0, 0, 0, 0.30),
-    0 0 0 0.5px rgba(255, 255, 255, 0.20);
-  filter: brightness(1.08) saturate(1.12);
-  transition: transform 0.05s cubic-bezier(0.22, 1, 0.36, 1), width 0.15s var(--ease), height 0.15s var(--ease), box-shadow 0.18s var(--ease), background 0.18s var(--ease), opacity 0.14s var(--ease);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -1px 1.5px rgba(10, 132, 255, 0.32),
+    0 10px 26px rgba(0, 0, 0, 0.28);
+  transition: width 0.16s var(--ease), height 0.16s var(--ease), background 0.14s var(--ease), border-color 0.14s var(--ease), opacity 0.12s var(--ease) !important;
 }
 [data-theme="light"] .lg-scrubbing > .lg-lens {
-  background: rgba(255, 255, 255, 0.96);
-  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(0, 93, 200, 0.30);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 1),
-    inset 0 -1px 1.5px color-mix(in srgb, var(--accent) 14%, transparent),
-    0 10px 26px rgba(0, 0, 0, 0.14);
+    0 10px 24px rgba(15, 23, 42, 0.14);
 }
 .segmented > .lg-scrub-over {
   color: var(--text) !important;
   font-weight: 600;
-  transform: scale(1.045);
+  transform: scale(1.035);
 }
 .tabbar > .lg-scrub-over {
   color: var(--ios-blue) !important;
-  transform: scale(1.06);
+  transform: scale(1.045);
 }
 .tabbar > .lg-scrub-over .ico {
   color: var(--ios-blue) !important;
-  transform: translateY(-1.5px) scale(1.1);
+  transform: translateY(-1px) scale(1.08);
 }
 .segmented > a.disabled, .segmented > button:disabled { opacity: 0.38; cursor: not-allowed; pointer-events: none; }
 .segmented .ico { width: 14px; height: 14px; }
@@ -3033,7 +3063,7 @@ details.card summary::-webkit-details-marker { display: none; }
   .list-row { padding: 11px 15px; }
   .list-row + .list-row::before { left: 15px; }
 
-  /* Floating Apple Music / iOS 26 Liquid Glass Capsule Dock with Sliding & Scrubbable Lens */
+  /* Floating Ultra-Transparent iOS 26 Liquid Glass Capsule Dock (120fps Scrubbing) */
   .tabbar {
     position: fixed;
     left: max(10px, env(safe-area-inset-left, 0px));
@@ -3045,12 +3075,13 @@ details.card summary::-webkit-details-marker { display: none; }
     padding: 5px 5px;
     border-radius: 30px;
     background: var(--glass-dock);
-    backdrop-filter: saturate(185%) blur(24px);
-    -webkit-backdrop-filter: saturate(185%) blur(24px);
+    backdrop-filter: saturate(200%) blur(28px);
+    -webkit-backdrop-filter: saturate(200%) blur(28px);
     border: 1px solid var(--glass-border);
-    box-shadow: inset 0 1.5px 0.5px var(--glass-rim), 0 18px 44px rgba(0, 0, 0, 0.24);
+    box-shadow: inset 0 1.5px 0.5px var(--glass-rim), 0 18px 44px rgba(0, 0, 0, 0.28);
     overflow: hidden;
     touch-action: none;
+    contain: layout style;
   }
   .tabbar > .lg-lens { border-radius: 24px; }
   .tabbar a {
@@ -3321,7 +3352,7 @@ details.card summary::-webkit-details-marker { display: none; }
 }
 .stat-pop:active { transform: scale(0.96); }
 
-/* XP, Streak & Combo Momentum Pills */
+/* XP, Streak & Combo Momentum Pills (Crisp DeetWiz Blue Harmony) */
 .xp-pill {
   display: inline-flex;
   align-items: center;
@@ -3332,9 +3363,9 @@ details.card summary::-webkit-details-marker { display: none; }
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
-  color: var(--purple-text);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--flare-a) 18%, transparent), color-mix(in srgb, var(--flare-c) 14%, transparent));
-  border: 1px solid color-mix(in srgb, var(--flare-a) 34%, transparent);
+  color: var(--blue);
+  background: var(--blue-soft);
+  border: 1px solid color-mix(in srgb, var(--blue) 32%, transparent);
   white-space: nowrap;
 }
 .streak-pill {
@@ -3410,9 +3441,9 @@ details.card summary::-webkit-details-marker { display: none; }
   border: 1px solid color-mix(in srgb, var(--orange) 32%, transparent);
 }
 .tier-hard {
-  background: var(--purple-soft);
-  color: var(--purple-text);
-  border: 1px solid color-mix(in srgb, var(--purple) 36%, transparent);
+  background: var(--blue-soft);
+  color: var(--blue);
+  border: 1px solid color-mix(in srgb, var(--blue) 36%, transparent);
 }
 
 .ladder-steps {
@@ -3464,7 +3495,7 @@ details.card summary::-webkit-details-marker { display: none; }
   letter-spacing: -0.04em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  background: linear-gradient(135deg, var(--flare-a), var(--flare-b));
+  background: linear-gradient(135deg, var(--accent), var(--cyan));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -3481,7 +3512,7 @@ details.card summary::-webkit-details-marker { display: none; }
   position: relative;
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--flare-a), var(--flare-b), var(--flare-c));
+  background: linear-gradient(90deg, var(--accent), #38bdf8, var(--accent));
   background-size: 200% 100%;
   transition: width 0.45s var(--ease);
   animation: genShimmer 2.4s linear infinite;
@@ -3726,51 +3757,6 @@ details.card summary::-webkit-details-marker { display: none; }
 @media (max-width: 560px) {
   .sv-compare { grid-template-columns: 1fr; }
 }
-
-/* STAAR & EOC Multi-Year Test Scores Panel & Performance Pills */
-.staar-years {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.staar-pill,
-.staar-masters,
-.staar-meets,
-.staar-approaches,
-.staar-dnm {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border-radius: 99px;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-.staar-masters {
-  background: linear-gradient(135deg, var(--green-soft), var(--gold-soft));
-  color: var(--green-text);
-  border: 1px solid color-mix(in srgb, var(--green) 38%, transparent);
-}
-.staar-meets {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
-}
-.staar-approaches {
-  background: var(--orange-soft);
-  color: var(--orange-text);
-  border: 1px solid color-mix(in srgb, var(--orange) 34%, transparent);
-}
-.staar-dnm {
-  background: var(--red-soft);
-  color: var(--red-text);
-  border: 1px solid color-mix(in srgb, var(--red) 34%, transparent);
-}
-.staar-score { font-variant-numeric: tabular-nums; font-weight: 700; }
 
 /* K-12 Demo Level Chooser Chips */
 .demo-chips {

@@ -95,7 +95,7 @@ Views.service = {
     const earnedCount = badges.filter(b => b.earned).length;
 
     return `
-    <div class="card hero-apple hero-living hero-flare">
+    <div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
       <div class="hero-copy">
         <p class="subhead">Kindness, Reading &amp; Activities · ${earnedCount}/${badges.length} Badges</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:4px 0 6px">
@@ -152,7 +152,7 @@ Views.service = {
     const verified = U.sum(list.filter(x => x.xello).map(x => Number(x.hours) || 0));
 
     return `
-    <div class="card hero-apple hero-living hero-flare">
+    <div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
       <div class="hero-copy">
         <p class="subhead">NJHS &amp; Community Service · ${goal}-Hour Goal</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:4px 0 6px">
@@ -202,7 +202,7 @@ Views.service = {
     const daysLeft = deadline ? U.daysBetween(new Date(), U.parseDate(deadline)) : null;
 
     return `
-    <div class="card hero-apple hero-living hero-flare">
+    <div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
       <div class="hero-copy">
         <p class="subhead">Graduation Cord · 100 Hours${daysLeft != null && daysLeft > 0 ? ` · ${daysLeft}d left` : ''}</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:4px 0 6px">
