@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.4';
+window.DEETWIZ_VERSION = 'v12.5';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -990,6 +990,7 @@ window.Store = (() => {
       { id: 'demo-c8', key: 'ART11100Y', code: 'ART11100Y', name: 'Art I', period: 8, teacher: 'Nora Vance', room: 'F102', tier: 1, defaultTier: 1, ruleSource: 'FISD Tier I', dual: false, subject: 'finearts', credits: 0.5, color: '#f5c451', rc: { q1: 97 }, unseenDelta: {}, q: { q1: { avg: 97, categories: cats, assignments: [] }, q2: { avg: 97.5, categories: cats, assignments: mkAsg([['Perspective Drawing', 'Assessment of Learning', 98, 100, ago14], ['Color Theory Sketch', 'Progress Check for Learning', 97, 100, ago2]]) } }, upcoming: [] },
     ];
     d.transcript = [
+      { id: 'dt0', source: 'hac', code: 'MTH11200Y', year: '2024-2025', gradeLevel: 8, name: 'Algebra I Advanced', s1: 95, s2: 96, credits: 0.5, tier: 2, subject: 'math', status: 'completed' },
       { id: 'dt1', source: 'hac', code: 'ELA11200Y', year: '2025-2026', gradeLevel: 9, name: 'English I Advanced', s1: 94, s2: 95, credits: 0.5, tier: 2, subject: 'english', status: 'completed' },
       { id: 'dt2', source: 'hac', code: 'MTH11200Y', year: '2025-2026', gradeLevel: 9, name: 'Geometry Advanced', s1: 96, s2: 97, credits: 0.5, tier: 2, subject: 'math', status: 'completed' },
       { id: 'dt3', source: 'hac', code: 'SCI11200Y', year: '2025-2026', gradeLevel: 9, name: 'Biology Advanced', s1: 95, s2: 96, credits: 0.5, tier: 2, subject: 'science', status: 'completed' },
@@ -1111,7 +1112,235 @@ window.GPA = (() => {
     const vals = [a, b].filter(v => v != null && v !== '' && !isNaN(v)).map(v => Math.round(Number(v)));
     return vals.length ? Math.round(U.sum(vals) / vals.length) : null;
   }
-  return { TIER_MAX, effectiveTier, weightedPoints, unweightedPoints, entries, calc, averagePass, avgQuarters };
+  function detectGrade(profile = {}, transcript = []) {
+    const gNum = Number(String(profile?.grade ?? '').match(/\d+/)?.[0]);
+    if (Number.isFinite(gNum) && gNum >= 9 && gNum <= 12) return gNum;
+    const gy = Number(profile?.gradYear);
+    if (Number.isFinite(gy) && gy >= 2024 && gy <= 2036) {
+      const now = new Date();
+      const springYr = now.getMonth() >= 7 ? now.getFullYear() + 1 : now.getFullYear();
+      const derived = 12 - (gy - springYr);
+      if (derived >= 9 && derived <= 12) return derived;
+    }
+    const maxTx = Math.max(0, ...(transcript || []).map(t => Number(t.gradeLevel) || 0));
+    if (maxTx >= 9 && maxTx <= 12) return maxTx;
+    return 10;
+  }
+
+  /**
+   * Build chronological semester-by-semester GPA progression + hypothetical
+   * graduation trajectory through 12th S2 that dynamically adapts to pace & rigor.
+   */
+  function buildTrajectory(completedCourses = [], currentCourses = [], opts = {}) {
+    const gradYear = Number(opts.gradYear || 2028);
+    const includeCurrent = opts.includeCurrent !== false;
+    const currentSem = opts.currentSem === 's2' ? 's2' : 's1';
+    const paceMode = ['current', 'boost', 'high95'].includes(opts.paceMode) ? opts.paceMode : 'current';
+    const detectedGrade = detectGrade(opts.profile || { grade: opts.grade, gradYear }, completedCourses);
+
+    // 1. Group completed courses chronologically by (gradeLevel, year) -> S1 & S2
+    const done = (completedCourses || []).filter(c => c && c.status !== 'planned' && !c.isWaiver && Number(c.credits) !== 0);
+    const parseStartYear = y => { const m = String(y || '').match(/20\d{2}/); return m ? Number(m[0]) : 9999; };
+    const inferGradeFromYear = t => {
+      const gl = Number(t.gradeLevel);
+      if (gl >= 7 && gl <= 12) return gl;
+      if (/middle|\bms\b/i.test(String(t.year || ''))) return 8;
+      const sy = parseStartYear(t.year);
+      if (sy < 9999 && gradYear >= 2024) {
+        const g = 12 - (gradYear - (sy + 1));
+        if (g >= 7 && g <= 12) return g;
+      }
+      return 9;
+    };
+
+    const semBuckets = new Map();
+    const pushBucket = (key, meta, course, semKey) => {
+      if (course[semKey] == null || course[semKey] === '' || isNaN(Number(course[semKey]))) return;
+      if (!semBuckets.has(key)) semBuckets.set(key, { ...meta, entries: [] });
+      const b = semBuckets.get(key);
+      const tier = effectiveTier(course, gradYear);
+      const mult = Math.max(1, Math.round((Number(course.credits) || 0.5) / 0.5));
+      const grade = Number(course[semKey]);
+      const wp = weightedPoints(grade, tier);
+      const up = unweightedPoints(grade);
+      b.entries.push({
+        name: U.cleanClassName(course.name || 'Course'),
+        grade, tier, mult,
+        inWeighted: !course.passfail && !course.cbe && !course.optOut,
+        inUnweighted: !course.passfail && !course.cbe,
+        wp, up,
+        credits: grade >= 70 ? mult * 0.5 : 0,
+      });
+    };
+
+    for (const c of done) {
+      const gl = inferGradeFromYear(c);
+      const sy = parseStartYear(c.year);
+      const baseOrd = gl * 10 + (sy < 9999 ? (sy % 100) * 0.01 : 0);
+      if (gl <= 8) {
+        pushBucket(`g8-ms`, { order: 80, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's1');
+        pushBucket(`g8-ms`, { order: 80, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's2');
+      } else {
+        pushBucket(`g${gl}-s1`, { order: baseOrd * 10 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1`, shortLabel: `${gl}th S1`, isCurrent: false }, c, 's1');
+        pushBucket(`g${gl}-s2`, { order: baseOrd * 10 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2`, shortLabel: `${gl}th S2`, isCurrent: false }, c, 's2');
+      }
+    }
+
+    // 2. Append current school year's active semesters when included
+    const curList = includeCurrent ? (currentCourses || []).filter(c => c && !c.isWaiver && Number(c.credits) !== 0) : [];
+    for (const c of curList) {
+      const gl = detectedGrade;
+      const ordBase = gl * 100 + 50;
+      if (c.s1 != null && !isNaN(Number(c.s1))) {
+        pushBucket(`cur-s1`, { order: ordBase + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: currentSem === 's1' ? (opts.simulated ? 'What-If' : `${gl}th S1`) : `${gl}th S1`, isCurrent: currentSem === 's1' }, c, 's1');
+      }
+      if (c.s2 != null && !isNaN(Number(c.s2))) {
+        pushBucket(`cur-s2`, { order: ordBase + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: opts.simulated ? 'What-If' : `${gl}th S2`, isCurrent: true }, c, 's2');
+      }
+    }
+
+    const sortedBuckets = [...semBuckets.values()].sort((a, b) => a.order - b.order);
+    const actualPoints = [];
+    let cumWSum = 0, cumWN = 0, cumUSum = 0, cumUN = 0, cumCredits = 0;
+
+    for (const b of sortedBuckets) {
+      let tWSum = 0, tWN = 0, tUSum = 0, tUN = 0, tCreds = 0;
+      for (const e of b.entries) {
+        if (e.inWeighted && e.wp != null) { tWSum += e.wp * e.mult; tWN += e.mult; }
+        if (e.inUnweighted && e.up != null) { tUSum += e.up * e.mult; tUN += e.mult; }
+        tCreds += e.credits;
+      }
+      if (!tWN && !tUN) continue;
+      cumWSum += tWSum; cumWN += tWN; cumUSum += tUSum; cumUN += tUN; cumCredits += tCreds;
+      const cumWeighted = cumWN ? cumWSum / cumWN : null;
+      const cumUnweighted = cumUN ? cumUSum / cumUN : null;
+      const termWeighted = tWN ? tWSum / tWN : null;
+      const prevW = actualPoints.length ? actualPoints[actualPoints.length - 1].cumWeighted : null;
+      actualPoints.push({
+        id: `act-${actualPoints.length}`,
+        label: b.label,
+        shortLabel: b.shortLabel,
+        gradeLevel: b.gradeLevel,
+        sem: b.sem,
+        isActual: true,
+        isCurrent: b.isCurrent,
+        isProjected: false,
+        cumWeighted: cumWeighted != null ? U.round(cumWeighted, 4) : null,
+        cumUnweighted: cumUnweighted != null ? U.round(cumUnweighted, 4) : null,
+        termWeighted: termWeighted != null ? U.round(termWeighted, 3) : null,
+        delta: (cumWeighted != null && prevW != null) ? U.round(cumWeighted - prevW, 4) : null,
+        wN: tWN,
+        courseCount: b.entries.length,
+        semCredits: U.round(tCreds, 1),
+        cumCredits: U.round(cumCredits, 1),
+        courses: b.entries.slice(0, 8).map(e => ({ name: e.name, grade: e.grade, tier: e.tier, wp: e.wp })),
+      });
+    }
+
+    if (actualPoints.length) actualPoints[actualPoints.length - 1].isLatestActual = true;
+
+    // 3. Build dynamic hypothetical trajectory from next semester through 12th S2
+    const lastActual = actualPoints[actualPoints.length - 1] || null;
+    const recent = actualPoints.filter(p => p.termWeighted != null).slice(-3);
+    // Weighted toward most recent semester (reflects active course rigor & What-If pace!)
+    let basePace = lastActual?.termWeighted ?? lastActual?.cumWeighted ?? null;
+    if (recent.length >= 2) {
+      const weights = recent.length === 3 ? [0.2, 0.32, 0.48] : [0.38, 0.62];
+      basePace = recent.reduce((acc, p, idx) => acc + p.termWeighted * weights[idx], 0);
+    }
+    // Momentum trend (capped gently so projections stay realistic!)
+    let momentum = 0;
+    if (recent.length >= 2) {
+      const rawSlope = (recent[recent.length - 1].termWeighted - recent[0].termWeighted) / (recent.length - 1);
+      momentum = U.clamp(rawSlope * 0.25, -0.08, 0.10);
+    }
+    // Typical semester course weight (credits / 0.5) from active classes or recent semesters
+    const activeWeightedCount = curList.filter(c => !c.passfail && !c.cbe && !c.optOut).reduce((a, c) => a + Math.max(1, Math.round((Number(c.credits) || 0.5) / 0.5)), 0);
+    const recentAvgWN = recent.length ? Math.round(recent.reduce((a, p) => a + (p.wN || 7), 0) / recent.length) : 7;
+    const semLoad = Math.max(4, Math.min(10, activeWeightedCount || recentAvgWN || 7));
+
+    // Average tier ceiling of student's current schedule for "95+ Lock-In" mode
+    const activeTiers = curList.filter(c => !c.passfail && !c.optOut).map(c => effectiveTier(c, gradYear));
+    const avgTierCeil = activeTiers.length
+      ? activeTiers.reduce((a, t) => a + (TIER_MAX[t] || 5.0), 0) / activeTiers.length
+      : Math.min(6.0, Math.max(5.2, (basePace || 4.8) + 0.35));
+    const high95Pace = U.clamp(avgTierCeil - 0.35, Math.min(5.9, (basePace || 4.8) + 0.08), 5.95);
+
+    // Remaining semesters to 12th S2
+    const futureSlots = [];
+    const lastGL = lastActual ? Math.max(detectedGrade, lastActual.gradeLevel >= 9 ? lastActual.gradeLevel : detectedGrade) : detectedGrade;
+    const lastSem = lastActual?.gradeLevel === lastGL && lastActual?.sem === 's2' ? 's2' : (lastActual?.gradeLevel === lastGL && lastActual?.sem === 's1' ? 's1' : (currentSem === 's2' ? 's2' : 's1'));
+    let g = lastGL, sm = lastSem;
+    while (g < 12 || (g === 12 && sm === 's1')) {
+      if (sm === 's1') sm = 's2';
+      else { g++; sm = 's1'; }
+      if (g <= 12) futureSlots.push({ gradeLevel: g, sem: sm, label: `${g}th Grade · Sem ${sm === 's1' ? '1' : '2'} (Projected)`, shortLabel: `${g}th ${sm.toUpperCase()}` });
+    }
+
+    const projectedPoints = [];
+    if (basePace != null && futureSlots.length) {
+      let pWSum = cumWSum, pWN = cumWN, pUSum = cumUSum, pUN = cumUN, pCreds = cumCredits;
+      let prevW = lastActual?.cumWeighted ?? basePace;
+      const baseUW = U.clamp(lastActual?.cumUnweighted ?? 3.8, 2.0, 4.0);
+
+      futureSlots.forEach((slot, idx) => {
+        const step = idx + 1;
+        let termW = basePace;
+        if (paceMode === 'current') termW = U.clamp(basePace + momentum * Math.min(step, 3), 2.0, 6.0);
+        else if (paceMode === 'boost') termW = U.clamp(basePace + 0.14 + Math.min(step, 3) * 0.05, 2.0, 6.0);
+        else if (paceMode === 'high95') termW = U.clamp(high95Pace, 2.0, 6.0);
+
+        const termU = paceMode === 'high95' ? 4.0 : paceMode === 'boost' ? Math.min(4.0, baseUW + 0.08) : baseUW;
+        pWSum += termW * semLoad;
+        pWN += semLoad;
+        pUSum += termU * semLoad;
+        pUN += semLoad;
+        pCreds += semLoad * 0.5;
+        const cw = pWSum / pWN;
+        const spread = Math.min(0.24, (0.045 * Math.sqrt(step)) * (semLoad * step / Math.max(1, pWN)) * 3.2);
+        projectedPoints.push({
+          id: `proj-${idx}`,
+          label: slot.label,
+          shortLabel: slot.shortLabel,
+          gradeLevel: slot.gradeLevel,
+          sem: slot.sem,
+          isActual: false,
+          isCurrent: false,
+          isProjected: true,
+          cumWeighted: U.round(cw, 4),
+          cumUnweighted: U.round(pUSum / pUN, 4),
+          termWeighted: U.round(termW, 3),
+          delta: U.round(cw - prevW, 4),
+          bandLow: U.round(Math.max(2.0, cw - spread), 4),
+          bandHigh: U.round(Math.min(6.0, cw + spread), 4),
+          wN: semLoad,
+          courseCount: semLoad,
+          semCredits: U.round(semLoad * 0.5, 1),
+          cumCredits: U.round(pCreds, 1),
+          courses: [],
+        });
+        prevW = cw;
+      });
+    }
+
+    const points = [...actualPoints, ...projectedPoints];
+    const projectedFinal = projectedPoints.length ? projectedPoints[projectedPoints.length - 1].cumWeighted : (lastActual?.cumWeighted ?? null);
+    return {
+      points,
+      actualCount: actualPoints.length,
+      projectedCount: projectedPoints.length,
+      currentGrade: detectedGrade,
+      currentSem,
+      semLoad,
+      pace: basePace != null ? U.round(basePace, 3) : null,
+      momentum: U.round(momentum, 3),
+      projectedFinal,
+      mode: paceMode,
+      remainingSemesters: futureSlots.length,
+    };
+  }
+
+  return { TIER_MAX, effectiveTier, weightedPoints, unweightedPoints, entries, calc, averagePass, avgQuarters, detectGrade, buildTrajectory };
 })();
 
 /* --------------------------- Gradebook engine --------------------------- */
@@ -1532,7 +1761,7 @@ window.UI = (() => {
       return `<circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.bg}" stroke-width="${sw}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.c}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" data-full="${C.toFixed(2)}" data-target="${off.toFixed(2)}" data-ring-i="${idx}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>`;
     }).join('')}</svg>`;
   }
-  const heroStars = () => '<span class="hero-stars" aria-hidden="true"><i>✦</i><i>✦</i><i>✦</i><i>✦</i></span>';
+  const heroStars = () => '';
   const appIcon = (icoKey, tone = 'blue', size = '') => `<span class="ios-ico ios-${tone}${size ? ` ${size}` : ''}" aria-hidden="true">${Ico[icoKey] ? Ico[icoKey]() : ''}</span>`;
   const bar = (pct, color = 'var(--blue)') => `<div class="bar"><div class="bar-fill" style="width:${U.clamp(pct || 0, 0, 100)}%;background:${color}"></div></div>`;
   const empty = (icon, title, sub, btn = '') => `<div class="empty"><div class="empty-icon">${icon}</div><h3>${title}</h3><p>${sub}</p>${btn}</div>`;
@@ -2057,6 +2286,30 @@ window.LiquidGlass = (() => {
         });
       }));
     }
+    // Animate SVG GPA trajectory lines drawing cleanly on view load
+    root.querySelectorAll('.gpa-draw-path').forEach((pathEl, idx) => {
+      if (typeof pathEl.getTotalLength !== 'function') return;
+      try {
+        const len = pathEl.getTotalLength();
+        if (!len || !Number.isFinite(len)) return;
+        const isDashed = pathEl.classList.contains('is-projected');
+        if (isDashed) {
+          pathEl.style.opacity = '0';
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            pathEl.style.transition = 'opacity 0.55s ease 0.28s';
+            pathEl.style.opacity = '1';
+          }));
+        } else {
+          pathEl.style.transition = 'none';
+          pathEl.style.strokeDasharray = `${len}`;
+          pathEl.style.strokeDashoffset = `${len}`;
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            pathEl.style.transition = `stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 120}ms`;
+            pathEl.style.strokeDashoffset = '0';
+          }));
+        }
+      } catch { }
+    });
     root.querySelectorAll('[data-count]').forEach(el => {
       const target = Number(el.dataset.count);
       const dec = Number(el.dataset.dec || 0);

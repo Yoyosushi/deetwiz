@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '' };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.4';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.5';
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
     if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
@@ -79,7 +79,7 @@ window.App = (() => {
     whatIfMap = {};
     lastKey = '';
     if (Views.grades) { Views.grades.q = null; Views.grades.tab = 'asg'; Views.grades.whatIf = false; }
-    if (Views.gpa) { Views.gpa.tab = 'overview'; Views.gpa.compareActual = false; }
+    if (Views.gpa) { Views.gpa.tab = 'overview'; Views.gpa.compareActual = false; Views.gpa.paceMode = 'current'; Views.gpa.selectedPtId = null; Views.gpa.rankCache = {}; Views.gpa.rankFetching = ''; }
     if (Views.calendar) { Views.calendar.month = null; Views.calendar.selected = null; Views.calendar._lastAbsenceParam = null; }
     if (Views.study?.cleanup) Views.study.cleanup();
   }
@@ -191,7 +191,7 @@ window.App = (() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const hr = new Date().getHours();
     document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
-    const col = dark ? '#040507' : '#eef2f8';
+    const col = dark ? '#0c0d10' : '#f6f5f1';
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
     window.Theme?.applySeason?.(Store.s?.settings?.seasonOverride || 'auto');
   }
@@ -1492,6 +1492,8 @@ window.App = (() => {
     document.getElementById('themeBtn').onclick = () => {
       Store.s.profile.appearance = isDark() ? 'light' : 'dark';
       Store.save(); applyTheme(); updateChrome(); SFX.tap();
+      const tb = document.getElementById('themeBtn');
+      if (tb) { tb.classList.remove('theme-spin'); void tb.offsetWidth; tb.classList.add('theme-spin'); setTimeout(() => tb.classList.remove('theme-spin'), 560); }
     };
     document.getElementById('syncBtn').onclick = () => sync();
     document.getElementById('notifBtn').onclick = () => { SFX.tap(); openNotifications(); };

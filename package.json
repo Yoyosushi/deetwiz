@@ -1,6 +1,6 @@
 {
   "name": "deetwiz",
-  "version": "12.4.0",
+  "version": "12.5.0",
   "description": "DeetWiz — Apple-clean Frisco ISD hub for HAC grades, Canvas coursework, exact FISD weighted GPA, goal coaching, community service, and smart studying.",
   "main": "server.js",
   "scripts": {

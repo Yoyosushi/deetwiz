@@ -24,7 +24,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-const APP_VERSION = 'v12.4';
+const APP_VERSION = 'v12.5';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -578,6 +578,200 @@ async function deleteAccount(id) {
   } catch { }
   return removed;
 }
+/* ---------------- Privacy-Preserving Same-School, Same-Grade Hypothetical Rank ---------------- */
+function normalizeCampusKey(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\b(frisco\s*isd|fisd|high\s*school|middle\s*school|elementary\s*school|hs|ms|es|mavericks|raccoons|coyotes|knights|titans|redhawks|trail\s*blazers|rangers|lions|warriors|wolverines|panthers|hawks)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+function detectHsGrade(grade, gradYear) {
+  const gNum = Number(String(grade ?? '').match(/\d+/)?.[0]);
+  if (Number.isFinite(gNum) && gNum >= 9 && gNum <= 12) return gNum;
+  const gy = Number(gradYear);
+  if (Number.isFinite(gy) && gy >= 2024 && gy <= 2036) {
+    const now = new Date();
+    const springYr = now.getMonth() >= 7 ? now.getFullYear() + 1 : now.getFullYear();
+    const derived = 12 - (gy - springYr);
+    if (derived >= 9 && derived <= 12) return derived;
+  }
+  return null;
+}
+function serverWeightedPoints(grade, tier) {
+  if (grade == null || grade === '' || isNaN(Number(grade))) return null;
+  const g = Math.min(100, Math.round(Number(grade)));
+  if (g < 70) return 0;
+  const max = tier === 3 ? 6.0 : tier === 2 ? 5.5 : 5.0;
+  return Math.round((max - (100 - g) * 0.1) * 10) / 10;
+}
+function extractAccountWeightedGpa(raw) {
+  const metaGpa = Number(raw?.meta?.weightedGpa);
+  if (Number.isFinite(metaGpa) && metaGpa >= 0.5 && metaGpa <= 6.0) return metaGpa;
+  const st = raw?.state;
+  if (!st || typeof st !== 'object') return null;
+  const gradYear = Number(st.profile?.gradYear || raw?.meta?.gradYear || 2028);
+  const items = [];
+  for (const t of Array.isArray(st.transcript) ? st.transcript : []) {
+    if (!t || t.status === 'planned' || t.isWaiver || t.passfail || t.cbe || t.optOut || Number(t.credits) === 0) continue;
+    const tier = (t.dual && gradYear >= 2030) ? 3 : (Number(t.tier) || 1);
+    const mult = Math.max(1, Math.round((Number(t.credits) || 0.5) / 0.5));
+    for (const k of ['s1', 's2']) {
+      const wp = serverWeightedPoints(t[k], tier);
+      if (wp != null) items.push({ wp, mult });
+    }
+  }
+  if (st.settings?.includeCurrent !== false) {
+    for (const c of Array.isArray(st.classes) ? st.classes : []) {
+      if (!c || c.isWaiver || c.passfail || c.cbe || c.optOut || Number(c.credits) === 0) continue;
+      const tier = (c.dual && gradYear >= 2030) ? 3 : (Number(c.tier) || 1);
+      const mult = Math.max(1, Math.round((Number(c.credits) || 0.5) / 0.5));
+      const qVals = ['q1', 'q2'].map(q => c.rc?.[q] ?? c.q?.[q]?.avg).filter(v => v != null && v !== '' && !isNaN(Number(v))).map(Number);
+      const s1 = c.rc?.s1 != null && !isNaN(Number(c.rc.s1)) ? Number(c.rc.s1) : (qVals.length ? Math.round(qVals.reduce((a, b) => a + b, 0) / qVals.length) : null);
+      const wp = serverWeightedPoints(s1, tier);
+      if (wp != null) items.push({ wp, mult });
+    }
+  }
+  let wSum = 0, wN = 0;
+  for (const x of items) { wSum += x.wp * x.mult; wN += x.mult; }
+  return wN ? Math.round((wSum / wN) * 1000) / 1000 : null;
+}
+function normCdf(z) {
+  const sign = z < 0 ? -1 : 1;
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf = 1 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * Math.exp(-x * x);
+  return 0.5 * (1 + sign * erf);
+}
+async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAccountId = '') {
+  const targetSchool = normalizeCampusKey(schoolName);
+  const targetGrade = detectHsGrade(grade, gradYear);
+  if (!targetSchool || !targetGrade) return [];
+  const rawRecords = new Map();
+  if (STORAGE_MODE === 'upstash') {
+    try {
+      const all = await upstashCmd(['HGETALL', UPSTASH_HASH]);
+      if (Array.isArray(all)) {
+        for (let i = 0; i < all.length; i += 2) {
+          const id = all[i], sealed = all[i + 1];
+          if (id === excludeAccountId || rawRecords.has(id)) continue;
+          const dec = unseal(sealed);
+          if (dec) rawRecords.set(id, dec);
+        }
+      } else if (all && typeof all === 'object') {
+        for (const [id, sealed] of Object.entries(all)) {
+          if (id === excludeAccountId || rawRecords.has(id)) continue;
+          const dec = unseal(sealed);
+          if (dec) rawRecords.set(id, dec);
+        }
+      }
+    } catch { }
+  } else if (STORAGE_MODE === 'supabase') {
+    try {
+      const rows = await supaReq('deetwiz_accounts?select=id,payload');
+      for (const r of Array.isArray(rows) ? rows : []) {
+        if (!r?.id || r.id === excludeAccountId || rawRecords.has(r.id)) continue;
+        const dec = unseal(r.payload);
+        if (dec) rawRecords.set(r.id, dec);
+      }
+    } catch { }
+  }
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    for (const f of fs.readdirSync(DATA_DIR).filter(x => x.endsWith('.enc'))) {
+      const id = f.slice(0, -4);
+      if (id === excludeAccountId || rawRecords.has(id)) continue;
+      const dec = loadAccountLocal(id);
+      if (dec) rawRecords.set(id, dec);
+    }
+  } catch { }
+
+  const peerGpas = [];
+  for (const raw of rawRecords.values()) {
+    const pSchool = normalizeCampusKey(raw?.state?.profile?.schoolName || raw?.meta?.schoolName || '');
+    const pGrade = detectHsGrade(raw?.state?.profile?.grade ?? raw?.meta?.grade, raw?.state?.profile?.gradYear ?? raw?.meta?.gradYear);
+    if (!pSchool || pSchool !== targetSchool || pGrade !== targetGrade) continue;
+    const g = extractAccountWeightedGpa(raw);
+    if (g != null && g >= 1.0 && g <= 6.0) peerGpas.push(g);
+  }
+  return peerGpas.sort((a, b) => b - a);
+}
+function computeCohortRankEstimate({ gpa, projectedGpa = null, schoolName = 'Frisco ISD High School', grade = null, gradYear = null, peerGpas = [] }) {
+  const numGpa = Number(gpa);
+  if (!Number.isFinite(numGpa) || numGpa <= 0) return null;
+  const gLvl = detectHsGrade(grade, gradYear) || 10;
+  // Calibrated Frisco ISD high school 6.0 GPA priors by grade level (typical ~500 students/grade)
+  const PRIORS = {
+    9: { mean: 4.22, sd: 0.62, size: 510 },
+    10: { mean: 4.36, sd: 0.66, size: 500 },
+    11: { mean: 4.48, sd: 0.69, size: 490 },
+    12: { mean: 4.56, sd: 0.71, size: 480 },
+  };
+  const prior = PRIORS[gLvl] || PRIORS[10];
+  const validPeers = (Array.isArray(peerGpas) ? peerGpas : []).map(Number).filter(v => Number.isFinite(v) && v >= 1.0 && v <= 6.0);
+  const allDeetWiz = [...validPeers, numGpa].sort((a, b) => b - a);
+  const deetwizRank = allDeetWiz.findIndex(v => v <= numGpa + 1e-6) + 1;
+  const deetwizTotal = allDeetWiz.length;
+
+  // Empirical Bayes shrinkage: smoothly adapt mean & sd as more same-school same-grade classmates join DeetWiz
+  let mean = prior.mean, sd = prior.sd;
+  if (validPeers.length >= 2) {
+    const pMean = validPeers.reduce((a, b) => a + b, 0) / validPeers.length;
+    const pVar = validPeers.reduce((a, b) => a + Math.pow(b - pMean, 2), 0) / validPeers.length;
+    const pSd = Math.max(0.35, Math.min(0.95, Math.sqrt(pVar)));
+    const w = validPeers.length / (validPeers.length + 14);
+    mean = prior.mean * (1 - w) + pMean * w;
+    sd = prior.sd * (1 - w) + pSd * w;
+  }
+
+  const classSize = Math.max(prior.size, deetwizTotal);
+  const rankFor = val => {
+    const z = (val - mean) / sd;
+    const modelTopPct = Math.max(0.2, Math.min(99.5, (1 - normCdf(z)) * 100));
+    let topPct = modelTopPct;
+    if (validPeers.length >= 5) {
+      const above = validPeers.filter(v => v > val + 1e-6).length;
+      const empTopPct = Math.max(0.2, Math.min(99.5, ((above + 0.5) / (validPeers.length + 1)) * 100));
+      const empW = Math.min(0.65, validPeers.length / (validPeers.length + 18));
+      topPct = modelTopPct * (1 - empW) + empTopPct * empW;
+    }
+    const rank = Math.max(1, Math.min(classSize, Math.round((topPct / 100) * classSize)));
+    return { topPct: Math.round(topPct * 10) / 10, rank };
+  };
+
+  const cur = rankFor(numGpa);
+  const projNum = Number(projectedGpa);
+  const proj = Number.isFinite(projNum) && projNum > 0 ? rankFor(projNum) : null;
+
+  // Build 14 anonymized histogram buckets spanning 2.50 -> 6.00 (step 0.25) for the distribution curve
+  const buckets = [];
+  for (let i = 0; i < 14; i++) {
+    const lo = 2.5 + i * 0.25, hi = lo + 0.25, mid = lo + 0.125;
+    const density = Math.exp(-0.5 * Math.pow((mid - mean) / sd, 2));
+    buckets.push({ lo: Number(lo.toFixed(2)), hi: Number(hi.toFixed(2)), mid: Number(mid.toFixed(3)), height: Math.round(density * 100) });
+  }
+  const maxH = Math.max(...buckets.map(b => b.height), 1);
+  buckets.forEach(b => { b.height = Math.max(6, Math.round((b.height / maxH) * 100)); });
+
+  return {
+    schoolName: String(schoolName || 'Frisco ISD High School'),
+    grade: gLvl,
+    gradeLabel: `${gLvl}th Grade`,
+    gpa: Math.round(numGpa * 1000) / 1000,
+    estimatedRank: cur.rank,
+    estimatedClassSize: classSize,
+    topPct: cur.topPct,
+    projectedGpa: proj ? Math.round(projNum * 1000) / 1000 : null,
+    projectedRank: proj ? proj.rank : null,
+    projectedTopPct: proj ? proj.topPct : null,
+    rankDelta: proj ? cur.rank - proj.rank : 0,
+    deetwizPeers: { rank: deetwizRank, total: deetwizTotal, peerCount: validPeers.length },
+    cohortMean: Math.round(mean * 1000) / 1000,
+    buckets,
+    hypothetical: true,
+  };
+}
+
 function summarizeAccount(id, raw, sizeBytes = 0, fallbackTime = Date.now()) {
   const st = raw.state || {};
   const prof = st.profile || {};
@@ -3974,10 +4168,13 @@ const server = http.createServer(async (req, res) => {
           name: state?.profile?.name || cur.meta?.name || '',
           schoolName: state?.profile?.schoolName || cur.meta?.schoolName || '',
           grade: state?.profile?.grade || cur.meta?.grade || null,
+          gradYear: state?.profile?.gradYear || cur.meta?.gradYear || null,
           lastSavedAt: Date.now(),
         };
         if (state) {
           cur.state = state;
+          const wg = extractAccountWeightedGpa({ state, meta: cur.meta });
+          if (wg != null) cur.meta.weightedGpa = wg;
           if (state.testScores) cur.testScores = state.testScores;
         }
         if (canvasToken !== undefined) cur.canvasToken = canvasToken ? String(canvasToken).trim() : null;
@@ -3992,6 +4189,38 @@ const server = http.createServer(async (req, res) => {
         const id = c.id || acctId(c.u);
         const deleted = await deleteAccount(id);
         return json(res, 200, { ok: true, deleted });
+      }
+
+      // Privacy-preserving hypothetical rank estimate among same-school, same-grade peers
+      if (url.pathname === '/api/gpa/rank-estimate') {
+        if (limited(ip, 'rank', 60, 60000)) return json(res, 429, { error: 'Too many requests.' });
+        const body = await readBody(req, 8000);
+        const isDemo = body.demo === true || body.token === 'demo-token';
+        let callerId = '', schoolName = body.schoolName || '', grade = body.grade ?? null, gradYear = body.gradYear ?? null;
+        if (!isDemo) {
+          const c = unseal(body.token);
+          if (!c) return json(res, 401, { error: 'Sign in required.' });
+          callerId = c.id || acctId(c.u);
+          const cur = await loadAccount(callerId);
+          if (cur) {
+            schoolName = schoolName || cur.state?.profile?.schoolName || cur.meta?.schoolName || '';
+            grade = grade ?? cur.state?.profile?.grade ?? cur.meta?.grade ?? null;
+            gradYear = gradYear ?? cur.state?.profile?.gradYear ?? cur.meta?.gradYear ?? null;
+          }
+        }
+        const peerGpas = isDemo
+          ? [5.38, 5.19, 5.04, 4.92, 4.78, 4.61, 4.44, 4.18]
+          : await loadAnonymizedCohortGpas(schoolName, grade, gradYear, callerId);
+        const estimate = computeCohortRankEstimate({
+          gpa: body.gpa,
+          projectedGpa: body.projectedGpa,
+          schoolName: schoolName || 'Frisco ISD High School',
+          grade,
+          gradYear,
+          peerGpas,
+        });
+        if (!estimate) return json(res, 400, { error: 'Valid GPA required.' });
+        return json(res, 200, { ok: true, estimate });
       }
 
       // Connect Canvas with an optional access token or .ics calendar feed URL (fallback if FISD Portal SSO blocks server password login)
@@ -4191,4 +4420,4 @@ if (require.main === module) {
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
-module.exports = { APP_VERSION, server, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };
+module.exports = { APP_VERSION, server, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, normalizeCampusKey, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };

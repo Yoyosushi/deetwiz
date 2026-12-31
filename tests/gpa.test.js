@@ -588,15 +588,15 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.4 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.4');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.4');
+t('v12.5 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.5');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.5');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.4.0');
+  assert.equal(pkg.version, '12.5.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.4'"), 'Service worker cache must be bumped to deetwiz-v12.4');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.5'"), 'Service worker cache must be bumped to deetwiz-v12.5');
 });
 t('Store.defaults().settings.homeLayout order & visibility persist locally and across cloud merge', () => {
   const def = Store.defaults();
@@ -653,7 +653,7 @@ t('Study Creator removes manual #srcClass subject dropdown & auto-detects subjec
   const unlockedHtml = Views.study.Creator.html();
   assert.ok(!unlockedHtml.includes('srcClass'), 'Unlocked Creator must NOT include #srcClass manual subject dropdown');
   assert.ok(!unlockedHtml.includes('<select'), 'Unlocked Creator must have zero <select> subject dropdowns');
-  assert.ok(unlockedHtml.includes('hero-stars'), 'Creator hero restores subtle OG .hero-stars corner flair');
+  assert.ok(!unlockedHtml.includes('hero-stars'), 'Natural human-crafted v12.5 UI omits AI corner sparkle stars');
   assert.ok(unlockedHtml.includes('id="srcHint"'), 'Creator retains optional Focus (#srcHint) input');
 
   const sciFolder = ctx.App.ensureFolder('science');
@@ -756,7 +756,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   appCtx.Store.load();
   appCtx.App.welcome();
   const lp = viewEl.innerHTML;
-  assert.ok(lp.includes('hero-stars'), 'Landing hero must include subtle OG .hero-stars');
+  assert.ok(!lp.includes('hero-stars'), 'Natural human-crafted v12.5 landing omits AI corner sparkles');
   assert.ok(!lp.includes('lp-pillar') && !lp.includes('lp-sec-grid'), 'Landing page middle section must be shortened (no multi-card pillars or 4-box security grid)');
   assert.ok(!lp.includes('STAAR'), 'Landing page must not mention removed STAAR section');
   assert.ok(lp.includes('Built by Tejas, a Frisco ISD student'), 'Landing page must retain exact Tejas founder credit');
@@ -764,7 +764,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.4'), 'Landing page footer must display v12.4');
+  assert.ok(lp.includes('v12.5'), 'Landing page footer must display v12.5');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
   const winterEdge = appCtx.Theme.edgeHtml(appCtx.getActiveSeason(new Date('2026-12-15T18:00:00Z')));
@@ -792,12 +792,11 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(!elProg.includes('staar-card') && !elProg.includes('STAAR'), 'Elementary Progress must not render STAAR section');
   appCtx.Store.exitDemo();
 
-  // CSS enforces DeetWiz Blue (#0a84ff / #005dc8), transparent crystal Liquid Glass, and visible .hero-stars
+  // CSS enforces DeetWiz Blue (#0a84ff / #005dc8), natural warm human surfaces, Plus Jakarta Sans, and GPA chart/rank rules
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
   assert.ok(cssSrc.includes('--accent: #005dc8;') && cssSrc.includes('--accent: #0a84ff;'), 'App accent color must be DeetWiz Blue');
   assert.ok(!cssSrc.includes('#6645f5') && !cssSrc.includes('#8b6eff'), 'Purple accent hexes must be removed from styles.css');
-  assert.ok(cssSrc.includes('--surface: rgba(255, 255, 255, 0.042);'), 'Dark mode Liquid Glass must be ultra-transparent');
-  assert.ok(!cssSrc.includes('.hero-stars {\n  display: none'), 'OG .hero-stars must be visible');
+  assert.ok(cssSrc.includes('Plus Jakarta Sans') && cssSrc.includes('.traj-svg-box') && cssSrc.includes('.rank-dist'), 'v12.5 typography, interactive trajectory chart & cohort rank CSS must be present');
 
   // Regression check: Views.home.editing survives App.refresh() on #/home and resets when navigating away
   appCtx.location.hash = '#/home';
@@ -1059,12 +1058,64 @@ t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/E
     const postSt = await postJson(`http://localhost:${APP_PORT}/api/study/job/status`, { jobId: start.json.jobId });
     assert.equal(postSt.status, 200);
     assert.equal(postSt.json.status, 'done');
+
+    // 4. Privacy-preserving same-school same-grade hypothetical rank endpoint (real token & demo mode)
+    const rankRes = await postJson(`http://localhost:${APP_PORT}/api/gpa/rank-estimate`, {
+      token: hsToken,
+      gpa: 5.05,
+      projectedGpa: 5.20,
+    });
+    assert.equal(rankRes.status, 200);
+    assert.equal(rankRes.json.ok, true);
+    assert.equal(rankRes.json.estimate.grade, 10, 'Must auto-detect 10th grade from HAC account 123456');
+    assert.ok(rankRes.json.estimate.estimatedRank >= 1 && rankRes.json.estimate.estimatedRank <= rankRes.json.estimate.estimatedClassSize);
+    assert.ok(rankRes.json.estimate.projectedRank <= rankRes.json.estimate.estimatedRank, 'Higher projected GPA must yield equal or better rank');
+    assert.equal(rankRes.json.estimate.buckets.length, 14);
+    assert.ok(!JSON.stringify(rankRes.json).includes('Jordan'), 'Rank API must never leak peer names or PII');
+
+    const demoRank = await postJson(`http://localhost:${APP_PORT}/api/gpa/rank-estimate`, {
+      demo: true, gpa: 4.97, projectedGpa: 5.15, schoolName: 'Emerson High School', grade: 10, gradYear: 2029,
+    });
+    assert.equal(demoRank.status, 200);
+    assert.ok(demoRank.json.estimate.deetwizPeers.total >= 5);
   } finally {
     try { mockProc.kill(); } catch { }
     try { appProc.kill(); } catch { }
     await new Promise(r => setTimeout(r, 150));
     fs.rmSync(tmpDataDir, { recursive: true, force: true });
   }
+});
+t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypothetical trajectory to 12th S2', () => {
+  Store.enterDemo('high');
+  const cur = ctx.App.currentAsCourses({ useWhatIf: false });
+  const done = Store.s.transcript.filter(t => t.status !== 'planned');
+  const tCur = GPA.buildTrajectory(done, cur, { gradYear: 2029, profile: Store.s.profile, includeCurrent: true, currentSem: 's1', paceMode: 'current' });
+  const tBoost = GPA.buildTrajectory(done, cur, { gradYear: 2029, profile: Store.s.profile, includeCurrent: true, currentSem: 's1', paceMode: 'boost' });
+  const tHigh = GPA.buildTrajectory(done, cur, { gradYear: 2029, profile: Store.s.profile, includeCurrent: true, currentSem: 's1', paceMode: 'high95' });
+
+  assert.equal(tCur.currentGrade, 10);
+  assert.ok(tCur.actualCount >= 4, `Expected MS + 9th S1 + 9th S2 + 10th S1 (>=4 actual pts), got ${tCur.actualCount}`);
+  assert.equal(tCur.projectedCount, 5, '10th S1 should project 5 remaining semesters (10th S2..12th S2)');
+  assert.equal(tCur.points[tCur.points.length - 1].shortLabel, '12th S2');
+  assert.ok(tCur.points.every(p => p.cumWeighted >= 2.0 && p.cumWeighted <= 6.0));
+  assert.ok(tBoost.projectedFinal > tCur.projectedFinal, 'Boost pace mode must project higher 12th S2 GPA than current pace');
+  assert.ok(tHigh.projectedFinal >= tCur.projectedFinal - 0.5);
+
+  // Rendered High School GPA view includes interactive clickable chart, inspector, pace modes & rank card
+  const gpaHtml = Views.gpa.render(['overview']);
+  assert.ok(gpaHtml.includes('id="trajChartBox"') && gpaHtml.includes('id="trajInspector"') && gpaHtml.includes('data-a="pace"'));
+  assert.ok(gpaHtml.includes('id="cohortRankCard"') && gpaHtml.includes('10th Grade'));
+  Store.exitDemo();
+
+  // Server cohort rank math adapts monotonically to GPA & same-school/same-grade peer pool
+  assert.equal(srv.normalizeCampusKey('Emerson High School'), 'emerson');
+  assert.equal(srv.normalizeCampusKey('Emerson HS'), 'emerson');
+  assert.equal(srv.detectHsGrade(10, 2029), 10);
+  const rHigh = srv.computeCohortRankEstimate({ gpa: 5.45, projectedGpa: 5.55, schoolName: 'Emerson High School', grade: 10, peerGpas: [5.2, 4.9, 4.7, 4.5, 4.2] });
+  const rMid = srv.computeCohortRankEstimate({ gpa: 4.50, projectedGpa: 4.70, schoolName: 'Emerson High School', grade: 10, peerGpas: [5.2, 4.9, 4.7, 4.5, 4.2] });
+  assert.ok(rHigh.estimatedRank < rMid.estimatedRank, 'Higher GPA must receive better estimated rank');
+  assert.equal(rHigh.deetwizPeers.rank, 1, '5.45 must be #1 among provided peer GPAs');
+  assert.equal(rHigh.deetwizPeers.total, 6);
 });
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }
