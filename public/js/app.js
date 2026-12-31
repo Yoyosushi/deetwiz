@@ -1,12 +1,12 @@
 /* =========================================================================
-   DeetWiz v5 — Apple Shell: 6-Tab Mobile Bar (incl. Service), Multi-User
-   Account Switcher, In-App + Mobile OS Notification Center, Spotlight (⌘K),
-   Pull-to-Sync, Auto-Connect HAC/Canvas, One-Time Grade Deltas
+   DeetWiz v12.1 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
+   Account Switcher, Global Background Study Pill (#bgJobPill), STAAR/EOC
+   Sync, Spotlight (⌘K), Pull-to-Sync & Auto-Connect HAC/Canvas
    ========================================================================= */
 window.Views = window.Views || {};
 
 window.App = (() => {
-  const TABS = [
+  const BASE_TABS = [
     { id: 'home', icon: 'home', label: 'Today' },
     { id: 'grades', icon: 'grades', label: 'Grades' },
     { id: 'gpa', icon: 'gpa', label: 'GPA' },
@@ -14,8 +14,35 @@ window.App = (() => {
     { id: 'calendar', icon: 'calendar', label: 'Calendar' },
     { id: 'service', icon: 'service', label: 'Service' },
   ];
-  const ALL = [...TABS, { id: 'account', icon: 'home', label: 'Account' }];
-  const ALIAS = { planner: 'calendar', grad: 'gpa', college: 'gpa', resources: 'gpa', roadmap: 'gpa', me: 'account', focus: 'study' };
+  const LEVEL_LABELS = {
+    high: { home: 'Today', grades: 'Grades', gpa: 'GPA', study: 'Study', calendar: 'Calendar', service: 'Service' },
+    middle: { home: 'Today', grades: 'Grades', gpa: 'Progress', study: 'Study', calendar: 'Calendar', service: 'Service' },
+    elementary: { home: 'Today', grades: 'Classes', gpa: 'Progress', study: 'Study', calendar: 'Calendar', service: 'Badges' },
+  };
+  function schoolLevel(s = Store.s) {
+    const F = window.FISD_DATA || window.FISD || {};
+    const grade = s?.student?.grade ?? s?.profile?.grade;
+    const campus = s?.student?.campus ?? s?.profile?.schoolName;
+    const override = s?.settings?.schoolLevelOverride || 'auto';
+    if (typeof F.getSchoolLevel === 'function') return F.getSchoolLevel(grade, campus, override);
+    if (['elementary', 'middle', 'high'].includes(override)) return override;
+    const gStr = String(grade ?? '').trim().toUpperCase();
+    if (/^(PK|K|KG|0)$/.test(gStr)) return 'elementary';
+    const gNum = Number(gStr);
+    if (!isNaN(gNum) && gStr !== '') return gNum <= 5 ? 'elementary' : gNum <= 8 ? 'middle' : 'high';
+    const cStr = String(campus || '').toLowerCase();
+    if (/elem|primary/.test(cStr)) return 'elementary';
+    if (/middle|\bms\b|junior/.test(cStr)) return 'middle';
+    return 'high';
+  }
+  function getTabs(level = schoolLevel()) {
+    const map = LEVEL_LABELS[level] || LEVEL_LABELS.high;
+    return BASE_TABS.map(t => ({ ...t, label: map[t.id] || t.label }));
+  }
+  function getAllRoutes(level = schoolLevel()) {
+    return [...getTabs(level), { id: 'account', icon: 'home', label: 'Account' }];
+  }
+  const ALIAS = { planner: 'calendar', grad: 'gpa', college: 'gpa', resources: 'gpa', roadmap: 'gpa', progress: 'gpa', classes: 'grades', badges: 'service', activities: 'service', me: 'account', focus: 'study' };
 
   const SUBJECT_META = {
     science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#f5f5f7' },
@@ -25,10 +52,10 @@ window.App = (() => {
   };
   const folderKey = subject => SUBJECT_META[subject] ? subject : 'other';
   const COLORS = ['#fa243c', '#30d158', '#ff9f0a', '#bf5af2', '#ff375f', '#ac8e68', '#a1a1aa', '#8e8e93'];
-  let current = 'home', params = [], lastKey = '', prevView = null;
+  let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '' };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.1';
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
     if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
@@ -62,7 +89,8 @@ window.App = (() => {
     UI.close();
     let [id, ...rest] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
     if (ALIAS[id]) id = ALIAS[id];
-    current = ALL.find(r => r.id === id) ? id : 'home';
+    const allRoutes = getAllRoutes();
+    current = allRoutes.find(r => r.id === id) ? id : 'home';
     params = rest.map(decodeURIComponent);
     const key = `${current}/${params.join('/')}`;
     render(key !== lastKey);
@@ -71,19 +99,21 @@ window.App = (() => {
   }
   function render(animate = false) {
     if (prevView && Views[prevView]?.cleanup) Views[prevView].cleanup();
-    if (!Store.s.auth.token || !Store.s.profile.onboarded) { prevView = null; return welcome(); }
+    if (!Store.s.auth.token || !Store.s.profile.onboarded) { prevView = null; syncBgJobPill(); return welcome(); }
     document.body.classList.remove('gate');
-    const view = document.getElementById('view'), r = ALL.find(x => x.id === current);
+    const level = schoolLevel();
+    if (level !== lastNavLevel) buildNav(level);
+    const view = document.getElementById('view'), r = getAllRoutes(level).find(x => x.id === current) || getAllRoutes(level)[0];
     view.onclick = view.onchange = view.oninput = view.onsubmit = view.ondragover = view.ondragleave = view.ondrop = null;
     view.classList.remove('page-drop');
     const subMap = {
       home: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase(),
       grades: `${Book.currentQuarter().toUpperCase()} · ${U.schoolYear()}`,
-      gpa: 'FRISCO ISD · 6.0 SCALE',
-      study: 'SMART STUDY STUDIO',
+      gpa: level === 'elementary' ? 'MY PROGRESS · STAAR & GOALS' : level === 'middle' ? 'PROGRESS · STAAR & HS CREDITS' : 'FRISCO ISD · 6.0 SCALE',
+      study: level === 'elementary' ? 'FUN STUDY STUDIO' : 'SMART STUDY STUDIO',
       calendar: new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' }).toUpperCase(),
-      service: 'GRADUATION CORD · 100H',
-      account: 'PROFILE & SYNC',
+      service: level === 'elementary' ? 'KINDNESS, READING & BADGES' : level === 'middle' ? 'NJHS & COMMUNITY · 20H GOAL' : 'GRADUATION CORD · 100H',
+      account: 'PROFILE, THEME & SYNC',
     };
     const subEl = document.getElementById('pageSub');
     if (subEl) subEl.textContent = subMap[current] || '';
@@ -100,6 +130,7 @@ window.App = (() => {
     updateChrome();
     window.LiquidGlass?.syncLenses(false, scopeKey);
     window.StudyJobs?.syncView();
+    syncBgJobPill();
   }
   function refresh() {
     const view = document.getElementById('view');
@@ -112,8 +143,21 @@ window.App = (() => {
 
   function updateChrome() {
     syncSidebarLegal();
+    const level = schoolLevel();
+    if (level !== lastNavLevel) {
+      buildNav(level);
+      document.querySelectorAll('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === current));
+      window.LiquidGlass?.syncLenses(true);
+    }
     const demoBar = document.getElementById('demoBar');
-    if (demoBar) demoBar.hidden = !Store.isDemo();
+    if (demoBar) {
+      demoBar.hidden = !Store.isDemo();
+      const lbl = demoBar.querySelector('.grow');
+      if (lbl && Store.isDemo()) {
+        const tag = level === 'elementary' ? 'Elementary (4th)' : level === 'middle' ? 'Middle School (7th)' : 'High School (10th)';
+        lbl.innerHTML = `<b>Demo Mode</b> · ${U.esc(tag)} · ${U.esc(Store.s.profile.schoolName || 'Frisco ISD')}`;
+      }
+    }
     const s = Store.s, mono = U.initials(s.profile.name || s.profile.firstName || 'DW');
     const accts = Store.listAccounts();
     document.getElementById('acctBtn').textContent = mono;
@@ -130,12 +174,15 @@ window.App = (() => {
     const sb = document.getElementById('syncBtn');
     sb.innerHTML = `<span class="${syncing ? 'spin' : ''}">${Ico.sync()}</span><span class="hide-sm">${syncing ? 'Syncing' : s.auth.lastSync ? U.ago(s.auth.lastSync) : 'Sync'}</span>`;
     sb.classList.toggle('busy', syncing);
+    syncBgJobPill();
   }
-  function buildNav() {
+  function buildNav(level = schoolLevel()) {
+    lastNavLevel = level;
+    const tabs = getTabs(level);
     const badge = id => (id === 'study' || id === 'calendar') ? '<span class="badge-dot" hidden></span>' : '';
     const item = r => `<a href="#/${r.id}" data-route="${r.id}">${Ico[r.icon]()}<span>${r.label}</span>${badge(r.id)}</a>`;
-    document.getElementById('nav').innerHTML = TABS.map(item).join('');
-    document.getElementById('tabbar').innerHTML = TABS.map(r => `<a href="#/${r.id}" data-route="${r.id}"><span class="tb-ico">${Ico[r.icon]()}${badge(r.id)}</span><small>${r.label}</small></a>`).join('');
+    document.getElementById('nav').innerHTML = tabs.map(item).join('');
+    document.getElementById('tabbar').innerHTML = tabs.map(r => `<a href="#/${r.id}" data-route="${r.id}"><span class="tb-ico">${Ico[r.icon]()}${badge(r.id)}</span><small>${r.label}</small></a>`).join('');
   }
   function isDark() { return document.documentElement.dataset.theme === 'dark'; }
   function applyTheme() {
@@ -144,8 +191,60 @@ window.App = (() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const hr = new Date().getHours();
     document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
-    const col = dark ? '#000000' : '#f4f4f6';
+    const col = dark ? '#07070a' : '#f5f5f7';
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
+    window.Theme?.applySeason?.(Store.s?.settings?.seasonOverride || 'auto');
+  }
+
+  /* ---------------- Global Floating Background Study Progress Pill (#bgJobPill) ---------------- */
+  function syncBgJobPill() {
+    if (typeof document === 'undefined') return;
+    let host = document.getElementById('bgJobPill');
+    const signedIn = !!(Store.s?.auth?.token && Store.s?.profile?.onboarded);
+    const onStudy = current === 'study' || location.hash.startsWith('#/study');
+    const job = Store.s?.activeStudyJob || window.BgStudy?.getJob?.() || null;
+    const isRunning = !!(job && job.status === 'running');
+    const lastDone = !isRunning ? (window.BgStudy?.getLastCompleted?.() || null) : null;
+
+    if (onStudy && lastDone && !isRunning) {
+      window.BgStudy?.clearLastCompleted?.();
+    }
+    if (!signedIn || onStudy || (!isRunning && !lastDone)) {
+      if (host) host.remove();
+      return;
+    }
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'bgJobPill';
+      host.className = 'bg-job-pill';
+      host.setAttribute('role', 'status');
+      host.setAttribute('aria-live', 'polite');
+      document.body.appendChild(host);
+    }
+    if (isRunning) {
+      const pct = Math.max(5, Math.min(99, Math.round(Number(job.progress) || 12)));
+      const stage = job.stage || 'Building flashcards & quizzes…';
+      host.classList.remove('is-done');
+      host.innerHTML = `<a href="#/study" class="bg-job-link" style="display:flex;flex-direction:column;gap:4px;width:100%;color:inherit">
+        <div class="row-between" style="gap:10px">
+          <b class="ellipsis" style="font-size:13px">✨ Generating Study Pack · ${pct}%</b>
+          <small class="muted nowrap">${job.etaSec ? `~${Math.max(1, Math.round(job.etaSec))}s` : 'Live'}</small>
+        </div>
+        <div class="gen-bar"><div class="gen-bar-fill" style="width:${pct}%"></div></div>
+        <small class="tiny muted ellipsis">${U.esc(stage)}</small>
+      </a>`;
+    } else if (lastDone && lastDone.packId) {
+      host.classList.add('is-done');
+      host.innerHTML = `<div class="row gap" style="width:100%;align-items:center">
+        <a href="#/study/pack/${U.esc(lastDone.packId)}" id="bgJobOpen" class="grow" style="min-width:0;color:inherit">
+          <b class="block ellipsis" style="font-size:13px">🎉 Study Pack Ready</b>
+          <small class="tiny muted block ellipsis">${U.esc(lastDone.title || 'Tap to start studying')}</small>
+        </a>
+        <button type="button" class="icon-btn sm" id="bgJobDismiss" aria-label="Dismiss study pack notice">✕</button>
+      </div>`;
+      host.querySelector('#bgJobOpen')?.addEventListener('click', () => { window.BgStudy?.clearLastCompleted?.(); syncBgJobPill(); });
+      host.querySelector('#bgJobDismiss')?.addEventListener('click', e => { e.stopPropagation(); window.BgStudy?.clearLastCompleted?.(); syncBgJobPill(); });
+    }
   }
 
   /* ---------------- Merge HAC + Canvas Data & Track One-Time Deltas ---------------- */
@@ -154,22 +253,46 @@ window.App = (() => {
     const s = Store.s, notes = [];
     if (hac) {
       if (hac.student?.name) { s.profile.name = U.fullName(hac.student.name); s.profile.firstName = U.firstName(hac.student.name); }
-      if (hac.student?.grade) {
-        s.profile.grade = hac.student.grade;
+      if (hac.student?.grade != null && hac.student.grade !== '') {
+        const rawG = hac.student.grade, numG = Number(rawG);
+        s.profile.grade = (!isNaN(numG) && String(rawG).trim() !== '') ? numG : String(rawG).trim();
         const endYear = Number(U.schoolYear().split('-')[1]);
-        s.profile.gradYear = endYear + (12 - Math.min(12, Math.max(6, hac.student.grade)));
+        s.profile.gradYear = (!isNaN(numG) && numG >= 1 && numG <= 12) ? (endYear + (12 - numG)) : null;
       }
       if (hac.student?.building) {
         s.profile.schoolName = hac.student.building;
-        const sc = FISD.schoolByName(hac.student.building);
-        if (sc) s.profile.school = sc.code;
+        const F = window.FISD_DATA || FISD;
+        const sc = (F.getCampusInfo ? F.getCampusInfo(hac.student.building) : null) || FISD.schoolByName(hac.student.building);
+        if (sc?.code) s.profile.school = sc.code;
       }
       if (hac.student?.homeroom) s.profile.homeroom = hac.student.homeroom;
       if (hac.student?.locker) s.profile.locker = hac.student.locker;
+      s.student = {
+        ...(s.student || {}),
+        name: s.profile.name,
+        firstName: s.profile.firstName,
+        grade: s.profile.grade,
+        campus: s.profile.schoolName,
+        schoolLevel: schoolLevel(s),
+      };
       s.hac.currentQuarter = hac.currentQuarter || s.hac.currentQuarter;
       s.hac.gpa = hac.transcript?.gpa || s.hac.gpa || {};
-      s.hac.eocs = hac.testScores?.eocs || s.hac.eocs || {};
-      s.hac.testScores = hac.testScores?.scores || s.hac.testScores || [];
+      if (hac.testScores && typeof hac.testScores === 'object') {
+        s.hac.eocs = hac.testScores.eocs || s.hac.eocs || {};
+        s.hac.testScores = hac.testScores.standardized || (Array.isArray(hac.testScores.scores) ? hac.testScores.scores : s.hac.testScores || []);
+        s.testScores = {
+          syncedAt: hac.testScores.syncedAt || hac.fetchedAt || new Date().toISOString(),
+          portalUrl: hac.testScores.portalUrl || s.testScores?.portalUrl || 'https://www.texasassessment.gov/',
+          portalLinkFound: !!hac.testScores.portalLinkFound,
+          hacPath: hac.testScores.hacPath || 'HAC → Grades → Texas Test Scores → "Click here to go to the Texas Student Portal (English version)"',
+          accessCode: hac.testScores.accessCode || s.testScores?.accessCode || '',
+          years: Array.isArray(hac.testScores.years) ? hac.testScores.years : (s.testScores?.years || []),
+          scores: Array.isArray(hac.testScores.scores) ? hac.testScores.scores : (s.testScores?.scores || []),
+          eocs: hac.testScores.eocs || s.testScores?.eocs || {},
+          standardized: Array.isArray(hac.testScores.standardized) ? hac.testScores.standardized : (s.testScores?.standardized || []),
+          portalScraped: !!hac.testScores.portalScraped,
+        };
+      }
       if (Array.isArray(hac.ipr)) s.hac.ipr = hac.ipr;
       if (hac.attendance) {
         s.hac.attendance = {
@@ -214,10 +337,10 @@ window.App = (() => {
         const hadPrior = !isBrandNewClass && !!c.q?.[q];
         const prevAvg = hadPrior ? Book.quarterGrade(c, q) : null;
         c.rawTitle = hc.title;
-        c.q[q] = { avg: hc.average, assignments: hc.assignments, categories: hc.categories };
+        c.q[q] = { avg: hc.average, rawAvg: hc.rawAverage ?? hc.average, assignments: hc.assignments, categories: hc.categories };
         const nextAvg = Book.quarterGrade(c, q);
         c.unseenDelta ||= {};
-        if (hadPrior && prevAvg != null && nextAvg != null && Math.abs(nextAvg - prevAvg) >= 0.05) {
+        if (hadPrior && typeof prevAvg === 'number' && typeof nextAvg === 'number' && !isNaN(prevAvg) && !isNaN(nextAvg) && Math.abs(nextAvg - prevAvg) >= 0.05) {
           const diff = U.round(nextAvg - prevAvg, 1);
           c.unseenDelta[q] = { delta: diff, label: 'New grade', at: Date.now(), seen: false, sessionId: null };
           const sign = diff > 0 ? '+' : '';
@@ -241,7 +364,23 @@ window.App = (() => {
       if (seen.size) s.classes = s.classes.filter(c => seen.has(c.key));
       for (const sc of hac.schedule || []) { const c = byKey.get(codeOf(sc.code)); if (c) { c.period = sc.period ?? c.period; c.teacher = sc.teacher ? U.fullName(sc.teacher) : c.teacher; if (sc.teacherEmail) c.teacherEmail = sc.teacherEmail; c.room = sc.room; } }
       for (const ip of hac.ipr || []) { const c = byKey.get(codeOf(ip.code)) || s.classes.find(x => U.similarity(x.name, ip.title) >= 0.7); if (c) { c.ipr = { mark: ip.mark, comment: ip.comment }; } }
-      for (const r of hac.reportCard || []) { const c = byKey.get(codeOf(r.code)); if (!c) continue; c.rc = {}; for (const k of ['q1', 'q2', 'q3', 'q4', 's1', 's2', 'ex1', 'ex2']) if (r[k] != null) c.rc[k] = r[k]; if (!c.period && r.period) c.period = r.period; if (r.credit === 0 && !c.tierSet) { c.credits = 0; c.isWaiver = true; c.passfail = true; } else if (r.credit >= 2 && !c.tierSet) c.credits = 1; }
+      const isHighSchool = schoolLevel(s) === 'high';
+      for (const r of hac.reportCard || []) {
+        const c = byKey.get(codeOf(r.code));
+        if (!c) continue;
+        c.rc = {};
+        c.rcRaw = r.rawMarks || r.raw || {};
+        for (const k of ['q1', 'q2', 'q3', 'q4', 's1', 's2', 'ex1', 'ex2']) if (r[k] != null) c.rc[k] = r[k];
+        if (!c.period && r.period) c.period = r.period;
+        const namedWaiver = /\bwaiver\b/i.test(c.name || '');
+        if (r.credit === 0 && !c.tierSet) {
+          c.credits = 0;
+          if (isHighSchool || namedWaiver) { c.isWaiver = true; c.passfail = true; }
+          else { c.isWaiver = false; c.passfail = false; }
+        } else if (r.credit >= 2 && !c.tierSet) {
+          c.credits = 1;
+        }
+      }
       s.classes.sort((a, b) => (a.period ?? 99) - (b.period ?? 99));
 
       const cq = hac.currentQuarter || Book.currentQuarter(), soon = U.dateKey(new Date(Date.now() - 14 * 864e5));
@@ -370,6 +509,43 @@ window.App = (() => {
       if (e.relogin) reloginModal(e.message); else if (!quiet) UI.toast(U.esc(e.message), 'error', 4500);
     }
   }
+  async function refreshTestScores() {
+    if (Store.isDemo()) {
+      UI.toast('Demo Mode — sign in with HAC to pull live STAAR & EOC scores.', 'info', 3400);
+      return Store.s.testScores;
+    }
+    if (!Store.s.auth.token) return null;
+    try {
+      const r = await api('/api/hac/test-scores', { token: Store.s.auth.token });
+      const ts = r.testScores || r;
+      if (ts && typeof ts === 'object') {
+        const s = Store.s;
+        s.testScores = {
+          syncedAt: ts.syncedAt || new Date().toISOString(),
+          portalUrl: ts.portalUrl || s.testScores?.portalUrl || 'https://www.texasassessment.gov/',
+          portalLinkFound: !!ts.portalLinkFound,
+          hacPath: ts.hacPath || 'HAC → Grades → Texas Test Scores → "Click here to go to the Texas Student Portal (English version)"',
+          accessCode: ts.accessCode || s.testScores?.accessCode || '',
+          years: Array.isArray(ts.years) ? ts.years : [],
+          scores: Array.isArray(ts.scores) ? ts.scores : [],
+          eocs: ts.eocs || s.hac.eocs || {},
+          standardized: Array.isArray(ts.standardized) ? ts.standardized : [],
+          portalScraped: !!ts.portalScraped,
+        };
+        if (ts.eocs) s.hac.eocs = ts.eocs;
+        if (Array.isArray(ts.standardized)) s.hac.testScores = ts.standardized;
+        Store.saveNow();
+        SFX.good();
+        const cnt = s.testScores.scores.length;
+        UI.toast(cnt ? `Synced ${cnt} STAAR / EOC score${cnt === 1 ? '' : 's'} from HAC.` : 'Checked HAC Texas Test Scores — open the Texas Student Portal link to view all years.', 'success', 3800);
+        return s.testScores;
+      }
+    } catch (e) {
+      if (e.relogin) reloginModal(e.message);
+      else UI.toast(U.esc(e.message || 'Could not refresh Texas Test Scores.'), 'error', 4200);
+    }
+    return null;
+  }
   function switchUser(accountId) {
     if (!accountId || accountId === Store.s.auth.accountId) { UI.close(); return; }
     syncEpoch++;
@@ -487,8 +663,13 @@ window.App = (() => {
       <div id="spRes" class="inset-list" style="margin-top:10px"></div>`, { wide: true });
     const renderRes = q => {
       const term = q.trim().toLowerCase(), rows = [];
-      for (const c of s.classes) if (!term || c.name.toLowerCase().includes(term) || (c.teacher || '').toLowerCase().includes(term))
-        rows.push({ title: c.name, sub: `Class · ${U.fix(Book.quarterGrade(c, Book.currentQuarter()), 1)}`, href: `#/grades/${c.id}`, tag: 'Class' });
+      const F = window.FISD_DATA || FISD;
+      for (const c of s.classes) if (!term || c.name.toLowerCase().includes(term) || (c.teacher || '').toLowerCase().includes(term)) {
+        const cq = Book.currentQuarter();
+        const rawG = Book.quarterGrade(c, cq) ?? c.rc?.[cq] ?? c.q?.[cq]?.rawAvg ?? c.q?.[cq]?.avg;
+        const disp = F.formatGradeMark ? F.formatGradeMark(rawG).display : U.fix(rawG, 1);
+        rows.push({ title: c.name, sub: `Class · ${disp}`, href: `#/grades/${c.id}`, tag: 'Class' });
+      }
       for (const p of s.packs) if (!term || p.title.toLowerCase().includes(term))
         rows.push({ title: p.title, sub: `Study Pack · ${p.cards.length} cards`, href: `#/study/pack/${p.id}`, tag: 'Study' });
       for (const ab of Notif.unreportedAbsences()) if (!term || 'absence report'.includes(term) || (ab.date || '').includes(term))
@@ -523,14 +704,21 @@ window.App = (() => {
       <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-close>Done</button>`, { wide: true });
   }
 
-  function startDemo() {
+  function startDemo(level = 'high') {
+    const lvl = ['elementary', 'middle', 'high'].includes(level) ? level : 'high';
     syncEpoch++; syncing = false; resetViewsState();
-    Store.enterDemo();
+    Store.enterDemo(lvl);
     applyTheme();
+    buildNav(schoolLevel());
     document.body.classList.remove('gate');
     Notif.evaluate();
     SFX.good();
-    UI.toast('Demo Mode — explore FISD GPA, What-If grades, and Smart Study.', 'success', 3800);
+    const msg = lvl === 'elementary'
+      ? 'Elementary Demo (4th Grade) — explore classes, STAAR scores & Badges!'
+      : lvl === 'middle'
+        ? 'Middle School Demo (7th Grade) — explore Progress, STAAR & HS Credits!'
+        : 'High School Demo — explore FISD 6.0 GPA, What-If grades & Smart Study!';
+    UI.toast(msg, 'success', 3800);
     location.hash = '#/home';
     route();
   }
@@ -584,6 +772,12 @@ window.App = (() => {
       ? `<a class="btn btn-sm btn-secondary" href="mailto:${U.esc(appConfig.contactEmail)}">${Ico.mail()} ${U.esc(appConfig.contactEmail)}</a>`
       : `<a class="btn btn-sm btn-secondary" href="${U.esc(appConfig.repoUrl)}" target="_blank" rel="noopener">View Source &amp; Feedback ${Ico.ext()}</a>`;
 
+    const sea = window.Theme?.getSeason?.() || (typeof window.getActiveSeason === 'function' ? window.getActiveSeason(new Date(), Store.s?.settings?.seasonOverride || 'auto') : null);
+    const todayShort = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const lpSeasonPill = sea && sea.id !== 'classic'
+      ? `<span class="season-pill">${U.esc(sea.icon || sea.emoji || '✨')} ${U.esc(sea.badge || sea.shortName || sea.name)} · ${U.esc(todayShort)}</span>`
+      : '';
+
     view.innerHTML = `
       <div class="lp-wrap">
         <header class="lp-nav">
@@ -604,12 +798,20 @@ window.App = (() => {
 
         <section class="card lp-hero hero-flare">
           <div class="lp-hero-copy">
-            <span class="lp-kicker">For Frisco ISD High School Students</span>
+            <div class="row gap wrap-row" style="align-items:center">
+              <span class="lp-kicker">For Frisco ISD Students · K–12</span>
+              ${lpSeasonPill}
+            </div>
             <h1>Know where you stand — in ten seconds, not five tabs.</h1>
-            <p class="lp-lead">Stop jumping between HAC, GPA spreadsheets, attendance portals, and flashcards. DeetWiz puts exact Frisco ISD 6.0 math, live What-If grades, 3-day absence alerts, and fast study packs in one place.</p>
+            <p class="lp-lead">Stop jumping between HAC, GPA spreadsheets, STAAR portals, and flashcards. DeetWiz puts Frisco ISD grades, exact 6.0 GPA, STAAR/EOC scores, 3-day absence alerts, and fast study packs in one place — built for Elementary, Middle &amp; High School.</p>
             <div class="lp-cta-row">
               <button type="button" class="btn btn-primary btn-lg" id="lpDemoBtn">Try Live Demo — No Sign-In</button>
               <button type="button" class="btn btn-secondary btn-lg" id="lpSignBtn">Sign In with HAC</button>
+            </div>
+            <div class="demo-chips" role="group" aria-label="Try a grade-level demo" style="margin-top:4px">
+              <button type="button" class="demo-chip active" data-demo-lvl="high">Try High School</button>
+              <button type="button" class="demo-chip" data-demo-lvl="middle">Middle School</button>
+              <button type="button" class="demo-chip" data-demo-lvl="elementary">Elementary</button>
             </div>
             <p class="tiny muted lp-trust-line">${Ico.lock()} Explore every screen with sample data first. Password is never saved to a database.</p>
           </div>
@@ -631,15 +833,15 @@ window.App = (() => {
         <section class="lp-grid-3" id="why" aria-label="Why DeetWiz">
           <div class="card row gap" style="padding:12px 15px;gap:11px">
             ${UI.appIcon('gpa', 'blue')}
-            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Exact 6.0 GPA &amp; What-If</b><small class="muted block ellipsis">Official 2026–27 FISD Tier I–III semester math</small></div>
+            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Exact 6.0 GPA &amp; STAAR</b><small class="muted block">FISD Tier I–III math &amp; STAAR/EOC</small></div>
           </div>
           <div class="card row gap" style="padding:12px 15px;gap:11px">
             ${UI.appIcon('calendar', 'red')}
-            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">3-Day Absence Alerts</b><small class="muted block ellipsis">Flags unexcused HAC days &amp; pre-fills notes</small></div>
+            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">3-Day Absence Alerts</b><small class="muted block">Flags HAC absences &amp; pre-fills notes</small></div>
           </div>
           <div class="card row gap" style="padding:12px 15px;gap:11px">
             ${UI.appIcon('study', 'purple')}
-            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Background Study Packs</b><small class="muted block ellipsis">Auto-sorted flashcards &amp; quizzes while locked</small></div>
+            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Background Study Packs</b><small class="muted block">Easy → Hard flashcards &amp; quizzes</small></div>
           </div>
         </section>
 
@@ -698,7 +900,10 @@ window.App = (() => {
     view.querySelector('#lpNavSign').onclick = () => scrollToSec('signin');
     view.querySelector('#lpSignBtn').onclick = () => scrollToSec('signin');
     [view.querySelector('#lpNavDemo'), view.querySelector('#lpDemoBtn'), view.querySelector('#lpDemoBtn3'), view.querySelector('#lpFootDemo')].forEach(b => {
-      if (b) b.onclick = () => startDemo();
+      if (b) b.onclick = () => startDemo('high');
+    });
+    view.querySelectorAll('[data-demo-lvl]').forEach(b => {
+      b.onclick = () => startDemo(b.dataset.demoLvl || 'high');
     });
     [view.querySelector('#privBtn'), view.querySelector('#lpSecModal'), view.querySelector('#lpFootPriv')].forEach(b => {
       if (b) b.onclick = () => privacyModal();
@@ -1314,11 +1519,15 @@ window.App = (() => {
     });
     addEventListener('beforeunload', () => Store.flushCloudOnHide());
     addEventListener('pagehide', () => Store.flushCloudOnHide());
+    window.BgStudy?.onUpdate?.(() => syncBgJobPill());
+    addEventListener('deetwiz:study-job', () => syncBgJobPill());
     document.addEventListener('visibilitychange', async () => {
       if (document.visibilityState === 'hidden') {
         Store.flushCloudOnHide();
       } else if (document.visibilityState === 'visible' && Store.s.auth.token && Store.s.profile.onboarded) {
-        window.StudyJobs?.resume();
+        window.BgStudy?.resume?.();
+        window.StudyJobs?.resume?.();
+        syncBgJobPill();
         const changed = await Store.pullCloud();
         if (changed) { applyTheme(); refresh(); }
         if (Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true });
@@ -1336,17 +1545,21 @@ window.App = (() => {
       installGuide({ manual: false, enforceWait: false });
     }
 
-    if (Store.s.auth.token && Store.s.profile.onboarded && !Store.isDemo()) {
-      Notif.evaluate(); updateChrome();
-      autoEnableStandaloneNotifications();
-      window.StudyJobs?.resume();
-      // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
-      Store.pullCloud().then(changed => { if (changed) { applyTheme(); refresh(); } });
-      if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);
+    if (Store.s.auth.token && Store.s.profile.onboarded) {
+      window.BgStudy?.resume?.();
+      window.StudyJobs?.resume?.();
+      syncBgJobPill();
+      if (!Store.isDemo()) {
+        Notif.evaluate(); updateChrome();
+        autoEnableStandaloneNotifications();
+        // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
+        Store.pullCloud().then(changed => { if (changed) { applyTheme(); refresh(); } });
+        if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);
+      }
     }
   }
 
-  return { init, render, refresh, welcome, appVersion, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, welcome, appVersion, schoolLevel, syncBgJobPill, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

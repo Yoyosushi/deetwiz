@@ -1,31 +1,215 @@
 /* =========================================================================
-   DeetWiz v5 — Dedicated Community Service Hub (Frisco ISD Portal → Xello
-   with Visual 2-Step Guide) & Apple Account Settings (Multi-User Switcher,
-   Notifications, Auto-Connect Canvas fisd.instructure.com + Visual Guides,
-   No Counselor)
+   DeetWiz v12.1 — Adaptive K-12 Service / NJHS / Kindness & Badges Hub
+   & Account Settings (Seasonal Theme Selector, School Level Selector,
+   Multi-User Switcher, Notifications, Canvas & Cloud Sync)
    ========================================================================= */
 window.Views = window.Views || {};
 
 const PORTAL_URL = FISD.PORTAL_URL || 'https://portal.friscoisd.org/ui/dashboard';
 const CANVAS_URL = FISD.CANVAS_URL || 'https://fisd.instructure.com';
 
-/* =========================== COMMUNITY SERVICE =========================== */
+const FALLBACK_SEASONS = [
+  { id: 'newyears', name: "New Year's", emoji: '✨' },
+  { id: 'winter', name: 'Winter Frost', emoji: '❄️' },
+  { id: 'valentines', name: "Valentine's Glow", emoji: '💖' },
+  { id: 'spring', name: 'Spring Bloom', emoji: '🌸' },
+  { id: 'finals', name: 'Exams Lock-In', emoji: '⚡' },
+  { id: 'summer', name: 'Summer Break', emoji: '☀️' },
+  { id: 'backtoschool', name: 'Back to School', emoji: '🎒' },
+  { id: 'autumn', name: 'Autumn Harvest', emoji: '🍁' },
+  { id: 'halloween', name: 'Spooky Season', emoji: '🎃' },
+  { id: 'thanksgiving', name: 'Thanksgiving', emoji: '🍂' },
+  { id: 'classic', name: 'Classic DeetWiz', emoji: '💎' },
+];
+
+function moreSchoolLevel(s = Store.s) {
+  const F = window.FISD_DATA || window.FISD || {};
+  const grade = s?.student?.grade ?? s?.profile?.grade;
+  const campus = s?.student?.campus ?? s?.profile?.schoolName;
+  const override = s?.settings?.schoolLevelOverride || 'auto';
+  if (typeof F.getSchoolLevel === 'function') return F.getSchoolLevel(grade, campus, override);
+  if (['elementary', 'middle', 'high'].includes(override)) return override;
+  const gStr = String(grade ?? '').trim().toUpperCase();
+  if (/^(PK|K|KG|0)$/.test(gStr)) return 'elementary';
+  const gNum = Number(gStr);
+  if (!isNaN(gNum) && gStr !== '') return gNum <= 5 ? 'elementary' : gNum <= 8 ? 'middle' : 'high';
+  return 'high';
+}
+
+function moreSeasonList() {
+  if (Array.isArray(window.SEASONAL_THEMES) && window.SEASONAL_THEMES.length) return window.SEASONAL_THEMES;
+  if (window.SEASONAL_THEMES && typeof window.SEASONAL_THEMES === 'object') return Object.values(window.SEASONAL_THEMES);
+  return FALLBACK_SEASONS;
+}
+
+function moreActiveSeason(override = Store.s?.settings?.seasonOverride || 'auto') {
+  if (window.Theme?.getSeason && override === (Store.s?.settings?.seasonOverride || 'auto')) return window.Theme.getSeason();
+  if (typeof window.getActiveSeason === 'function') return window.getActiveSeason(new Date(), override);
+  return moreSeasonList().find(x => x.id === override) || { id: 'classic', name: 'Classic DeetWiz', emoji: '💎' };
+}
+
+function moreCelebrate(el = null, big = true) {
+  try { window.FX?.pop?.(el); } catch { }
+  if (big) {
+    try {
+      if (window.FX?.confetti) window.FX.confetti({ particleCount: 46 });
+      else window.LiquidGlass?.sparkle?.(el);
+    } catch { }
+  }
+}
+
+/* =========================== COMMUNITY SERVICE / NJHS / ELEMENTARY BADGES =========================== */
 Views.service = {
   render() {
-    const s = Store.s, list = [...s.service].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const s = Store.s, level = moreSchoolLevel(s);
+    if (level === 'elementary') return this.renderElementary(s);
+    if (level === 'middle') return this.renderMiddle(s);
+    return this.renderHigh(s);
+  },
+
+  renderElementary(s) {
+    const list = [...(s.service || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const stars = Math.round(U.sum(list.map(x => Number(x.hours) || 1)));
+    const nextGoal = stars < 5 ? 5 : stars < 10 ? 10 : stars < 20 ? 20 : stars < 35 ? 35 : 50;
+    const pct = Math.min(100, Math.round(stars / nextGoal * 100));
+    const streak = Math.max(Number(s.studyStats?.streak) || 0, Number(s.game?.streak) || 0);
+
+    const catOf = x => {
+      const txt = `${x.kind || ''} ${x.org || ''} ${x.activity || ''}`.toLowerCase();
+      if (/read|book|library|story/.test(txt)) return { key: 'reading', emoji: '📚', label: 'Reading' };
+      if (/kind|help|share|friend|volunteer|family|chore/.test(txt)) return { key: 'kindness', emoji: '💛', label: 'Kindness' };
+      if (/art|music|sport|soccer|piano|club|swim|dance|lego|stem/.test(txt)) return { key: 'activity', emoji: '🎨', label: 'Activity' };
+      return { key: 'star', emoji: '⭐', label: 'Awesome' };
+    };
+
+    const hasReading = list.some(x => catOf(x).key === 'reading');
+    const hasKind = list.some(x => catOf(x).key === 'kindness');
+    const hasAct = list.some(x => catOf(x).key === 'activity');
+    const badges = [
+      { emoji: '📚', name: 'Bookworm', desc: 'Log a reading session', earned: hasReading },
+      { emoji: '💛', name: 'Kindness Hero', desc: 'Log a kind act or helping', earned: hasKind },
+      { emoji: '🎨', name: 'Creative Star', desc: 'Log art, music, or sports', earned: hasAct },
+      { emoji: '🔥', name: 'Streak Champ', desc: 'Reach a 3-day study streak', earned: streak >= 3 },
+      { emoji: '🏆', name: 'Super Star', desc: 'Collect 10+ total stars', earned: stars >= 10 },
+    ];
+    const earnedCount = badges.filter(b => b.earned).length;
+
+    return `
+    <div class="card hero-apple hero-living hero-flare">
+      <div class="hero-copy">
+        <p class="subhead">Kindness, Reading &amp; Activities · ${earnedCount}/${badges.length} Badges</p>
+        <div class="row gap wrap-row" style="align-items:baseline;margin:4px 0 6px">
+          <b class="big-num" data-count="${stars}" data-dec="0">${stars}</b>
+          <span style="font-size:20px;font-weight:700">⭐ Stars</span>
+        </div>
+        <p class="muted">${stars >= nextGoal ? 'Awesome job — you crushed your goal! 🎉' : `${nextGoal - stars} more star${nextGoal - stars === 1 ? '' : 's'} to reach your ${nextGoal}-star milestone!`}</p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" data-a="add">${Ico.plus()} Log Activity</button>
+          <button class="btn btn-secondary" data-a="quickStar" data-kind="Reading" data-title="Read for 20 minutes">📚 +1 Read</button>
+          <button class="btn btn-secondary" data-a="quickStar" data-kind="Kindness" data-title="Helped someone today">💛 +1 Kindness</button>
+        </div>
+      </div>
+      <div class="hero-rings">${UI.ring(pct, 124, 10, 'var(--green)', `<b>${stars}/${nextGoal}</b><small>Stars</small>`)}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>My Badges</h3><span class="tag tag-good">${earnedCount} Unlocked</span></div>
+      <div class="grid2" style="gap:10px">${badges.map(b => `
+        <div class="subcard row gap" style="padding:12px 14px;${b.earned ? 'border-color:var(--green)' : 'opacity:0.65'}">
+          <span style="font-size:24px;line-height:1" aria-hidden="true">${b.emoji}</span>
+          <div class="grow">
+            <div class="row gap"><b class="ellipsis">${U.esc(b.name)}</b>${b.earned ? '<span class="tag tag-good">Earned ✓</span>' : ''}</div>
+            <small class="muted block">${U.esc(b.desc)}</small>
+          </div>
+        </div>`).join('')}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Activity Log</h3><span class="muted small">${list.length} star entr${list.length === 1 ? 'y' : 'ies'}</span></div>
+      ${list.length ? `<div class="inset-list">${list.map(x => {
+        const cat = catOf(x);
+        const st = Math.max(1, Math.round(Number(x.hours) || 1));
+        return `<div class="list-row svc-item">
+          <div class="svc-hrs" style="font-size:18px" aria-hidden="true">${cat.emoji}</div>
+          <div class="grow">
+            <b class="block">${U.esc(x.activity || x.org || 'Awesome Activity')}</b>
+            <small class="muted block">${U.esc(x.kind || cat.label)}${x.date ? ` · ${U.fmtDate(x.date, { month: 'short', day: 'numeric' })}` : ''}${x.desc ? ` · ${U.esc(x.desc)}` : ''}</small>
+          </div>
+          <span class="tag tag-good">+${st} ⭐</span>
+          <button class="icon-btn sm" data-a="del" data-id="${x.id}" aria-label="Delete">${Ico.trash()}</button>
+        </div>`;
+      }).join('')}</div>`
+      : UI.empty('', 'Start your star collection!', 'Log reading, helping out, sports, or art to unlock fun badges.', `<button class="btn btn-primary" data-a="add">${Ico.plus()} Log Your First Star</button>`)}
+    </div>`;
+  },
+
+  renderMiddle(s) {
+    const list = [...(s.service || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const total = U.sum(list.map(x => Number(x.hours) || 0));
+    const goal = 20;
+    const pct = Math.min(100, Math.round(total / goal * 100));
+    const left = Math.max(0, U.round(goal - total, 1));
+    const verified = U.sum(list.filter(x => x.xello).map(x => Number(x.hours) || 0));
+
+    return `
+    <div class="card hero-apple hero-living hero-flare">
+      <div class="hero-copy">
+        <p class="subhead">NJHS &amp; Community Service · ${goal}-Hour Goal</p>
+        <div class="row gap wrap-row" style="align-items:baseline;margin:4px 0 6px">
+          <b class="big-num" data-count="${total}" data-dec="1">${U.fix(total, 1)}</b>
+          <span class="muted" style="font-size:18px;font-weight:600">of ${goal} Hours</span>
+        </div>
+        <p class="muted">${left <= 0 ? '🎉 You crushed the 20-hour NJHS goal!' : `${U.fix(left, 1)}h left to hit your ${goal}-hour goal`}${verified ? ` · ${U.fix(verified, 1)}h verified` : ''}</p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" data-a="add">${Ico.plus()} Log Service Hours</button>
+          ${list.length ? `<button class="btn btn-secondary" data-a="print">Export Log</button>` : ''}
+        </div>
+      </div>
+      <div class="hero-rings">${UI.ring(pct, 124, 10, 'var(--green)', `<b>${pct}%</b><small>NJHS</small>`)}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Community Service Log</h3><span class="muted small">${list.length} entr${list.length === 1 ? 'y' : 'ies'}</span></div>
+      ${list.length ? `<div class="inset-list">${list.map(x => `<div class="list-row svc-item">
+        <div class="svc-hrs"><b>${x.hours}h</b></div>
+        <div class="grow">
+          <b class="block">${U.esc(x.org)}${x.activity ? ` · ${U.esc(x.activity)}` : ''}</b>
+          <small class="muted block">${x.date ? U.fmtDate(x.date, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}${x.supervisor ? ` · ${U.esc(x.supervisor)}` : ''}</small>
+        </div>
+        <button type="button" class="btn btn-sm ${x.xello ? 'btn-good' : 'btn-secondary'}" data-a="toggleVerify" data-id="${x.id}">${x.xello ? 'Signed ✓' : 'Mark Signed'}</button>
+        <button class="icon-btn sm" data-a="del" data-id="${x.id}" aria-label="Delete">${Ico.trash()}</button>
+      </div>`).join('')}</div>`
+      : UI.empty('', 'No service hours logged yet', 'Track NJHS, school club, and community volunteer hours in one clean place.', `<button class="btn btn-primary" data-a="add">${Ico.plus()} Log Your First Hours</button>`)}
+    </div>
+
+    <details class="card fold-card">
+      <summary class="row-between"><b>Middle School &amp; NJHS Service Ideas</b><span class="muted small">Tap to view</span></summary>
+      <ul class="bullet-list muted small" style="margin-top:12px">
+        <li><b>NJHS Chapters</b> typically look for 15–20 hours of school &amp; community volunteering each year.</li>
+        <li>Great local ideas: Frisco Public Library, Frisco Family Services, campus cleanups, peer tutoring, and youth sports volunteering.</li>
+        <li>Tap <b>Export Log</b> anytime to print or share your hours with your NJHS sponsor!</li>
+      </ul>
+    </details>`;
+  },
+
+  renderHigh(s) {
+    const list = [...(s.service || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     const total = U.sum(list.map(x => Number(x.hours) || 0));
     const logged = U.sum(list.filter(x => x.xello).map(x => Number(x.hours) || 0));
     const pending = U.round(total - logged, 1);
+    const left = Math.max(0, U.round(100 - total, 1));
     const deadline = s.profile.gradYear ? `${s.profile.gradYear}-04-01` : null;
     const daysLeft = deadline ? U.daysBetween(new Date(), U.parseDate(deadline)) : null;
 
     return `
     <div class="card hero-apple hero-living hero-flare">
-      <div class="hero-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="hero-copy">
         <p class="subhead">Graduation Cord · 100 Hours${daysLeft != null && daysLeft > 0 ? ` · ${daysLeft}d left` : ''}</p>
-        <h2><span data-count="${total}" data-dec="1">${U.fix(total, 1)}</span> of 100 Hours</h2>
-        <p class="muted">${logged ? `${U.fix(logged, 1)}h verified in Xello` : 'Log hours here, then submit in FISD Portal → Xello.'}${pending > 0 ? ` · ${U.fix(pending, 1)}h pending` : ''}</p>
+        <div class="row gap wrap-row" style="align-items:baseline;margin:4px 0 6px">
+          <b class="big-num" data-count="${total}" data-dec="1">${U.fix(total, 1)}</b>
+          <span class="muted" style="font-size:18px;font-weight:600">of 100 Hours</span>
+        </div>
+        <p class="muted">${left <= 0 ? '🎉 Graduation Cord 100-hour goal reached!' : `${U.fix(left, 1)}h left to Graduation Cord`}${logged ? ` · ${U.fix(logged, 1)}h verified in Xello` : ''}${pending > 0 ? ` · ${U.fix(pending, 1)}h pending` : ''}</p>
         <div class="hero-actions">
           <button class="btn btn-primary" data-a="add">${Ico.plus()} Log Hours</button>
           <a class="btn btn-secondary" href="${PORTAL_URL}" target="_blank" rel="noopener">FISD Portal ${Ico.ext()}</a>
@@ -60,6 +244,65 @@ Views.service = {
   },
 
   addModal() {
+    const level = moreSchoolLevel();
+    if (level === 'elementary') {
+      const m = UI.modal(`<h2>Log Kindness, Reading or Activity</h2>
+        <p class="muted small">Earn ⭐ stars and unlock fun badges!</p>
+        <form id="ef-act">
+          <label>Category
+            <select name="kind">
+              <option value="Reading">📚 Reading</option>
+              <option value="Kindness">💛 Kindness &amp; Helping</option>
+              <option value="Sports &amp; Clubs">⚽ Sports &amp; Clubs</option>
+              <option value="Art &amp; Music">🎨 Art &amp; Music</option>
+              <option value="Family &amp; Chores">🏡 Family &amp; Chores</option>
+            </select>
+          </label>
+          <label>What did you do?<input name="activity" placeholder="e.g. Read 2 chapters of Percy Jackson, helped a classmate" required/></label>
+          <div class="grid2">
+            <label>Stars Earned<select name="hours"><option value="1">1 ⭐ Star</option><option value="2">2 ⭐ Stars</option><option value="3">3 ⭐ Stars (Big Win!)</option></select></label>
+            <label>Date<input name="date" type="date" value="${U.dateKey()}" required/></label>
+          </div>
+          <label>Fun Note (optional)<input name="desc" placeholder="What was your favorite part?"/></label>
+          <button class="btn btn-primary btn-lg btn-block">Save &amp; Collect Stars ⭐</button>
+        </form>`, { wide: true });
+      m.querySelector('#ef-act').onsubmit = e => {
+        e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+        const stars = Math.max(1, Number(d.hours) || 1);
+        Store.s.service.push({ id: U.uid(), kind: d.kind, org: d.kind, activity: d.activity.trim(), hours: stars, date: d.date, desc: d.desc.trim(), xello: true, updatedAt: Date.now() });
+        Game.markActive(); Game.addXP?.(stars * 15); SFX.ring(); moreCelebrate(null, true); Store.saveNow(); UI.close();
+        UI.toast(`Awesome! +${stars} ⭐ earned!`, 'success', 3000);
+        App.refresh();
+      };
+      return;
+    }
+
+    if (level === 'middle') {
+      const m = UI.modal(`<h2>Log NJHS / Community Service</h2>
+        <p class="muted small">Track your volunteer hours toward your 20-hour Middle School / NJHS goal.</p>
+        <form id="msf">
+          <label>Organization or Event<input name="org" placeholder="e.g. Frisco Public Library, School Cleanup" required/></label>
+          <div class="grid2">
+            <label>What You Did<input name="activity" placeholder="Shelved books, helped setup" required/></label>
+            <label>Hours<input name="hours" type="number" step="0.5" min="0.5" max="100" placeholder="2" inputmode="decimal" required/></label>
+          </div>
+          <div class="grid2">
+            <label>Date Completed<input name="date" type="date" value="${U.dateKey()}" required/></label>
+            <label>Adult Supervisor / Sponsor<input name="supervisor" placeholder="Coordinator or teacher name"/></label>
+          </div>
+          <label>Notes (optional)<textarea name="desc" rows="2" placeholder="How did you help out?"></textarea></label>
+          <button class="btn btn-primary btn-lg btn-block">Save Service Hours</button>
+        </form>`, { wide: true });
+      m.querySelector('#msf').onsubmit = e => {
+        e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+        const entry = { id: U.uid(), org: d.org.trim(), activity: d.activity.trim(), hours: Number(d.hours), date: d.date, supervisor: d.supervisor.trim(), contact: '', desc: d.desc.trim(), xello: false, updatedAt: Date.now() };
+        Store.s.service.push(entry); Game.markActive(); Game.addXP?.(20); SFX.ring(); moreCelebrate(null, true); Store.saveNow(); UI.close();
+        UI.toast(`Logged ${entry.hours}h for ${U.esc(entry.org)}! 🎉`, 'success', 3200);
+        App.refresh();
+      };
+      return;
+    }
+
     const m = UI.modal(`<h2>Log Community Service</h2>
       <p class="muted small">Captured with the exact fields Frisco ISD Xello requires.</p>
       <form id="sf">
@@ -75,7 +318,7 @@ Views.service = {
         <label>Supervisor Email or Phone<input name="contact" placeholder="coordinator@org.org"/></label>
         <label>Description / Reflection<textarea name="desc" rows="3" placeholder="What you did and how it helped the community…"></textarea></label>
         <p class="tiny warn" id="sf-warn" hidden></p>
-        <button class="btn btn-primary btn-lg btn-block">Save & Submit to Xello</button>
+        <button class="btn btn-primary btn-lg btn-block">Save &amp; Submit to Xello</button>
       </form>`, { wide: true });
 
     const checkElig = () => {
@@ -89,7 +332,7 @@ Views.service = {
     m.querySelector('#sf').onsubmit = e => {
       e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
       const entry = { id: U.uid(), org: d.org.trim(), activity: d.activity.trim(), hours: Number(d.hours), date: d.date, supervisor: d.supervisor.trim(), contact: d.contact.trim(), desc: d.desc.trim(), xello: false, updatedAt: Date.now() };
-      Store.s.service.push(entry); Game.markActive(); SFX.good(); window.LiquidGlass?.sparkle(); Store.saveNow(); UI.close(); App.refresh();
+      Store.s.service.push(entry); Game.markActive(); Game.addXP?.(20); SFX.good(); moreCelebrate(null, true); Store.saveNow(); UI.close(); App.refresh();
       this.xelloSheet(entry);
     };
   },
@@ -97,7 +340,7 @@ Views.service = {
   xelloVisualSteps() {
     return `<div class="install-steps" style="margin:10px 0 14px">
       <div class="install-step">
-        <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Open Frisco ISD Portal & Tap Xello</b><small class="muted block">Sign in with your HAC ID & password (then school email if Xello asks)</small></div></div>
+        <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Open Frisco ISD Portal &amp; Tap Xello</b><small class="muted block">Sign in with your HAC ID &amp; password (then school email if Xello asks)</small></div></div>
         <div class="mock-frame" aria-hidden="true">
           <svg viewBox="0 0 320 62" class="mock-svg">
             <rect x="6" y="6" width="308" height="50" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
@@ -112,7 +355,7 @@ Views.service = {
         </div>
       </div>
       <div class="install-step">
-        <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Paste into Community Service & Verify</b><small class="muted block">Copy any field below, submit in Xello, then tap Mark as Submitted</small></div></div>
+        <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Paste into Community Service &amp; Verify</b><small class="muted block">Copy any field below, submit in Xello, then tap Mark as Submitted</small></div></div>
       </div>
     </div>`;
   },
@@ -144,19 +387,20 @@ Views.service = {
     m.querySelector('#copyAll').onclick = () => { navigator.clipboard?.writeText(summary); SFX.tap(); UI.toast('All fields copied.', 'success'); };
     m.querySelector('#markDone').onclick = () => {
       const target = Store.s.service.find(e => e.id === x.id);
-      if (target) { target.xello = true; target.xelloAt = Date.now(); target.updatedAt = Date.now(); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow(); UI.close(); UI.toast('Marked as submitted in Xello.', 'success'); App.refresh(); }
+      if (target) { target.xello = true; target.xelloAt = Date.now(); target.updatedAt = Date.now(); SFX.ring(); moreCelebrate(null, true); Store.saveNow(); UI.close(); UI.toast('Marked as submitted in Xello! 🎉', 'success'); App.refresh(); }
     };
   },
 
   exportSheet() {
-    const s = Store.s, total = U.sum(s.service.map(x => Number(x.hours) || 0));
-    const rowsHtml = s.service.map(x => `<tr><td>${U.esc(x.date || '')}</td><td>${U.esc(x.org)}</td><td>${U.esc(x.activity || x.desc || '')}</td><td><b>${x.hours}</b></td><td>${U.esc([x.supervisor, x.contact].filter(Boolean).join(' · '))}</td><td>${x.xello ? 'Submitted' : 'Pending'}</td></tr>`).join('');
-    const plain = `FISD Community Service Verification Log\n${s.profile.name} · ${s.profile.schoolName || 'Frisco ISD'} · Total: ${U.fix(total, 1)} hours\n\n` +
-      s.service.map(x => `${x.date || ''} | ${x.org} | ${x.activity || x.desc || ''} | ${x.hours}h | ${x.xello ? 'In Xello' : 'Pending'}`).join('\n');
+    const s = Store.s, level = moreSchoolLevel(s), total = U.sum(s.service.map(x => Number(x.hours) || 0));
+    const colLbl = level === 'middle' ? 'Signed' : 'Xello';
+    const rowsHtml = s.service.map(x => `<tr><td>${U.esc(x.date || '')}</td><td>${U.esc(x.org)}</td><td>${U.esc(x.activity || x.desc || '')}</td><td><b>${x.hours}</b></td><td>${U.esc([x.supervisor, x.contact].filter(Boolean).join(' · '))}</td><td>${x.xello ? (level === 'middle' ? 'Signed' : 'Submitted') : 'Pending'}</td></tr>`).join('');
+    const plain = `FISD ${level === 'middle' ? 'NJHS / Middle School' : ''} Community Service Log\n${s.profile.name} · ${s.profile.schoolName || 'Frisco ISD'} · Total: ${U.fix(total, 1)} hours\n\n` +
+      s.service.map(x => `${x.date || ''} | ${x.org} | ${x.activity || x.desc || ''} | ${x.hours}h | ${x.xello ? 'Verified' : 'Pending'}`).join('\n');
     const m = UI.modal(`<div class="print-sheet">
-      <h2>Community Service Log</h2>
-      <p class="muted small">${U.esc(s.profile.name)} · ${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''} · Total: <b>${U.fix(total, 1)} hours</b></p>
-      <div class="table-wrap tall"><table class="table"><thead><tr><th>Date</th><th>Organization</th><th>Activity</th><th>Hours</th><th>Supervisor</th><th>Xello</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+      <h2>${level === 'middle' ? 'NJHS / Community Service Log' : 'Community Service Log'}</h2>
+      <p class="muted small">${U.esc(s.profile.name)} · ${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.gradYear && level === 'high' ? ` · Class of ${s.profile.gradYear}` : ''} · Total: <b>${U.fix(total, 1)} hours</b></p>
+      <div class="table-wrap tall"><table class="table"><thead><tr><th>Date</th><th>Organization</th><th>Activity</th><th>Hours</th><th>Supervisor</th><th>${colLbl}</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
       <div class="sheet-actions no-print" style="margin-top:14px">
         <button type="button" class="btn btn-primary btn-lg btn-block" id="sheetPrint">Print / Save PDF</button>
         <button type="button" class="btn btn-secondary btn-block" id="sheetCopy">${Ico.copy()} Copy Text</button>
@@ -170,9 +414,21 @@ Views.service = {
     UI.delegate(root, {
       click: {
         add: () => this.addModal(),
+        quickStar: t => {
+          const kind = t.dataset.kind || 'Kindness', title = t.dataset.title || 'Great job today!';
+          Store.s.service.push({ id: U.uid(), kind, org: kind, activity: title, hours: 1, date: U.dateKey(), desc: '', xello: true, updatedAt: Date.now() });
+          Game.markActive(); Game.addXP?.(15); SFX.ring(); moreCelebrate(t, true); Store.saveNow();
+          UI.toast(`+1 ⭐ logged (${U.esc(title)})!`, 'success', 2600);
+          App.refresh();
+        },
+        toggleVerify: t => {
+          const x = Store.s.service.find(e => e.id === t.dataset.id);
+          if (x) { x.xello = !x.xello; x.updatedAt = Date.now(); SFX.good(); if (x.xello) moreCelebrate(t, false); Store.saveNow(); App.refresh(); }
+        },
         xello: t => { const x = Store.s.service.find(e => e.id === t.dataset.id); if (x) this.xelloSheet(x); },
         del: async t => {
-          const ok = await UI.confirm({ title: 'Remove Service Entry?', message: 'This entry will be removed from your personal service log.', confirmText: 'Remove', danger: true });
+          const isElem = moreSchoolLevel() === 'elementary';
+          const ok = await UI.confirm({ title: isElem ? 'Remove Activity?' : 'Remove Service Entry?', message: 'This entry will be removed from your log.', confirmText: 'Remove', danger: true });
           if (ok) { Store.markDeleted('service', t.dataset.id); Store.s.service = Store.s.service.filter(e => e.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); }
         },
         print: () => this.exportSheet(),
@@ -186,15 +442,35 @@ Views.account = {
   render() {
     const s = Store.s, cv = s.canvas || {}, accts = Store.listAccounts(), activeId = s.auth.accountId;
     const app = s.profile.appearance || 'auto', nPerm = Notif.permission();
+    const level = moreSchoolLevel(s);
+    const levelOverride = s.settings?.schoolLevelOverride || 'auto';
+    const seasonOverride = s.settings?.seasonOverride || 'auto';
+    const activeSea = moreActiveSeason(seasonOverride);
+    const autoSea = moreActiveSeason('auto');
+    const seasons = moreSeasonList();
+    const levelNames = { elementary: 'Elementary (K–5)', middle: 'Middle School (6–8)', high: 'High School (9–12)' };
+
     return `
     <div class="card acct-hero hero-living">
       <div class="avatar-lg">${U.esc(U.initials(s.profile.name || s.profile.firstName || 'DW'))}</div>
       <div class="grow">
-        <h2>${U.esc(s.profile.name || 'Student')}</h2>
-        <p class="muted">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''}</p>
+        <div class="row gap wrap-row" style="align-items:center">
+          <h2>${U.esc(s.profile.name || 'Student')}</h2>
+          <span class="tag tag-blue">${U.esc(levelNames[level] || 'High School')}</span>
+        </div>
+        <p class="muted">${U.esc(s.profile.schoolName || 'Frisco ISD')}${s.profile.grade != null && s.profile.grade !== '' ? ` · Grade ${U.esc(s.profile.grade)}` : ''}${level === 'high' && s.profile.gradYear ? ` · Class of ${s.profile.gradYear}` : ''}</p>
         <small class="muted">ID ${U.esc(s.auth.user || '—')}${s.profile.homeroom && !/^homeroom:?$/i.test(s.profile.homeroom.trim()) ? ` · Homeroom ${U.esc(s.profile.homeroom)}` : ''}${s.profile.locker && !/^locker:?$/i.test(s.profile.locker.trim()) ? ` · Locker ${U.esc(s.profile.locker)}` : ''}</small>
       </div>
     </div>
+
+    ${Store.isDemo() ? `<div class="card">
+      <div class="card-head"><div><h3>Try Another Demo Grade</h3><p class="muted small">Preview DeetWiz’s tailored K–12 experience in 1 tap.</p></div></div>
+      <div class="demo-chips">
+        <button type="button" class="demo-chip ${level === 'high' ? 'active' : ''}" data-a="demoLvl" data-lvl="high">High School (10th)</button>
+        <button type="button" class="demo-chip ${level === 'middle' ? 'active' : ''}" data-a="demoLvl" data-lvl="middle">Middle School (7th)</button>
+        <button type="button" class="demo-chip ${level === 'elementary' ? 'active' : ''}" data-a="demoLvl" data-lvl="elementary">Elementary (4th)</button>
+      </div>
+    </div>` : ''}
 
     <div class="card">
       <div class="card-head"><h3>Student Accounts</h3><button class="btn btn-sm btn-primary" data-a="addAcct">${Ico.plus()} Add Student</button></div>
@@ -213,7 +489,7 @@ Views.account = {
         <div class="inset-list">
           <div class="list-row">${UI.appIcon('grades', 'green')}<div class="grow"><b>Home Access Center</b><small class="muted block">Synced ${s.auth.lastSync ? U.ago(s.auth.lastSync) : '—'}</small></div><span class="tag tag-good">Connected</span></div>
           <div class="list-row">${UI.appIcon('calendar', 'orange')}<div class="grow"><b>Canvas</b><small class="muted block">${cv.connected ? `${cv.courses.length} courses · ${cv.items.length} items` : 'Connect to sync due dates'}</small></div>${cv.connected ? '<span class="tag tag-good">Connected</span>' : '<button class="btn btn-sm btn-primary" data-a="canvasTok">Connect</button>'}</div>
-          <div class="list-row">${UI.appIcon('service', 'purple')}<div class="grow"><b>Xello Portal</b><small class="muted block">portal.friscoisd.org</small></div><button class="btn btn-sm btn-secondary" data-a="xelloGuide">Guide</button></div>
+          ${level === 'high' ? `<div class="list-row">${UI.appIcon('service', 'purple')}<div class="grow"><b>Xello Portal</b><small class="muted block">portal.friscoisd.org</small></div><button class="btn btn-sm btn-secondary" data-a="xelloGuide">Guide</button></div>` : ''}
           <div class="list-row">${UI.appIcon('lock', 'blue')}<div class="grow"><b>DeetWiz Cloud</b><small class="muted block">${s.auth.cloudSavedAt ? `Saved ${U.ago(s.auth.cloudSavedAt)}` : 'Encrypted cross-device sync'}</small></div><span class="tag tag-good">Active</span></div>
         </div>
         <div class="btn-row" style="margin-top:14px">
@@ -223,25 +499,50 @@ Views.account = {
       </div>
 
       <div class="card">
-        <h3>Preferences</h3>
-        <div class="inset-list" style="margin-bottom:12px">
+        <h3>Preferences &amp; Personalization</h3>
+        <div class="inset-list" style="margin-bottom:14px">
           <div class="list-row">${UI.appIcon('bell', 'red')}<div class="grow"><b>Phone Alerts</b><small class="muted block">${nPerm === 'granted' ? 'Active on notification bar' : nPerm === 'denied' ? 'Blocked in Settings' : 'Grades, Canvas & absences'}</small></div>${nPerm === 'granted' ? '<button class="btn btn-sm btn-secondary" data-a="testNotif">Test</button>' : `<button class="btn btn-sm btn-primary" data-a="reqNotif" ${nPerm === 'unsupported' ? 'disabled' : ''}>Enable</button>`}</div>
           <label class="list-row">${UI.appIcon('alert', 'orange')}<span class="grow">In-App Alerts</span><span class="switch"><input type="checkbox" data-a="notifOn" ${s.settings.notifications ? 'checked' : ''}/><span></span></span></label>
           <label class="list-row">${UI.appIcon('spark', 'pink')}<span class="grow">Sound Feedback</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
           <div class="list-row">${UI.appIcon('phone', 'blue')}<div class="grow"><b>Install on Phone</b><small class="muted block">Add to Home Screen</small></div><button class="btn btn-sm btn-secondary" data-a="install">Guide</button></div>
-          <div class="list-row">${UI.appIcon('lock', 'indigo')}<div class="grow"><b>Security & Privacy</b><small class="muted block">Encrypted session · zero password DB storage</small></div><button class="btn btn-sm btn-secondary" data-a="privacy">Details</button></div>
+          <div class="list-row">${UI.appIcon('lock', 'indigo')}<div class="grow"><b>Security &amp; Privacy</b><small class="muted block">Encrypted session · zero password DB storage</small></div><button class="btn btn-sm btn-secondary" data-a="privacy">Details</button></div>
         </div>
+
         <label>Appearance
           <div class="segmented full" style="margin-top:6px">
             ${[['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-a="appear" data-v="${k}" class="${app === k ? 'active' : ''}">${l}</button>`).join('')}
           </div>
         </label>
-        <label style="margin-top:10px">FISD School Email (for Xello)<input type="email" data-a="pStr" data-k="schoolEmail" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="name@k12.friscoisd.org"/></label>
+
+        <div style="margin-top:12px">
+          <div class="row-between" style="margin-bottom:6px">
+            <label for="seasonSel" style="margin:0;font-weight:600;font-size:13px">Seasonal Theme</label>
+            <span class="season-pill">${U.esc(activeSea.icon || activeSea.emoji || '✨')} ${U.esc(activeSea.shortName || activeSea.name || 'Classic DeetWiz')}</span>
+          </div>
+          <select id="seasonSel" data-a="season" aria-label="Seasonal theme">
+            <option value="auto" ${seasonOverride === 'auto' ? 'selected' : ''}>✨ Auto (Seasonal · Now: ${U.esc(autoSea.shortName || autoSea.name || 'Classic')})</option>
+            ${seasons.map(th => `<option value="${U.esc(th.id)}" ${seasonOverride === th.id ? 'selected' : ''}>${U.esc(th.icon || th.emoji || '✨')} ${U.esc(th.name)}</option>`).join('')}
+          </select>
+          <small class="tiny muted block" style="margin-top:4px">Updates colors &amp; subtle seasonal accents live across DeetWiz.</small>
+        </div>
+
+        <div style="margin-top:12px">
+          <div class="row-between" style="margin-bottom:6px">
+            <span style="font-weight:600;font-size:13px">School Level</span>
+            <small class="tiny muted">${levelOverride === 'auto' ? `Auto: ${levelNames[level]}` : levelNames[level]}</small>
+          </div>
+          <div class="segmented full sm" role="tablist" aria-label="School level">
+            ${[['auto', 'Auto'], ['elementary', 'Elem K–5'], ['middle', 'Middle 6–8'], ['high', 'High 9–12']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${levelOverride === k}" data-a="schoolLvl" data-v="${k}" class="${levelOverride === k ? 'active' : ''}">${l}</button>`).join('')}
+          </div>
+          <small class="tiny muted block" style="margin-top:4px">Adapts tabs, grade marks, Progress/GPA &amp; Activities to your grade level.</small>
+        </div>
+
+        ${level === 'high' ? `<label style="margin-top:12px">FISD School Email (for Xello)<input type="email" data-a="pStr" data-k="schoolEmail" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="name@k12.friscoisd.org"/></label>` : ''}
       </div>
     </div>
 
     <details class="card fold-card">
-      <summary class="row-between"><b>Frisco ISD Links & FAQ</b><button type="button" class="text-link small" data-a="faq">Search FAQ</button></summary>
+      <summary class="row-between"><b>Frisco ISD Links &amp; FAQ</b><button type="button" class="text-link small" data-a="faq">Search FAQ</button></summary>
       <div class="link-pills" style="margin-top:12px">${FISD.LINKS.slice(0, 10).map(l => `<a class="btn btn-sm btn-secondary" href="${l.url}" target="_blank" rel="noopener">${U.esc(l.name)} ${Ico.ext()}</a>`).join('')}</div>
     </details>
 
@@ -264,7 +565,7 @@ Views.account = {
       <p class="muted small">DeetWiz tries your HAC password on <b>fisd.instructure.com</b> automatically first. When Frisco ISD’s Portal SSO requires browser sign-in, connect once in 2 quick steps:</p>
       <div class="install-steps" style="margin:12px 0">
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Open Canvas Settings & Tap “+ New Access Token”</b><small class="muted block">Under Approved Integrations on fisd.instructure.com</small></div></div>
+          <div class="step-meta"><span class="step-num">1</span><div class="grow"><b>Open Canvas Settings &amp; Tap “+ New Access Token”</b><small class="muted block">Under Approved Integrations on fisd.instructure.com</small></div></div>
           <div class="mock-frame" aria-hidden="true">
             <svg viewBox="0 0 320 62" class="mock-svg">
               <rect x="6" y="6" width="308" height="50" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
@@ -286,7 +587,7 @@ Views.account = {
       btn.disabled = true; btn.textContent = 'Connecting…'; msg.textContent = '';
       try {
         const r = await App.api('/api/canvas/connect', { token: Store.s.auth.token, canvasToken: new FormData(e.target).get('tok') });
-        Store.s.canvas = r.canvas; Store.saveNow(); UI.close(); SFX.ring(); window.LiquidGlass?.sparkle(); UI.toast('Canvas connected.', 'success'); App.sync({ quiet: true }); App.refresh();
+        Store.s.canvas = r.canvas; Store.saveNow(); UI.close(); SFX.ring(); moreCelebrate(null, true); UI.toast('Canvas connected.', 'success'); App.sync({ quiet: true }); App.refresh();
       } catch (err) { msg.textContent = err.message; btn.disabled = false; btn.textContent = 'Connect Canvas'; }
     };
   },
@@ -341,10 +642,36 @@ Views.account = {
         signout: () => App.signOut(),
         delCloud: () => App.deleteCloudAccount(),
         exitDemoSign: () => App.exitDemo(true),
+        demoLvl: t => { SFX.tap(); App.startDemo(t.dataset.lvl || 'high'); },
         appear: t => { s.profile.appearance = t.dataset.v; SFX.tap(); Store.saveNow(); App.applyTheme(); App.refresh(); },
+        schoolLvl: t => {
+          const v = t.dataset.v || 'auto';
+          s.settings ||= {};
+          s.settings.schoolLevelOverride = v;
+          if (s.student) s.student.schoolLevel = moreSchoolLevel(s);
+          SFX.good();
+          Store.saveNow();
+          App.updateChrome?.();
+          App.refresh();
+          const label = v === 'auto' ? `Auto (${moreSchoolLevel(s)})` : v === 'elementary' ? 'Elementary (K–5)' : v === 'middle' ? 'Middle School (6–8)' : 'High School (9–12)';
+          UI.toast(`Switched view to ${label}.`, 'success', 2600);
+        },
         export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `deetwiz-account-${U.dateKey()}.json`; a.click(); },
       },
       change: {
+        season: t => {
+          const v = t.value || 'auto';
+          s.settings ||= {};
+          s.settings.seasonOverride = v;
+          SFX.tap();
+          Store.saveNow();
+          if (window.Theme?.applySeason) window.Theme.applySeason(v);
+          else App.applyTheme();
+          try { window.FX?.pop?.(t); } catch { }
+          const sea = moreActiveSeason(v);
+          UI.toast(`Theme set to ${U.esc(sea.icon || sea.emoji || '✨')} ${U.esc(sea.name || 'Classic DeetWiz')}.`, 'success', 2600);
+          App.refresh();
+        },
         p: t => { s.profile[t.dataset.k] = Number(t.value); Store.saveNow(); App.refresh(); },
         pStr: t => { s.profile[t.dataset.k] = t.value.trim(); Store.saveNow(); },
         notifOn: t => { s.settings.notifications = t.checked; Store.saveNow(); SFX.tap(); },

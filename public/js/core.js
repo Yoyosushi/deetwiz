@@ -1,11 +1,12 @@
 /* =========================================================================
-   DeetWiz v12 — core: SF-style icons, utilities, Multi-Account Cloud Store,
-   FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications
-   (in-app + mobile OS notification bar), SRS, Apple Activity Rings, UI,
-   iOS 26 Press-and-Drag Liquid Glass Scrubbing
+   DeetWiz v12.1 — core: SF-style icons, utilities, Multi-Account Cloud Store
+   (K-12 Elementary/Middle/High + STAAR/EOC + Study Stats), Seasonal Theme
+   Engine, FX Micro-Celebrations, Background PWA Study Sync (BgStudy),
+   FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications,
+   SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12';
+window.DEETWIZ_VERSION = 'v12.1';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -41,6 +42,9 @@ window.Ico = (() => {
     users: () => s('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
     mail: () => s('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>'),
     phone: () => s('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/>'),
+    star: () => s('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'),
+    award: () => s('<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>'),
+    zap: () => s('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
   };
 })();
 
@@ -70,9 +74,28 @@ window.U = (() => {
   const fix = (v, d = 2) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d);
   const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const sum = a => a.reduce((x, y) => x + y, 0);
-  const letter = g => g == null ? '—' : g >= 90 ? 'A' : g >= 80 ? 'B' : g >= 70 ? 'C' : 'F';
-  const gradeClass = g => g == null ? 'g-none' : g >= 90 ? 'g-a' : g >= 80 ? 'g-b' : g >= 70 ? 'g-c' : 'g-f';
-  const gradeColor = g => g == null ? 'var(--sep-strong)' : g >= 90 ? 'var(--green)' : g >= 80 ? 'var(--blue)' : g >= 70 ? 'var(--orange)' : 'var(--red)';
+  const letter = g => {
+    if (g == null || g === '') return '—';
+    if (typeof g === 'string' && isNaN(Number(g))) return window.FISD?.formatGradeMark ? FISD.formatGradeMark(g).display : g;
+    return g >= 90 ? 'A' : g >= 80 ? 'B' : g >= 70 ? 'C' : 'F';
+  };
+  const gradeClass = g => {
+    if (g == null || g === '') return 'g-none';
+    if (typeof g === 'string' && isNaN(Number(g)) && window.FISD?.formatGradeMark) return FISD.formatGradeMark(g).gradeClass;
+    const n = Number(g);
+    if (isNaN(n)) return 'g-none';
+    return n >= 90 ? 'g-a' : n >= 80 ? 'g-b' : n >= 70 ? 'g-c' : 'g-f';
+  };
+  const gradeColor = g => {
+    if (g == null || g === '') return 'var(--sep-strong)';
+    if (typeof g === 'string' && isNaN(Number(g)) && window.FISD?.formatGradeMark) {
+      const tone = FISD.formatGradeMark(g).tone;
+      return tone === 'great' ? 'var(--green)' : tone === 'good' ? 'var(--blue)' : tone === 'warn' ? 'var(--orange)' : tone === 'bad' ? 'var(--red)' : 'var(--sep-strong)';
+    }
+    const n = Number(g);
+    if (isNaN(n)) return 'var(--sep-strong)';
+    return n >= 90 ? 'var(--green)' : n >= 80 ? 'var(--blue)' : n >= 70 ? 'var(--orange)' : 'var(--red)';
+  };
   const hashStr = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
   const normalize = s => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\b(the|a|an)\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   function similarity(a, b) {
@@ -169,8 +192,22 @@ window.Store = (() => {
   const defaults = () => ({
     version: 5,
     profile: { name: '', firstName: '', school: '', schoolName: '', schoolEmail: '', homeroom: '', locker: '', gradYear: null, grade: null, onboarded: false, appearance: 'auto' },
+    student: { name: '', firstName: '', grade: null, campus: '', schoolLevel: 'high' },
     auth: { token: null, accountId: null, user: '', lastSync: 0, cloudSavedAt: 0 },
     hac: { currentQuarter: null, gpa: {}, eocs: {}, testScores: [], ipr: [], attendance: { absences: 0, excused: 0, unexcused: 0, tardies: 0, records: [] }, fetchedAt: null },
+    testScores: {
+      syncedAt: null,
+      portalUrl: 'https://www.texasassessment.gov/',
+      portalLinkFound: false,
+      hacPath: 'HAC → Grades → Texas Test Scores → Click here to go to the Texas Student Portal (English version)',
+      accessCode: '',
+      years: [],
+      scores: [],
+      eocs: {},
+      standardized: [],
+      portalScraped: false,
+    },
+    activeStudyJob: null,
     canvas: { connected: false, method: null, message: '', courses: [], items: [], announcements: [], missing: [], fetchedAt: null },
     classes: [], transcript: [], folders: [], packs: [], events: [], service: [],
     deletedIds: { packs: {}, folders: {}, service: {}, events: {}, transcript: {} },
@@ -185,12 +222,50 @@ window.Store = (() => {
       includeCurrent: true,
       sound: true,
       notifications: true,
+      schoolLevelOverride: 'auto',
+      seasonOverride: 'auto',
       homeLayout: { order: ['hero', 'absences', 'metrics', 'missing', 'classes', 'upcoming', 'announcements'], hidden: {} },
     },
     ring: { date: null, cardsToday: 0, checksToday: 0 },
+    studyStats: { xp: 0, level: 1, cardsToday: 0, streak: 0 },
     game: { xp: 0, streak: 0, bestStreak: 0, lastActive: null, freezes: 1, activity: {}, stats: { cards: 0, correct: 0, sessions: 0, packs: 0, ringsClosed: 0 } },
   });
   let state;
+  function syncMirrors(s = state) {
+    if (!s || typeof s !== 'object') return s;
+    s.profile ||= defaults().profile;
+    s.student ||= defaults().student;
+    s.settings ||= defaults().settings;
+    if (s.settings.schoolLevelOverride == null) s.settings.schoolLevelOverride = 'auto';
+    if (s.settings.seasonOverride == null) s.settings.seasonOverride = 'auto';
+    if (s.profile.name && s.profile.name !== s.student.name) s.student.name = s.profile.name;
+    if (s.profile.firstName && s.profile.firstName !== s.student.firstName) s.student.firstName = s.profile.firstName;
+    if (s.profile.grade != null && s.profile.grade !== s.student.grade) s.student.grade = s.profile.grade;
+    if (s.profile.schoolName && s.profile.schoolName !== s.student.campus) s.student.campus = s.profile.schoolName;
+    if (!s.profile.name && s.student.name) s.profile.name = s.student.name;
+    if (!s.profile.firstName && s.student.firstName) s.profile.firstName = s.student.firstName;
+    if (s.profile.grade == null && s.student.grade != null) s.profile.grade = s.student.grade;
+    if (!s.profile.schoolName && s.student.campus) s.profile.schoolName = s.student.campus;
+    s.student.schoolLevel = window.FISD?.getSchoolLevel
+      ? FISD.getSchoolLevel(s.student.grade ?? s.profile.grade, s.student.campus || s.profile.schoolName, s.settings.schoolLevelOverride)
+      : 'high';
+    s.game ||= defaults().game;
+    s.ring ||= defaults().ring;
+    s.studyStats ||= defaults().studyStats;
+    const xp = Math.max(Number(s.studyStats.xp) || 0, Number(s.game.xp) || 0);
+    const streak = Math.max(Number(s.studyStats.streak) || 0, Number(s.game.streak) || 0);
+    const today = U.dateKey();
+    const cardsToday = s.ring.date === today
+      ? Math.max(Number(s.studyStats.cardsToday) || 0, Number(s.ring.cardsToday) || 0)
+      : (Number(s.ring.cardsToday) || 0);
+    s.game.xp = xp;
+    s.game.streak = streak;
+    s.studyStats = { xp, level: Math.max(1, Math.floor(xp / 100) + 1), cardsToday, streak };
+    if (!s.testScores || typeof s.testScores !== 'object' || Array.isArray(s.testScores)) {
+      s.testScores = defaults().testScores;
+    }
+    return s;
+  }
   function deepMerge(base, over) {
     for (const k in over) {
       if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) deepMerge(base[k], over[k]);
@@ -240,15 +315,15 @@ window.Store = (() => {
       const active = localStorage.getItem(ACTIVE_KEY);
       if (active) {
         const raw = localStorage.getItem(acctKey(active));
-        if (raw) { state = deepMerge(defaults(), JSON.parse(raw)); upsertRegistry(state); return state; }
+        if (raw) { state = syncMirrors(deepMerge(defaults(), JSON.parse(raw))); upsertRegistry(state); return state; }
       }
       const list = listAccounts();
       if (list.length) {
         const raw = localStorage.getItem(acctKey(list[0].accountId));
-        if (raw) { state = deepMerge(defaults(), JSON.parse(raw)); localStorage.setItem(ACTIVE_KEY, list[0].accountId); return state; }
+        if (raw) { state = syncMirrors(deepMerge(defaults(), JSON.parse(raw))); localStorage.setItem(ACTIVE_KEY, list[0].accountId); return state; }
       }
     } catch { }
-    state = defaults();
+    state = syncMirrors(defaults());
     return state;
   }
 
@@ -260,14 +335,17 @@ window.Store = (() => {
     state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
   }
   function cloudPayload() {
+    syncMirrors(state);
     const c = structuredClone(state);
     delete c.auth;
     return c;
   }
-  let localT, cloudT, cloudDirty = false, cloudInFlight = false, demoMode = false;
+  let localT, cloudT, cloudDirty = false, cloudInFlight = false, demoMode = false, demoLevel = 'high';
   function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); cloudDirty = false; }
   function isDemo() { return demoMode; }
+  function getDemoLevel() { return demoLevel; }
   function save() {
+    syncMirrors(state);
     if (demoMode) return;
     state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
     clearTimeout(localT); localT = setTimeout(saveLocal, 100);
@@ -277,10 +355,12 @@ window.Store = (() => {
     }
   }
   function saveLocal() {
+    syncMirrors(state);
     if (demoMode || !state?.auth?.accountId) return;
     try { localStorage.setItem(acctKey(state.auth.accountId), JSON.stringify(state)); upsertRegistry(state); } catch { }
   }
   function saveNow() {
+    syncMirrors(state);
     if (demoMode) return;
     state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
     cancelTimers(); saveLocal();
@@ -324,19 +404,26 @@ window.Store = (() => {
   }
   function mergeFromCloud(cloudState) {
     if (!cloudState || typeof cloudState !== 'object') return false;
-    const beforeSig = JSON.stringify({
-      packs: (state.packs || []).map(p => [p.id, p.title, p.folderId, p.cards?.length, p.lastStudied, p.updatedAt]),
-      folders: (state.folders || []).map(f => [f.id, f.key, f.name]),
-      service: (state.service || []).map(x => [x.id, x.hours, x.xello]),
-      events: (state.events || []).map(e => [e.id, e.done, e.title]),
-      manualTx: (state.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2]),
-      dismissed: Object.keys(state.dismissedNotifs || {}).sort(),
-      notifs: (state.notifications || []).map(n => [n.key, n.read]),
-      canvas: !!state.canvas?.connected,
-      email: state.profile?.schoolEmail || '',
-      homeLayout: state.settings?.homeLayout || null,
-      teacherEmails: (state.classes || []).map(c => [c.key, c.teacherEmail || '']),
+    syncMirrors(state);
+    const sigOf = st => JSON.stringify({
+      packs: (st.packs || []).map(p => [p.id, p.title, p.folderId, p.cards?.length, p.lastStudied, p.updatedAt]),
+      folders: (st.folders || []).map(f => [f.id, f.key, f.name]),
+      service: (st.service || []).map(x => [x.id, x.hours, x.xello]),
+      events: (st.events || []).map(e => [e.id, e.done, e.title]),
+      manualTx: (st.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2]),
+      dismissed: Object.keys(st.dismissedNotifs || {}).sort(),
+      notifs: (st.notifications || []).map(n => [n.key, n.read]),
+      canvas: !!st.canvas?.connected,
+      email: st.profile?.schoolEmail || '',
+      homeLayout: st.settings?.homeLayout || null,
+      seasonOverride: st.settings?.seasonOverride || 'auto',
+      schoolLevelOverride: st.settings?.schoolLevelOverride || 'auto',
+      testScores: (st.testScores?.scores || []).length + ':' + (st.testScores?.accessCode || '') + ':' + (st.testScores?.syncedAt || ''),
+      activeStudyJob: st.activeStudyJob ? `${st.activeStudyJob.jobId}:${st.activeStudyJob.status}:${st.activeStudyJob.progress}` : null,
+      studyStats: st.studyStats || null,
+      teacherEmails: (st.classes || []).map(c => [c.key, c.teacherEmail || '']),
     });
+    const beforeSig = sigOf(state);
 
     // 1. Merge deletion tombstones & dismissed notification keys so clears/deletes sync across phone <-> computer
     const buckets = ['packs', 'folders', 'service', 'events', 'transcript'];
@@ -437,7 +524,7 @@ window.Store = (() => {
       if ((v?.at || 0) > (state.reportedAbsences[k]?.at || 0)) state.reportedAbsences[k] = v;
     }
 
-    // 5. Merge Activity Rings & Streak/Stats (keep highest progress)
+    // 5. Merge Activity Rings, Streak, StudyStats, TestScores & ActiveStudyJob
     if (cloudState.ring?.date) {
       if (!state.ring?.date || cloudState.ring.date > state.ring.date) state.ring = structuredClone(cloudState.ring);
       else if (cloudState.ring.date === state.ring.date) {
@@ -447,14 +534,59 @@ window.Store = (() => {
       }
     }
     if (cloudState.game) {
+      state.game.xp = Math.max(state.game.xp || 0, cloudState.game.xp || 0);
       state.game.streak = Math.max(state.game.streak || 0, cloudState.game.streak || 0);
       state.game.bestStreak = Math.max(state.game.bestStreak || 0, cloudState.game.bestStreak || 0);
       if (cloudState.game.lastActive && (!state.game.lastActive || cloudState.game.lastActive > state.game.lastActive)) state.game.lastActive = cloudState.game.lastActive;
-      state.game.activity = { ...(cloudState.game.activity || {}), ...(state.game.activity || {}) };
+      state.game.activity = { ...(state.game.activity || {}), ...(state.game.activity || {}) };
       for (const [d, n] of Object.entries(cloudState.game.activity || {})) state.game.activity[d] = Math.max(state.game.activity[d] || 0, n || 0);
       for (const k of ['cards', 'correct', 'sessions', 'packs', 'ringsClosed']) {
         state.game.stats[k] = Math.max(state.game.stats?.[k] || 0, cloudState.game.stats?.[k] || 0);
       }
+    }
+    if (cloudState.studyStats) {
+      const xp = Math.max(state.studyStats?.xp || 0, state.game.xp || 0, cloudState.studyStats.xp || 0);
+      const streak = Math.max(state.studyStats?.streak || 0, state.game.streak || 0, cloudState.studyStats.streak || 0);
+      const cardsToday = Math.max(state.studyStats?.cardsToday || 0, state.ring?.cardsToday || 0, cloudState.studyStats.cardsToday || 0);
+      state.studyStats = { xp, level: Math.max(1, Math.floor(xp / 100) + 1), cardsToday, streak };
+      state.game.xp = xp;
+      state.game.streak = streak;
+    }
+    if (cloudState.testScores && typeof cloudState.testScores === 'object' && !Array.isArray(cloudState.testScores)) {
+      const locTs = state.testScores || defaults().testScores;
+      const cldTs = cloudState.testScores;
+      const byScoreKey = new Map();
+      const scoreKey = x => `${x.year || ''}|${x.testName || x.name || ''}|${x.subject || ''}`;
+      for (const sc of [...(locTs.scores || []), ...(cldTs.scores || [])]) {
+        if (!sc) continue;
+        byScoreKey.set(scoreKey(sc), structuredClone(sc));
+      }
+      const mergedScores = [...byScoreKey.values()];
+      const yearSet = new Set([...(locTs.years || []), ...(cldTs.years || []), ...mergedScores.map(x => x.year).filter(Boolean)]);
+      const mergedYears = [...yearSet].sort((a, b) => String(b).localeCompare(String(a)));
+      const cldNewer = String(cldTs.syncedAt || '') >= String(locTs.syncedAt || '');
+      state.testScores = {
+        ...defaults().testScores,
+        ...locTs,
+        ...(cldNewer ? cldTs : {}),
+        portalUrl: (cldNewer ? cldTs.portalUrl : locTs.portalUrl) || cldTs.portalUrl || locTs.portalUrl || 'https://www.texasassessment.gov/',
+        hacPath: cldTs.hacPath || locTs.hacPath || defaults().testScores.hacPath,
+        accessCode: (cldNewer ? cldTs.accessCode : locTs.accessCode) || cldTs.accessCode || locTs.accessCode || '',
+        eocs: { ...(locTs.eocs || {}), ...(cldTs.eocs || {}) },
+        years: mergedYears,
+        scores: mergedScores,
+      };
+    }
+    if (cloudState.activeStudyJob && typeof cloudState.activeStudyJob === 'object') {
+      const locJob = state.activeStudyJob;
+      const cldJob = cloudState.activeStudyJob;
+      const alreadyLanded = cldJob.packId && (state.packs || []).some(p => p.id === cldJob.packId);
+      if (!alreadyLanded && (!locJob || (cldJob.updatedAt || 0) > (locJob.updatedAt || 0))) {
+        state.activeStudyJob = structuredClone(cldJob);
+      }
+    }
+    if (state.activeStudyJob?.packId && (state.packs || []).some(p => p.id === state.activeStudyJob.packId)) {
+      state.activeStudyJob = null;
     }
 
     // 6. Adopt cloud profile, Canvas connection, class overrides & settings cleanly
@@ -494,21 +626,17 @@ window.Store = (() => {
         }
       }
       state.meta = { ...(state.meta || {}), updatedAt: cloudUp };
+    } else if (cloudState.settings) {
+      if (cloudState.settings.seasonOverride && cloudState.settings.seasonOverride !== 'auto' && (!state.settings.seasonOverride || state.settings.seasonOverride === 'auto')) {
+        state.settings.seasonOverride = cloudState.settings.seasonOverride;
+      }
+      if (cloudState.settings.schoolLevelOverride && cloudState.settings.schoolLevelOverride !== 'auto' && (!state.settings.schoolLevelOverride || state.settings.schoolLevelOverride === 'auto')) {
+        state.settings.schoolLevelOverride = cloudState.settings.schoolLevelOverride;
+      }
     }
+    syncMirrors(state);
     saveLocal();
-    const afterSig = JSON.stringify({
-      packs: (state.packs || []).map(p => [p.id, p.title, p.folderId, p.cards?.length, p.lastStudied, p.updatedAt]),
-      folders: (state.folders || []).map(f => [f.id, f.key, f.name]),
-      service: (state.service || []).map(x => [x.id, x.hours, x.xello]),
-      events: (state.events || []).map(e => [e.id, e.done, e.title]),
-      manualTx: (state.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2]),
-      dismissed: Object.keys(state.dismissedNotifs || {}).sort(),
-      notifs: (state.notifications || []).map(n => [n.key, n.read]),
-      canvas: !!state.canvas?.connected,
-      email: state.profile?.schoolEmail || '',
-      homeLayout: state.settings?.homeLayout || null,
-      teacherEmails: (state.classes || []).map(c => [c.key, c.teacherEmail || '']),
-    });
+    const afterSig = sigOf(state);
     return beforeSig !== afterSig;
   }
   function hydrateFromCloud(cloudState) {
@@ -569,7 +697,7 @@ window.Store = (() => {
     if (!target) return false;
     try {
       const raw = localStorage.getItem(acctKey(accountId));
-      state = raw ? deepMerge(defaults(), JSON.parse(raw)) : defaults();
+      state = syncMirrors(raw ? deepMerge(defaults(), JSON.parse(raw)) : defaults());
       state.auth = { ...state.auth, accountId: target.accountId, user: target.user, token: target.token };
       localStorage.setItem(ACTIVE_KEY, accountId);
       upsertRegistry(state);
@@ -591,14 +719,236 @@ window.Store = (() => {
     if (state?.auth?.accountId) removeAccount(state.auth.accountId);
     else { try { localStorage.removeItem(ACTIVE_KEY); localStorage.removeItem(LEGACY_KEY); } catch { } state = defaults(); }
   }
-  function buildDemoState() {
+  function buildDemoState(level = 'high') {
+    const lvl = (level === 'elementary' || level === 'middle' || level === 'high') ? level : 'high';
     const today = U.dateKey(), ago2 = U.dateKey(new Date(Date.now() - 2 * 864e5)), ago14 = U.dateKey(new Date(Date.now() - 14 * 864e5));
     const in1 = U.dateKey(new Date(Date.now() + 864e5)), in3 = U.dateKey(new Date(Date.now() + 3 * 864e5)), in5 = U.dateKey(new Date(Date.now() + 5 * 864e5));
     const cats = [{ name: 'Assessment of Learning', weight: 60 }, { name: 'Progress Check for Learning', weight: 40 }];
     const mkAsg = (rows) => rows.map(([name, category, score, total, date]) => ({ name, category, score, total, weight: 1, date }));
     const d = defaults();
-    d.profile = { name: 'Maya Patel', firstName: 'Maya', school: 'WHS', schoolName: 'Wakeland High School', schoolEmail: '', homeroom: 'B214', locker: '', gradYear: 2029, grade: 10, onboarded: true, appearance: 'dark' };
-    d.auth = { token: 'demo-session', accountId: 'demo', user: 'Demo Student', lastSync: Date.now() - 180000, cloudSavedAt: 0 };
+    d.auth = { token: 'demo-session', accountId: `demo-${lvl}`, user: 'Demo Student', lastSync: Date.now() - 180000, cloudSavedAt: 0 };
+
+    if (lvl === 'elementary') {
+      d.profile = { name: 'Chloe Rivera', firstName: 'Chloe', school: 'BLE', schoolName: 'Bledsoe Elementary', schoolEmail: '', homeroom: 'Room 114', locker: '', gradYear: 2035, grade: 4, onboarded: true, appearance: 'dark' };
+      d.student = { name: 'Chloe Rivera', firstName: 'Chloe', grade: 4, campus: 'Bledsoe Elementary', schoolLevel: 'elementary' };
+      d.testScores = {
+        syncedAt: new Date().toISOString(),
+        portalUrl: 'https://www.texasassessment.gov/',
+        portalLinkFound: true,
+        hacPath: 'HAC → Grades → Texas Test Scores → Click here to go to the Texas Student Portal (English version)',
+        accessCode: 'BLE26C',
+        years: ['2025-26'],
+        scores: [
+          { year: '2025-26', testName: 'Grade 3 Math STAAR', subject: 'Math', category: 'STAAR', date: '2026-04-22', scaleScore: 1645, performance: 'Masters', passed: true },
+          { year: '2025-26', testName: 'Grade 3 Reading (RLA) STAAR', subject: 'Reading', category: 'STAAR', date: '2026-04-15', scaleScore: 1560, performance: 'Meets', passed: true },
+        ],
+        eocs: {},
+        standardized: [],
+        portalScraped: true,
+      };
+      d.hac = {
+        currentQuarter: 'q2',
+        gpa: {},
+        eocs: {},
+        testScores: d.testScores.scores,
+        ipr: [],
+        attendance: {
+          absences: 1, excused: 1, unexcused: 0, tardies: 0,
+          records: [{ date: ago14, kind: 'absence', excused: true, code: 'E', label: 'Doctor Visit (Excused)' }],
+        },
+        fetchedAt: new Date().toISOString(),
+      };
+      d.canvas = {
+        connected: true, method: 'demo', message: '',
+        courses: [
+          { id: 301, name: 'Math 4', code: 'MTH04100Y', url: 'https://fisd.instructure.com' },
+          { id: 302, name: 'Reading & Writing 4', code: 'ELA04100Y', url: 'https://fisd.instructure.com' },
+          { id: 303, name: 'Science 4', code: 'SCI04100Y', url: 'https://fisd.instructure.com' },
+        ],
+        items: [
+          { id: 'demo-es-1', title: 'Fractions Number Line Practice', due: in1, type: 'assignment', courseId: 301, courseName: 'Math 4', points: 100, submitted: false },
+          { id: 'demo-es-2', title: 'Book Club Reading Log', due: in3, type: 'assignment', courseId: 302, courseName: 'Reading & Writing 4', points: 100, submitted: false },
+          { id: 'demo-es-3', title: 'Food Web Poster', due: in5, type: 'assignment', courseId: 303, courseName: 'Science 4', points: 100, submitted: false },
+        ],
+        announcements: [], missing: [], fetchedAt: new Date().toISOString(),
+      };
+      d.classes = [
+        { id: 'demo-e1', key: 'MTH04100Y', code: 'MTH04100Y', name: 'Math 4', period: 1, teacher: 'Hannah Kim', room: '114', tier: 1, defaultTier: 1, dual: false, subject: 'math', credits: 0, color: '#8b6eff', rc: { q1: 95 }, unseenDelta: { q2: { delta: 2.0, label: 'Fractions Quiz', at: Date.now(), seen: false, sessionId: null } }, q: { q1: { avg: 95, categories: cats, assignments: [] }, q2: { avg: 96.0, categories: cats, assignments: mkAsg([['Equivalent Fractions Quiz', 'Assessment of Learning', 98, 100, ago2], ['Multiplication Facts', 'Progress Check for Learning', 94, 100, ago14]]) } }, upcoming: [] },
+        { id: 'demo-e2', key: 'ELA04100Y', code: 'ELA04100Y', name: 'Reading & Writing 4', period: 2, teacher: 'Hannah Kim', room: '114', tier: 1, defaultTier: 1, dual: false, subject: 'english', credits: 0, color: '#ff9f0a', rc: { q1: 93 }, unseenDelta: {}, q: { q1: { avg: 93, categories: cats, assignments: [] }, q2: { avg: 94.0, categories: cats, assignments: mkAsg([['Main Idea Passage', 'Assessment of Learning', 95, 100, ago14], ['Personal Narrative Draft', 'Progress Check for Learning', 93, 100, ago2]]) } }, upcoming: [] },
+        { id: 'demo-e3', key: 'SCI04100Y', code: 'SCI04100Y', name: 'Science 4', period: 3, teacher: 'Devon Flores', room: '118', tier: 1, defaultTier: 1, dual: false, subject: 'science', credits: 0, color: '#30d158', rc: { q1: 96 }, unseenDelta: {}, q: { q1: { avg: 96, categories: cats, assignments: [] }, q2: { avg: 97.5, categories: cats, assignments: mkAsg([['Ecosystems Lab', 'Assessment of Learning', 98, 100, ago14], ['Water Cycle Check', 'Progress Check for Learning', 97, 100, ago2]]) } }, upcoming: [] },
+        { id: 'demo-e4', key: 'SST04100Y', code: 'SST04100Y', name: 'Social Studies 4', period: 4, teacher: 'Devon Flores', room: '118', tier: 1, defaultTier: 1, dual: false, subject: 'social', credits: 0, color: '#f5c451', rc: { q1: 'E' }, unseenDelta: {}, q: { q1: { avg: 'E', rawAvg: 'E', categories: [], assignments: [] }, q2: { avg: 'E', rawAvg: 'E', categories: [], assignments: [] } }, upcoming: [] },
+        { id: 'demo-e5', key: 'ART04100Y', code: 'ART04100Y', name: 'Art', period: 5, teacher: 'Maya Lin', room: 'Art Studio', tier: 1, defaultTier: 1, dual: false, subject: 'finearts', credits: 0, color: '#ff5c8d', rc: { q1: 'E' }, unseenDelta: {}, q: { q1: { avg: 'E', rawAvg: 'E', categories: [], assignments: [] }, q2: { avg: 'E', rawAvg: 'E', categories: [], assignments: [] } }, upcoming: [] },
+        { id: 'demo-e6', key: 'PED04100Y', code: 'PED04100Y', name: 'Physical Education', period: 6, teacher: 'Coach Marcus', room: 'Gym', tier: 1, defaultTier: 1, dual: false, subject: 'pe', credits: 0, color: '#4ce0d2', rc: { q1: 'S' }, unseenDelta: {}, q: { q1: { avg: 'S', rawAvg: 'S', categories: [], assignments: [] }, q2: { avg: 'S', rawAvg: 'S', categories: [], assignments: [] } }, upcoming: [] },
+      ];
+      d.folders = [
+        { id: 'df-sci', key: 'science', name: 'Science', color: '#30d158' },
+        { id: 'df-math', key: 'math', name: 'Math', color: '#8b6eff' },
+        { id: 'df-ela', key: 'english', name: 'Reading & Writing', color: '#ff9f0a' },
+      ];
+      d.packs = [{
+        id: 'demo-pack-es', folderId: 'df-sci', title: 'Ecosystems & Food Webs',
+        summary: 'Energy flows from the Sun to producers (plants), then to consumers (animals), and finally decomposers recycle nutrients back into soil.',
+        keyPoints: ['Producers make their own food using sunlight', 'Consumers eat plants or other animals for energy', 'Decomposers break down dead matter into rich soil', 'Arrows in a food web show which way energy moves'],
+        conceptMap: { center: 'Food Webs', branches: [{ label: 'Sun', detail: 'Main source of energy' }, { label: 'Producers', detail: 'Plants make food' }, { label: 'Consumers', detail: 'Herbivores & carnivores' }, { label: 'Decomposers', detail: 'Fungi & bacteria recycle' }] },
+        source: { type: 'text', label: '4th Grade Science Notes' }, created: Date.now() - 864e5, updatedAt: Date.now() - 864e5,
+        cards: [
+          { id: 'ec1', front: 'Producer', back: 'An organism like grass or trees that makes its own food using sunlight', tier: 'easy', visual: null },
+          { id: 'ec2', front: 'Consumer', back: 'An animal that gets energy by eating plants or other animals', tier: 'easy', visual: null },
+          { id: 'ec3', front: 'Decomposer', back: 'Fungi, worms, or bacteria that break down dead plants and animals into soil', tier: 'easy', visual: null },
+          { id: 'ec4', front: 'Herbivore', back: 'A consumer that eats only plants (like rabbits and deer)', tier: 'easy', visual: null },
+          { id: 'ec5', front: 'Carnivore', back: 'A consumer that eats only other animals (like hawks and lions)', tier: 'easy', visual: null },
+          { id: 'ec6', front: 'Omnivore', back: 'A consumer that eats both plants and animals (like bears and humans)', tier: 'medium', visual: null },
+          { id: 'ec7', front: 'Food Chain Arrow', back: 'Points in the direction that energy flows (from food to eater)', tier: 'medium', visual: { type: 'flowchart', title: 'Energy Flow in a Food Chain', steps: ['Sun', 'Grass (Producer)', 'Rabbit (Consumer)', 'Hawk (Top Consumer)'] } },
+          { id: 'ec8', front: 'Photosynthesis', back: 'How plants use sunlight, water, and carbon dioxide to make sugar and oxygen', tier: 'medium', visual: null },
+          { id: 'ec9', front: 'Habitat', back: 'The natural home where a plant or animal lives and finds food and shelter', tier: 'medium', visual: null },
+          { id: 'ec10', front: 'Predator vs. Prey', back: 'A predator hunts other animals; prey is the animal being hunted', tier: 'medium', visual: { type: 'comparison', title: 'Predator vs. Prey', left: { title: 'Predator', points: ['Hunts for food', 'Hawk, wolf, fox'] }, right: { title: 'Prey', points: ['Hunted for food', 'Rabbit, mouse, deer'] } } },
+          { id: 'ec11', front: 'Water Cycle', back: 'Continuous movement of water: evaporation, condensation, precipitation, collection', tier: 'hard', visual: { type: 'cycle', title: 'The Water Cycle', steps: ['Evaporation', 'Condensation', 'Precipitation', 'Collection'] } },
+          { id: 'ec12', front: 'Food Web', back: 'Many overlapping food chains connected together in one ecosystem', tier: 'hard', visual: null },
+          { id: 'ec13', front: 'Apex Predator', back: 'A top consumer with no natural predators in its ecosystem', tier: 'hard', visual: null },
+          { id: 'ec14', front: 'Ecosystem Balance', back: 'Removing one species affects the populations of other species connected to it', tier: 'hard', visual: null },
+          { id: 'ec15', front: 'Nutrient Cycling', back: 'Decomposers return minerals to soil so new producers can grow', tier: 'hard', visual: null },
+        ],
+        questions: [
+          { q: 'Where does almost all energy in a food web start?', choices: ['The Sun', 'Decomposers', 'Rocks', 'Wind'], answer: 0, tier: 'easy', hint: 'Think about what plants need to grow.', explain: 'Plants capture sunlight to make food, starting every food chain.', whyRight: 'Plants capture sunlight to make food, starting every food chain.', wrongReasons: ['', 'Decomposers recycle nutrients at the end.', 'Rocks are nonliving and do not provide food energy.', 'Wind moves air but does not power photosynthesis.'], whyWrong: ['', 'Decomposers recycle nutrients at the end.', 'Rocks are nonliving and do not provide food energy.', 'Wind moves air but does not power photosynthesis.'], sourceQuote: 'Energy flows from the Sun to producers.', sourceRef: 'Science Notes', visual: { type: 'flowchart', title: 'How Energy Travels', steps: ['Sun', 'Producers', 'Consumers', 'Decomposers'] } },
+          { q: 'Which organism is a producer?', choices: ['Oak tree', 'Rabbit', 'Hawk', 'Earthworm'], answer: 0, tier: 'easy', hint: 'Producers make their own food.', explain: 'An oak tree uses photosynthesis to make its own food.', whyRight: 'An oak tree uses photosynthesis to make its own food.', wrongReasons: ['', 'Rabbits eat plants (consumers).', 'Hawks hunt animals (consumers).', 'Earthworms break down dead matter (decomposers).'], whyWrong: ['', 'Rabbits eat plants (consumers).', 'Hawks hunt animals (consumers).', 'Earthworms break down dead matter (decomposers).'], sourceQuote: 'Producers make their own food using sunlight.', sourceRef: 'Science Notes', visual: null },
+          { q: 'What does an arrow from grass to a rabbit mean?', choices: ['Energy moves from grass to rabbit', 'Grass eats the rabbit', 'The rabbit gives sunlight to grass', 'They live in different places'], answer: 0, tier: 'medium', hint: 'Follow the energy!', explain: 'Food web arrows point from the organism eaten to the organism that gets the energy.', whyRight: 'Food web arrows point from the organism eaten to the organism that gets the energy.', wrongReasons: ['', 'Grass is a producer; rabbits eat grass.', 'The Sun gives sunlight to grass, not rabbits.', 'Arrows show energy transfer, not location.'], whyWrong: ['', 'Grass is a producer; rabbits eat grass.', 'The Sun gives sunlight to grass, not rabbits.', 'Arrows show energy transfer, not location.'], sourceQuote: 'Arrows in a food web show which way energy moves.', sourceRef: 'Science Notes', visual: null },
+          { q: 'What happens if all frogs disappear from a pond food web?', choices: ['Insect populations rise because fewer predators eat them', 'Insects vanish immediately', 'The Sun stops shining', 'Plants turn into carnivores'], answer: 0, tier: 'hard', hint: 'Think about what frogs eat.', explain: 'Without frogs eating insects, more insects survive and multiply.', whyRight: 'Without frogs eating insects, more insects survive and multiply.', wrongReasons: ['', 'Insects actually increase when their predator disappears.', 'Food web changes do not affect sunlight.', 'Plants always stay producers.'], whyWrong: ['', 'Insects actually increase when their predator disappears.', 'The Sun is unaffected by pond animals.', 'Plants cannot become carnivores.'], sourceQuote: 'Removing one species affects connected populations.', sourceRef: 'Science Notes', visual: { type: 'comparison', title: 'Pond Change Effect', left: { title: 'Fewer Frogs', points: ['Less insect hunting', 'Snakes have less food'] }, right: { title: 'More Insects', points: ['Higher survival rate', 'More plants eaten'] } } },
+        ],
+      }];
+      d.service = [
+        { id: 'de-act1', org: 'Bledsoe Reading Club', activity: 'Read 5 Chapter Books', hours: 5, date: ago14, supervisor: 'Ms. Kim', contact: '', desc: 'Completed 5 mystery books and shared book talks!', xello: true, xelloAt: Date.now() - 864e5 },
+        { id: 'de-act2', org: 'Kindness Crew', activity: 'Helped New Student Tour', hours: 2, date: ago2, supervisor: 'Ms. Kim', contact: '', desc: 'Showed a new classmate the library and cafeteria.', xello: true, xelloAt: Date.now() - 432e5 },
+      ];
+      d.ring = { date: today, cardsToday: 8, checksToday: 2, closed: false };
+      d.game = { xp: 190, streak: 4, bestStreak: 7, lastActive: today, freezes: 1, activity: { [today]: 2 }, stats: { cards: 42, correct: 39, sessions: 5, packs: 1, ringsClosed: 2 } };
+      d.studyStats = { xp: 190, level: 2, cardsToday: 8, streak: 4 };
+      return syncMirrors(d);
+    }
+
+    if (lvl === 'middle') {
+      d.profile = { name: 'Ethan Brooks', firstName: 'Ethan', school: 'SMS', schoolName: 'Scoggins Middle School', schoolEmail: 'ethan.brooks.2032@k12.friscoisd.org', homeroom: 'C108', locker: '412', gradYear: 2032, grade: 7, onboarded: true, appearance: 'dark' };
+      d.student = { name: 'Ethan Brooks', firstName: 'Ethan', grade: 7, campus: 'Scoggins Middle School', schoolLevel: 'middle' };
+      d.testScores = {
+        syncedAt: new Date().toISOString(),
+        portalUrl: 'https://www.texasassessment.gov/',
+        portalLinkFound: true,
+        hacPath: 'HAC → Grades → Texas Test Scores → Click here to go to the Texas Student Portal (English version)',
+        accessCode: 'SMS26E',
+        years: ['2025-26', '2024-25'],
+        scores: [
+          { year: '2025-26', testName: 'Grade 6 Math STAAR', subject: 'Math', category: 'STAAR', date: '2026-04-23', scaleScore: 1895, performance: 'Masters', passed: true },
+          { year: '2025-26', testName: 'Grade 6 Reading (RLA) STAAR', subject: 'Reading', category: 'STAAR', date: '2026-04-16', scaleScore: 1740, performance: 'Meets', passed: true },
+          { year: '2024-25', testName: 'Grade 5 Math STAAR', subject: 'Math', category: 'STAAR', date: '2025-04-24', scaleScore: 1830, performance: 'Masters', passed: true },
+          { year: '2024-25', testName: 'Grade 5 Science STAAR', subject: 'Science', category: 'STAAR', date: '2025-04-18', scaleScore: 4390, performance: 'Masters', passed: true },
+          { year: '2024-25', testName: 'Grade 5 Reading (RLA) STAAR', subject: 'Reading', category: 'STAAR', date: '2025-04-15', scaleScore: 1690, performance: 'Meets', passed: true },
+        ],
+        eocs: {},
+        standardized: [],
+        portalScraped: true,
+      };
+      d.hac = {
+        currentQuarter: 'q2',
+        gpa: { weighted: 5.0, unweighted: 4.0 },
+        eocs: {},
+        testScores: d.testScores.scores,
+        ipr: [],
+        attendance: {
+          absences: 1, excused: 0, unexcused: 1, tardies: 1,
+          records: [
+            { date: ago2, kind: 'absence', excused: false, code: 'U', label: 'Unexcused Absence (Morning)' },
+            { date: ago14, kind: 'tardy', excused: false, code: 'T', label: 'Tardy · Period 1' },
+          ],
+        },
+        fetchedAt: new Date().toISOString(),
+      };
+      d.canvas = {
+        connected: true, method: 'demo', message: '',
+        courses: [
+          { id: 201, name: 'Algebra I Advanced', code: 'MTH11200Y', url: 'https://fisd.instructure.com' },
+          { id: 202, name: 'Science 7 Advanced', code: 'SCI07200Y', url: 'https://fisd.instructure.com' },
+          { id: 203, name: 'Texas History 7', code: 'SST07100Y', url: 'https://fisd.instructure.com' },
+        ],
+        items: [
+          { id: 'demo-ms-1', title: 'Slope-Intercept Word Problems', due: in1, type: 'assignment', courseId: 201, courseName: 'Algebra I Advanced', points: 100, submitted: false },
+          { id: 'demo-ms-2', title: 'Cell Organelles Lab Quiz', due: in3, type: 'quiz', courseId: 202, courseName: 'Science 7 Advanced', points: 50, submitted: false },
+          { id: 'demo-ms-3', title: 'Texas Revolution Timeline', due: in5, type: 'assignment', courseId: 203, courseName: 'Texas History 7', points: 100, submitted: false },
+        ],
+        announcements: [], missing: [], fetchedAt: new Date().toISOString(),
+      };
+      d.classes = [
+        { id: 'demo-m1', key: 'MTH11200Y', code: 'MTH11200Y', name: 'Algebra I Advanced', period: 1, teacher: 'Carlos Vega', room: '204', tier: 2, defaultTier: 2, ruleSource: 'FISD HS Credit (Tier II)', dual: false, hsCredit: true, subject: 'math', credits: 0.5, color: '#8b6eff', rc: { q1: 93 }, unseenDelta: { q2: { delta: 1.4, label: 'Linear Systems Quiz', at: Date.now(), seen: false, sessionId: null } }, q: { q1: { avg: 93, categories: cats, assignments: [] }, q2: { avg: 94.6, categories: cats, assignments: mkAsg([['Linear Functions Test', 'Assessment of Learning', 95, 100, ago14], ['Slope & Intercepts Quiz', 'Progress Check for Learning', 94, 100, ago2]]) } }, upcoming: [] },
+        { id: 'demo-m2', key: 'SCI07200Y', code: 'SCI07200Y', name: 'Science 7 Advanced', period: 2, teacher: 'Priya Nair', room: '112', tier: 2, defaultTier: 2, dual: false, subject: 'science', credits: 0, color: '#30d158', rc: { q1: 94 }, unseenDelta: {}, q: { q1: { avg: 94, categories: cats, assignments: [] }, q2: { avg: 93.4, categories: cats, assignments: mkAsg([['Cell Structure Exam', 'Assessment of Learning', 92, 100, ago14], ['Microscope Lab', 'Progress Check for Learning', 96, 100, ago2]]) } }, upcoming: [] },
+        { id: 'demo-m3', key: 'ELA07200Y', code: 'ELA07200Y', name: 'ELAR 7 Advanced', period: 3, teacher: 'Taylor Scott', room: '106', tier: 2, defaultTier: 2, dual: false, subject: 'english', credits: 0, color: '#ff9f0a', rc: { q1: 90 }, unseenDelta: {}, q: { q1: { avg: 90, categories: cats, assignments: [] }, q2: { avg: 89.2, categories: cats, assignments: mkAsg([['Argument Essay', 'Assessment of Learning', 88, 100, ago14], ['Grammar Check 5', 'Progress Check for Learning', 91, 100, ago2]]) } }, upcoming: [] },
+        { id: 'demo-m4', key: 'SST07100Y', code: 'SST07100Y', name: 'Texas History 7', period: 4, teacher: 'Samir Patel', room: '218', tier: 1, defaultTier: 1, dual: false, subject: 'social', credits: 0, color: '#f5c451', rc: { q1: 95 }, unseenDelta: {}, q: { q1: { avg: 95, categories: cats, assignments: [] }, q2: { avg: 95.8, categories: cats, assignments: mkAsg([['Texas Republic Test', 'Assessment of Learning', 96, 100, ago14], ['Primary Source Map', 'Progress Check for Learning', 95, 100, ago2]]) } }, upcoming: [] },
+        { id: 'demo-m5', key: 'TEC07100Y', code: 'TEC07100Y', name: 'Digital Media & Coding', period: 5, teacher: 'Jordan Hayes', room: 'Lab B', tier: 1, defaultTier: 1, dual: false, subject: 'tech', credits: 0, color: '#4ce0d2', rc: { q1: 97 }, unseenDelta: {}, q: { q1: { avg: 97, categories: cats, assignments: [] }, q2: { avg: 98.0, categories: cats, assignments: mkAsg([['Web Game Project', 'Assessment of Learning', 98, 100, ago14], ['CSS Layout Sprint', 'Progress Check for Learning', 98, 100, ago2]]) } }, upcoming: [] },
+        { id: 'demo-m6', key: 'BND07100Y', code: 'BND07100Y', name: 'Symphonic Band 7', period: 6, teacher: 'Claire Bennett', room: 'Band Hall', tier: 1, defaultTier: 1, dual: false, subject: 'finearts', credits: 0, color: '#ff5c8d', rc: { q1: 99 }, unseenDelta: {}, q: { q1: { avg: 99, categories: cats, assignments: [] }, q2: { avg: 99.0, categories: cats, assignments: mkAsg([['Scale Pass-Off', 'Assessment of Learning', 99, 100, ago2]]) } }, upcoming: [] },
+        { id: 'demo-m7', key: 'PED07100Y', code: 'PED07100Y', name: 'Athletics 7', period: 7, teacher: 'Coach Davis', room: 'Fieldhouse', tier: 1, defaultTier: 1, dual: false, subject: 'pe', credits: 0, color: '#34d399', rc: { q1: 98 }, unseenDelta: {}, q: { q1: { avg: 98, categories: cats, assignments: [] }, q2: { avg: 97.5, categories: cats, assignments: mkAsg([['Weekly Conditioning', 'Progress Check for Learning', 97.5, 100, ago2]]) } }, upcoming: [] },
+      ];
+      d.folders = [
+        { id: 'df-math', key: 'math', name: 'Math', color: '#8b6eff' },
+        { id: 'df-sci', key: 'science', name: 'Science', color: '#30d158' },
+        { id: 'df-soc', key: 'social', name: 'Social Studies', color: '#f5c451' },
+      ];
+      d.packs = [{
+        id: 'demo-pack-ms', folderId: 'df-math', title: 'Linear Functions & Slope',
+        summary: 'Linear equations model constant rates of change using slope (m) and y-intercept (b). Parallel lines share the same slope, while perpendicular lines have opposite-reciprocal slopes.',
+        keyPoints: ['Slope formula: m = (y₂ - y₁) / (x₂ - x₁)', 'Slope-intercept form: y = mx + b', 'Parallel lines have identical slopes', 'Perpendicular slopes multiply to -1'],
+        conceptMap: { center: 'Linear Functions', branches: [{ label: 'Slope (m)', detail: 'Rise over run' }, { label: 'y-Intercept (b)', detail: 'Where line crosses y-axis' }, { label: 'Parallel', detail: 'Same slope, different b' }, { label: 'Perpendicular', detail: 'Negative reciprocal slope' }] },
+        source: { type: 'text', label: 'Algebra I Adv Unit 4' }, created: Date.now() - 864e5, updatedAt: Date.now() - 864e5,
+        cards: [
+          { id: 'mc1', front: 'Slope-Intercept Form', back: 'y = mx + b, where m is slope and b is y-intercept', tier: 'easy', visual: { type: 'formula', title: 'Slope-Intercept Form', formula: 'y = m·x + b', parts: [{ sym: 'm', meaning: 'Slope (rate of change)' }, { sym: 'b', meaning: 'y-intercept (start value)' }] } },
+          { id: 'mc2', front: 'Slope (m)', back: 'Constant rate of change: rise divided by run', tier: 'easy', visual: null },
+          { id: 'mc3', front: 'y-Intercept (b)', back: 'The y-value where a line crosses the y-axis (x = 0)', tier: 'easy', visual: null },
+          { id: 'mc4', front: 'Zero Slope', back: 'A horizontal line (y = c) where y never changes', tier: 'easy', visual: null },
+          { id: 'mc5', front: 'Undefined Slope', back: 'A vertical line (x = c) where run = 0', tier: 'easy', visual: null },
+          { id: 'mc6', front: 'Point-Slope Form', back: 'y - y₁ = m(x - x₁), great when given slope and one point', tier: 'medium', visual: null },
+          { id: 'mc7', front: 'Standard Form', back: 'Ax + By = C, useful for finding x- and y-intercepts quickly', tier: 'medium', visual: null },
+          { id: 'mc8', front: 'Parallel Lines', back: 'Lines in the same plane with identical slopes that never intersect', tier: 'medium', visual: null },
+          { id: 'mc9', front: 'Perpendicular Lines', back: 'Lines intersecting at 90° whose slopes are opposite reciprocals', tier: 'medium', visual: null },
+          { id: 'mc10', front: 'x-Intercept', back: 'Point where the line crosses the x-axis (set y = 0 and solve for x)', tier: 'medium', visual: null },
+          { id: 'mc11', front: 'Direct Variation', back: 'y = kx — a proportional line passing through the origin (0, 0)', tier: 'hard', visual: null },
+          { id: 'mc12', front: 'System of Equations', back: 'Two or more equations solved together; intersection point is the solution', tier: 'hard', visual: null },
+          { id: 'mc13', front: 'Line of Best Fit', back: 'Linear model estimating trend through a scatter plot', tier: 'hard', visual: null },
+          { id: 'mc14', front: 'Domain of a Linear Function', back: 'All real numbers unless restricted by a real-world situation', tier: 'hard', visual: null },
+          { id: 'mc15', front: 'Rate of Change from Table', back: 'Divide change in output (Δy) by change in input (Δx)', tier: 'hard', visual: { type: 'graph', title: 'Line y = 2x + 1', xLabel: 'x', yLabel: 'y', points: [{ x: 0, y: 1, label: '(0,1)' }, { x: 1, y: 3, label: '(1,3)' }, { x: 2, y: 5, label: '(2,5)' }, { x: 3, y: 7, label: '(3,7)' }] } },
+        ],
+        questions: [
+          { q: 'In y = 3x - 4, what is the slope?', choices: ['3', '-4', '4', '-3'], answer: 0, tier: 'easy', hint: 'Look at the coefficient of x.', explain: 'In y = mx + b, m is the slope, so m = 3.', whyRight: 'In y = mx + b, m is the slope, so m = 3.', wrongReasons: ['', '-4 is the y-intercept (b).', '4 is the opposite of the y-intercept.', 'The sign in front of 3x is positive.'], whyWrong: ['', '-4 is the y-intercept (b).', '4 is the opposite of the y-intercept.', 'The sign in front of 3x is positive.'], sourceQuote: 'Slope-intercept form: y = mx + b.', sourceRef: 'Algebra I Notes', visual: { type: 'formula', title: 'Identify m and b', formula: 'y = 3x - 4', parts: [{ sym: '3', meaning: 'Slope (m)' }, { sym: '-4', meaning: 'y-intercept (b)' }] } },
+          { q: 'What is the slope through (1, 3) and (3, 7)?', choices: ['2', '4', '1/2', '-2'], answer: 0, tier: 'medium', hint: 'Use (y₂ - y₁) / (x₂ - x₁).', explain: '(7 - 3) / (3 - 1) = 4 / 2 = 2.', whyRight: '(7 - 3) / (3 - 1) = 4 / 2 = 2.', wrongReasons: ['', '4 is only the rise before dividing by run = 2.', '1/2 flips run over rise.', 'Both x and y increase, so slope is positive.'], whyWrong: ['', '4 is only the rise before dividing by run = 2.', '1/2 flips run over rise.', 'Both x and y increase, so slope is positive.'], sourceQuote: 'Slope formula: m = (y₂ - y₁) / (x₂ - x₁).', sourceRef: 'Algebra I Notes', visual: { type: 'graph', title: 'Rise = 4, Run = 2 → m = 2', xLabel: 'x', yLabel: 'y', points: [{ x: 1, y: 3, label: '(1,3)' }, { x: 2, y: 5 }, { x: 3, y: 7, label: '(3,7)' }] } },
+          { q: 'Which slope is perpendicular to y = (2/3)x + 5?', choices: ['-3/2', '2/3', '3/2', '-2/3'], answer: 0, tier: 'hard', hint: 'Flip the fraction AND change the sign.', explain: 'Perpendicular slopes are negative reciprocals: (2/3) × (-3/2) = -1.', whyRight: 'Perpendicular slopes are negative reciprocals: (2/3) × (-3/2) = -1.', wrongReasons: ['', '2/3 is parallel, not perpendicular.', '3/2 flips without changing the sign.', '-2/3 negates without flipping.'], whyWrong: ['', '2/3 is parallel, not perpendicular.', '3/2 flips without changing the sign.', '-2/3 negates without flipping.'], sourceQuote: 'Perpendicular slopes multiply to -1.', sourceRef: 'Algebra I Notes', visual: { type: 'comparison', title: 'Parallel vs. Perpendicular', left: { title: 'Parallel', points: ['Same slope (m)', 'Example: 2/3 & 2/3'] }, right: { title: 'Perpendicular', points: ['Negative reciprocal (-1/m)', 'Example: 2/3 & -3/2'] } } },
+        ],
+      }];
+      d.service = [
+        { id: 'dm-s1', org: 'Scoggins NJHS', activity: 'Campus Recycling Drive', hours: 6.5, date: ago14, supervisor: 'Ms. Morales', contact: '', desc: 'Organized classroom recycling pickup with NJHS team.', xello: true, xelloAt: Date.now() - 864e5 },
+        { id: 'dm-s2', org: 'Frisco Public Library', activity: 'Youth Book Buddy', hours: 6, date: ago2, supervisor: 'L. Chen', contact: '', desc: 'Read with elementary students on Saturday morning.', xello: false },
+      ];
+      d.ring = { date: today, cardsToday: 11, checksToday: 2, closed: false };
+      d.game = { xp: 260, streak: 5, bestStreak: 9, lastActive: today, freezes: 1, activity: { [today]: 2 }, stats: { cards: 64, correct: 59, sessions: 6, packs: 1, ringsClosed: 3 } };
+      d.studyStats = { xp: 260, level: 3, cardsToday: 11, streak: 5 };
+      return syncMirrors(d);
+    }
+
+    // Default: High School (Emerson High School, 10th grade, Maya Patel, 8 classes + multi-year EOC/STAAR)
+    d.profile = { name: 'Maya Patel', firstName: 'Maya', school: 'EHS', schoolName: 'Emerson High School', schoolEmail: 'maya.patel.2029@k12.friscoisd.org', homeroom: 'B214', locker: '', gradYear: 2029, grade: 10, onboarded: true, appearance: 'dark' };
+    d.student = { name: 'Maya Patel', firstName: 'Maya', grade: 10, campus: 'Emerson High School', schoolLevel: 'high' };
+    d.testScores = {
+      syncedAt: new Date().toISOString(),
+      portalUrl: 'https://www.texasassessment.gov/',
+      portalLinkFound: true,
+      hacPath: 'HAC → Grades → Texas Test Scores → Click here to go to the Texas Student Portal (English version)',
+      accessCode: 'EHS26M',
+      years: ['2025-26', '2024-25'],
+      scores: [
+        { year: '2025-26', testName: 'English I EOC', subject: 'English', category: 'EOC', date: '2026-04-14', scaleScore: 4510, performance: 'Masters', passed: true },
+        { year: '2025-26', testName: 'Biology EOC', subject: 'Science', category: 'EOC', date: '2026-04-28', scaleScore: 4490, performance: 'Masters', passed: true },
+        { year: '2024-25', testName: 'Algebra I EOC', subject: 'Math', category: 'EOC', date: '2025-05-06', scaleScore: 4680, performance: 'Masters', passed: true },
+        { year: '2024-25', testName: 'Grade 8 Science STAAR', subject: 'Science', category: 'STAAR', date: '2025-04-22', scaleScore: 4410, performance: 'Masters', passed: true },
+        { year: '2024-25', testName: 'Grade 8 Social Studies STAAR', subject: 'Social Studies', category: 'STAAR', date: '2025-04-24', scaleScore: 4120, performance: 'Meets', passed: true },
+      ],
+      eocs: { eng1: { status: 'Masters', score: 4510 }, alg1: { status: 'Masters', score: 4680 }, bio: { status: 'Masters', score: 4490 } },
+      standardized: [{ name: 'PSAT/NMSQT', date: 'Oct 2026', score: 1380, level: '98th percentile' }],
+      portalScraped: true,
+    };
     d.hac = {
       currentQuarter: 'q2',
       gpa: { weighted: 5.24, unweighted: 3.92 },
@@ -631,12 +981,13 @@ window.Store = (() => {
     };
     d.classes = [
       { id: 'demo-c1', key: 'SCI12500Y', code: 'SCI12500Y', name: 'AP Chemistry', period: 1, teacher: 'Anika Patel', room: 'C204', tier: 3, defaultTier: 3, ruleSource: 'FISD AP Tier III', dual: false, subject: 'science', credits: 0.5, color: '#30d158', rc: { q1: 94 }, unseenDelta: { q2: { delta: 1.6, label: 'Thermodynamics Quiz', at: Date.now(), seen: false, sessionId: null } }, q: { q1: { avg: 94, categories: cats, assignments: [] }, q2: { avg: 92.8, categories: cats, assignments: mkAsg([['Unit 3 Exam: Reactions', 'Assessment of Learning', 91, 100, ago14], ['Stoichiometry Test', 'Assessment of Learning', 95, 100, ago2], ['Gas Laws Lab', 'Progress Check for Learning', 96, 100, ago14], ['Thermodynamics Quiz', 'Progress Check for Learning', 89, 100, ago2]]) } }, upcoming: [] },
-      { id: 'demo-c2', key: 'MTH12200Y', code: 'MTH12200Y', name: 'Algebra II Advanced', period: 2, teacher: 'Minh Nguyen', room: 'A118', tier: 2, defaultTier: 2, ruleSource: 'FISD Advanced Tier II', dual: false, subject: 'math', credits: 0.5, color: '#4c8dff', rc: { q1: 96 }, unseenDelta: {}, q: { q1: { avg: 96, categories: cats, assignments: [] }, q2: { avg: 95.4, categories: cats, assignments: mkAsg([['Quadratics Test', 'Assessment of Learning', 96, 100, ago14], ['Polynomials Check', 'Progress Check for Learning', 94, 100, ago2]]) } }, upcoming: [] },
+      { id: 'demo-c2', key: 'MTH12200Y', code: 'MTH12200Y', name: 'Algebra II Advanced', period: 2, teacher: 'Minh Nguyen', room: 'A118', tier: 2, defaultTier: 2, ruleSource: 'FISD Advanced Tier II', dual: false, subject: 'math', credits: 0.5, color: '#8b6eff', rc: { q1: 96 }, unseenDelta: {}, q: { q1: { avg: 96, categories: cats, assignments: [] }, q2: { avg: 95.4, categories: cats, assignments: mkAsg([['Quadratics Test', 'Assessment of Learning', 96, 100, ago14], ['Polynomials Check', 'Progress Check for Learning', 94, 100, ago2]]) } }, upcoming: [] },
       { id: 'demo-c3', key: 'ELA12200Y', code: 'ELA12200Y', name: 'English II Advanced', period: 3, teacher: 'Dana Brooks', room: 'B105', tier: 2, defaultTier: 2, ruleSource: 'FISD Advanced Tier II', dual: false, subject: 'english', credits: 0.5, color: '#ff9f0a', rc: { q1: 91 }, unseenDelta: {}, q: { q1: { avg: 91, categories: cats, assignments: [] }, q2: { avg: 88.6, categories: cats, assignments: mkAsg([['Rhetorical Essay', 'Assessment of Learning', 87, 100, ago14], ['Socratic Seminar', 'Progress Check for Learning', 91, 100, ago2]]) } }, upcoming: [] },
       { id: 'demo-c4', key: 'SST12500Y', code: 'SST12500Y', name: 'AP World History', period: 4, teacher: 'Luis Garcia', room: 'B212', tier: 3, defaultTier: 3, ruleSource: 'FISD AP Tier III', dual: false, subject: 'social', credits: 0.5, color: '#bf5af2', rc: { q1: 95 }, unseenDelta: { q2: { delta: -1.4, label: 'SAQ Timed Write', at: Date.now(), seen: false, sessionId: null } }, q: { q1: { avg: 95, categories: cats, assignments: [] }, q2: { avg: 93.2, categories: cats, assignments: mkAsg([['Unit 3 MCQ Exam', 'Assessment of Learning', 95, 100, ago14], ['SAQ Timed Write', 'Progress Check for Learning', 90, 100, ago2]]) } }, upcoming: [] },
-      { id: 'demo-c5', key: 'CATE03742Y', code: 'CATE03742Y', name: 'PLTW Intro to Engineering Design', period: 5, teacher: 'Jordan Ellis', room: 'D108', tier: 1, defaultTier: 1, ruleSource: '2026-27 FISD Catalog (Tier I)', dual: false, subject: 'tech', credits: 0.5, color: '#64d2ff', rc: { q1: 98 }, unseenDelta: {}, q: { q1: { avg: 98, categories: cats, assignments: [] }, q2: { avg: 98.5, categories: cats, assignments: mkAsg([['CAD Assembly Project', 'Assessment of Learning', 99, 100, ago14], ['Isometric Sketching', 'Progress Check for Learning', 98, 100, ago2]]) } }, upcoming: [] },
+      { id: 'demo-c5', key: 'CATE03742Y', code: 'CATE03742Y', name: 'PLTW Intro to Engineering Design', period: 5, teacher: 'Jordan Ellis', room: 'D108', tier: 1, defaultTier: 1, ruleSource: '2026-27 FISD Catalog (Tier I)', dual: false, subject: 'tech', credits: 0.5, color: '#4ce0d2', rc: { q1: 98 }, unseenDelta: {}, q: { q1: { avg: 98, categories: cats, assignments: [] }, q2: { avg: 98.5, categories: cats, assignments: mkAsg([['CAD Assembly Project', 'Assessment of Learning', 99, 100, ago14], ['Isometric Sketching', 'Progress Check for Learning', 98, 100, ago2]]) } }, upcoming: [] },
       { id: 'demo-c6', key: 'TEC21200Y', code: 'TEC21200Y', name: 'Computer Science 1 Advanced', period: 6, teacher: 'Rachel Kim', room: 'D204', tier: 2, defaultTier: 2, ruleSource: 'FISD Advanced Tier II', dual: false, subject: 'tech', credits: 0.5, color: '#30d158', rc: { q1: 97 }, unseenDelta: {}, q: { q1: { avg: 97, categories: cats, assignments: [] }, q2: { avg: 96.8, categories: cats, assignments: mkAsg([['Java Loops Lab', 'Assessment of Learning', 97, 100, ago14], ['Arrays Quiz', 'Progress Check for Learning', 96, 100, ago2]]) } }, upcoming: [] },
       { id: 'demo-c7', key: 'WLG22100Y', code: 'WLG22100Y', name: 'Spanish II', period: 7, teacher: 'Elena Ruiz', room: 'A209', tier: 1, defaultTier: 1, ruleSource: 'FISD Tier I', dual: false, subject: 'lote', credits: 0.5, color: '#ff375f', rc: { q1: 93 }, unseenDelta: {}, q: { q1: { avg: 93, categories: cats, assignments: [] }, q2: { avg: 94.0, categories: cats, assignments: mkAsg([['Preterite Oral Check', 'Assessment of Learning', 94, 100, ago14], ['Vocab Quiz 4', 'Progress Check for Learning', 94, 100, ago2]]) } }, upcoming: [] },
+      { id: 'demo-c8', key: 'ART11100Y', code: 'ART11100Y', name: 'Art I', period: 8, teacher: 'Nora Vance', room: 'F102', tier: 1, defaultTier: 1, ruleSource: 'FISD Tier I', dual: false, subject: 'finearts', credits: 0.5, color: '#f5c451', rc: { q1: 97 }, unseenDelta: {}, q: { q1: { avg: 97, categories: cats, assignments: [] }, q2: { avg: 97.5, categories: cats, assignments: mkAsg([['Perspective Drawing', 'Assessment of Learning', 98, 100, ago14], ['Color Theory Sketch', 'Progress Check for Learning', 97, 100, ago2]]) } }, upcoming: [] },
     ];
     d.transcript = [
       { id: 'dt1', source: 'hac', code: 'ELA11200Y', year: '2025-2026', gradeLevel: 9, name: 'English I Advanced', s1: 94, s2: 95, credits: 0.5, tier: 2, subject: 'english', status: 'completed' },
@@ -648,9 +999,9 @@ window.Store = (() => {
     ];
     d.folders = [
       { id: 'df-sci', key: 'science', name: 'Science', color: '#30d158' },
-      { id: 'df-math', key: 'math', name: 'Math', color: '#4c8dff' },
+      { id: 'df-math', key: 'math', name: 'Math', color: '#8b6eff' },
       { id: 'df-soc', key: 'social', name: 'Social Studies', color: '#bf5af2' },
-      { id: 'df-tech', key: 'tech', name: 'Tech & Engineering', color: '#64d2ff' },
+      { id: 'df-tech', key: 'tech', name: 'Tech & Engineering', color: '#4ce0d2' },
     ];
     d.packs = [{
       id: 'demo-pack-1', folderId: 'df-sci', title: 'Chemical Bonding & IMF',
@@ -659,16 +1010,32 @@ window.Store = (() => {
       conceptMap: { center: 'Bonding & IMFs', branches: [{ label: 'Ionic Bonds', detail: 'Electrostatic attraction · lattice energy' }, { label: 'Hydrogen Bonding', detail: 'H bonded to N, O, or F' }, { label: 'Dipole-Dipole', detail: 'Polar molecules align partial charges' }, { label: 'London Dispersion', detail: 'Temporary dipoles · grows with electrons' }] },
       source: { type: 'text', label: 'AP Chem Unit 3 Notes' }, created: Date.now() - 864e5, updatedAt: Date.now() - 864e5,
       cards: [
-        { id: 'dc1', front: 'London Dispersion Forces', back: 'Temporary dipoles present in all molecules; stronger with larger electron clouds' },
-        { id: 'dc2', front: 'Hydrogen Bonding', back: 'Strong dipole attraction when H is covalently bonded to N, O, or F' },
-        { id: 'dc3', front: 'Lattice Energy', back: 'Energy needed to separate an ionic solid into gaseous ions; rises with charge' },
-        { id: 'dc4', front: 'Vapor Pressure', back: 'Pressure of vapor in equilibrium with liquid; lower when IMFs are strong' },
-        { id: 'dc5', front: 'Polarizability', back: 'How easily an electron cloud distorts to create an instantaneous dipole' },
-        { id: 'dc6', front: 'Hybridization (sp³)', back: 'Four electron domains arranged in a tetrahedral geometry (~109.5°)' },
+        { id: 'dc1', front: 'London Dispersion Forces', back: 'Temporary dipoles present in all molecules; stronger with larger electron clouds', tier: 'easy', visual: null },
+        { id: 'dc2', front: 'Hydrogen Bonding', back: 'Strong dipole attraction when H is covalently bonded to N, O, or F', tier: 'easy', visual: null },
+        { id: 'dc3', front: 'Dipole-Dipole Attraction', back: 'Electrostatic attraction between the positive end of one polar molecule and negative end of another', tier: 'easy', visual: null },
+        { id: 'dc4', front: 'Ionic Bond', back: 'Electrostatic attraction between oppositely charged cations and anions', tier: 'easy', visual: null },
+        { id: 'dc5', front: 'Covalent Bond', back: 'Sharing of valence electrons between two nonmetal atoms', tier: 'easy', visual: null },
+        { id: 'dc6', front: 'Polarizability', back: 'How easily an electron cloud distorts to create an instantaneous dipole', tier: 'medium', visual: null },
+        { id: 'dc7', front: 'Vapor Pressure', back: 'Pressure of vapor in equilibrium with liquid; lower when IMFs are strong', tier: 'medium', visual: null },
+        { id: 'dc8', front: 'Hybridization (sp³)', back: 'Four electron domains arranged in a tetrahedral geometry (~109.5°)', tier: 'medium', visual: null },
+        { id: 'dc9', front: 'Surface Tension', back: 'Inward cohesive pull on surface molecules; increases with stronger IMFs', tier: 'medium', visual: null },
+        { id: 'dc10', front: 'Viscosity', back: 'Resistance of a liquid to flow; rises with stronger IMFs and lower temperature', tier: 'medium', visual: null },
+        { id: 'dc11', front: 'Lattice Energy (Coulomb’s Law)', back: 'Energy required to separate an ionic crystal into gaseous ions; scales with q₁q₂ / r', tier: 'hard', visual: { type: 'formula', title: 'Coulomb’s Law for Lattice Energy', formula: 'E ∝ (q₁ · q₂) / r', parts: [{ sym: 'q₁, q₂', meaning: 'Ion charges (bigger = stronger)' }, { sym: 'r', meaning: 'Distance between ion centers' }] } },
+        { id: 'dc12', front: 'Ion-Dipole Interaction', back: 'Attraction between a full ion charge and a polar solvent like water during dissolution', tier: 'hard', visual: null },
+        { id: 'dc13', front: 'Boiling Point vs. IMF Strength', back: 'Stronger intermolecular attractions require more thermal energy to enter the gas phase', tier: 'hard', visual: { type: 'flowchart', title: 'IMF Strength → Boiling Point', steps: ['Stronger IMFs', 'Tighter Liquid Packing', 'Lower Vapor Pressure', 'Higher Boiling Point'] } },
+        { id: 'dc14', front: 'Network Covalent Solid', back: 'Continuous web of covalent bonds (diamond, SiO₂) with extremely high melting points', tier: 'hard', visual: null },
+        { id: 'dc15', front: 'Resonance Structures', back: 'Multiple valid Lewis structures showing delocalized electrons and equal intermediate bond orders', tier: 'hard', visual: null },
       ],
       questions: [
-        { q: 'Why does H₂O boil much higher than H₂S?', choices: ['Water forms hydrogen bonds between molecules', 'Water has a larger molar mass', 'H₂S is an ionic solid', 'Water has only London dispersion forces'], answer: 0, explain: 'Oxygen is small and highly electronegative, allowing strong intermolecular hydrogen bonds between H₂O molecules.', wrongReasons: ['', 'H₂S actually has a larger molar mass (34 g/mol vs 18 g/mol).', 'H₂S is a covalent molecular gas, not an ionic compound.', 'Water has dispersion, dipole-dipole, and hydrogen bonding — not dispersion alone.'], sourceQuote: 'Hydrogen bonding requires H bonded directly to N, O, or F.' },
-        { q: 'As intermolecular forces increase, vapor pressure at a given temperature:', choices: ['Increases rapidly', 'Decreases', 'Stays constant', 'Becomes identical to atmospheric pressure'], answer: 1, explain: 'Stronger IMFs hold liquid molecules together more tightly, so fewer escape into the gas phase.', wrongReasons: ['Stronger attractions prevent molecules from vaporizing, lowering vapor pressure.', '', 'Vapor pressure directly depends on IMF strength and temperature.', 'Boiling occurs when vapor pressure equals atmospheric pressure, regardless of IMF.'], sourceQuote: 'Stronger IMFs lead to higher boiling points and lower vapor pressure.' },
+        { q: 'Which intermolecular force is present in ALL atoms and molecules?', choices: ['London dispersion forces', 'Hydrogen bonding', 'Ion-dipole forces', 'Metallic bonding'], answer: 0, tier: 'easy', hint: 'Even nonpolar noble gases experience this.', explain: 'Temporary shifts in electron clouds create instantaneous dipoles in every substance.', whyRight: 'Temporary shifts in electron clouds create instantaneous dipoles in every substance.', wrongReasons: ['', 'Requires H bonded to N, O, or F.', 'Requires ions plus a polar molecule.', 'Only occurs in metals.'], whyWrong: ['', 'Requires H bonded to N, O, or F.', 'Requires ions plus a polar molecule.', 'Only occurs in metals.'], sourceQuote: 'London dispersion forces occur in all molecules.', sourceRef: 'AP Chem Unit 3', visual: null },
+        { q: 'Why does H₂O boil much higher than H₂S?', choices: ['Water forms hydrogen bonds between molecules', 'Water has a larger molar mass', 'H₂S is an ionic solid', 'Water has only London dispersion forces'], answer: 0, tier: 'easy', hint: 'Check which atoms H is covalently bonded to.', explain: 'Oxygen is small and highly electronegative, allowing strong intermolecular hydrogen bonds between H₂O molecules.', whyRight: 'Oxygen is small and highly electronegative, allowing strong intermolecular hydrogen bonds between H₂O molecules.', wrongReasons: ['', 'H₂S actually has a larger molar mass (34 g/mol vs 18 g/mol).', 'H₂S is a covalent molecular gas, not an ionic compound.', 'Water has dispersion, dipole-dipole, and hydrogen bonding — not dispersion alone.'], whyWrong: ['', 'H₂S actually has a larger molar mass (34 g/mol vs 18 g/mol).', 'H₂S is a covalent molecular gas, not an ionic compound.', 'Water has dispersion, dipole-dipole, and hydrogen bonding — not dispersion alone.'], sourceQuote: 'Hydrogen bonding requires H bonded directly to N, O, or F.', sourceRef: 'AP Chem Unit 3', visual: { type: 'comparison', title: 'H₂O vs. H₂S IMFs', left: { title: 'H₂O (100°C BP)', points: ['H bonded to O → H-bonding', 'Strong intermolecular pull'] }, right: { title: 'H₂S (-60°C BP)', points: ['Dipole-dipole + LDF only', 'Weak intermolecular pull'] } } },
+        { q: 'Which bond type involves sharing valence electrons between two nonmetals?', choices: ['Covalent bond', 'Ionic bond', 'Metallic bond', 'Ion-dipole attraction'], answer: 0, tier: 'easy', hint: 'Nonmetals have similar electronegativities.', explain: 'Nonmetals share electron pairs to complete valence shells in covalent bonds.', whyRight: 'Nonmetals share electron pairs to complete valence shells in covalent bonds.', wrongReasons: ['', 'Ionic bonds transfer electrons between metals and nonmetals.', 'Metallic bonds occur among metal cations in a sea of delocalized electrons.', 'Ion-dipole is an intermolecular attraction, not an intramolecular bond.'], whyWrong: ['', 'Ionic bonds transfer electrons between metals and nonmetals.', 'Metallic bonds occur among metal cations in a sea of delocalized electrons.', 'Ion-dipole is an intermolecular attraction, not an intramolecular bond.'], sourceQuote: 'Covalent bonds share valence electrons between nonmetals.', sourceRef: 'AP Chem Unit 3', visual: null },
+        { q: 'As intermolecular forces increase, vapor pressure at a given temperature:', choices: ['Increases rapidly', 'Decreases', 'Stays constant', 'Becomes identical to atmospheric pressure'], answer: 1, tier: 'medium', hint: 'Stronger attractions hold molecules inside the liquid.', explain: 'Stronger IMFs hold liquid molecules together more tightly, so fewer escape into the gas phase.', whyRight: 'Stronger IMFs hold liquid molecules together more tightly, so fewer escape into the gas phase.', wrongReasons: ['Stronger attractions prevent molecules from vaporizing, lowering vapor pressure.', '', 'Vapor pressure directly depends on IMF strength and temperature.', 'Boiling occurs when vapor pressure equals atmospheric pressure, regardless of IMF.'], whyWrong: ['Stronger attractions prevent molecules from vaporizing, lowering vapor pressure.', '', 'Vapor pressure directly depends on IMF strength and temperature.', 'Boiling occurs when vapor pressure equals atmospheric pressure, regardless of IMF.'], sourceQuote: 'Stronger IMFs lead to higher boiling points and lower vapor pressure.', sourceRef: 'AP Chem Unit 3', visual: { type: 'flowchart', title: 'IMF Impact on Vapor Pressure', steps: ['Stronger IMFs', 'Fewer Molecules Escape', 'Lower Vapor Pressure'] } },
+        { q: 'Why does I₂ (solid) have stronger London dispersion forces than F₂ (gas)?', choices: ['I₂ has a much larger, more polarizable electron cloud', 'I₂ forms hydrogen bonds', 'F₂ is an ionic crystal', 'I₂ has a permanent dipole moment'], answer: 0, tier: 'medium', hint: 'Compare the total number of electrons in I₂ vs F₂.', explain: 'More electrons make the cloud easier to distort (higher polarizability), strengthening dispersion forces.', whyRight: 'More electrons make the cloud easier to distort (higher polarizability), strengthening dispersion forces.', wrongReasons: ['', 'Neither I₂ nor F₂ contains hydrogen.', 'F₂ is a nonpolar covalent diatomic gas.', 'I₂ is symmetric and nonpolar with no permanent dipole.'], whyWrong: ['', 'Neither I₂ nor F₂ contains hydrogen.', 'F₂ is a nonpolar covalent diatomic gas.', 'I₂ is symmetric and nonpolar with no permanent dipole.'], sourceQuote: 'London dispersion forces strengthen with larger, more polarizable electron clouds.', sourceRef: 'AP Chem Unit 3', visual: null },
+        { q: 'What molecular geometry corresponds to four bonding electron domains around a central atom (sp³)?', choices: ['Tetrahedral (~109.5°)', 'Linear (180°)', 'Trigonal planar (120°)', 'Octahedral (90°)'], answer: 0, tier: 'medium', hint: 'Four electron pairs repel equally in 3D space.', explain: 'Four electron domains hybridize as sp³ and spread to 109.5° in a tetrahedral arrangement.', whyRight: 'Four electron domains hybridize as sp³ and spread to 109.5° in a tetrahedral arrangement.', wrongReasons: ['', 'Linear corresponds to 2 electron domains (sp).', 'Trigonal planar corresponds to 3 electron domains (sp²).', 'Octahedral requires 6 electron domains.'], whyWrong: ['', 'Linear corresponds to 2 electron domains (sp).', 'Trigonal planar corresponds to 3 electron domains (sp²).', 'Octahedral requires 6 electron domains.'], sourceQuote: 'Hybridization (sp³): four electron domains arranged in a tetrahedral geometry.', sourceRef: 'AP Chem Unit 3', visual: null },
+        { q: 'Which ionic compound has the greatest lattice energy?', choices: ['MgO', 'NaCl', 'KBr', 'NaF'], answer: 0, tier: 'hard', hint: 'Compare ion charges (q₁ × q₂) first using Coulomb’s Law.', explain: 'Mg²⁺ and O²⁻ have ±2 charges (product 4) and small ionic radii, giving a far larger Coulombic attraction than ±1 salts.', whyRight: 'Mg²⁺ and O²⁻ have ±2 charges (product 4) and small ionic radii, giving a far larger Coulombic attraction than ±1 salts.', wrongReasons: ['', 'Na⁺ and Cl⁻ only carry ±1 charges.', 'K⁺ and Br⁻ have ±1 charges and large radii.', 'Na⁺ and F⁻ have ±1 charges, much smaller product than ±2.'], whyWrong: ['', 'Na⁺ and Cl⁻ only carry ±1 charges.', 'K⁺ and Br⁻ have ±1 charges and large radii.', 'Na⁺ and F⁻ have ±1 charges, much smaller product than ±2.'], sourceQuote: 'Lattice energy rises with higher ion charges and smaller ionic radius.', sourceRef: 'AP Chem Unit 3', visual: { type: 'formula', title: 'Coulomb’s Law', formula: 'E ∝ (q₁ · q₂) / r', parts: [{ sym: 'MgO', meaning: '(+2)(-2) → 4× charge factor' }, { sym: 'NaCl', meaning: '(+1)(-1) → 1× charge factor' }] } },
+        { q: 'Why does diamond melt far higher than dry ice (solid CO₂)?', choices: ['Diamond is a network covalent solid with continuous covalent bonds', 'CO₂ has stronger hydrogen bonding', 'Diamond is held together only by dispersion forces', 'CO₂ is an ionic lattice'], answer: 0, tier: 'hard', hint: 'Distinguish covalent bonds throughout a crystal vs weak forces between separate molecules.', explain: 'Melting diamond requires breaking strong covalent C–C bonds throughout the entire 3D network, whereas CO₂ only breaks weak dispersion forces between molecules.', whyRight: 'Melting diamond requires breaking strong covalent C–C bonds throughout the entire 3D network, whereas CO₂ only breaks weak dispersion forces between molecules.', wrongReasons: ['', 'CO₂ has no hydrogen atoms and is nonpolar.', 'Diamond’s structure is covalent network, not molecular dispersion.', 'CO₂ is a molecular covalent compound, not ionic.'], whyWrong: ['', 'CO₂ has no hydrogen atoms and is nonpolar.', 'Diamond’s structure is covalent network, not molecular dispersion.', 'CO₂ is a molecular covalent compound, not ionic.'], sourceQuote: 'Network covalent solids have extremely high melting points.', sourceRef: 'AP Chem Unit 3', visual: null },
+        { q: 'When NaCl dissolves in water, which intermolecular attraction stabilizes the separated Na⁺ and Cl⁻ ions?', choices: ['Ion-dipole attractions', 'London dispersion only', 'Hydrogen bonding between Na⁺ and Cl⁻', 'Metallic bonding'], answer: 0, tier: 'hard', hint: 'Full ionic charges interact with polar H₂O molecules.', explain: 'Water’s partially negative oxygen faces Na⁺ while its partially positive hydrogens face Cl⁻, creating strong ion-dipole attractions.', whyRight: 'Water’s partially negative oxygen faces Na⁺ while its partially positive hydrogens face Cl⁻, creating strong ion-dipole attractions.', wrongReasons: ['', 'Full ionic charges produce much stronger ion-dipole forces than dispersion alone.', 'Neither Na⁺ nor Cl⁻ contains hydrogen.', 'Dissolved aqueous ions do not form metallic bonds.'], whyWrong: ['', 'Full ionic charges produce much stronger ion-dipole forces than dispersion alone.', 'Neither Na⁺ nor Cl⁻ contains hydrogen.', 'Dissolved aqueous ions do not form metallic bonds.'], sourceQuote: 'Ion-dipole interaction attracts full ion charges to polar water molecules.', sourceRef: 'AP Chem Unit 3', visual: null },
       ],
     }];
     d.service = [
@@ -676,13 +1043,15 @@ window.Store = (() => {
       { id: 'ds2', org: 'Frisco Public Library', activity: 'Teen Tech Helper', hours: 10, date: ago2, supervisor: 'L. Chen', contact: '', desc: 'Assisted seniors with iPads and laptops.', xello: false },
     ];
     d.ring = { date: today, cardsToday: 9, checksToday: 2, closed: false };
-    d.game = { xp: 240, streak: 6, bestStreak: 11, lastActive: today, freezes: 1, activity: { [today]: 2 }, stats: { cards: 84, correct: 76, sessions: 7, packs: 1, ringsClosed: 4 } };
-    return d;
+    d.game = { xp: 340, streak: 6, bestStreak: 11, lastActive: today, freezes: 1, activity: { [today]: 2 }, stats: { cards: 84, correct: 76, sessions: 7, packs: 1, ringsClosed: 4 } };
+    d.studyStats = { xp: 340, level: 4, cardsToday: 9, streak: 6 };
+    return syncMirrors(d);
   }
-  function enterDemo() {
+  function enterDemo(level = 'high') {
     cancelTimers();
     demoMode = true;
-    state = buildDemoState();
+    demoLevel = (level === 'elementary' || level === 'middle' || level === 'high') ? level : 'high';
+    state = buildDemoState(demoLevel);
     return state;
   }
   function exitDemo() {
@@ -691,8 +1060,8 @@ window.Store = (() => {
     load();
   }
   function exportJSON() { return JSON.stringify(cloudPayload(), null, 2); }
-  function importJSON(txt) { if (demoMode) return; const keepAuth = state.auth; state = deepMerge(defaults(), JSON.parse(txt)); state.auth = keepAuth; saveNow(); }
-  return { load, save, saveLocal, saveNow, pushCloud, flushCloudOnHide, pullCloud, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, enterDemo, exitDemo, isDemo, exportJSON, importJSON, get s() { return state; }, defaults };
+  function importJSON(txt) { if (demoMode) return; const keepAuth = state.auth; state = syncMirrors(deepMerge(defaults(), JSON.parse(txt))); state.auth = keepAuth; saveNow(); }
+  return { load, save, saveLocal, saveNow, pushCloud, flushCloudOnHide, pullCloud, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, enterDemo, exitDemo, isDemo, getDemoLevel, exportJSON, importJSON, get s() { return state; }, defaults };
 })();
 
 /* --------------------------- FISD GPA engine --------------------------- */
@@ -842,15 +1211,16 @@ window.Book = (() => {
     const qaReal = quarterGrade(cls, a), qbReal = quarterGrade(cls, b);
     const qa = simA ? quarterGrade(cls, a, ova) : qaReal;
     const qb = simB ? quarterGrade(cls, b, ovb) : qbReal;
-    const official = cls.rc?.[sem] != null ? cls.rc[sem] : null;
+    const toNum = v => (v != null && v !== '' && !isNaN(Number(v))) ? Math.round(Number(v)) : null;
+    const official = toNum(cls.rc?.[sem]);
     const actualGrade = official ?? GPA.avgQuarters(qaReal, qbReal);
     const grade = simulated ? GPA.avgQuarters(qa, qb) : actualGrade;
     return {
       a, b,
-      qa: qa != null ? Math.round(qa) : null,
-      qb: qb != null ? Math.round(qb) : null,
-      qaActual: qaReal != null ? Math.round(qaReal) : null,
-      qbActual: qbReal != null ? Math.round(qbReal) : null,
+      qa: toNum(qa),
+      qb: toNum(qb),
+      qaActual: toNum(qaReal),
+      qbActual: toNum(qbReal),
       simA, simB, simulated,
       grade, actualGrade,
       official: !simulated && official != null,
@@ -1180,43 +1550,88 @@ window.Game = (() => {
     if (r.date !== today) Store.s.ring = { date: today, cardsToday: 0, checksToday: 0, closed: false };
     return Store.s.ring;
   }
+  function isBreakOrWeekend(isoDate) {
+    const dt = U.parseDate(isoDate);
+    const dow = dt.getDay();
+    if (dow === 0 || dow === 6) return true;
+    const cal = window.FISD?.CALENDAR || [];
+    return cal.some(ev => ev.type === 'holiday' && isoDate >= ev.date && isoDate <= (ev.end || ev.date));
+  }
+  function allSkippedWereBreak(lastIso, todayIso) {
+    if (!lastIso || lastIso >= todayIso) return false;
+    const cur = U.parseDate(lastIso);
+    const end = U.parseDate(todayIso);
+    let steps = 0;
+    while (steps < 30) {
+      cur.setDate(cur.getDate() + 1);
+      const key = U.dateKey(cur);
+      if (key >= todayIso) return steps > 0;
+      if (!isBreakOrWeekend(key)) return false;
+      steps++;
+    }
+    return false;
+  }
+  function syncStats() {
+    const s = Store.s, g = s.game, r = ensureToday();
+    const xp = Number(g.xp) || 0;
+    s.studyStats = {
+      xp,
+      level: Math.max(1, Math.floor(xp / 100) + 1),
+      cardsToday: Number(r.cardsToday) || 0,
+      streak: Number(g.streak) || 0,
+    };
+    return s.studyStats;
+  }
   function rings() {
     const s = Store.s, r = ensureToday(), cq = Book.currentQuarter();
     const studyGoal = 15;
     const studyPct = Math.min(100, Math.round(r.cardsToday / studyGoal * 100));
-    const avgs = s.classes.map(c => Book.quarterGrade(c, cq)).filter(v => v != null);
-    const strong = avgs.filter(v => v >= 90).length;
-    const standPct = avgs.length ? Math.round(U.sum(avgs) / avgs.length) : 0;
+    const rawGrades = s.classes.map(c => Book.quarterGrade(c, cq)).filter(v => v != null && v !== '');
+    let strong = 0, totalScore = 0, scoredCount = 0;
+    for (const v of rawGrades) {
+      const m = window.FISD?.formatGradeMark ? FISD.formatGradeMark(v) : { numeric: Number(v), tone: Number(v) >= 90 ? 'great' : 'good' };
+      if (m.tone === 'great') strong++;
+      if (m.numeric != null && !isNaN(m.numeric)) { totalScore += m.numeric; scoredCount++; }
+      else if (m.tone !== 'neutral') {
+        totalScore += m.tone === 'great' ? 97 : m.tone === 'good' ? 88 : m.tone === 'warn' ? 76 : 62;
+        scoredCount++;
+      }
+    }
+    const standPct = scoredCount ? Math.round(totalScore / scoredCount) : 0;
+    const lvl = window.FISD?.getSchoolLevel ? FISD.getSchoolLevel(s.student?.grade ?? s.profile?.grade, s.student?.campus || s.profile?.schoolName, s.settings?.schoolLevelOverride) : 'high';
     const movePct = Math.min(100, Math.round(((r.cardsToday > 0 ? 40 : 0) + (r.checksToday > 0 ? 35 : 0) + (s.game.lastActive === U.dateKey() ? 25 : 0))));
     return {
       study: { pct: studyPct, label: `${r.cardsToday}/${studyGoal} cards` },
-      standing: { pct: standPct, label: avgs.length ? `${strong}/${avgs.length} A’s` : 'No grades yet' },
+      standing: { pct: standPct, label: scoredCount ? `${strong}/${scoredCount} ${lvl === 'elementary' ? 'top marks' : 'A’s'}` : 'No grades yet' },
       move: { pct: movePct, label: `${s.game.streak || 0}-day streak` },
     };
   }
   function markActive() {
     const g = Store.s.game, today = U.dateKey();
     g.activity[today] = (g.activity[today] || 0) + 1;
-    if (g.lastActive === today) return;
+    if (g.lastActive === today) { syncStats(); return; }
     const gap = g.lastActive ? U.daysBetween(U.parseDate(g.lastActive), new Date()) : null;
-    if (gap === 1) g.streak++;
+    if (gap === 1 || (gap > 1 && allSkippedWereBreak(g.lastActive, today))) g.streak++;
     else if (gap === 2 && g.freezes > 0) { g.freezes--; g.streak++; UI.toast('Streak Freeze kept your streak alive.', 'info'); }
     else g.streak = 1;
     g.lastActive = today;
     if (g.streak % 7 === 0 && g.freezes < 2) g.freezes++;
     g.bestStreak = Math.max(g.bestStreak, g.streak);
+    syncStats();
   }
   function logCard(n = 1) {
     const r = ensureToday(); r.cardsToday += n;
     markActive();
     if (!r.closed && r.cardsToday >= 15) {
       r.closed = true; Store.s.game.stats.ringsClosed++; SFX.ring();
+      window.FX?.confetti?.({ count: 44 });
       UI.toast('Study Ring closed for today.', 'success', 3800);
     }
+    syncStats();
     Store.save();
   }
   function logCheck() { ensureToday().checksToday++; markActive(); Store.save(); }
-  function addXP(n) { Store.s.game.xp += n; Store.save(); App.updateChrome?.(); }
+  function addXP(n) { Store.s.game.xp += n; syncStats(); Store.save(); App?.updateChrome?.(); }
   const LINES = [
     'Take it one class at a time today.',
     'Ten quiet minutes of review goes further than a midnight cram.',
@@ -1226,10 +1641,10 @@ window.Game = (() => {
     'Every quarter adds another brick to your transcript.',
   ];
   function dailyLine(todayKey, activeBreak) {
-    if (activeBreak) return 'Enjoy the break — your classes and GPA will be right here when you’re back.';
+    if (activeBreak) return 'Enjoy the break — your classes and progress will be right here when you’re back.';
     return LINES[U.hashStr(todayKey) % LINES.length];
   }
-  return { rings, markActive, logCard, logCheck, addXP, LINES, dailyLine };
+  return { rings, markActive, logCard, logCheck, addXP, syncStats, LINES, dailyLine };
 })();
 
 /* ------------------- Silky 120fps GPU Liquid Glass Engine -------------------
@@ -1571,7 +1986,7 @@ window.LiquidGlass = (() => {
     host.setAttribute('aria-hidden', 'true');
     host.style.left = `${cx}px`;
     host.style.top = `${cy}px`;
-    const cols = ['#30d158', '#0a84ff', '#ff9f0a', '#bf5af2', '#ff375f', '#64d2ff'];
+    const cols = ['#8b6eff', '#4ce0d2', '#f6c453', '#30d158', '#ff5c8d', '#ffb020'];
     const dirs = [[-28, -22], [26, -24], [-34, 6], [32, 8], [-16, 28], [20, 26], [0, -34], [-22, -30]];
     host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 18}ms"></i>`).join('');
     document.body.appendChild(host);
@@ -1616,3 +2031,558 @@ window.LiquidGlass = (() => {
 
   return { init, snapshotLenses, syncLenses, positionLens, sparkle, animateEntry };
 })();
+
+/* ------------------- Dynamic Seasonal / Holiday Theme Engine ------------------- */
+window.Theme = (() => {
+  let renderedSeasonKey = '';
+
+  function isDark() {
+    if (typeof document === 'undefined') return true;
+    return document.documentElement?.dataset?.theme === 'dark';
+  }
+
+  function getSeason(date = new Date(), overrideId) {
+    const ov = overrideId !== undefined ? overrideId : (Store.s?.settings?.seasonOverride || 'auto');
+    if (typeof window.getActiveSeason === 'function') return window.getActiveSeason(date, ov);
+    return {
+      id: 'classic', name: 'DeetWiz Signature', shortName: 'Signature', badge: 'Signature', icon: '✦',
+      flareA: '#8B6EFF', flareB: '#4CE0D2', flareC: '#F6C453',
+      glow1: 'rgba(139, 110, 255, 0.13)', glow2: 'rgba(76, 224, 210, 0.09)',
+      glowLight1: 'rgba(102, 69, 245, 0.10)', glowLight2: 'rgba(20, 184, 166, 0.08)',
+      particleKind: 'none', particleCount: 0,
+    };
+  }
+
+  function applyAppearance() {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const a = Store.s?.profile?.appearance || 'auto';
+    const sysDark = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)').matches : true;
+    const dark = a === 'dark' || (a === 'auto' && sysDark);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const hr = new Date().getHours();
+    document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
+    const col = dark ? '#07070a' : '#f5f5f7';
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
+  }
+
+  function renderParticles(season) {
+    if (typeof document === 'undefined' || !document.body) return;
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let layer = document.getElementById('seasonLayer');
+    if (!layer && document.body) {
+      layer = document.createElement('div');
+      layer.id = 'seasonLayer';
+      layer.className = 'season-layer';
+      layer.setAttribute('aria-hidden', 'true');
+      document.body.prepend(layer);
+    }
+    if (!layer) return;
+    const count = (reduced || !season || season.id === 'classic' || season.particleKind === 'none')
+      ? 0
+      : U.clamp(Number(season.particleCount) || 10, 8, 14);
+    const key = `${season?.id || 'classic'}:${count}:${reduced ? 'r' : 'm'}`;
+    if (key === renderedSeasonKey && layer.childElementCount === count) return;
+    renderedSeasonKey = key;
+    if (!count) {
+      layer.innerHTML = '';
+      layer.dataset.kind = 'none';
+      return;
+    }
+    const kind = season.particleKind || 'spark';
+    layer.dataset.kind = kind;
+    const colors = [season.flareA || '#8B6EFF', season.flareB || '#4CE0D2', season.flareC || '#F6C453'];
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const left = ((i * 8.4 + ((i * 19) % 7) + 3) % 94).toFixed(1);
+      const dur = (13 + (i % 5) * 3.4).toFixed(1);
+      const delay = (-((i * 2.7) % 16)).toFixed(1);
+      const scale = (0.72 + (i % 4) * 0.22).toFixed(2);
+      const drift = (((i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 10))).toFixed(0);
+      const col = colors[i % colors.length];
+      html += `<span class="season-particle sp-${kind}" style="--x:${left}%;--dur:${dur}s;--delay:${delay}s;--s:${scale};--drift:${drift}px;--c:${col}"></span>`;
+    }
+    layer.innerHTML = html;
+  }
+
+  function applySeason(overrideId) {
+    const season = getSeason(new Date(), overrideId);
+    if (typeof document === 'undefined' || !document.documentElement) return season;
+    const root = document.documentElement;
+    root.dataset.season = season.id;
+    const dark = isDark();
+    if (root.style && typeof root.style.setProperty === 'function') {
+      root.style.setProperty('--flare-a', season.flareA);
+      root.style.setProperty('--flare-b', season.flareB);
+      root.style.setProperty('--flare-c', season.flareC);
+      root.style.setProperty('--season-glow-1', dark ? season.glow1 : (season.glowLight1 || season.glow1));
+      root.style.setProperty('--season-glow-2', dark ? season.glow2 : (season.glowLight2 || season.glow2));
+    }
+    renderParticles(season);
+    return season;
+  }
+
+  function applyAll() {
+    applyAppearance();
+    return applySeason();
+  }
+
+  return { getSeason, applyAppearance, applySeason, applyAll };
+})();
+
+/* ------------------- Playful Micro-Celebrations (60fps Canvas FX) ------------------- */
+window.FX = (() => {
+  function reducedMotion() {
+    return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function confetti(opts = {}) {
+    if (typeof document === 'undefined' || !document.body || reducedMotion()) return;
+    const season = window.Theme?.getSeason?.();
+    const palette = opts.colors || [
+      season?.flareA || '#8B6EFF',
+      season?.flareB || '#4CE0D2',
+      season?.flareC || '#F6C453',
+      '#30D158',
+      '#FF5C8D',
+      '#FFB020',
+    ];
+    const count = U.clamp(Number(opts.count) || 44, 12, 90);
+    const duration = U.clamp(Number(opts.duration) || 1350, 500, 2600);
+    const ox = (opts.originX != null ? Number(opts.originX) : 0.5) * innerWidth;
+    const oy = (opts.originY != null ? Number(opts.originY) : 0.34) * innerHeight;
+    const spreadRad = ((Number(opts.spread) || 76) * Math.PI) / 180;
+
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999;';
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(innerWidth * dpr));
+    canvas.height = Math.max(1, Math.floor(innerHeight * dpr));
+    const ctx2d = canvas.getContext && canvas.getContext('2d');
+    if (!ctx2d) return;
+    ctx2d.scale(dpr, dpr);
+    document.body.appendChild(canvas);
+
+    const pieces = Array.from({ length: count }, (_, i) => {
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * spreadRad * 2.1;
+      const speed = 4.6 + Math.random() * 6.4;
+      return {
+        x: ox + (Math.random() - 0.5) * 28,
+        y: oy + (Math.random() - 0.5) * 14,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1.5,
+        g: 0.24 + Math.random() * 0.12,
+        drag: 0.985,
+        w: 5 + Math.random() * 5,
+        h: 4 + Math.random() * 6,
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 0.24,
+        shape: i % 3, // 0: rect, 1: circle, 2: diamond
+        color: palette[i % palette.length],
+      };
+    });
+
+    const t0 = performance.now();
+    const frame = now => {
+      const elapsed = now - t0;
+      const p = elapsed / duration;
+      if (p >= 1 || !canvas.isConnected) { canvas.remove(); return; }
+      ctx2d.clearRect(0, 0, innerWidth, innerHeight);
+      const alpha = p < 0.72 ? 1 : Math.max(0, 1 - (p - 0.72) / 0.28);
+      ctx2d.globalAlpha = alpha;
+      for (const q of pieces) {
+        q.vx *= q.drag;
+        q.vy = q.vy * q.drag + q.g;
+        q.x += q.vx;
+        q.y += q.vy;
+        q.rot += q.vr;
+        ctx2d.save();
+        ctx2d.translate(q.x, q.y);
+        ctx2d.rotate(q.rot);
+        ctx2d.fillStyle = q.color;
+        if (q.shape === 1) {
+          ctx2d.beginPath();
+          ctx2d.arc(0, 0, q.w * 0.45, 0, Math.PI * 2);
+          ctx2d.fill();
+        } else if (q.shape === 2) {
+          ctx2d.beginPath();
+          ctx2d.moveTo(0, -q.h * 0.6);
+          ctx2d.lineTo(q.w * 0.55, 0);
+          ctx2d.lineTo(0, q.h * 0.6);
+          ctx2d.lineTo(-q.w * 0.55, 0);
+          ctx2d.closePath();
+          ctx2d.fill();
+        } else {
+          ctx2d.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
+        }
+        ctx2d.restore();
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  function pop(el) {
+    if (!el || typeof el.classList === 'undefined' || reducedMotion()) return;
+    el.classList.remove('fx-pop');
+    void el.offsetWidth;
+    el.classList.add('fx-pop');
+    setTimeout(() => { if (el.isConnected) el.classList.remove('fx-pop'); }, 420);
+  }
+
+  return { confetti, pop };
+})();
+
+/* ------------------- Background PWA Study Job Sync (BgStudy) ------------------- */
+window.BgStudy = (() => {
+  const LS_PREFIX = 'deetwiz-bg-study-job:';
+  const MAX_AGE_MS = 24 * 3600 * 1000;
+  let pollTimer = null, lastCompleted = null, listenersBound = false;
+  const subs = new Set();
+
+  const acctKey = () => `${LS_PREFIX}${Store.s?.auth?.accountId || 'guest'}`;
+
+  function saveMirror(job) {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      if (job) localStorage.setItem(acctKey(), JSON.stringify(job));
+      else localStorage.removeItem(acctKey());
+    } catch { }
+  }
+
+  function loadMirror() {
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      const raw = localStorage.getItem(acctKey());
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.jobId && Date.now() - (parsed.startedAt || parsed.updatedAt || 0) < MAX_AGE_MS) {
+        return parsed;
+      }
+      localStorage.removeItem(acctKey());
+    } catch { }
+    return null;
+  }
+
+  function emit(detail) {
+    for (const fn of subs) { try { fn(detail); } catch { } }
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('deetwiz:study-job', { detail }));
+      }
+    } catch { }
+    window.App?.syncBgJobPill?.();
+  }
+
+  function registerSwSync() {
+    try {
+      if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+      navigator.serviceWorker.ready.then(reg => {
+        if (reg && reg.sync && typeof reg.sync.register === 'function') {
+          reg.sync.register('deetwiz-bg-sync').catch(() => {});
+        }
+      }).catch(() => {});
+    } catch { }
+  }
+
+  function getJob() {
+    let j = Store.s?.activeStudyJob || null;
+    if (!j) {
+      j = loadMirror();
+      if (j && Store.s) Store.s.activeStudyJob = j;
+    }
+    if (j && Date.now() - (j.startedAt || j.updatedAt || 0) > MAX_AGE_MS) {
+      clearJob();
+      return null;
+    }
+    return j;
+  }
+
+  function setJob(job, eventName = 'progress') {
+    if (Store.s) Store.s.activeStudyJob = job ? { ...job, updatedAt: Date.now() } : null;
+    saveMirror(Store.s?.activeStudyJob || null);
+    if (Store.s && !Store.isDemo()) Store.save();
+    if (job && job.status === 'running') registerSwSync();
+    emit({ job: Store.s?.activeStudyJob || null, event: eventName });
+    return Store.s?.activeStudyJob || null;
+  }
+
+  function stopPoll() {
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  }
+
+  function clearJob() {
+    stopPoll();
+    if (Store.s) Store.s.activeStudyJob = null;
+    saveMirror(null);
+    if (Store.s && !Store.isDemo()) Store.save();
+    emit({ job: null, event: 'clear' });
+  }
+
+  function resolveFolder(pack, jobInfo) {
+    const s = Store.s;
+    if (jobInfo.folderId) {
+      const existing = (s.folders || []).find(f => f.id === jobInfo.folderId);
+      if (existing) return existing;
+    }
+    if (window.Views?.study?.autoMatchFolder) {
+      return window.Views.study.autoMatchFolder(pack, [jobInfo.label, jobInfo.sourceMeta?.label, jobInfo.sourceSample].filter(Boolean).join(' '));
+    }
+    if (window.App?.ensureFolder) return window.App.ensureFolder('other');
+    if (s.folders?.length) return s.folders[0];
+    const fallback = { id: U.uid(), key: 'other', name: 'Other', color: '#8e8e93' };
+    s.folders.push(fallback);
+    return fallback;
+  }
+
+  function absorbCompletedPack(pack, jobInfo) {
+    const s = Store.s;
+    const packId = jobInfo.packId || pack.id || U.uid();
+    let existing = (s.packs || []).find(p => p.id === packId);
+    const folder = resolveFolder(pack, jobInfo);
+    if (!existing) {
+      existing = {
+        id: packId,
+        folderId: folder.id,
+        title: pack.title || jobInfo.title || jobInfo.label || 'Study Pack',
+        summary: pack.summary || '',
+        keyPoints: pack.keyPoints || [],
+        conceptMap: pack.conceptMap || null,
+        source: jobInfo.sourceMeta || { type: 'text', label: jobInfo.label || 'Notes' },
+        created: Date.now(),
+        updatedAt: Date.now(),
+        cards: (pack.cards || []).map((c, idx) => ({
+          id: c.id || `${packId}_c${idx}`,
+          front: c.front,
+          back: c.back,
+          tier: c.tier || null,
+          visual: c.visual || null,
+        })),
+        questions: (pack.questions || []).map(q => ({
+          ...q,
+          whyRight: q.whyRight || q.explain || '',
+          explain: q.explain || q.whyRight || '',
+          whyWrong: Array.isArray(q.whyWrong) ? q.whyWrong : (Array.isArray(q.wrongReasons) ? q.wrongReasons : []),
+          wrongReasons: Array.isArray(q.wrongReasons) ? q.wrongReasons : (Array.isArray(q.whyWrong) ? q.whyWrong : []),
+          sourceRef: q.sourceRef || q.sourceQuote || '',
+          sourceQuote: q.sourceQuote || q.sourceRef || '',
+          visual: q.visual || null,
+        })),
+      };
+      s.packs.push(existing);
+      s.game.stats.packs = (s.game.stats.packs || 0) + 1;
+    } else if (!jobInfo.folderId && folder && existing.folderId !== folder.id) {
+      existing.folderId = folder.id;
+      existing.updatedAt = Date.now();
+    }
+    Game.markActive();
+    Game.addXP(25);
+    SFX.ring();
+    FX.confetti({ count: 52 });
+    Store.saveNow();
+
+    lastCompleted = { packId: existing.id, title: existing.title, folderName: folder.name, cardCount: existing.cards.length, at: Date.now() };
+    Notif.push({
+      key: `pack-ready:${existing.id}`,
+      kind: 'study',
+      title: `Study Pack Ready · ${existing.title}`,
+      body: `${existing.cards.length} cards saved in ${folder.name}. Tap to jump right in.`,
+      route: `#/study/pack/${existing.id}`,
+      os: true,
+    });
+    return existing;
+  }
+
+  async function fetchJobStatus(jobId) {
+    if (typeof fetch !== 'function') return { status: 0, data: {} };
+    try {
+      const r = await fetch(`/api/study/job/status?id=${encodeURIComponent(jobId)}`, { method: 'GET', cache: 'no-store' });
+      if (r.status === 405 || r.status === 400) {
+        const pr = await fetch('/api/study/job/status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jobId }),
+        });
+        return { status: pr.status, data: await pr.json().catch(() => ({})) };
+      }
+      return { status: r.status, data: await r.json().catch(() => ({})) };
+    } catch {
+      const pr = await fetch('/api/study/job/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId }),
+      });
+      return { status: pr.status, data: await pr.json().catch(() => ({})) };
+    }
+  }
+
+  async function pollOnce() {
+    const cur = getJob();
+    if (!cur || cur.status !== 'running') { stopPoll(); return null; }
+    stopPoll();
+    try {
+      const { status: httpStatus, data: d } = await fetchJobStatus(cur.jobId);
+      const latest = getJob();
+      if (!latest || latest.jobId !== cur.jobId) return null;
+
+      if (httpStatus === 404) {
+        // Job expired or server restarted — check if it already saved to cloud!
+        const packId = cur.packId;
+        clearJob();
+        const pulled = await Store.pullCloud();
+        const found = (Store.s?.packs || []).find(p => p.id === packId);
+        if (found) {
+          lastCompleted = { packId: found.id, title: found.title, cardCount: found.cards?.length || 0, at: Date.now() };
+          FX.confetti({ count: 44 });
+          SFX.ring();
+          UI.toast(`“${U.esc(found.title)}” finished in the background!`, 'success', 4200);
+          emit({ job: null, event: 'done', pack: found, packId: found.id });
+        } else if (pulled) {
+          window.App?.refresh?.();
+        }
+        return null;
+      }
+
+      if (d.status === 'running') {
+        const nextPct = Math.max(Number(latest.progress) || 5, Math.min(99, Number(d.progress) || Math.min(94, Math.round(12 + ((Date.now() - (latest.startedAt || Date.now())) / 1000) * 6))));
+        const updated = setJob({
+          ...latest,
+          status: 'running',
+          progress: nextPct,
+          stage: d.stage || latest.stage,
+          etaSec: d.etaSec != null ? Number(d.etaSec) : latest.etaSec,
+          title: d.title || latest.title,
+        }, 'progress');
+        const delay = (typeof document !== 'undefined' && document.visibilityState === 'visible') ? 1000 : 3200;
+        pollTimer = setTimeout(pollOnce, delay);
+        return updated;
+      }
+
+      if (d.status === 'done' && d.pack) {
+        const fin = { ...latest, packId: d.packId || latest.packId, title: d.title || d.pack.title || latest.title };
+        stopPoll();
+        if (Store.s) Store.s.activeStudyJob = null;
+        saveMirror(null);
+        const saved = absorbCompletedPack(d.pack, fin);
+        emit({ job: null, event: 'done', pack: saved, packId: saved.id });
+        return saved;
+      }
+
+      if (d.status === 'error' || d.status === 'cancelled') {
+        const errMsg = d.error || 'Generation cancelled.';
+        const ev = d.status;
+        stopPoll();
+        if (Store.s) Store.s.activeStudyJob = null;
+        saveMirror(null);
+        if (Store.s && !Store.isDemo()) Store.save();
+        emit({ job: { ...latest, status: ev, error: errMsg }, event: ev, error: errMsg });
+        if (ev === 'error') UI.toast(U.esc(errMsg), 'error', 4200);
+        return null;
+      }
+
+      pollTimer = setTimeout(pollOnce, 1600);
+      return latest;
+    } catch {
+      if (getJob()?.status === 'running') pollTimer = setTimeout(pollOnce, 2200);
+      return getJob();
+    }
+  }
+
+  async function start(body, meta = {}) {
+    bindLifecycle();
+    const payload = {
+      ...body,
+      token: Store.s?.auth?.token || null,
+      folderId: meta.folderId || '',
+      folderName: meta.folderName || '',
+      sourceMeta: meta.sourceMeta || null,
+      label: meta.label || 'Study Pack',
+    };
+    const res = window.App?.api
+      ? await window.App.api('/api/study/jobs', payload)
+      : await fetch('/api/study/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(r => r.json());
+    lastCompleted = null;
+    const job = setJob({
+      jobId: res.jobId || res.id,
+      packId: res.packId,
+      status: 'running',
+      progress: Number(res.progress) || 5,
+      stage: res.stage || 'Queued…',
+      etaSec: res.etaSec != null ? Number(res.etaSec) : 10,
+      title: res.title || meta.label || 'Study Pack',
+      label: meta.label || res.title || 'Study Pack',
+      folderId: meta.folderId || '',
+      folderName: meta.folderName || '',
+      sourceMeta: meta.sourceMeta || null,
+      sourceSample: String(meta.sourceSample || '').slice(0, 600),
+      startedAt: res.startedAt || Date.now(),
+      updatedAt: Date.now(),
+    }, 'start');
+    pollOnce();
+    return job;
+  }
+
+  async function cancel() {
+    const cur = getJob();
+    if (!cur) return;
+    const jid = cur.jobId;
+    clearJob();
+    emit({ job: null, event: 'cancelled' });
+    if (typeof fetch === 'function') {
+      fetch('/api/study/job/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId: jid }),
+      }).catch(() => {});
+    }
+  }
+
+  function bindLifecycle() {
+    if (listenersBound || typeof document === 'undefined') return;
+    listenersBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') resume();
+    });
+    if (typeof addEventListener === 'function') {
+      addEventListener('online', () => resume());
+    }
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', e => {
+        if (e.data?.type === 'deetwiz-bg-sync') resume();
+      });
+    }
+  }
+
+  function resume() {
+    bindLifecycle();
+    const cur = getJob();
+    if (cur && cur.status === 'running') {
+      emit({ job: cur, event: 'progress' });
+      pollOnce();
+    } else {
+      window.App?.syncBgJobPill?.();
+    }
+    return cur;
+  }
+
+  function onUpdate(fn) {
+    if (typeof fn !== 'function') return () => {};
+    subs.add(fn);
+    return () => subs.delete(fn);
+  }
+
+  const isRunning = () => getJob()?.status === 'running';
+  const getLastCompleted = () => lastCompleted;
+  const clearLastCompleted = () => { lastCompleted = null; window.App?.syncBgJobPill?.(); };
+
+  return { start, pollOnce, resume, cancel, getJob, setJob, clearJob, isRunning, getLastCompleted, clearLastCompleted, onUpdate };
+})();
+
+// Apply active seasonal CSS variables & particles as soon as DOM is ready
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { try { window.Theme?.applySeason?.(); } catch { } });
+  } else {
+    try { window.Theme?.applySeason?.(); } catch { }
+  }
+}

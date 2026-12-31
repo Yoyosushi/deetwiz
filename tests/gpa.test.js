@@ -588,15 +588,15 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12');
+t('v12.1 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.1');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.1');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.0.0');
+  assert.equal(pkg.version, '12.1.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.0'"), 'Service worker cache must be bumped to deetwiz-v12.0');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.1'"), 'Service worker cache must be bumped to deetwiz-v12.1');
 });
 t('Store.defaults().settings.homeLayout order & visibility persist locally and across cloud merge', () => {
   const def = Store.defaults();
@@ -763,7 +763,7 @@ t('Shortened v12 Landing Page removes .hero-stars AI sparkles & retains Tejas cr
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12'), 'Landing page footer must display v12');
+  assert.ok(lp.includes('v12.1'), 'Landing page footer must display v12.1');
   assert.equal(typeof appCtx.LiquidGlass?.init, 'function');
   assert.equal(typeof appCtx.LiquidGlass?.syncLenses, 'function');
   // Regression check: Views.home.editing survives App.refresh() on #/home and resets when navigating away
@@ -785,6 +785,253 @@ t('Canvas .ics calendar feed URL validation strictly enforces fisd.instructure.c
   assert.ok(parsed && parsed.items.length === 1);
   assert.equal(parsed.items[0].title, 'Unit 5 FRQ');
   assert.equal(parsed.courses.length, 1);
+});
+t('SEASONAL_THEMES & getActiveSeason() resolve Dec 31 -> newyears, holidays, seasons & classic override', () => {
+  const { SEASONAL_THEMES, getActiveSeason, FISD_DATA } = ctx.window;
+  assert.ok(Array.isArray(SEASONAL_THEMES) && SEASONAL_THEMES.length >= 11, 'Expected full seasonal theme catalog');
+  assert.equal(FISD_DATA, ctx.FISD, 'FISD_DATA alias must point to FISD');
+  assert.equal(typeof getActiveSeason, 'function');
+  // America/Chicago midday UTC dates to avoid timezone boundary ambiguity
+  assert.equal(getActiveSeason(new Date('2026-12-31T18:00:00Z')).id, 'newyears');
+  assert.equal(getActiveSeason(new Date('2027-01-02T18:00:00Z')).id, 'newyears');
+  assert.equal(getActiveSeason(new Date('2026-12-15T18:00:00Z')).id, 'winter');
+  assert.equal(getActiveSeason(new Date('2027-01-15T18:00:00Z')).id, 'winter');
+  assert.equal(getActiveSeason(new Date('2026-02-14T18:00:00Z')).id, 'valentines');
+  assert.equal(getActiveSeason(new Date('2026-04-10T18:00:00Z')).id, 'spring');
+  assert.equal(getActiveSeason(new Date('2026-05-20T18:00:00Z')).id, 'finals');
+  assert.equal(getActiveSeason(new Date('2026-07-04T18:00:00Z')).id, 'summer');
+  assert.equal(getActiveSeason(new Date('2026-08-20T18:00:00Z')).id, 'backtoschool');
+  assert.equal(getActiveSeason(new Date('2026-10-10T18:00:00Z')).id, 'autumn');
+  assert.equal(getActiveSeason(new Date('2026-10-31T18:00:00Z')).id, 'halloween');
+  assert.equal(getActiveSeason(new Date('2026-11-26T18:00:00Z')).id, 'thanksgiving');
+  // Explicit overrides take precedence over calendar date
+  assert.equal(getActiveSeason(new Date('2026-12-31T18:00:00Z'), 'classic').id, 'classic');
+  assert.equal(getActiveSeason(new Date('2026-12-31T18:00:00Z'), 'halloween').id, 'halloween');
+  assert.equal(getActiveSeason(new Date('2026-12-31T18:00:00Z'), 'auto').id, 'newyears');
+  // Classic theme disables particles
+  assert.equal(SEASONAL_THEMES.classic.particleCount, 0);
+});
+t('FISD_DATA.getSchoolLevel() & FISD_DATA.formatGradeMark() support full K-12 Elementary, Middle & High School', () => {
+  const { FISD_DATA } = ctx.window;
+  assert.equal(FISD_DATA.getSchoolLevel('PK', ''), 'elementary');
+  assert.equal(FISD_DATA.getSchoolLevel('K', ''), 'elementary');
+  assert.equal(FISD_DATA.getSchoolLevel(4, 'Bledsoe Elementary'), 'elementary');
+  assert.equal(FISD_DATA.getSchoolLevel(null, 'Bledsoe Elementary School'), 'elementary');
+  assert.equal(FISD_DATA.getSchoolLevel(7, 'Scoggins Middle School'), 'middle');
+  assert.equal(FISD_DATA.getSchoolLevel(null, 'Scoggins Middle School'), 'middle');
+  assert.equal(FISD_DATA.getSchoolLevel(10, 'Wakeland High School'), 'high');
+  assert.equal(FISD_DATA.getSchoolLevel(null, 'Emerson High School'), 'high');
+  // Explicit overrides win over detected grade/campus
+  assert.equal(FISD_DATA.getSchoolLevel(10, 'Emerson High School', 'elementary'), 'elementary');
+  assert.equal(FISD_DATA.getSchoolLevel(4, 'Bledsoe Elementary', 'middle'), 'middle');
+  assert.equal(FISD_DATA.getSchoolLevel(7, 'Scoggins MS', 'high'), 'high');
+
+  // formatGradeMark handles elementary standards marks, 4-pt rubric, numeric averages, letter grades & empty/null
+  const mE = FISD_DATA.formatGradeMark('E');
+  assert.equal(mE.display, 'E'); assert.equal(mE.tone, 'great'); assert.equal(mE.gradeClass, 'g-a'); assert.equal(mE.numeric, null);
+  const mS = FISD_DATA.formatGradeMark('S');
+  assert.equal(mS.display, 'S'); assert.equal(mS.tone, 'good'); assert.equal(mS.gradeClass, 'g-b');
+  const mN = FISD_DATA.formatGradeMark('N');
+  assert.equal(mN.display, 'N'); assert.equal(mN.tone, 'warn'); assert.equal(mN.gradeClass, 'g-c');
+  const mU = FISD_DATA.formatGradeMark('U');
+  assert.equal(mU.display, 'U'); assert.equal(mU.tone, 'bad'); assert.equal(mU.gradeClass, 'g-f');
+  const m95 = FISD_DATA.formatGradeMark(95);
+  assert.equal(m95.display, '95'); assert.equal(m95.tone, 'great'); assert.equal(m95.numeric, 95);
+  const mAminus = FISD_DATA.formatGradeMark('A-');
+  assert.equal(mAminus.display, 'A-'); assert.equal(mAminus.tone, 'great'); assert.equal(mAminus.numeric, 91);
+  const mNull = FISD_DATA.formatGradeMark(null);
+  assert.equal(mNull.display, '—'); assert.equal(mNull.tone, 'neutral'); assert.equal(mNull.numeric, null);
+  assert.equal(FISD_DATA.formatGradeMark('').display, '—');
+  assert.equal(FISD_DATA.formatGradeMark('4').tone, 'great');
+
+  // Server-side parseGradeMark preserves E/S/N/U & numeric marks cleanly
+  assert.equal(srv.parseGradeMark('E').rawAverage, 'E');
+  assert.equal(srv.parseGradeMark('E').average, 'E');
+  assert.equal(srv.parseGradeMark('S').rawAverage, 'S');
+  assert.equal(srv.parseGradeMark('Cycle Average 95.4').average, 95.4);
+
+  // K-12 Demo modes (high, middle, elementary) build valid isolated states with zero NaN
+  for (const lvl of ['high', 'middle', 'elementary']) {
+    Store.enterDemo(lvl);
+    assert.equal(Store.isDemo(), true);
+    assert.equal(Store.s.student.schoolLevel, lvl);
+    assert.ok(Store.s.classes.length >= 5);
+    assert.ok(Store.s.testScores.scores.length >= 2);
+    Store.exitDemo();
+  }
+});
+t('Progressive Study Pack structure (15+ cards, 12+ Easy/Medium/Hard Qs, conditional visuals & XSS safety)', () => {
+  const richNotes = `# Cellular Respiration & Thermodynamics
+- Glycolysis: Splits 6-carbon glucose into two 3-carbon pyruvate molecules in the cytoplasm, netting 2 ATP and 2 NADH without requiring oxygen.
+- Pyruvate Oxidation: Converts each pyruvate into Acetyl-CoA inside the mitochondria while releasing carbon dioxide and forming NADH.
+- Krebs Cycle: Cyclic pathway in the mitochondrial matrix that releases CO2, nets 2 ATP, and loads NADH and FADH2 electron carriers.
+- Electron Transport Chain: Protein complexes embedded in the inner mitochondrial membrane that transfer electrons to oxygen to pump protons.
+- Chemiosmosis: Protons flow down their electrochemical gradient through ATP synthase, spinning the enzyme to phosphorylate ADP into ~34 ATP.
+- Oxygen Final Acceptor: Oxygen accepts low-energy electrons and protons at the end of the ETC to form water; without it the chain backs up.
+- Anaerobic Fermentation: Cytoplasmic pathway used when oxygen is absent to regenerate NAD+ from NADH so glycolysis keeps making 2 ATP.
+- Lactic Acid Fermentation: Occurs in human muscle cells during intense sprints when pyruvate accepts electrons from NADH.
+- Alcohol Fermentation: Used by yeast cells to convert pyruvate into ethanol and carbon dioxide while regenerating NAD+.
+- Mitochondria Cristae: Deep folds of the inner membrane that increase surface area for ATP synthase and electron transport proteins.
+- Intermembrane Space: Narrow compartment between outer and inner mitochondrial membranes where high H+ concentration builds up.
+- Matrix: Innermost fluid space of the mitochondria where pyruvate oxidation and the Krebs cycle enzymes operate.
+- Substrate-Level Phosphorylation: Direct enzyme-catalyzed transfer of a phosphate group to ADP during glycolysis and the Krebs cycle.
+- Oxidative Phosphorylation: Indirect ATP production driven by redox reactions and the proton motive force across the cristae.
+- ATP Equation: NetATP = 2 + 2 + 34 = 38 ATP per glucose in ideal aerobic conditions compared to 2 ATP in anaerobic fermentation.
+- Uncoupling Protein: Creates a proton leak across the inner membrane, lowering ATP output while releasing gradient energy as heat.
+First glucose enters glycolysis, next pyruvate enters the Krebs cycle, then NADH powers the electron transport chain, and finally chemiosmosis produces ATP.
+Aerobic respiration requires oxygen inside mitochondria for ~38 ATP, whereas anaerobic fermentation runs in the cytoplasm without oxygen for 2 ATP.`;
+  const pack = srv.localPackFromText(richNotes, 'AP Bio Respiration Notes', ['Science', 'Math', 'English', 'Other']);
+  assert.ok(pack.cards.length >= 15, `Expected 15+ cards, got ${pack.cards.length}`);
+  assert.ok(pack.questions.length >= 12, `Expected 12+ questions, got ${pack.questions.length}`);
+  const tiers = new Set(pack.questions.map(q => q.tier));
+  assert.ok(tiers.has('easy') && tiers.has('medium') && tiers.has('hard'), `Expected easy/medium/hard tiers, got ${[...tiers]}`);
+  const validVisTypes = new Set(['flowchart', 'cycle', 'timeline', 'comparison', 'formula', 'graph']);
+  const withVisual = pack.questions.filter(q => q.visual != null);
+  const withoutVisual = pack.questions.filter(q => q.visual == null);
+  assert.ok(withVisual.length >= 1, 'Expected at least 1 conditional visual on structured science notes');
+  assert.ok(withoutVisual.length >= 1, 'Expected visual to be null when plain text is clearer');
+  for (const q of withVisual) assert.ok(validVisTypes.has(q.visual.type), `Invalid visual type: ${q.visual.type}`);
+
+  // sanitizeVisual accepts valid schemas and rejects broken/sparse/unknown ones
+  assert.ok(srv.sanitizeVisual({ type: 'flowchart', title: 'Flow', steps: ['Step 1', 'Step 2', 'Step 3'] }));
+  assert.ok(srv.sanitizeVisual({ type: 'cycle', title: 'Cycle', steps: ['A', 'B', 'C'] }));
+  assert.ok(srv.sanitizeVisual({ type: 'timeline', title: 'Era', items: [{ label: '1776', sub: 'Declaration' }, { label: '1787', sub: 'Constitution' }, { label: '1791', sub: 'Bill of Rights' }] }));
+  assert.ok(srv.sanitizeVisual({ type: 'comparison', title: 'A vs B', left: { title: 'A', points: ['Fast', 'Aerobic'] }, right: { title: 'B', points: ['Slow', 'Anaerobic'] } }));
+  assert.ok(srv.sanitizeVisual({ type: 'formula', title: 'Newton', formula: 'F = ma', parts: [{ sym: 'F', meaning: 'Force' }, { sym: 'm', meaning: 'Mass' }] }));
+  assert.ok(srv.sanitizeVisual({ type: 'graph', title: 'Yield', points: [{ x: 1, y: 2 }, { x: 2, y: 34 }] }));
+  assert.equal(srv.sanitizeVisual({ type: 'flowchart', steps: ['Only One', 'Only Two'] }), null);
+  assert.equal(srv.sanitizeVisual({ type: 'timeline', items: [{ label: '1776', sub: 'Only One' }, { label: '1787', sub: 'Only Two' }] }), null);
+  assert.equal(srv.sanitizeVisual({ type: 'cycle', steps: ['A', 'B'] }), null);
+  assert.equal(srv.sanitizeVisual({ type: 'unknown', steps: ['A', 'B', 'C'] }), null);
+  assert.equal(srv.sanitizeVisual(null), null);
+
+  // Views.study.renderVisual renders SVG/HTML for valid visuals, empty string for null, and escapes XSS
+  assert.equal(Views.study.renderVisual(null), '');
+  const xssHtml = Views.study.renderVisual({ type: 'flowchart', title: '<img src=x onerror=alert(1)>', steps: ['<b>One</b>', 'Two'] });
+  assert.ok(xssHtml.includes('study-visual') && !xssHtml.includes('<img') && xssHtml.includes('&lt;img'), 'renderVisual must escape XSS');
+  const cycHtml = Views.study.renderVisual({ type: 'cycle', title: 'Water Cycle', steps: ['Evaporation', 'Condensation', 'Precipitation'] });
+  assert.ok(cycHtml.includes('<svg') && cycHtml.includes('sv-cycle'));
+});
+t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/EOC scraping across HS (123456), MS (222222) & Elem (111111)', async () => {
+  const { spawn } = require('child_process');
+  const os = require('os');
+  const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deetwiz-qa-test-'));
+  const HAC_PORT = 4114, CANVAS_PORT = 4115, APP_PORT = 3114;
+  const mockProc = spawn(process.execPath, [path.join(__dirname, 'mock-hac.js')], {
+    env: { ...process.env, MOCK_PORT: String(HAC_PORT), MOCK_CANVAS_PORT: String(CANVAS_PORT) },
+    stdio: 'pipe',
+  });
+  const appProc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: {
+      ...process.env,
+      PORT: String(APP_PORT),
+      HAC_BASE: `http://localhost:${HAC_PORT}`,
+      CANVAS_BASE: `http://localhost:${CANVAS_PORT}`,
+      AI_MOCK: '1',
+      GEMINI_API_KEY: '',
+      DATA_DIR: tmpDataDir,
+    },
+    stdio: 'pipe',
+  });
+  const waitUp = async (url, tries = 40) => {
+    for (let i = 0; i < tries; i++) {
+      try { const r = await fetch(url); if (r.status < 500) return; } catch { }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    throw new Error(`Timed out waiting for ${url}`);
+  };
+  const postJson = async (url, body) => {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: r.status, json: await r.json() };
+  };
+  try {
+    await Promise.all([
+      waitUp(`http://localhost:${HAC_PORT}/HomeAccess/Account/LogOn`),
+      waitUp(`http://localhost:${APP_PORT}/api/health`),
+    ]);
+
+    // 1. SSRF allowlist check on Texas Student Portal URLs
+    assert.equal(srv.isAllowedPortalUrl('https://www.texasassessment.gov/families.html', `http://localhost:${HAC_PORT}`), true);
+    assert.equal(srv.isAllowedPortalUrl(`http://localhost:${HAC_PORT}/TexasStudentPortal`, `http://localhost:${HAC_PORT}`), true);
+    assert.equal(srv.isAllowedPortalUrl('https://evil.example.com/steal', `http://localhost:${HAC_PORT}`), false);
+
+    // 2. High School (123456), Middle School (222222), Elementary (111111) HAC login + multi-year STAAR/EOC + POST /api/hac/test-scores
+    const cases = [
+      { user: '123456', code: 'HS941X', minYears: 2, minScores: 5, expectTest: /English II/i, expectGrade: 10 },
+      { user: '222222', code: 'MS738P', minYears: 2, minScores: 4, expectTest: /Grade 6|Algebra I/i, expectGrade: 7 },
+      { user: '111111', code: 'EL492K', minYears: 2, minScores: 4, expectTest: /Grade 4|Grade 3/i, expectGrade: 4 },
+    ];
+    let hsToken = '';
+    for (const tc of cases) {
+      const login = await postJson(`http://localhost:${APP_PORT}/api/hac/login`, { username: tc.user, password: 'test' });
+      assert.equal(login.status, 200, `Login failed for ${tc.user}: ${JSON.stringify(login.json)}`);
+      assert.equal(login.json.data.student.grade, tc.expectGrade);
+      const ts = login.json.data.testScores;
+      assert.ok(ts && ts.portalScraped === true, `Expected portalScraped=true for ${tc.user}`);
+      assert.equal(ts.accessCode, tc.code);
+      assert.ok(ts.years.length >= tc.minYears, `Expected >=${tc.minYears} years for ${tc.user}, got ${ts.years}`);
+      assert.ok(ts.scores.length >= tc.minScores, `Expected >=${tc.minScores} scores for ${tc.user}, got ${ts.scores.length}`);
+      assert.ok(ts.scores.some(s => tc.expectTest.test(s.testName)), `Expected matching STAAR/EOC score for ${tc.user}`);
+      if (tc.user === '111111') {
+        const q2 = login.json.data.quarters?.q2 || [];
+        const sci = q2.find(c => /SCIENCE/i.test(c.title));
+        const soc = q2.find(c => /SOCIAL STUDIES/i.test(c.title));
+        const math = q2.find(c => /MATH/i.test(c.title));
+        assert.equal(sci?.rawAverage || sci?.average, 'E', 'Elementary Science must preserve E mark');
+        assert.equal(soc?.rawAverage || soc?.average, 'S', 'Elementary Social Studies must preserve S mark');
+        assert.equal(Number(math?.average), 95, 'Elementary Math must preserve numeric 95');
+        const rc = login.json.data.reportCard || [];
+        assert.ok(rc.some(r => r.credit === 0 && (r.q1 === 'E' || r.rawMarks?.q1 === 'E')), 'Elementary report card preserves E mark with 0 credit');
+      }
+      if (tc.user === '123456') {
+        hsToken = login.json.token;
+        // Dedicated POST /api/hac/test-scores refresh endpoint
+        const ref = await postJson(`http://localhost:${APP_PORT}/api/hac/test-scores`, { token: hsToken });
+        assert.equal(ref.status, 200);
+        assert.equal(ref.json.ok, true);
+        assert.equal(ref.json.testScores.accessCode, 'HS941X');
+        assert.ok(ref.json.testScores.years.includes('2025-26') && ref.json.testScores.years.includes('2024-25'));
+      }
+    }
+
+    // 3. AI_MOCK=1 Study Job live monotonic % milestones + 15+ cards, 12+ progressive Qs & conditional visuals
+    const start = await postJson(`http://localhost:${APP_PORT}/api/study/jobs`, {
+      token: hsToken,
+      kind: 'text',
+      text: 'Cellular respiration converts glucose and oxygen into ATP across glycolysis, the Krebs cycle, and the electron transport chain.',
+      subjects: ['Science', 'Math', 'English', 'Other'],
+      sourceMeta: { type: 'text', label: 'Respiration Quick Notes' },
+    });
+    assert.equal(start.status, 202);
+    assert.ok(start.json.jobId && typeof start.json.progress === 'number');
+    const seenPcts = [start.json.progress];
+    let finalJob = start.json;
+    for (let i = 0; i < 40 && finalJob.status === 'running'; i++) {
+      await new Promise(r => setTimeout(r, 80));
+      const r = await fetch(`http://localhost:${APP_PORT}/api/study/job/status?id=${encodeURIComponent(start.json.jobId)}`);
+      assert.equal(r.status, 200);
+      finalJob = await r.json();
+      assert.ok(finalJob.progress >= seenPcts[seenPcts.length - 1], `Progress must be monotonic: ${seenPcts} -> ${finalJob.progress}`);
+      seenPcts.push(finalJob.progress);
+    }
+    assert.equal(finalJob.status, 'done');
+    assert.equal(finalJob.progress, 100);
+    assert.ok(new Set(seenPcts).size >= 3, `Expected multiple live % milestones, saw ${seenPcts}`);
+    assert.ok(finalJob.pack.cards.length >= 15, `Expected 15+ cards, got ${finalJob.pack.cards.length}`);
+    assert.ok(finalJob.pack.questions.length >= 12, `Expected 12+ questions, got ${finalJob.pack.questions.length}`);
+    const qTiers = new Set(finalJob.pack.questions.map(q => q.tier));
+    assert.ok(qTiers.has('easy') && qTiers.has('medium') && qTiers.has('hard'));
+    assert.ok(finalJob.pack.questions.some(q => q.visual != null) && finalJob.pack.questions.some(q => q.visual == null));
+    // POST /api/study/job/status fallback also works
+    const postSt = await postJson(`http://localhost:${APP_PORT}/api/study/job/status`, { jobId: start.json.jobId });
+    assert.equal(postSt.status, 200);
+    assert.equal(postSt.json.status, 'done');
+  } finally {
+    try { mockProc.kill(); } catch { }
+    try { appProc.kill(); } catch { }
+    await new Promise(r => setTimeout(r, 150));
+    fs.rmSync(tmpDataDir, { recursive: true, force: true });
+  }
 });
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }

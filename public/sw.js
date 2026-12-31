@@ -1,5 +1,5 @@
-/* DeetWiz PWA Service Worker — static shell caching + mobile notification bar routing */
-const CACHE = 'deetwiz-v12.0';
+/* DeetWiz v12.1 PWA Service Worker — static shell caching, background study sync & notification routing */
+const CACHE = 'deetwiz-v12.1';
 const ASSETS = [
   '/',
   '/index.html',
@@ -51,7 +51,7 @@ self.addEventListener('fetch', event => {
         return res;
       })
       .catch(async () => {
-        const cached = await caches.match(req);
+        const cached = await caches.match(req, { ignoreSearch: true });
         if (cached) return cached;
         if (req.mode === 'navigate') {
           return (await caches.match('/index.html')) || (await caches.match('/'));
@@ -61,9 +61,23 @@ self.addEventListener('fetch', event => {
   );
 });
 
+self.addEventListener('sync', event => {
+  if (event.tag !== 'deetwiz-bg-sync') return;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      for (const client of list) {
+        try { client.postMessage({ type: 'deetwiz-bg-sync', tag: event.tag }); } catch { }
+      }
+    }).catch(() => {})
+  );
+});
+
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const target = (event.notification.data && event.notification.data.url) || '/#/home';
+  const data = event.notification.data || {};
+  const tag = String(event.notification.tag || '');
+  const fallback = /^pack-ready|^study/i.test(tag) ? '/#/study' : '/#/home';
+  const target = data.url || fallback;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
       for (const client of list) {

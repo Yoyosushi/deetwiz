@@ -1,13 +1,17 @@
 /* =========================================================================
    Mock Frisco ISD Home Access Center & Canvas — FOR LOCAL TESTING ONLY.
    Imitates the eSchoolPlus HAC page structure so the DeetWiz scraper,
-   FISD catalog rules, zero-credit waivers, multi-user switching, and What-If
-   GPA can be exercised thoroughly without a real student account.
+   FISD catalog rules, zero-credit waivers, multi-user switching, K-12
+   Elementary/Middle/High accounts, Texas Test Scores -> Texas Student Portal
+   (multi-year STAAR & EOC), and What-If GPA can be exercised thoroughly
+   without a real student account.
      node tests/mock-hac.js            (listens on :4000 HAC, :4001 Canvas)
      HAC_BASE=http://localhost:4000 CANVAS_BASE=http://localhost:4001 AI_MOCK=1 node server.js
    Logins:
      123456 / test  (Jordan Rivera, 10th grade, Wakeland HS, Canvas connected)
      654321 / test  (Alex Kim, 9th grade, Liberty HS, 8 classes + Tech Waiver, Canvas disconnected)
+     222222 / test  (Lucas Morales, 7th grade, Scoggins MS, Algebra I Adv + STAAR 6th/7th)
+     111111 / test  (Maya Chen, 4th grade, Bledsoe Elementary, E/S/95 marks + STAAR 3rd/4th)
    ========================================================================= */
 const http = require('http');
 const PORT = Number(process.env.MOCK_PORT) || 4000;
@@ -51,17 +55,108 @@ const CLASSES_654321 = [
   { code: 'TW000', sec: 9, title: 'TECH WAIVER- SEM 1', teacher: '', room: '', credit: 0.0, cats: [], q: { 1: [], 2: [] } },
 ];
 
+// Lucas Morales (7th grade Middle School) — Scoggins MS + HS-credit Algebra I Adv + STAAR 6th/7th
+const CLASSES_222222 = [
+  { code: 'MTH11200Y', sec: 1, title: 'ALGEBRA I ADV', teacher: 'Keller, Hannah', room: 'C104', credit: 1.0, q1Final: 95, cats: [['Assessment of Learning', 60], ['Progress Check for Learning', 40]],
+    q: { 1: [['09/15/2026', 'Linear Equations Test', 'Assessment of Learning', 95, 100], ['09/28/2026', 'Slope Check', 'Progress Check for Learning', 19, 20]],
+         2: [['10/28/2026', 'Systems of Equations Test', 'Assessment of Learning', 94, 100], ['11/14/2026', 'Quadratics Practice', 'Progress Check for Learning', 19, 20]] } },
+  { code: 'ELA07200Y', sec: 2, title: 'ILA 7 ADV', teacher: 'Morales, Elena', room: 'A203', credit: 0.0, q1Final: 92, cats: [['Assessment of Learning', 60], ['Progress Check for Learning', 40]],
+    q: { 1: [['09/12/2026', 'Short Story Analysis', 'Assessment of Learning', 92, 100]],
+         2: [['11/04/2026', 'Persuasive Essay', 'Assessment of Learning', 90, 100], ['11/18/2026', 'Grammar Check', 'Progress Check for Learning', 19, 20]] } },
+  { code: 'SCI07200Y', sec: 3, title: 'SCIENCE 7 ADV', teacher: 'Desai, Rohan', room: 'B112', credit: 0.0, q1Final: 96, cats: [['Assessment of Learning', 60], ['Progress Check for Learning', 40]],
+    q: { 1: [['09/18/2026', 'Cells & Organelles Exam', 'Assessment of Learning', 96, 100]],
+         2: [['11/06/2026', 'Body Systems Lab', 'Progress Check for Learning', 20, 20], ['11/20/2026', 'Genetics Quiz', 'Assessment of Learning', 94, 100]] } },
+  { code: 'SST07100Y', sec: 4, title: 'TEXAS HISTORY 7', teacher: 'Brooks, Marcus', room: 'A109', credit: 0.0, q1Final: 91, cats: [['Assessment of Learning', 60], ['Progress Check for Learning', 40]],
+    q: { 1: [['09/21/2026', 'Texas Regions Test', 'Assessment of Learning', 91, 100]],
+         2: [['11/10/2026', 'Texas Revolution Project', 'Assessment of Learning', 93, 100]] } },
+  { code: 'MUS07100Y', sec: 5, title: 'SYMPHONIC BAND 7', teacher: 'Horton, Claire', room: 'F102', credit: 0.0, q1Final: 99, cats: [['Assessment of Learning', 60], ['Progress Check for Learning', 40]],
+    q: { 1: [['09/25/2026', 'Chair Audition', 'Assessment of Learning', 99, 100]],
+         2: [['11/12/2026', 'Winter Concert Playing Test', 'Assessment of Learning', 98, 100]] } },
+  { code: 'PE07100Y', sec: 6, title: 'ATHLETICS 7', teacher: 'Vargas, Diego', room: 'GYM', credit: 0.0, q1Final: 100, cats: [['Progress Check for Learning', 100]],
+    q: { 1: [['09/30/2026', 'Weekly Participation', 'Progress Check for Learning', 100, 100]],
+         2: [['11/20/2026', 'Fitness Check', 'Progress Check for Learning', 100, 100]] } },
+];
+
+// Maya Chen (4th grade Elementary) — Bledsoe Elementary with E/S standards marks + numeric 95 + STAAR 3rd/4th
+const CLASSES_111111 = [
+  { code: 'MTH04', sec: 1, title: '4TH GRADE MATH', teacher: 'Carter, Michelle', room: '108', credit: 0.0, q1Final: 95, cats: [['Major', 60], ['Daily', 40]],
+    q: { 1: [['09/14/2026', 'Place Value Check', 'Major', 95, 100], ['09/24/2026', 'Multiplication Facts', 'Daily', 19, 20]],
+         2: [['10/29/2026', 'Fractions Unit Test', 'Major', 95, 100], ['11/12/2026', 'Area & Perimeter Practice', 'Daily', 19, 20]] } },
+  { code: 'RLA04', sec: 2, title: '4TH GRADE READING LANG ARTS', teacher: 'Carter, Michelle', room: '108', credit: 0.0, q1Final: 94, cats: [['Major', 60], ['Daily', 40]],
+    q: { 1: [['09/16/2026', 'Story Elements Check', 'Major', 94, 100]],
+         2: [['11/03/2026', 'Main Idea Reading Quiz', 'Major', 93, 100], ['11/15/2026', 'Spelling Check', 'Daily', 20, 20]] } },
+  { code: 'SCI04', sec: 3, title: '4TH GRADE SCIENCE', teacher: 'Carter, Michelle', room: '108', credit: 0.0, mark: 'E', q1Final: 'E', cats: [['Standards', 100]],
+    q: { 1: [['09/18/2026', 'States of Matter Lab', 'Standards', 'E', 100]],
+         2: [['11/06/2026', 'Circuits & Energy Investigation', 'Standards', 'E', 100]] } },
+  { code: 'SOC04', sec: 4, title: '4TH GRADE SOCIAL STUDIES', teacher: 'Carter, Michelle', room: '108', credit: 0.0, mark: 'S', q1Final: 'S', cats: [['Standards', 100]],
+    q: { 1: [['09/22/2026', 'Texas Map Skills', 'Standards', 'S', 100]],
+         2: [['11/10/2026', 'Texas Regions Booklet', 'Standards', 'S', 100]] } },
+  { code: 'ART04', sec: 5, title: 'ELEMENTARY ART 4', teacher: 'Kim, Grace', room: 'ART', credit: 0.0, mark: 'E', q1Final: 'E', cats: [['Standards', 100]],
+    q: { 1: [], 2: [] } },
+  { code: 'PE04', sec: 6, title: 'PHYSICAL EDUCATION 4', teacher: 'Ramirez, Coach', room: 'GYM', credit: 0.0, mark: 'E', q1Final: 'E', cats: [['Standards', 100]],
+    q: { 1: [], 2: [] } },
+];
+
+const PORTAL_SCORES = {
+  '123456': {
+    '2025-26': [
+      { testName: 'STAAR EOC English II', subject: 'English', date: '04/15/2026', scaleScore: 4410, level: 'Masters Grade Level' },
+      { testName: 'STAAR EOC Biology', subject: 'Science', date: '04/28/2026', scaleScore: 4290, level: 'Meets Grade Level' },
+      { testName: 'STAAR EOC Algebra I', subject: 'Math', date: '05/05/2026', scaleScore: 4480, level: 'Masters Grade Level' },
+    ],
+    '2024-25': [
+      { testName: 'STAAR EOC English I', subject: 'English', date: '04/14/2025', scaleScore: 4320, level: 'Masters Grade Level' },
+      { testName: 'STAAR Grade 8 Science', subject: 'Science', date: '04/24/2025', scaleScore: 4510, level: 'Masters Grade Level' },
+      { testName: 'STAAR Grade 8 Social Studies', subject: 'Social Studies', date: '04/25/2025', scaleScore: 4220, level: 'Meets Grade Level' },
+    ],
+  },
+  '654321': {
+    '2025-26': [
+      { testName: 'STAAR EOC English I', subject: 'English', date: '04/14/2026', scaleScore: 4460, level: 'Masters Grade Level' },
+      { testName: 'STAAR EOC Biology', subject: 'Science', date: '04/28/2026', scaleScore: 4520, level: 'Masters Grade Level' },
+    ],
+    '2024-25': [
+      { testName: 'STAAR EOC Algebra I', subject: 'Math', date: '05/06/2025', scaleScore: 4610, level: 'Masters Grade Level' },
+      { testName: 'STAAR Grade 8 Reading Language Arts', subject: 'Reading', date: '04/16/2025', scaleScore: 1845, level: 'Masters Grade Level' },
+      { testName: 'STAAR Grade 8 Science', subject: 'Science', date: '04/23/2025', scaleScore: 4380, level: 'Meets Grade Level' },
+    ],
+  },
+  '222222': {
+    '2025-26': [
+      { testName: 'STAAR EOC Algebra I', subject: 'Math', date: '05/05/2026', scaleScore: 4490, level: 'Masters Grade Level' },
+      { testName: 'STAAR Grade 7 Reading Language Arts', subject: 'Reading', date: '04/16/2026', scaleScore: 1790, level: 'Meets Grade Level' },
+    ],
+    '2024-25': [
+      { testName: 'STAAR Grade 6 Mathematics', subject: 'Math', date: '05/01/2025', scaleScore: 1825, level: 'Masters Grade Level' },
+      { testName: 'STAAR Grade 6 Reading Language Arts', subject: 'Reading', date: '04/17/2025', scaleScore: 1765, level: 'Meets Grade Level' },
+    ],
+  },
+  '111111': {
+    '2025-26': [
+      { testName: 'STAAR Grade 4 Mathematics', subject: 'Math', date: '04/29/2026', scaleScore: 1695, level: 'Masters Grade Level' },
+      { testName: 'STAAR Grade 4 Reading Language Arts', subject: 'Reading', date: '04/15/2026', scaleScore: 1640, level: 'Meets Grade Level' },
+    ],
+    '2024-25': [
+      { testName: 'STAAR Grade 3 Mathematics', subject: 'Math', date: '04/30/2025', scaleScore: 1620, level: 'Masters Grade Level' },
+      { testName: 'STAAR Grade 3 Reading Language Arts', subject: 'Reading', date: '04/16/2025', scaleScore: 1585, level: 'Meets Grade Level' },
+    ],
+  },
+};
+
 const USERS = {
-  '123456': { id: '123456', name: 'Jordan Rivera', grade: 10, building: 'Wakeland High School', homeroom: 'B204', classes: CLASSES_123456 },
-  '654321': { id: '654321', name: 'Alex Kim', grade: 9, building: 'Liberty High School', homeroom: 'Homeroom:', classes: CLASSES_654321 },
+  '123456': { id: '123456', name: 'Jordan Rivera', grade: 10, building: 'Wakeland High School', homeroom: 'B204', accessCode: 'HS941X', classes: CLASSES_123456 },
+  '654321': { id: '654321', name: 'Alex Kim', grade: 9, building: 'Liberty High School', homeroom: 'Homeroom:', accessCode: 'HS654Z', classes: CLASSES_654321 },
+  '222222': { id: '222222', name: 'Lucas Morales', grade: 7, building: 'Scoggins Middle School', homeroom: 'B112', accessCode: 'MS738P', classes: CLASSES_222222 },
+  '111111': { id: '111111', name: 'Maya Chen', grade: 4, building: 'Bledsoe Elementary School', homeroom: '108', accessCode: 'EL492K', classes: CLASSES_111111 },
 };
 
 const page = (title, body, user) => `<!DOCTYPE html><html><head><title>${title}</title></head><body><div class="sg-banner"><div class="sg-banner-chooser"><span>${user?.name || 'Student'}</span></div></div><form method="post" action="">${body}</form></body></html>`;
 const avg = (cls, q) => {
+  if (cls.mark && !(cls.q[q] || []).some(a => typeof a[3] === 'number')) return cls.mark;
   const list = cls.q[q] || [];
   let num = 0, den = 0;
   for (const [cat, w] of cls.cats) { const rows = list.filter(a => a[2] === cat && typeof a[3] === 'number'); if (!rows.length) continue; const e = rows.reduce((s, a) => s + a[3], 0), t = rows.reduce((s, a) => s + a[4], 0); num += e / t * 100 * w; den += w; }
-  return den ? (num / den).toFixed(2) : '';
+  return den ? (num / den).toFixed(2) : (cls.mark || '');
 };
 function assignmentsPage(run, user) {
   const runs = [1, 2, 3, 4].map(n => `<option value="${n}-2027" ${n === run ? 'selected="selected"' : ''}>${n}</option>`).join('');
@@ -76,11 +171,18 @@ function assignmentsPage(run, user) {
     <input type="submit" name="ctl00$plnMain$btnRefreshView" value="Refresh View" id="plnMain_btnRefreshView"/>${body}`, user);
 }
 const reportCard = user => page('Report Card', `<table class="sg-asp-table" id="plnMain_dgReportCard"><tr class="sg-asp-table-header-row"><td>Course</td><td>Description</td><td>Period</td><td>Teacher</td><td>Room</td><td>Att. Credit</td><td>Ern. Credit</td><td>1st</td><td>2nd</td><td>Exam1</td><td>Sem1</td><td>3rd</td><td>4th</td><td>Exam2</td><td>Sem2</td></tr>
-  ${user.classes.map(c => { const q1v = c.q1Final ?? (avg(c, 1) ? Math.round(avg(c, 1)) : ''); return `<tr class="sg-asp-table-data-row"><td>${c.code} - ${c.sec}</td><td>${c.title}</td><td>${c.sec}</td><td>${c.teacher}</td><td>${c.room}</td><td>${(c.credit ?? 1).toFixed(3)}</td><td></td><td>${q1v}</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`; }).join('')}</table>`, user);
+  ${user.classes.map(c => {
+    const a1 = avg(c, 1);
+    const q1v = c.q1Final ?? (a1 ? (isNaN(Number(a1)) ? a1 : Math.round(Number(a1))) : '');
+    return `<tr class="sg-asp-table-data-row"><td>${c.code} - ${c.sec}</td><td>${c.title}</td><td>${c.sec}</td><td>${c.teacher}</td><td>${c.room}</td><td>${(c.credit ?? 1).toFixed(3)}</td><td></td><td>${q1v}</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+  }).join('')}</table>`, user);
 const schedule = user => page('Classes', `<table class="sg-asp-table" id="plnMain_dgSchedule"><tr class="sg-asp-table-header-row"><td>Course</td><td>Description</td><td>Periods</td><td>Teacher</td><td>Room</td><td>Days</td><td>Marking Periods</td><td>Building</td><td>Status</td></tr>
   ${user.classes.map(c => `<tr class="sg-asp-table-data-row"><td>${c.code} - ${c.sec}</td><td><a href="#">${c.title}</a></td><td>${c.sec}</td><td>${c.teacher ? `<a href="mailto:${c.teacher.split(',')[0].toLowerCase()}@friscoisd.org">${c.teacher}</a>` : ''}</td><td>${c.room}</td><td>A</td><td>Q1, Q2, Q3, Q4</td><td>${user.building}</td><td>Active</td></tr>`).join('')}</table>`, user);
-const registration = u => page('Registration', `<span id="plnMain_lblRegStudentName">${u.name}</span><span id="plnMain_lblGrade">${u.grade}</span><span id="plnMain_lblBuildingName">${u.building}</span><span id="plnMain_lblHomeroom">${u.homeroom || ''}</span>`, u);
+const registration = u => page('Registration', `<span id="plnMain_lblRegStudentName">${u.name}</span><span id="plnMain_lblGrade">${u.grade}</span><span id="plnMain_lblBuildingName">${u.building}</span><span id="plnMain_lblHomeroom">${u.homeroom || ''}</span><span id="plnMain_lblAccessCode">${u.accessCode || ''}</span>`, u);
 const transcript = user => {
+  if (user.id === '111111' || user.id === '222222') {
+    return page('Transcript', '<div>No high school transcript records on file.</div>', user);
+  }
   if (user.id === '654321') {
     return page('Transcript', `<table><tr><td class="sg-transcript-group"><table id="plnMain_rpTranscriptGroup_tblYear_0"><tr><td><span id="plnMain_rpTranscriptGroup_lblYearValue_0">2025-2026</span></td><td><span id="plnMain_rpTranscriptGroup_lblGradeValue_0">08</span></td><td><span id="plnMain_rpTranscriptGroup_lblBuildingValue_0">Middle School</span></td></tr></table>
       <table class="sg-asp-table" id="plnMain_rpTranscriptGroup_dgCourses_0"><tr class="sg-asp-table-header-row"><td>Course</td><td>Description</td><td>Sem1</td><td>Sem2</td><td>Credit</td></tr>
@@ -96,11 +198,57 @@ const transcript = user => {
     <table id="plnMain_rpTranscriptGroup_tblCumGPAInfo"><tr><td>Weighted GPA*</td><td><span>4.738</span></td></tr><tr><td>Unweighted GPA</td><td><span>3.929</span></td></tr></table>`, user);
 };
 
-const testScores = user => page('Test Scores', `<table class="sg-asp-table" id="plnMain_dgTests"><tr class="sg-asp-table-header-row"><td>Test Name</td><td>Date</td><td>Score</td><td>Performance Level</td></tr>
-  <tr class="sg-asp-table-data-row"><td>STAAR EOC English I</td><td>04/14/2026</td><td>4320</td><td>Masters Grade Level</td></tr>
-  <tr class="sg-asp-table-data-row"><td>STAAR EOC Algebra I</td><td>05/05/2026</td><td>4480</td><td>Masters Grade Level</td></tr>
-  <tr class="sg-asp-table-data-row"><td>STAAR EOC Biology</td><td>04/28/2026</td><td>4290</td><td>Meets Grade Level</td></tr>
-  <tr class="sg-asp-table-data-row"><td>PSAT/NMSQT</td><td>10/16/2026</td><td>1340</td><td>Math 680 / EBRW 660</td></tr></table>`, user);
+const gradesShell = user => page('Grades', `<ul class="sg-hac-submenu">
+  <li><a href="/HomeAccess/Content/Student/InterimProgress.aspx">IPR</a></li>
+  <li><a href="/HomeAccess/Content/Student/ReportCards.aspx">Report Card</a></li>
+  <li><a href="/HomeAccess/Content/Student/Transcript.aspx">Transcript</a></li>
+  <li><a href="/HomeAccess/Content/Student/TestScores.aspx">Test Scores</a></li>
+  <li><a href="/HomeAccess/Content/Student/TexasTestScores.aspx">Texas Test Scores</a></li>
+</ul><iframe id="sg-main-iframe" src="/HomeAccess/Content/Student/ReportCards.aspx"></iframe>`, user);
+
+const testScores = user => {
+  const stdRows = user.id === '123456'
+    ? `<tr class="sg-asp-table-data-row"><td>STAAR EOC English I</td><td>04/14/2025</td><td>4320</td><td>Masters Grade Level</td></tr>
+       <tr class="sg-asp-table-data-row"><td>STAAR EOC Algebra I</td><td>05/05/2026</td><td>4480</td><td>Masters Grade Level</td></tr>
+       <tr class="sg-asp-table-data-row"><td>STAAR EOC Biology</td><td>04/28/2026</td><td>4290</td><td>Meets Grade Level</td></tr>
+       <tr class="sg-asp-table-data-row"><td>PSAT/NMSQT</td><td>10/16/2026</td><td>1340</td><td>Math 680 / EBRW 660</td></tr>`
+    : '';
+  return page('Test Scores', `<div class="sg-subnav"><a href="/HomeAccess/Content/Student/TexasTestScores.aspx">Texas Test Scores</a></div>
+    <table class="sg-asp-table" id="plnMain_dgTests"><tr class="sg-asp-table-header-row"><td>Test Name</td><td>Date</td><td>Score</td><td>Performance Level</td></tr>${stdRows}</table>`, user);
+};
+
+const texasTestScores = user => page('Texas Test Scores', `<div class="sg-content-grid">
+  <h2>Texas Test Scores (STAAR &amp; EOC)</h2>
+  <p>View multi-year STAAR and EOC state assessment results in the official TEA Family Portal.</p>
+  <p>Unique Access Code: <strong id="plnMain_lblAccessCode">${user.accessCode}</strong></p>
+  <input type="hidden" name="accesscode" value="${user.accessCode}"/>
+  <p><a id="plnMain_lnkTexasPortalEn" href="/TexasStudentPortal?student=${user.id}&amp;code=${user.accessCode}&amp;lang=en" target="_blank" rel="noopener">Click here to go to the Texas Student Portal (English version)</a></p>
+  <p><a id="plnMain_lnkTexasPortalEs" href="/TexasStudentPortal?student=${user.id}&amp;code=${user.accessCode}&amp;lang=es" target="_blank" rel="noopener">Click here to go to the Texas Student Portal (Spanish version)</a></p>
+</div>`, user);
+
+const texasStudentPortal = (studentId, requestedYear) => {
+  const byYear = PORTAL_SCORES[studentId] || PORTAL_SCORES['123456'];
+  const years = Object.keys(byYear).sort().reverse();
+  const activeYear = byYear[requestedYear] ? requestedYear : years[0];
+  const rows = byYear[activeYear] || [];
+  const u = USERS[studentId] || USERS['123456'];
+  return `<!DOCTYPE html><html><head><title>Texas Student Portal — State Assessment Results</title></head><body>
+    <h1>Texas Assessment Family Portal</h1>
+    <p>Student: <strong>${u.name}</strong> · Access Code: <span id="portalAccessCode">${u.accessCode}</span></p>
+    <nav class="tx-years" aria-label="School Years">
+      ${years.map(y => `<a href="/TexasStudentPortal?student=${u.id}&amp;code=${u.accessCode}&amp;year=${y}" class="${y === activeYear ? 'active' : ''}">${y}</a>`).join(' | ')}
+    </nav>
+    <form method="get" action="/TexasStudentPortal">
+      <select name="year">${years.map(y => `<option value="${y}" ${y === activeYear ? 'selected="selected"' : ''}>${y}</option>`).join('')}</select>
+    </form>
+    <h2>${activeYear} School Year STAAR &amp; EOC Results</h2>
+    <table id="txPortalScores">
+      <tr><th>School Year</th><th>Test Name</th><th>Subject</th><th>Date</th><th>Scale Score</th><th>Performance Level</th></tr>
+      ${rows.map(r => `<tr><td>${activeYear}</td><td>${r.testName}</td><td>${r.subject}</td><td>${r.date}</td><td>${r.scaleScore}</td><td>${r.level}</td></tr>`).join('')}
+    </table>
+  </body></html>`;
+};
+
 const fmtUS = d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
 const attendance = (prevMonth = false, user) => {
   const recentUnexc = new Date(Date.now() - 2 * 864e5);
@@ -121,6 +269,12 @@ http.createServer((req, res) => {
   const user = sid && sessions.get(sid);
   let body = ''; req.on('data', c => body += c); req.on('end', () => {
     const send = (html, code = 200, headers = {}) => { res.writeHead(code, { 'Content-Type': 'text/html', ...headers }); res.end(html); };
+    // Mock Texas Student Portal (simulates external TEA/Cambium portal linked from HAC Texas Test Scores)
+    if (p === '/texasstudentportal') {
+      const stId = u.searchParams.get('student') || user?.id || '123456';
+      const yr = u.searchParams.get('year') || '';
+      return send(texasStudentPortal(stId, yr));
+    }
     if (p === '/homeaccess/account/logon') {
       if (req.method === 'POST') {
         const f = new URLSearchParams(body);
@@ -134,12 +288,14 @@ http.createServer((req, res) => {
     }
     if (!user) return send('', 302, { Location: '/HomeAccess/Account/LogOn' });
     if (p === '/homeaccess/' || p === '/homeaccess') return send(page('Home', 'Welcome', user));
+    if (p === '/homeaccess/grades' || p === '/homeaccess/home/grades' || p === '/homeaccess/classes' || p === '/homeaccess/classes/classwork') return send(gradesShell(user));
     if (p.endsWith('assignments.aspx')) { const run = req.method === 'POST' ? Number((new URLSearchParams(body).get('ctl00$plnMain$ddlReportCardRuns') || '2').split('-')[0]) : 2; return send(assignmentsPage(run, user)); }
     if (p.endsWith('reportcards.aspx')) return send(reportCard(user));
     if (p.endsWith('classes.aspx')) return send(schedule(user));
     if (p.endsWith('registration.aspx')) return send(registration(user));
     if (p.endsWith('transcript.aspx')) return send(transcript(user));
-    if (p.endsWith('testscores.aspx')) return send(testScores(user));
+    if (p.endsWith('texastestscores.aspx') || p === '/homeaccess/grades/texastestscores' || p === '/homeaccess/classes/testscores') return send(texasTestScores(user));
+    if (p.endsWith('testscores.aspx') || p === '/homeaccess/grades/testscores') return send(testScores(user));
     if (p.endsWith('interimprogress.aspx')) return send(page('IPR', '<table></table>', user));
     if (p.endsWith('/content/attendance/monthlyview.aspx') || p.endsWith('monthlyview.aspx')) {
       const prev = req.method === 'POST' && /V9770/.test(body);
@@ -147,7 +303,7 @@ http.createServer((req, res) => {
     }
     send('Not found', 404);
   });
-}).listen(PORT, () => console.log(`Mock HAC on http://localhost:${PORT}  (logins: 123456/test, 654321/test)`));
+}).listen(PORT, () => console.log(`Mock HAC on http://localhost:${PORT}  (logins: 123456/test, 654321/test, 222222/test, 111111/test)`));
 
 // Mock Canvas LMS on :4001 (auto-connects for 123456; SSO-disconnected for 654321 so both states are testable!)
 const CANVAS_PORT = Number(process.env.MOCK_CANVAS_PORT) || 4001;

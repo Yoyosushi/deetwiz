@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>DeetWiz — For Frisco ISD</title>
-  <meta name="description" content="DeetWiz brings Frisco ISD HAC grades, Canvas coursework, exact FISD weighted GPA, attendance & absence reporting, community service, and smart studying into one native-feeling Apple app." />
-  <meta name="keywords" content="DeetWiz, Frisco ISD, FISD GPA calculator, HAC grades, Canvas Frisco ISD, Xello service hours, absence reporting, study app" />
-  <meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <title>DeetWiz — For Frisco ISD K–12</title>
+  <meta name="description" content="DeetWiz brings Frisco ISD K–12 HAC grades, STAAR & EOC scores, Canvas coursework, exact FISD weighted GPA, attendance & absence reporting, service & badges, and Smart Study into one crisp Liquid Glass app." />
+  <meta name="keywords" content="DeetWiz, Frisco ISD, FISD GPA calculator, HAC grades, STAAR EOC scores, Canvas Frisco ISD, Xello service hours, absence reporting, smart study" />
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#07070a" media="(prefers-color-scheme: dark)" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -17,20 +17,21 @@
   <meta property="og:url" content="https://deetwiz.onrender.com/" />
   <meta property="og:image" content="https://deetwiz.onrender.com/logo.jpg" />
   <meta property="og:type" content="website" />
-  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="manifest" href="manifest.webmanifest?v=12.1" />
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
   <link rel="icon" href="logo.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css?v=12.1" />
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"WebApplication","name":"DeetWiz","applicationCategory":"EducationalApplication","operatingSystem":"Any","description":"HAC grades, Canvas integration, FISD weighted GPA, attendance & absence reporting, community service, and smart studying for Frisco ISD students.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
   </script>
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
+  <div id="seasonLayer" class="season-layer" aria-hidden="true"></div>
   <div class="app">
     <aside class="sidebar" id="sidebar" aria-label="Navigation">
       <a class="brand" href="#/home">
@@ -77,11 +78,11 @@
   <div id="toasts" class="toasts"></div>
   <noscript>DeetWiz requires JavaScript.</noscript>
 
-  <script src="js/data.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/views-grades.js"></script>
-  <script src="js/views-study.js"></script>
-  <script src="js/views-more.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/data.js?v=12.1"></script>
+  <script src="js/core.js?v=12.1"></script>
+  <script src="js/views-grades.js?v=12.1"></script>
+  <script src="js/views-study.js?v=12.1"></script>
+  <script src="js/views-more.js?v=12.1"></script>
+  <script src="js/app.js?v=12.1"></script>
 </body>
 </html>

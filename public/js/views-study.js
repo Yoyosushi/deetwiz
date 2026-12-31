@@ -1,19 +1,26 @@
 /* =========================================================================
-   DeetWiz v7 — Thea-Style Study (Estimated Generation Time · Visual Concept
-   Diagram · Why Right & Why Each Wrong Choice Is Wrong From Your Source)
-   & Unified Apple Calendar (Month-Clamped Selection · Disconnected Canvas
-   State · Absence Counter + In-App FISD Report Sheet)
+   DeetWiz v12.1 — Ramp-Up Study Engine (True Background % Progress Bar ·
+   Thea-Style 3-Stage Progressive Easy → Medium → Hard Mastery Ladder ·
+   Conditional XSS-Safe Visual Diagrams · Playful K–12 Big-Number Stats)
+   & Unified Apple Calendar (Month-Clamped Selection · Absence Reporting)
    ========================================================================= */
 window.Views = window.Views || {};
 
 const packById = id => Store.s.packs.find(p => p.id === id);
 const folderById = id => Store.s.folders.find(f => f.id === id);
 const packsIn = fid => Store.s.packs.filter(p => p.folderId === fid).sort((a, b) => (b.created || 0) - (a.created || 0));
+function packsForScope(scope) {
+  if (scope === 'all') return Store.s.packs || [];
+  if (String(scope).startsWith('f:')) return packsIn(scope.slice(2));
+  const p = packById(scope);
+  return p ? [p] : [];
+}
 function cardsFor(scope) {
-  const tag = p => p.cards.map(c => Object.defineProperty(c, '_pack', { value: p.id, enumerable: false, configurable: true }));
+  const tag = p => (p.cards || []).map(c => Object.defineProperty(c, '_pack', { value: p.id, enumerable: false, configurable: true }));
   if (scope === 'all') return Store.s.packs.flatMap(tag);
   if (String(scope).startsWith('f:')) return packsIn(scope.slice(2)).flatMap(tag);
-  const p = packById(scope); return p ? tag(p) : [];
+  const p = packById(scope);
+  return p ? tag(p) : [];
 }
 const scopeName = scope => scope === 'all' ? 'Study' : String(scope).startsWith('f:') ? (folderById(scope.slice(2))?.name || 'Subject') : (packById(scope)?.title || 'Pack');
 const scopeBack = scope => scope === 'all' ? '#/study' : String(scope).startsWith('f:') ? `#/study/folder/${scope.slice(2)}` : `#/study/pack/${scope}`;
@@ -29,6 +36,342 @@ function parseLines(text) {
   return out;
 }
 
+/* ---------- Progressive Difficulty Tiers (Easy → Medium → Hard) ---------- */
+const TIER_ORDER = ['easy', 'medium', 'hard'];
+const TIER_META = {
+  easy: { id: 'easy', level: 1, name: 'Warm-Up', label: 'Easy', short: 'Easy', cls: 'tier-easy', xp: 10, desc: 'Build quick wins & core definitions' },
+  medium: { id: 'medium', level: 2, name: 'Level Up', label: 'Medium', short: 'Med', cls: 'tier-med', xp: 15, desc: 'Apply ideas & beat tricky distractors' },
+  hard: { id: 'hard', level: 3, name: 'Boss Mastery', label: 'Hard', short: 'Hard', cls: 'tier-hard', xp: 25, desc: 'Exam-level reasoning & active recall' },
+};
+function normalizeTier(t) {
+  if (t == null) return null;
+  const s = String(t).trim().toLowerCase();
+  if (s === 'easy' || s === '1' || s === 'foundations' || s === 'warmup' || s === 'warm-up') return 'easy';
+  if (s === 'medium' || s === 'med' || s === '2' || s === 'application' || s === 'levelup') return 'medium';
+  if (s === 'hard' || s === '3' || s === 'boss' || s === 'mastery' || s === 'challenge') return 'hard';
+  return null;
+}
+function assignThirdTier(idx, total) {
+  if (total <= 2) return 'easy';
+  const cut1 = Math.ceil(total / 3);
+  const cut2 = Math.ceil((total * 2) / 3);
+  return idx < cut1 ? 'easy' : idx < cut2 ? 'medium' : 'hard';
+}
+function resolveItemTier(item, idx, total) {
+  return normalizeTier(item?.tier) || assignThirdTier(idx, total);
+}
+function tierBadge(tier, compact = false) {
+  const m = TIER_META[normalizeTier(tier) || 'easy'];
+  return `<span class="tag ${m.cls}">${compact ? m.short : m.label}</span>`;
+}
+function tierCounts(items) {
+  const counts = { all: items.length, easy: 0, medium: 0, hard: 0 };
+  items.forEach((it, idx) => {
+    const t = resolveItemTier(it, idx, items.length);
+    counts[t]++;
+  });
+  return counts;
+}
+function getStudyStats() {
+  const s = Store.s || {};
+  const g = s.game || {};
+  const ss = s.studyStats || {};
+  const xp = Math.max(Number(ss.xp) || 0, Number(g.xp) || 0);
+  const level = Math.max(1, Number(ss.level) || (Math.floor(xp / 150) + 1));
+  const streak = Math.max(Number(ss.streak) || 0, Number(g.streak) || 0);
+  const cardsToday = Math.max(Number(ss.cardsToday) || 0, Number(s.ring?.cardsToday) || 0);
+  const xpInto = xp % 150;
+  const xpPct = Math.round((xpInto / 150) * 100);
+  return { xp, level, streak, cardsToday, xpInto, xpNext: 150 - xpInto, xpPct };
+}
+function awardStudyXP(amount, popEl = null) {
+  const n = Math.max(0, Math.round(Number(amount) || 0));
+  if (!n) return 0;
+  if (typeof Game?.addXP === 'function') Game.addXP(n);
+  else if (Store.s?.game) Store.s.game.xp = (Store.s.game.xp || 0) + n;
+  if (Store.s) {
+    const curXp = Math.max(Number(Store.s.game?.xp) || 0, Number(Store.s.studyStats?.xp) || 0);
+    Store.s.studyStats = {
+      ...(Store.s.studyStats || {}),
+      xp: curXp,
+      level: Math.floor(curXp / 150) + 1,
+      cardsToday: Math.max(Number(Store.s.studyStats?.cardsToday) || 0, Number(Store.s.ring?.cardsToday) || 0),
+      streak: Math.max(Number(Store.s.studyStats?.streak) || 0, Number(Store.s.game?.streak) || 0),
+    };
+  }
+  if (popEl) window.FX?.pop?.(popEl);
+  return n;
+}
+function getSchoolLevel() {
+  const s = Store.s || {};
+  const grade = s.student?.grade ?? s.profile?.grade;
+  const campus = s.student?.campus ?? s.profile?.schoolName;
+  const ov = s.settings?.schoolLevelOverride || 'auto';
+  return window.FISD_DATA?.getSchoolLevel?.(grade, campus, ov)
+    || window.FISD?.getSchoolLevel?.(grade, campus, ov)
+    || 'high';
+}
+
+/* ---------- Conditional Visual Diagram Renderer (100% XSS-Safe, Data-Driven) ---------- */
+const VIS_PALETTE = ['var(--accent)', 'var(--green)', 'var(--orange)', 'var(--purple)', '#38bdf8', '#ff375f'];
+function svgTrunc(str, max) {
+  const s = String(str || '').replace(/\s+/g, ' ').trim();
+  return s.length > max ? s.slice(0, max - 1) + '…' : s;
+}
+function wrapSvgLines(text, maxChars = 15, maxLines = 2) {
+  const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  if (!words.length) return [''];
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= maxChars) cur = next;
+    else {
+      if (cur) lines.push(cur);
+      cur = w.length > maxChars ? svgTrunc(w, maxChars) : w;
+      if (lines.length >= maxLines - 1) break;
+    }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  const used = lines.join(' ').length;
+  const full = words.join(' ');
+  if (full.length > used + 1 && lines.length) {
+    lines[lines.length - 1] = svgTrunc(lines[lines.length - 1], Math.max(4, maxChars - 1)) + (lines[lines.length - 1].endsWith('…') ? '' : '…');
+  }
+  return lines.slice(0, maxLines);
+}
+
+function renderVisual(v) {
+  if (!v || typeof v !== 'object') return '';
+  const type = String(v.type || '').trim().toLowerCase();
+  const title = String(v.title || '').trim();
+  const head = (badge, fallbackTitle) => `<div class="sv-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+    <b style="font-size:13.5px;line-height:1.3;color:var(--text)">${U.esc(title || fallbackTitle)}</b>
+    <span class="tag" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;flex-shrink:0">${badge}</span>
+  </div>`;
+
+  if (type === 'flowchart') {
+    const steps = (Array.isArray(v.steps) ? v.steps : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6);
+    if (steps.length < 2) return '';
+    return `<div class="study-visual sv-flow" role="figure" aria-label="${U.esc(title || 'Process flowchart')}">
+      ${head('Flowchart', 'Step-by-Step Flow')}
+      <div class="sv-flow-track" data-steps="${steps.length}">
+        ${steps.map((step, i) => {
+          const col = VIS_PALETTE[i % VIS_PALETTE.length];
+          return `<div class="sv-node" style="display:flex;align-items:flex-start;gap:7px;border-top:2.5px solid ${col}">
+            <span style="width:19px;height:19px;border-radius:50%;background:${col};color:#fff;font-size:10.5px;font-weight:700;display:grid;place-items:center;flex-shrink:0;margin-top:1px">${i + 1}</span>
+            <span style="font-size:12px;line-height:1.35;color:var(--text);min-width:0;overflow-wrap:break-word">${U.esc(step)}</span>
+          </div>${i < steps.length - 1 ? `<span class="sv-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9M9.5 4.5 13 8l-3.5 3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : ''}`;
+        }).join('')}
+      </div>
+    </div>`;
+  }
+
+  if (type === 'cycle') {
+    const steps = (Array.isArray(v.steps) ? v.steps : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6);
+    if (steps.length < 3) return '';
+    const W = 460, H = 270, cx = 230, cy = 135, ringR = 72, nodeR = 104;
+    const n = steps.length;
+    const angles = steps.map((_, i) => -Math.PI / 2 + (i * 2 * Math.PI) / n);
+    const arcs = angles.map((a1, i) => {
+      const a2 = angles[(i + 1) % n];
+      const delta = (2 * Math.PI) / n;
+      const start = a1 + delta * 0.24;
+      const end = a1 + delta * 0.76;
+      const x1 = cx + ringR * Math.cos(start), y1 = cy + ringR * Math.sin(start);
+      const x2 = cx + ringR * Math.cos(end), y2 = cy + ringR * Math.sin(end);
+      // Arrowhead tangent at end
+      const tx = -Math.sin(end), ty = Math.cos(end);
+      const nx = Math.cos(end), ny = Math.sin(end);
+      const ax1 = x2 - tx * 6 + nx * 3.8, ay1 = y2 - ty * 6 + ny * 3.8;
+      const ax2 = x2 - tx * 6 - nx * 3.8, ay2 = y2 - ty * 6 - ny * 3.8;
+      const col = VIS_PALETTE[i % VIS_PALETTE.length];
+      return `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${ringR} ${ringR} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${col}" stroke-width="2.2" stroke-opacity="0.72" stroke-linecap="round"/>
+        <polygon points="${x2.toFixed(1)},${y2.toFixed(1)} ${ax1.toFixed(1)},${ay1.toFixed(1)} ${ax2.toFixed(1)},${ay2.toFixed(1)}" fill="${col}"/>`;
+    }).join('');
+
+    const nodes = steps.map((step, i) => {
+      const a = angles[i];
+      const rx = nodeR + (Math.abs(Math.cos(a)) > 0.5 ? 42 : 0);
+      const ry = nodeR - 6;
+      const x = Math.max(70, Math.min(W - 70, cx + rx * Math.cos(a)));
+      const y = Math.max(28, Math.min(H - 28, cy + ry * Math.sin(a)));
+      const boxW = 128, boxH = 42;
+      const col = VIS_PALETTE[i % VIS_PALETTE.length];
+      const lines = wrapSvgLines(step, 16, 2);
+      const textSvg = lines.length === 1
+        ? `<text x="${(x + 8).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(lines[0])}</text>`
+        : `<text x="${(x + 8).toFixed(1)}" y="${(y - 3).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="10" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(lines[0])}</text>
+           <text x="${(x + 8).toFixed(1)}" y="${(y + 10).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(lines[1])}</text>`;
+      return `<g>
+        <rect x="${(x - boxW / 2).toFixed(1)}" y="${(y - boxH / 2).toFixed(1)}" width="${boxW}" height="${boxH}" rx="11" fill="var(--surface)" stroke="${col}" stroke-opacity="0.55" stroke-width="1.3"/>
+        <circle cx="${(x - boxW / 2 + 14).toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${col}"/>
+        <text x="${(x - boxW / 2 + 14).toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" fill="#fff" font-size="10" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${i + 1}</text>
+        ${textSvg}
+      </g>`;
+    }).join('');
+
+    return `<div class="study-visual sv-cycle" style="display:flex;flex-direction:column;gap:8px" role="figure" aria-label="${U.esc(title || 'Cycle diagram')}">
+      ${head('Cycle', 'Cycle Diagram')}
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:460px;height:auto;display:block;margin:0 auto">
+        <circle cx="${cx}" cy="${cy}" r="${ringR}" fill="none" stroke="var(--sep)" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <text x="${cx}" y="${cy + 3}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(title || 'CYCLE', 16))}</text>
+        ${arcs}
+        ${nodes}
+      </svg>
+    </div>`;
+  }
+
+  if (type === 'timeline') {
+    const items = (Array.isArray(v.items) ? v.items : [])
+      .filter(it => it && (it.label || it.sub))
+      .map(it => ({ label: String(it.label || '').trim(), sub: String(it.sub || '').trim() }))
+      .slice(0, 6);
+    if (items.length < 2) return '';
+    return `<div class="study-visual sv-timeline" style="display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-left:1px solid var(--glass-border)" role="figure" aria-label="${U.esc(title || 'Timeline')}">
+      ${head('Timeline', 'Key Milestones')}
+      <div class="sv-tl-list" style="display:flex;flex-direction:column;gap:0;position:relative;padding-left:18px">
+        <span aria-hidden="true" style="position:absolute;left:6px;top:8px;bottom:8px;width:2px;background:var(--sep-strong);border-radius:2px"></span>
+        ${items.map((it, i) => {
+          const col = VIS_PALETTE[i % VIS_PALETTE.length];
+          return `<div class="sv-tl-row" style="position:relative;padding:6px 0 8px 8px">
+            <span aria-hidden="true" style="position:absolute;left:-16px;top:11px;width:10px;height:10px;border-radius:50%;background:${col};box-shadow:0 0 0 3px var(--surface-2)"></span>
+            <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px">
+              ${it.label ? `<b style="font-size:12.5px;color:${col}">${U.esc(it.label)}</b>` : ''}
+              ${it.sub ? `<span style="font-size:13px;color:var(--text);line-height:1.38">${U.esc(it.sub)}</span>` : ''}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }
+
+  if (type === 'comparison') {
+    const leftPts = (Array.isArray(v.left?.points) ? v.left.points : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 5);
+    const rightPts = (Array.isArray(v.right?.points) ? v.right.points : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 5);
+    const leftTitle = String(v.left?.title || '').trim();
+    const rightTitle = String(v.right?.title || '').trim();
+    if ((!leftTitle && !leftPts.length) || (!rightTitle && !rightPts.length)) return '';
+    return `<div class="study-visual sv-compare" style="display:flex;flex-direction:column;gap:10px" role="figure" aria-label="${U.esc(title || 'Comparison')}">
+      ${head('Compare', 'Side-by-Side Comparison')}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
+        <div style="padding:11px 13px;border-radius:12px;background:var(--surface-2);border:1px solid var(--sep-strong);border-top:3px solid var(--accent)">
+          <b style="display:block;font-size:13px;margin-bottom:6px;color:var(--accent)">${U.esc(leftTitle || 'Option A')}</b>
+          <ul style="margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.38;color:var(--text)">${leftPts.map(pt => `<li>${U.esc(pt)}</li>`).join('')}</ul>
+        </div>
+        <div style="padding:11px 13px;border-radius:12px;background:var(--surface-2);border:1px solid var(--sep-strong);border-top:3px solid var(--green)">
+          <b style="display:block;font-size:13px;margin-bottom:6px;color:var(--green-text)">${U.esc(rightTitle || 'Option B')}</b>
+          <ul style="margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.38;color:var(--text)">${rightPts.map(pt => `<li>${U.esc(pt)}</li>`).join('')}</ul>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (type === 'formula') {
+    const expr = String(v.formula || '').trim();
+    if (!expr) return '';
+    const parts = (Array.isArray(v.parts) ? v.parts : [])
+      .filter(p => p && (p.sym || p.meaning))
+      .map(p => ({ sym: String(p.sym || '').trim(), meaning: String(p.meaning || '').trim() }))
+      .slice(0, 8);
+    return `<div class="study-visual sv-formula" role="figure" aria-label="${U.esc(title || 'Formula')}">
+      ${head('Formula', 'Key Equation')}
+      <div style="padding:13px 16px;border-radius:13px;background:var(--surface);border:1.5px solid var(--accent-soft);text-align:center;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:18px;font-weight:700;letter-spacing:-0.01em;color:var(--text);overflow-x:auto">${U.esc(expr)}</div>
+      ${parts.length ? `<div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:10px">${parts.map((p, i) => {
+        const col = VIS_PALETTE[i % VIS_PALETTE.length];
+        return `<span style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--surface);border:1px solid var(--sep-strong);font-size:12px">
+          <b style="color:${col};font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace">${U.esc(p.sym)}</b>
+          <span style="color:var(--text-2)">${U.esc(p.meaning)}</span>
+        </span>`;
+      }).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  if (type === 'graph') {
+    const rawPts = Array.isArray(v.points) ? v.points : [];
+    const pts = rawPts
+      .map(pt => ({ x: Number(pt?.x), y: Number(pt?.y), label: pt?.label != null ? String(pt.label).trim() : '' }))
+      .filter(pt => Number.isFinite(pt.x) && Number.isFinite(pt.y))
+      .slice(0, 20);
+    if (pts.length < 2) return '';
+
+    const W = 440, H = 224, padL = 48, padR = 24, padT = 22, padB = 38;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    let minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
+    let minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
+    if (minX === maxX) { minX -= 1; maxX += 1; }
+    if (minY === maxY) { minY -= 1; maxY += 1; }
+    const spanX = maxX - minX, spanY = maxY - minY;
+    minX -= spanX * 0.08; maxX += spanX * 0.08;
+    minY -= spanY * 0.12; maxY += spanY * 0.14;
+
+    const sx = x => padL + ((x - minX) / (maxX - minX)) * plotW;
+    const sy = y => padT + plotH - ((y - minY) / (maxY - minY)) * plotH;
+    const fmtTick = n => {
+      const a = Math.abs(n);
+      if (a >= 1000) return `${(n / 1000).toFixed(1)}k`;
+      if (Math.abs(n - Math.round(n)) < 0.05) return String(Math.round(n));
+      return n.toFixed(1);
+    };
+
+    const gridLines = [];
+    for (let i = 0; i <= 4; i++) {
+      const gx = padL + (plotW * i) / 4;
+      const gy = padT + (plotH * i) / 4;
+      const vx = minX + ((maxX - minX) * i) / 4;
+      const vy = maxY - ((maxY - minY) * i) / 4;
+      gridLines.push(`<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${padT + plotH}" stroke="var(--sep)" stroke-width="1"/>`);
+      gridLines.push(`<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${padL + plotW}" y2="${gy.toFixed(1)}" stroke="var(--sep)" stroke-width="1"/>`);
+      gridLines.push(`<text x="${gx.toFixed(1)}" y="${(padT + plotH + 14).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(fmtTick(vx))}</text>`);
+      gridLines.push(`<text x="${(padL - 7).toFixed(1)}" y="${(gy + 3).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="9.5" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(fmtTick(vy))}</text>`);
+    }
+
+    const zeroAxes = [];
+    if (minX <= 0 && maxX >= 0) {
+      const zx = sx(0);
+      zeroAxes.push(`<line x1="${zx.toFixed(1)}" y1="${padT}" x2="${zx.toFixed(1)}" y2="${padT + plotH}" stroke="var(--sep-strong)" stroke-width="1.5"/>`);
+    }
+    if (minY <= 0 && maxY >= 0) {
+      const zy = sy(0);
+      zeroAxes.push(`<line x1="${padL}" y1="${zy.toFixed(1)}" x2="${padL + plotW}" y2="${zy.toFixed(1)}" stroke="var(--sep-strong)" stroke-width="1.5"/>`);
+    }
+
+    const coords = pts.map(p => ({ ...p, px: sx(p.x), py: sy(p.y) }));
+    const polyPts = coords.map(c => `${c.px.toFixed(1)},${c.py.toFixed(1)}`).join(' ');
+    const areaPts = `${coords[0].px.toFixed(1)},${(padT + plotH).toFixed(1)} ${polyPts} ${coords[coords.length - 1].px.toFixed(1)},${(padT + plotH).toFixed(1)}`;
+    const xLabel = String(v.xLabel || 'x').trim();
+    const yLabel = String(v.yLabel || 'y').trim();
+
+    const dots = coords.map((c, i) => {
+      const lbl = c.label || (coords.length <= 6 ? `(${fmtTick(c.x)}, ${fmtTick(c.y)})` : '');
+      const above = c.py > padT + 20;
+      const anchor = c.px > padL + plotW - 44 ? 'end' : c.px < padL + 44 ? 'start' : 'middle';
+      const ly = above ? c.py - 10 : c.py + 16;
+      return `<g>
+        <circle cx="${c.px.toFixed(1)}" cy="${c.py.toFixed(1)}" r="6.5" fill="var(--accent)" fill-opacity="0.18"/>
+        <circle cx="${c.px.toFixed(1)}" cy="${c.py.toFixed(1)}" r="3.8" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5"/>
+        ${lbl ? `<text x="${c.px.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="var(--text)" font-size="9.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(lbl, 18))}</text>` : ''}
+      </g>`;
+    }).join('');
+
+    return `<div class="study-visual sv-graph" style="padding:14px 16px;background:var(--surface);border:1px solid var(--glass-border)" role="figure" aria-label="${U.esc(title || 'Coordinate graph')}">
+      ${head('Graph', 'Coordinate Plot')}
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:460px;height:auto;display:block;margin:0 auto">
+        <rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" rx="6" fill="var(--surface)" fill-opacity="0.55" stroke="var(--sep-strong)" stroke-width="1"/>
+        ${gridLines.join('')}
+        ${zeroAxes.join('')}
+        <polygon points="${areaPts}" fill="var(--accent)" fill-opacity="0.10"/>
+        <polyline points="${polyPts}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        ${dots}
+        <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(xLabel, 30))}</text>
+        <text x="13" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif" transform="rotate(-90 13 ${(padT + plotH / 2).toFixed(1)})">${U.esc(svgTrunc(yLabel, 24))}</text>
+      </svg>
+    </div>`;
+  }
+
+  return '';
+}
+
 /* ---------- Thea-Style Visual Concept Diagram (Crisp Apple SVG) ---------- */
 function buildConceptMap(p) {
   if (p.conceptMap?.branches?.length >= 2) return p.conceptMap;
@@ -39,92 +382,102 @@ function buildConceptMap(p) {
     branches: src.map(c => ({ label: String(c.front || '').slice(0, 28), detail: String(c.back || '').slice(0, 64) })),
   };
 }
-function svgTrunc(str, max) {
-  const s = String(str || '').replace(/\s+/g, ' ').trim();
-  return s.length > max ? s.slice(0, max - 1) + '…' : s;
-}
 function renderConceptDiagram(p) {
   const cm = buildConceptMap(p);
   if (!cm) return '';
   const branches = cm.branches.slice(0, 6);
-  const cols = ['#fa243c', '#30d158', '#ff9f0a', '#bf5af2', '#ff375f', '#8e8e93'];
+  const cols = ['#7c5cff', '#30d158', '#ff9f0a', '#bf5af2', '#38bdf8', '#ff375f'];
   const left = branches.filter((_, i) => i % 2 === 0);
   const right = branches.filter((_, i) => i % 2 === 1);
   const rows = Math.max(left.length, right.length, 1);
-  const H = Math.max(204, rows * 78 + 32), cy = H / 2, cx = 320;
+  const W = 540, H = Math.max(200, rows * 76 + 28), cy = H / 2, cx = 270;
 
   const drawSide = (items, isRight) => items.map((b, idx) => {
     const step = H / (items.length + 1);
     const y = Math.round(step * (idx + 1));
-    const xBox = isRight ? 436 : 14;
-    const xEdge = isRight ? 436 : 204;
-    const xMid = isRight ? 392 : 248;
-    const cEdge = isRight ? cx + 68 : cx - 68;
+    const xBox = isRight ? 358 : 4;
+    const xEdge = isRight ? 358 : 182;
+    const xMid = isRight ? 344 : 196;
+    const cEdge = isRight ? cx + 64 : cx - 64;
     const col = cols[(idx * 2 + (isRight ? 1 : 0)) % cols.length];
     return `
-      <path d="M ${cEdge} ${cy} C ${xMid} ${cy}, ${xMid} ${y}, ${xEdge} ${y}" fill="none" stroke="${col}" stroke-width="2" stroke-opacity="0.55"/>
+      <path d="M ${cEdge} ${cy} C ${xMid} ${cy}, ${xMid} ${y}, ${xEdge} ${y}" fill="none" stroke="${col}" stroke-width="2" stroke-opacity="0.62"/>
       <circle cx="${xEdge}" cy="${y}" r="3.5" fill="${col}"/>
-      <rect x="${xBox}" y="${y - 26}" width="190" height="52" rx="12" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+      <rect x="${xBox}" y="${y - 26}" width="178" height="52" rx="12" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
       <rect x="${xBox}" y="${y - 26}" width="4.5" height="52" rx="2" fill="${col}"/>
-      <text x="${xBox + 13}" y="${y - 6}" fill="var(--text)" font-size="11.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(b.label, 24))}</text>
-      <text x="${xBox + 13}" y="${y + 12}" fill="var(--muted)" font-size="10" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(b.detail, 28))}</text>`;
+      <text x="${xBox + 12}" y="${y - 5}" fill="var(--text)" font-size="12" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(b.label, 21))}</text>
+      <text x="${xBox + 12}" y="${y + 13}" fill="var(--muted)" font-size="10.5" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(b.detail, 24))}</text>`;
   }).join('');
 
   return `<div class="card concept-map-card">
     <div class="card-head"><h3>Visual Concept Map</h3><span class="tag tag-blue">From Your Source</span></div>
     <div class="concept-svg-wrap">
-      <svg viewBox="0 0 640 ${H}" class="concept-svg" role="img" aria-label="Visual concept diagram for ${U.esc(cm.center)}">
+      <svg viewBox="0 0 ${W} ${H}" class="concept-svg" style="min-width:0;width:100%" role="img" aria-label="Visual concept diagram for ${U.esc(cm.center)}">
         ${drawSide(left, false)}
         ${drawSide(right, true)}
-        <rect x="${cx - 72}" y="${cy - 30}" width="144" height="60" rx="16" fill="var(--accent)" />
-        <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="var(--on-accent)" font-size="12.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(cm.center, 18))}</text>
-        <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="var(--on-accent)" fill-opacity="0.78" font-size="10" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${branches.length} Core Concepts</text>
+        <rect x="${cx - 64}" y="${cy - 30}" width="128" height="60" rx="16" fill="var(--accent)" />
+        <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="var(--on-accent)" font-size="12.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(cm.center, 16))}</text>
+        <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="var(--on-accent)" fill-opacity="0.82" font-size="10" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${branches.length} Core Concepts</text>
       </svg>
     </div>
   </div>`;
 }
 
-/* ---------- Thea-Style Answer Breakdown (Why Right + Why Every Other Choice Is Wrong) ---------- */
+/* ---------- Thea-Style Answer Breakdown (Why Right + Conditional Visual + Why Others Wrong) ---------- */
+function readWhyRight(q) { return String(q?.whyRight || q?.explain || '').trim(); }
+function readWhyWrong(q) {
+  if (Array.isArray(q?.whyWrong) && q.whyWrong.some(x => String(x || '').trim())) return q.whyWrong;
+  if (Array.isArray(q?.wrongReasons)) return q.wrongReasons;
+  return [];
+}
+function readSourceQuote(q) { return String(q?.sourceRef || q?.sourceQuote || '').trim(); }
+
 function renderAnswerBreakdown(q, pickedIdx) {
   const letters = 'ABCDE';
-  const correctTxt = q.choices[q.answer] || '';
-  const wrongIdxs = q.choices.map((_, idx) => idx).filter(idx => idx !== q.answer);
-  // Put the user's incorrect choice first so they immediately see why their pick wasn't right
-  if (pickedIdx != null && pickedIdx !== q.answer && wrongIdxs.includes(pickedIdx)) {
+  const choices = Array.isArray(q.choices) ? q.choices : [];
+  const ansIdx = Math.max(0, Math.min(choices.length - 1, Number(q.answer) || 0));
+  const correctTxt = choices[ansIdx] || '';
+  const wrongIdxs = choices.map((_, idx) => idx).filter(idx => idx !== ansIdx);
+  if (pickedIdx != null && pickedIdx !== ansIdx && wrongIdxs.includes(pickedIdx)) {
     wrongIdxs.sort((a, b) => (a === pickedIdx ? -1 : b === pickedIdx ? 1 : a - b));
   }
+  const wrongArr = readWhyWrong(q);
   const reasonFor = idx => {
-    const custom = Array.isArray(q.wrongReasons) ? q.wrongReasons[idx] : '';
+    const custom = wrongArr[idx];
     if (custom && String(custom).trim()) return String(custom).trim();
     return 'Does not match what your source states for this question.';
   };
+  const explainTxt = readWhyRight(q);
+  const quoteTxt = readSourceQuote(q);
+  const visualHtml = q.visual ? renderVisual(q.visual) : '';
 
   return `<div class="answer-breakdown">
     <div class="ab-right">
-      <div class="ab-head"><span class="tag tag-good">✓ Why ${letters[q.answer]} is right</span></div>
-      <p class="ab-main"><b>${fmt(correctTxt)}</b>${q.explain ? ` — ${fmt(q.explain)}` : ''}</p>
-      ${q.sourceQuote ? `<blockquote class="ab-quote">From your source: “${U.esc(q.sourceQuote)}”</blockquote>` : ''}
+      <div class="ab-head"><span class="tag tag-good">✓ Why ${letters[ansIdx]} is right</span></div>
+      <p class="ab-main"><b>${fmt(correctTxt)}</b>${explainTxt ? ` — ${fmt(explainTxt)}` : ''}</p>
+      ${quoteTxt ? `<blockquote class="ab-quote">From your source: “${U.esc(quoteTxt)}”</blockquote>` : ''}
     </div>
-    <div class="ab-wrong">
+    ${visualHtml}
+    ${wrongIdxs.length ? `<div class="ab-wrong">
       <div class="ab-head"><span class="tag tag-bad">✕ Why the other choices are wrong</span></div>
       <ul class="ab-list">${wrongIdxs.map(idx => `<li class="${idx === pickedIdx ? 'picked' : ''}">
-        <span class="ab-opt"><b>${letters[idx]}.</b> ${fmt(q.choices[idx])}${idx === pickedIdx ? ' <span class="tag tag-bad">Your pick</span>' : ''}</span>
+        <span class="ab-opt"><b>${letters[idx]}.</b> ${fmt(choices[idx])}${idx === pickedIdx ? ' <span class="tag tag-bad">Your pick</span>' : ''}</span>
         <small class="muted block">${fmt(reasonFor(idx))}</small>
       </li>`).join('')}</ul>
-    </div>
+    </div>` : ''}
   </div>`;
 }
 
 /* ---------- Automatic Subject & Folder Detection (Zero Manual Picker Needed) ---------- */
 const SUBJECT_FALLBACK_META = {
-  science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#f5f5f7' },
+  science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#7c5cff' },
   english: { name: 'English', color: '#ff9f0a' }, social: { name: 'Social Studies', color: '#fa243c' },
-  lote: { name: 'World Language', color: '#bf5af2' }, tech: { name: 'Tech & Engineering', color: '#a1a1aa' },
+  lote: { name: 'World Language', color: '#bf5af2' }, tech: { name: 'Tech & Engineering', color: '#38bdf8' },
   finearts: { name: 'Fine Arts', color: '#ff375f' }, other: { name: 'Other', color: '#8e8e93' },
 };
 const SUBJECT_PATTERNS = [
   ['science', /\b(sciences?|bio|biology|ap\s*bio|chem|chemistry|ap\s*chem|physics|anatomy|physiology|astronomy|enviro|environmental|ecology|forensics?|genetics?|cells?|cellular|mitosis|meiosis|photosynthesis|respiration|ribosomes?|mitochondria|enzymes?|dna|rna|evolution|atoms?|atomic|molecules?|molecular|periodic\s+table|stoichiometry|covalent|ionic|thermodynamics|acids?|molar|moles?|kinematics|newton|velocity|acceleration|momentum|electromagnetism|optics|tectonics?|lithosphere|homeostasis|organelles?)\b/gi],
-  ['math', /\b(math|mathematics|algebra|pre-?algebra|calc|calculus|ab\s*calc|bc\s*calc|pre-?calc|precalculus|geom|geometry|trig|trigonometry|statistics|ap\s*stats?|probability|derivatives?|integrals?|limits?|polynomials?|quadratics?|parabolas?|logarithms?|exponents?|hypotenuse|pythagorean|sine|cosine|tangent|equations?|inequalities|matrices|vectors?|Linear\s+functions?|slopes?)\b/gi],
+  ['math', /\b(math|mathematics|algebra|pre-?algebra|calc|calculus|ab\s*calc|bc\s*calc|pre-?calc|precalculus|geom|geometry|trig|trigonometry|statistics|ap\s*stats?|probability|derivatives?|integrals?|limits?|polynomials?|quadratics?|parabolas?|logarithms?|exponents?|hypotenuse|pythagorean|sine|cosine|tangent|equations?|inequalities|matrices|vectors?|linear\s+functions?|slopes?)\b/gi],
   ['english', /\b(english|ela|elai|lit|literature|essays?|rhetoric|rhetorical|grammar|poetry|poems?|shakespeare|shakespearean|novels?|prose|metaphors?|similes?|alliteration|ethos|pathos|logos|thesis|mla|citations?|synthesis|argumentative|narrative|diction|syntax|figurative|personification|irony|satire|sonnets?|american\s+lit|british\s+lit)\b/gi],
   ['social', /\b(social\s+studies|history|apush|whap|ap\s*world|world\s+history|us\s+history|european\s+history|gov|government|civics|econ|economics|macroeconomics?|microeconomics?|human\s+geo|human\s+geography|geography|aphug|constitution|amendments?|congress|supreme\s+court|federalism|treaty|treaties|revolutions?|empires?|dynast(?:y|ies)|world\s+war|cold\s+war|industrialization|imperialism|nationalism|renaissance|reformation|colonization|suffrage|gdp|inflation|fiscal|monetary|psychology|sociology)\b/gi],
   ['lote', /\b(lote|world\s+languages?|foreign\s+languages?|spanish|espa[nñ]ol|french|fran[cç]ais|mandarin|chinese|latin|german|japanese|korean|arabic|asl|sign\s+language|conjugations?|preterite|imperfect|subjunctive|vocabulario|gram[aá]tica)\b/gi],
@@ -158,10 +511,9 @@ function autoMatchFolder(pack = {}, sourceTextOrLabel = '') {
   const bodyText = [
     p.summary || '',
     Array.isArray(p.keyPoints) ? p.keyPoints.slice(0, 8).join(' ') : '',
-    Array.isArray(p.cards) ? p.cards.slice(0, 10).map(c => `${c.front || ''} ${c.back || ''}`).join(' ') : '',
+    Array.isArray(p.cards) ? p.cards.slice(0, 12).map(c => `${c.front || ''} ${c.back || ''}`).join(' ') : '',
   ].filter(Boolean).join(' ');
 
-  // (a) Exact or fuzzy match against existing subject/custom folders & standard SUBJECT_META names
   if (hasExplicitSubj) {
     const exactF = folders.find(f => f.key !== 'other' && (String(f.name || '').toLowerCase() === rawSubjLow || String(f.key || '').toLowerCase() === rawSubjLow));
     if (exactF) return exactF;
@@ -169,7 +521,6 @@ function autoMatchFolder(pack = {}, sourceTextOrLabel = '') {
     if (exactMeta) return getOrMakeFolder(exactMeta[0]);
   }
   const normHeader = U.normalize(headerText);
-  // Check custom folders first (e.g., "AP Biology", "Debate", "Band") across subject, title, and label
   for (const f of folders) {
     if (!f?.name || f.key === 'other' || metaMap[f.key]) continue;
     const nf = U.normalize(f.name);
@@ -186,7 +537,6 @@ function autoMatchFolder(pack = {}, sourceTextOrLabel = '') {
     if (bestF) return bestF;
   }
 
-  // (b) Match against the student's synced Store.s.classes titles & codes -> App.folderKey(cls.subject)
   let matchedClassKey = '';
   let bestClsScore = 0;
   for (const cls of classes) {
@@ -205,7 +555,6 @@ function autoMatchFolder(pack = {}, sourceTextOrLabel = '') {
   }
   if (matchedClassKey) return getOrMakeFolder(matchedClassKey);
 
-  // (c) Subject keyword pattern scoring across subject, title/label, summary, keyPoints & cards
   const scores = {};
   const addHits = (txt, weight) => {
     if (!txt) return;
@@ -219,7 +568,6 @@ function autoMatchFolder(pack = {}, sourceTextOrLabel = '') {
   addHits(titleAndLabel, 3);
   addHits(bodyText, 1);
 
-  // Slight tie-breaker bonus if the student is actively enrolled in a class of that subject
   const enrolledKeys = new Set(classes.map(c => toFolderKey(c.subject)).filter(k => k !== 'other'));
   let bestKey = '', bestScore = 0;
   for (const [key] of SUBJECT_PATTERNS) {
@@ -233,13 +581,60 @@ function autoMatchFolder(pack = {}, sourceTextOrLabel = '') {
   return getOrMakeFolder('other');
 }
 
-/* ---------- Persistent Background Study Pack Job Manager (Survives Tab Switch & App Close!) ---------- */
+/* ---------- Normalize Pack Cards & Questions (Preserves tier, visual, hint, whyRight/whyWrong) ---------- */
+function sanitizeSavedCards(rawCards, packId) {
+  const list = Array.isArray(rawCards) ? rawCards.filter(c => c && (c.front || c.back)) : [];
+  return list.map((c, idx) => ({
+    id: c.id || `${packId}_c${idx}`,
+    front: String(c.front || '').trim(),
+    back: String(c.back || '').trim(),
+    tier: resolveItemTier(c, idx, list.length),
+    hint: c.hint ? String(c.hint).trim() : '',
+    visual: c.visual && typeof c.visual === 'object' ? c.visual : null,
+    ...(c.srs ? { srs: c.srs } : {}),
+  }));
+}
+function sanitizeSavedQuestions(rawQs) {
+  const list = Array.isArray(rawQs) ? rawQs.filter(q => q && q.q && Array.isArray(q.choices) && q.choices.length >= 2) : [];
+  return list.map((q, idx) => {
+    const choices = q.choices.map(String);
+    const answer = Math.max(0, Math.min(choices.length - 1, Number(q.answer) || 0));
+    const whyRight = String(q.whyRight || q.explain || '').trim();
+    const whyWrong = Array.isArray(q.whyWrong) && q.whyWrong.length
+      ? choices.map((_, i) => i === answer ? '' : String(q.whyWrong[i] || ''))
+      : (Array.isArray(q.wrongReasons) ? choices.map((_, i) => i === answer ? '' : String(q.wrongReasons[i] || '')) : choices.map(() => ''));
+    const sourceRef = String(q.sourceRef || q.sourceQuote || '').trim();
+    return {
+      q: String(q.q).trim(),
+      choices,
+      answer,
+      tier: resolveItemTier(q, idx, list.length),
+      hint: q.hint ? String(q.hint).trim() : '',
+      explain: whyRight,
+      whyRight,
+      wrongReasons: whyWrong,
+      whyWrong,
+      sourceQuote: sourceRef,
+      sourceRef,
+      visual: q.visual && typeof q.visual === 'object' ? q.visual : null,
+    };
+  });
+}
+
+/* ---------- Persistent Background Study Pack Job Manager (Live % + BgStudy Sync) ---------- */
 window.StudyJobs = (() => {
   const KEY = 'deetwiz-study-jobs-v1';
-  let active = null, pollT = null, uiT = null, readyBanner = null;
+  let active = null, pollT = null, uiT = null, readyBanner = null, bgBound = false;
+  const absorbedIds = new Set();
 
   const acctId = () => Store.s?.auth?.accountId || '';
+  const hasBg = () => !!(window.BgStudy && typeof window.BgStudy.start === 'function');
+
   function loadStored() {
+    const fromStore = Store.s?.activeStudyJob;
+    if (fromStore && fromStore.jobId && fromStore.status === 'running' && Date.now() - (fromStore.startedAt || 0) < 35 * 60000) {
+      return { ...fromStore };
+    }
     try {
       const map = JSON.parse(localStorage.getItem(KEY) || '{}');
       const j = map[acctId()];
@@ -248,6 +643,26 @@ window.StudyJobs = (() => {
     return null;
   }
   function saveStored(job) {
+    if (Store.s) {
+      Store.s.activeStudyJob = job ? {
+        jobId: job.jobId,
+        packId: job.packId,
+        status: job.status || 'running',
+        progress: clampPct(job.progress),
+        stage: job.stage || 'Building your Study Pack…',
+        etaSec: job.etaSec ?? null,
+        title: job.title || job.label || 'Study Pack',
+        label: job.label || job.title || 'Study Pack',
+        startedAt: job.startedAt || Date.now(),
+        updatedAt: Date.now(),
+        folderId: job.folderId || '',
+        folderName: job.folderName || '',
+        sourceMeta: job.sourceMeta || null,
+        sourceSample: job.sourceSample || '',
+        error: job.error || null,
+      } : null;
+      Store.save?.();
+    }
     try {
       const id = acctId(); if (!id) return;
       const map = JSON.parse(localStorage.getItem(KEY) || '{}');
@@ -255,93 +670,276 @@ window.StudyJobs = (() => {
       localStorage.setItem(KEY, JSON.stringify(map));
     } catch { }
   }
+  function clampPct(p) {
+    const n = Number(p);
+    if (!Number.isFinite(n)) return 8;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  }
+  function liveProgress(job) {
+    if (!job) return 0;
+    if (job.status === 'done') return 100;
+    const sec = Math.max(0, Math.floor((Date.now() - (job.startedAt || Date.now())) / 1000));
+    const srvPct = Number.isFinite(Number(job.progress)) ? Number(job.progress) : 0;
+    // Smooth monotonic creep between server milestones so UI feels alive without ever going backwards
+    const estCreep = Math.min(92, 8 + Math.round(sec * 5.2));
+    const prev = Number(job._displayPct || 0);
+    const next = srvPct >= 95 ? Math.min(99, srvPct) : Math.min(96, Math.max(prev, srvPct, Math.min(srvPct + 14, estCreep)));
+    job._displayPct = next;
+    return next;
+  }
+  function liveEtaText(job, pct) {
+    const sec = Math.max(0, Math.floor((Date.now() - (job?.startedAt || Date.now())) / 1000));
+    if (pct >= 93) return 'Almost ready…';
+    if (Number.isFinite(Number(job?.etaSec)) && Number(job.etaSec) > 0) {
+      const sinceUpdate = Math.max(0, Math.floor((Date.now() - (job.updatedAt || job.startedAt || Date.now())) / 1000));
+      const rem = Math.max(1, Math.round(Number(job.etaSec) - sinceUpdate));
+      return `~${rem}s left`;
+    }
+    if (sec < 3) return job?.est || '~5–12s';
+    const projected = Math.max(2, Math.round((sec / Math.max(12, pct)) * (100 - pct)));
+    return `~${Math.min(45, projected)}s left`;
+  }
+  function currentJob() {
+    const bgJob = window.BgStudy?.getJob?.();
+    if (bgJob && bgJob.status === 'running') {
+      active = { ...(active || {}), ...bgJob, _displayPct: Math.max(active?._displayPct || 0, Number(bgJob.progress) || 0) };
+      return active;
+    }
+    if (active && active.status !== 'done' && active.status !== 'error' && active.status !== 'cancelled') return active;
+    const stJob = Store.s?.activeStudyJob;
+    if (stJob && stJob.jobId && stJob.status === 'running') {
+      active = { ...(active || {}), ...stJob };
+      return active;
+    }
+    return null;
+  }
+
   function stopTimers() { clearTimeout(pollT); clearInterval(uiT); pollT = null; uiT = null; }
+
   function renderPill() {
+    // Let app.js own #bgJobPill when present to avoid double floating pills!
+    if (window.App && typeof App.syncBgJobPill === 'function') {
+      document.getElementById('studyJobPill')?.remove();
+      App.syncBgJobPill();
+      return;
+    }
     let host = document.getElementById('studyJobPill');
     const onStudy = location.hash.startsWith('#/study');
-    const showWorking = active && !onStudy;
-    const showReady = !active && readyBanner && !onStudy;
+    const job = currentJob();
+    const showWorking = !!job && !onStudy;
+    const showReady = !job && !!readyBanner && !onStudy;
     if (!showWorking && !showReady) { if (host) host.remove(); return; }
     if (!host) {
       host = document.createElement('div');
       host.id = 'studyJobPill';
-      host.className = 'study-pill';
+      host.className = 'study-pill bg-job-pill';
       document.body.appendChild(host);
     }
     if (showWorking) {
-      const sec = Math.max(0, Math.floor((Date.now() - active.startedAt) / 1000));
-      host.innerHTML = `<span class="sp-spin" aria-hidden="true"></span><div class="grow"><b class="block ellipsis">${U.esc(active.stage || 'Building Study Pack…')}</b><small class="muted block">${U.esc(active.label)} · ${sec}s</small></div><a class="btn btn-sm btn-secondary" href="#/study">View</a>`;
+      const pct = liveProgress(job);
+      host.innerHTML = `<span class="sp-spin" aria-hidden="true"></span><div class="grow"><b class="block ellipsis">${U.esc(job.stage || 'Building Study Pack…')} · ${pct}%</b><div class="gen-bar" style="height:4px;margin-top:4px"><div class="gen-bar-fill" style="width:${pct}%"></div></div></div><a class="btn btn-sm btn-secondary" href="#/study">View</a>`;
     } else if (showReady) {
-      host.innerHTML = `<span class="sp-done" aria-hidden="true">✓</span><div class="grow"><b class="block ellipsis">${U.esc(readyBanner.title)}</b><small class="muted block">Study pack ready</small></div><a class="btn btn-sm btn-primary" href="#/study/pack/${readyBanner.packId}" id="spOpen">Open</a><button type="button" class="icon-btn sm" id="spClose" aria-label="Dismiss">✕</button>`;
+      host.innerHTML = `<span class="sp-done" aria-hidden="true">✓</span><div class="grow"><b class="block ellipsis">${U.esc(readyBanner.title)}</b><small class="muted block">Study pack ready!</small></div><a class="btn btn-sm btn-primary" href="#/study/pack/${readyBanner.packId}" id="spOpen">Open</a><button type="button" class="icon-btn sm" id="spClose" aria-label="Dismiss">✕</button>`;
       host.querySelector('#spOpen')?.addEventListener('click', () => { readyBanner = null; renderPill(); });
       host.querySelector('#spClose')?.addEventListener('click', () => { readyBanner = null; renderPill(); });
     }
   }
+
   function renderCreatorStatus() {
     const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
     if (!status) return;
-    if (!active) { if (btn) btn.disabled = false; return; }
+    const job = currentJob();
+    if (!job) {
+      if (btn) btn.disabled = false;
+      // If a pack just finished while away and user returned to #/study, surface a crisp Ready banner!
+      const lastDone = readyBanner || window.BgStudy?.getLastCompleted?.();
+      if (lastDone && lastDone.packId && packById(lastDone.packId) && !status.querySelector('.gen-ready-card')) {
+        const pk = packById(lastDone.packId);
+        status.innerHTML = `<div class="gen-card gen-ready-card" style="padding:14px 16px;border-radius:16px;background:var(--surface-2);border:1px solid var(--green)">
+          <div class="row-between" style="gap:12px">
+            <div class="grow" style="min-width:0"><span class="tag tag-good">✓ Pack Ready</span><b class="block ellipsis" style="margin-top:4px;font-size:15px">${U.esc(pk.title)}</b><small class="muted">${pk.cards.length} progressive cards · ${pk.questions?.length || 0} questions</small></div>
+            <div class="btn-row"><a class="btn btn-primary btn-sm" href="#/study/pack/${pk.id}" id="openReadyPack">Study Now</a><button type="button" class="icon-btn sm" id="dismissReadyPack" aria-label="Dismiss">✕</button></div>
+          </div>
+        </div>`;
+        status.querySelector('#openReadyPack')?.addEventListener('click', () => { readyBanner = null; window.BgStudy?.clearLastCompleted?.(); });
+        status.querySelector('#dismissReadyPack')?.addEventListener('click', () => { readyBanner = null; window.BgStudy?.clearLastCompleted?.(); status.innerHTML = ''; });
+      }
+      return;
+    }
     if (btn) btn.disabled = true;
-    const sec = Math.max(0, Math.floor((Date.now() - active.startedAt) / 1000));
-    const slow = sec >= 25;
-    status.innerHTML = `<div class="making"><div class="grow"><div class="row-between"><b>${U.esc(slow ? 'Still working in background…' : (active.stage || 'Building study pack…'))}</b><small class="muted">${active.est || '~4–10s'} · ${sec}s</small></div>${UI.bar(Math.min(94, 18 + sec * 7), 'var(--blue)')}<small class="tiny muted block" style="margin-top:5px">Safe to switch tabs or leave the app — we’ll save it automatically.</small></div><button type="button" class="btn btn-sm btn-secondary" id="cancelGen">Cancel</button></div>`;
+    const pct = liveProgress(job);
+    const sec = Math.max(0, Math.floor((Date.now() - (job.startedAt || Date.now())) / 1000));
+    const etaTxt = liveEtaText(job, pct);
+    const stageTxt = sec >= 35 && pct < 90
+      ? 'Still crafting in background — almost there…'
+      : (job.stage || 'Building Easy → Hard questions…');
+    const metaTxt = `${job.label || job.title || 'Study Pack'} · ${etaTxt} · ${sec}s`;
+
+    // Update live card in-place so smooth CSS bar/gradient animations never reset!
+    const existing = status.querySelector('.gen-card[data-gen-live="1"]');
+    if (existing) {
+      const pctEl = existing.querySelector('#genPct');
+      const stgEl = existing.querySelector('#genStage');
+      const metaEl = existing.querySelector('#genMeta');
+      const barEl = existing.querySelector('#genBarFill');
+      const barWrap = existing.querySelector('.gen-bar');
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (stgEl) stgEl.textContent = stageTxt;
+      if (metaEl) metaEl.textContent = metaTxt;
+      if (barEl) barEl.style.width = `${pct}%`;
+      if (barWrap) barWrap.setAttribute('aria-valuenow', String(pct));
+      return;
+    }
+
+    status.innerHTML = `<div class="gen-card" data-gen-live="1">
+      <div class="row-between" style="align-items:flex-end;gap:12px">
+        <div class="grow" style="min-width:0">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="sp-spin" aria-hidden="true"></span>
+            <b id="genStage" style="font-size:14.5px;line-height:1.3">${U.esc(stageTxt)}</b>
+          </div>
+          <small id="genMeta" class="muted block ellipsis" style="margin-top:3px">${U.esc(metaTxt)}</small>
+        </div>
+        <span class="gen-pct" id="genPct">${pct}%</span>
+      </div>
+      <div class="gen-bar" role="progressbar" aria-label="Study pack generation progress" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" style="margin:12px 0 10px">
+        <div class="gen-bar-fill" id="genBarFill" style="width:${pct}%"></div>
+      </div>
+      <div class="row-between" style="gap:10px;flex-wrap:wrap">
+        <span class="gen-bg-badge">${Ico.lock()} <span>Generating in background — safe to switch tabs or lock your phone</span></span>
+        <button type="button" class="btn btn-sm btn-secondary" id="cancelGen">Cancel</button>
+      </div>
+    </div>`;
     status.querySelector('#cancelGen')?.addEventListener('click', () => cancel());
   }
-  function absorbCompletedPack(pack, jobInfo) {
+
+  function absorbCompletedPack(pack, jobInfo = {}) {
+    if (!pack) return null;
     const s = Store.s;
-    const packId = jobInfo.packId || U.uid();
+    const packId = jobInfo.packId || pack.id || U.uid();
+    const alreadyHandled = absorbedIds.has(packId);
+    absorbedIds.add(packId);
+
     let existing = s.packs.find(p => p.id === packId);
     let folder = jobInfo.folderId ? folderById(jobInfo.folderId) : null;
     if (!folder) folder = autoMatchFolder(pack, [jobInfo.label, jobInfo.sourceMeta?.label, jobInfo.sourceSample].filter(Boolean).join(' '));
+    const cards = sanitizeSavedCards(pack.cards, packId);
+    const questions = sanitizeSavedQuestions(pack.questions);
+
     if (!existing) {
       existing = {
-        id: packId, folderId: folder.id, title: pack.title || 'Study Pack',
-        summary: pack.summary || '', keyPoints: pack.keyPoints || [],
+        id: packId,
+        folderId: folder.id,
+        title: pack.title || 'Study Pack',
+        summary: pack.summary || '',
+        keyPoints: Array.isArray(pack.keyPoints) ? pack.keyPoints : [],
         conceptMap: pack.conceptMap || null,
         source: jobInfo.sourceMeta || { type: 'text', label: jobInfo.label || 'Notes' },
-        created: Date.now(), updatedAt: Date.now(),
-        cards: (pack.cards || []).map((c, idx) => ({ id: `${packId}_c${idx}`, front: c.front, back: c.back })),
-        questions: pack.questions || [],
+        created: Date.now(),
+        updatedAt: Date.now(),
+        cards,
+        questions,
       };
       s.packs.push(existing);
       s.game.stats.packs++;
-    } else if (!jobInfo.folderId && folder && existing.folderId !== folder.id) {
-      existing.folderId = folder.id;
+    } else {
+      // Ensure upgraded v12.1 tier/visual fields & auto-matched folder are preserved even if BgStudy or cloud pull created it first
+      if (!jobInfo.folderId && folder && existing.folderId !== folder.id) existing.folderId = folder.id;
+      if (cards.length) existing.cards = existing.cards?.length ? existing.cards.map((ec, i) => ({ ...(cards[i] || {}), ...ec, tier: ec.tier || cards[i]?.tier || resolveItemTier(ec, i, existing.cards.length), visual: ec.visual ?? cards[i]?.visual ?? null })) : cards;
+      if (questions.length && (!existing.questions?.length || !existing.questions[0].tier)) existing.questions = questions;
       existing.updatedAt = Date.now();
     }
-    Game.markActive(); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
-    Notif.push({
-      key: `pack-ready:${existing.id}`,
-      kind: 'study',
-      title: `Study Pack Ready · ${existing.title}`,
-      body: `${existing.cards.length} cards saved in ${folder.name}. Tap to study.`,
-      route: `#/study/pack/${existing.id}`,
-      os: true,
-    });
+
+    if (!alreadyHandled) {
+      Game.markActive();
+      awardStudyXP(20);
+      SFX.ring();
+      window.FX?.confetti?.({ count: 52, spread: 68 });
+      window.LiquidGlass?.sparkle?.();
+      Store.saveNow();
+      Notif.push({
+        key: `pack-ready:${existing.id}`,
+        kind: 'study',
+        title: `Study Pack Ready · ${existing.title}`,
+        body: `${existing.cards.length} Easy → Hard cards saved in ${folder.name}. Tap to study!`,
+        route: `#/study/pack/${existing.id}`,
+        os: true,
+      });
+    }
+
     const onStudy = location.hash.startsWith('#/study');
     if (onStudy) {
-      UI.toast(`Saved “${U.esc(existing.title)}” in ${U.esc(folder.name)}.`, 'success');
-      location.hash = `#/study/pack/${existing.id}`;
+      if (!alreadyHandled) UI.toast(`Saved “${U.esc(existing.title)}” in ${U.esc(folder.name)} (+20 XP)!`, 'success', 3800);
+      readyBanner = null;
+      window.BgStudy?.clearLastCompleted?.();
+      if (location.hash !== `#/study/pack/${existing.id}`) location.hash = `#/study/pack/${existing.id}`;
     } else {
       readyBanner = { packId: existing.id, title: existing.title };
-      UI.toast(`Study pack “${U.esc(existing.title)}” is ready!`, 'success', 4200);
+      if (!alreadyHandled) UI.toast(`Study pack “${U.esc(existing.title)}” is ready!`, 'success', 4200);
       renderPill();
     }
+    return existing;
   }
+
+  function handleStatusPayload(d, cur) {
+    if (!d || typeof d !== 'object') return 'retry';
+    if (d.status === 'running' || d.status === 'queued') {
+      active.status = 'running';
+      active.stage = d.stage || active.stage;
+      if (Number.isFinite(Number(d.progress))) active.progress = Math.max(Number(active.progress || 0), Number(d.progress));
+      if (Number.isFinite(Number(d.etaSec))) active.etaSec = Number(d.etaSec);
+      if (d.title) active.title = d.title;
+      active.updatedAt = Date.now();
+      saveStored(active);
+      renderCreatorStatus();
+      renderPill();
+      return 'running';
+    }
+    if (d.status === 'done' && d.pack) {
+      const fin = { ...cur, ...d, packId: d.packId || cur.packId };
+      active = null; saveStored(null); stopTimers(); renderCreatorStatus(); renderPill();
+      absorbCompletedPack(d.pack, fin);
+      return 'done';
+    }
+    if (d.status === 'error' || d.status === 'cancelled') {
+      const errMsg = d.error || 'Generation cancelled.';
+      const wasErr = d.status === 'error';
+      active = null; saveStored(null); stopTimers(); renderPill();
+      const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
+      if (btn) btn.disabled = false;
+      if (status) status.innerHTML = wasErr ? `<div class="err-box">${U.esc(errMsg)}</div>` : '<div class="making"><span class="muted small">Generation cancelled.</span></div>';
+      if (wasErr) UI.toast(U.esc(errMsg), 'error', 4200);
+      return d.status;
+    }
+    return 'retry';
+  }
+
+  async function fetchJobStatus(jobId) {
+    // Primary: GET /api/study/job/status?id=... (v12.1 contract), with seamless POST fallback
+    try {
+      const r = await fetch(`/api/study/job/status?id=${encodeURIComponent(jobId)}`, { method: 'GET', cache: 'no-store' });
+      if (r.status !== 405) return r;
+    } catch { }
+    return fetch('/api/study/job/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jobId }),
+    });
+  }
+
   async function pollOnce() {
+    if (hasBg()) {
+      await window.BgStudy.pollOnce?.();
+      return;
+    }
     if (!active) return stopTimers();
     const cur = active;
     try {
-      const r = await fetch('/api/study/job/status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jobId: cur.jobId }),
-      });
+      const r = await fetchJobStatus(cur.jobId);
       if (!active || active.jobId !== cur.jobId) return;
       if (r.status === 404) {
-        // Server restarted or job expired; pull cloud in case the pack already saved!
         active = null; saveStored(null); stopTimers(); renderPill(); renderCreatorStatus();
-        const pulled = await Store.pullCloud();
+        const pulled = await Store.pullCloud?.();
         if (pulled) {
           const found = Store.s.packs.find(p => p.id === cur.packId);
           if (found) {
@@ -353,75 +951,191 @@ window.StudyJobs = (() => {
             UI.toast(`“${U.esc(found.title)}” finished in the background!`, 'success', 4200);
             renderPill();
           }
-          App.refresh();
+          App.refresh?.();
         }
         return;
       }
       const d = await r.json().catch(() => ({}));
-      if (d.status === 'running') {
-        active.stage = d.stage || active.stage;
-        saveStored(active);
-        renderCreatorStatus(); renderPill();
-        pollT = setTimeout(pollOnce, document.visibilityState === 'visible' ? 1100 : 3500);
-      } else if (d.status === 'done' && d.pack) {
-        const fin = { ...active, packId: d.packId || active.packId };
-        active = null; saveStored(null); stopTimers(); renderCreatorStatus(); renderPill();
-        absorbCompletedPack(d.pack, fin);
-      } else if (d.status === 'error' || d.status === 'cancelled') {
-        const errMsg = d.error || 'Generation cancelled.';
-        const wasErr = d.status === 'error';
-        active = null; saveStored(null); stopTimers(); renderPill();
-        const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
-        if (btn) btn.disabled = false;
-        if (status) status.innerHTML = wasErr ? `<div class="err-box">${U.esc(errMsg)}</div>` : '<div class="making"><span class="muted small">Generation cancelled.</span></div>';
-        if (wasErr) UI.toast(U.esc(errMsg), 'error', 4200);
-      } else {
-        pollT = setTimeout(pollOnce, 1800);
-      }
+      const outcome = handleStatusPayload(d, cur);
+      if (outcome === 'running') pollT = setTimeout(pollOnce, document.visibilityState === 'visible' ? 950 : 3200);
+      else if (outcome === 'retry') pollT = setTimeout(pollOnce, 1600);
     } catch {
-      if (active) pollT = setTimeout(pollOnce, 2200);
+      if (active) pollT = setTimeout(pollOnce, 2000);
     }
   }
+
+  function startUiTicker() {
+    clearInterval(uiT);
+    renderCreatorStatus();
+    renderPill();
+    uiT = setInterval(() => {
+      if (currentJob()) { renderCreatorStatus(); renderPill(); }
+      else { clearInterval(uiT); uiT = null; }
+    }, 1000);
+  }
+
   function startTicking() {
     stopTimers();
-    renderCreatorStatus(); renderPill();
-    uiT = setInterval(() => { if (active) { renderCreatorStatus(); renderPill(); } else stopTimers(); }, 1000);
-    pollOnce();
+    startUiTicker();
+    if (!hasBg()) pollOnce();
   }
+
+  function bindBgStudyBridge() {
+    if (bgBound || typeof window === 'undefined') return;
+    bgBound = true;
+    const onBgEvent = detail => {
+      if (!detail) return;
+      const { job, event, pack, packId } = detail;
+      if (event === 'done' || job?.status === 'done') {
+        const pid = packId || pack?.id || job?.packId || active?.packId;
+        active = null;
+        stopTimers();
+        let saved = pid ? packById(pid) : null;
+        if (!saved && (pack || job?.pack)) {
+          saved = absorbCompletedPack(pack || job.pack, { ...(job || {}), packId: pid });
+        } else if (saved) {
+          // Ensure progressive tiers & hints are cleanly populated on BgStudy-absorbed pack (no duplicate confetti/XP!)
+          if (Array.isArray(saved.cards)) {
+            saved.cards.forEach((c, idx) => { if (!normalizeTier(c.tier)) c.tier = resolveItemTier(c, idx, saved.cards.length); });
+          }
+          if (Array.isArray(saved.questions)) {
+            saved.questions.forEach((q, idx) => { if (!normalizeTier(q.tier)) q.tier = resolveItemTier(q, idx, saved.questions.length); });
+          }
+          const folder = folderById(saved.folderId);
+          if (location.hash.startsWith('#/study')) {
+            readyBanner = null;
+            window.BgStudy?.clearLastCompleted?.();
+            UI.toast(`Saved “${U.esc(saved.title)}”${folder ? ` in ${U.esc(folder.name)}` : ''}!`, 'success', 3800);
+            if (location.hash !== `#/study/pack/${saved.id}`) location.hash = `#/study/pack/${saved.id}`;
+          } else {
+            readyBanner = { packId: saved.id, title: saved.title };
+            UI.toast(`Study pack “${U.esc(saved.title)}” is ready!`, 'success', 4200);
+          }
+        }
+        renderCreatorStatus();
+        renderPill();
+      } else if (event === 'error' || event === 'cancelled' || job?.status === 'error' || job?.status === 'cancelled') {
+        const wasErr = event === 'error' || job?.status === 'error';
+        const errMsg = detail.error || job?.error || 'Generation cancelled.';
+        active = null;
+        stopTimers();
+        renderPill();
+        const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
+        if (btn) btn.disabled = false;
+        if (status) status.innerHTML = wasErr ? `<div class="err-box">${U.esc(errMsg)}</div>` : '<div class="making"><span class="muted small">Generation cancelled. Ready to try again!</span></div>';
+      } else if (job && job.status === 'running') {
+        active = { ...(active || {}), ...job, _displayPct: Math.max(active?._displayPct || 0, Number(job.progress) || 0) };
+        if (!uiT) startUiTicker();
+        else { renderCreatorStatus(); renderPill(); }
+      }
+    };
+    if (window.BgStudy?.onUpdate) window.BgStudy.onUpdate(onBgEvent);
+    else window.addEventListener?.('deetwiz:study-job', e => onBgEvent(e.detail));
+  }
+
   async function start(body, meta) {
-    const res = await App.api('/api/study/jobs', { ...body, token: Store.s?.auth?.token || null, folderId: meta.folderId || '', folderName: meta.folderName || '', sourceMeta: meta.sourceMeta, label: meta.label });
+    bindBgStudyBridge();
     readyBanner = null;
-    active = { jobId: res.jobId, packId: res.packId, folderId: meta.folderId || '', folderName: meta.folderName || '', sourceMeta: meta.sourceMeta, sourceSample: String(meta.sourceSample || '').slice(0, 600), label: meta.label || 'Study Pack', est: meta.est || '~4–10s', stage: res.stage || 'Reading your source…', startedAt: res.startedAt || Date.now() };
+    window.BgStudy?.clearLastCompleted?.();
+    if (hasBg()) {
+      const started = await window.BgStudy.start(body, meta);
+      active = {
+        ...started,
+        jobId: started.jobId || started.id,
+        packId: started.packId,
+        folderId: meta.folderId || '',
+        folderName: meta.folderName || '',
+        sourceMeta: meta.sourceMeta,
+        sourceSample: String(meta.sourceSample || '').slice(0, 600),
+        label: meta.label || started.title || 'Study Pack',
+        est: meta.est || '~5–12s',
+        status: 'running',
+        progress: Number.isFinite(Number(started.progress)) ? Number(started.progress) : 5,
+        stage: started.stage || 'Reading your source…',
+        etaSec: started.etaSec ?? null,
+        startedAt: started.startedAt || Date.now(),
+        updatedAt: Date.now(),
+      };
+      startUiTicker();
+      return active;
+    }
+    const payload = { ...body, token: Store.s?.auth?.token || null, folderId: meta.folderId || '', folderName: meta.folderName || '', sourceMeta: meta.sourceMeta, label: meta.label };
+    const res = await App.api('/api/study/jobs', payload);
+    active = {
+      jobId: res.jobId || res.id,
+      packId: res.packId,
+      folderId: meta.folderId || '',
+      folderName: meta.folderName || '',
+      sourceMeta: meta.sourceMeta,
+      sourceSample: String(meta.sourceSample || '').slice(0, 600),
+      label: meta.label || res.title || 'Study Pack',
+      title: res.title || meta.label || 'Study Pack',
+      est: meta.est || '~5–12s',
+      status: 'running',
+      progress: Number.isFinite(Number(res.progress)) ? Number(res.progress) : 5,
+      stage: res.stage || 'Reading your source…',
+      etaSec: res.etaSec ?? null,
+      startedAt: res.startedAt || Date.now(),
+      updatedAt: Date.now(),
+    };
     saveStored(active);
     startTicking();
     return active;
   }
+
   async function cancel() {
-    if (!active) return;
-    const jid = active.jobId;
-    active = null; saveStored(null); stopTimers(); renderPill();
+    const job = currentJob();
+    if (!job) return;
+    const jid = job.jobId;
+    active = null;
+    stopTimers();
+    if (hasBg()) {
+      await window.BgStudy.cancel?.().catch(() => {});
+    } else {
+      saveStored(null);
+      fetch('/api/study/job/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: jid }) }).catch(() => {});
+    }
+    renderPill();
     const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
     if (btn) btn.disabled = false;
-    if (status) status.innerHTML = '<div class="making"><span class="muted small">Generation cancelled. Ready to try again.</span></div>';
-    fetch('/api/study/job/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: jid }) }).catch(() => {});
+    if (status) status.innerHTML = '<div class="making"><span class="muted small">Generation cancelled. Ready to try again!</span></div>';
   }
+
   function resume() {
+    bindBgStudyBridge();
+    if (hasBg()) {
+      window.BgStudy.resume?.();
+      const j = window.BgStudy.getJob?.();
+      if (j && j.status === 'running') { active = { ...(active || {}), ...j }; startUiTicker(); }
+      else {
+        const done = window.BgStudy.getLastCompleted?.();
+        if (done?.pack) absorbCompletedPack(done.pack, done);
+        renderCreatorStatus();
+        renderPill();
+      }
+      return;
+    }
     if (!active) active = loadStored();
     if (active) startTicking();
     else renderPill();
   }
-  function syncView() { renderCreatorStatus(); renderPill(); }
-  function isRunning() { return !!active; }
-  return { start, cancel, resume, syncView, isRunning, autoMatchFolder };
+
+  function syncView() {
+    bindBgStudyBridge();
+    if (currentJob() && !uiT) startUiTicker();
+    else { renderCreatorStatus(); renderPill(); }
+  }
+  function isRunning() { return !!(window.BgStudy?.isRunning?.() || currentJob()); }
+  return { start, cancel, resume, syncView, isRunning, autoMatchFolder, absorbCompletedPack };
 })();
 
 /* ---------- Study Pack Creator (YouTube · File Drop · Notes + Background Generation) ---------- */
 const Creator = {
   tab: 'youtube', file: null, folderCtx: '',
   estRange(tab = this.tab, file = this.file) {
-    if (tab === 'youtube') return '~5–12 sec';
-    if (tab === 'file') return file && file.size > 2 * 1024 * 1024 ? '~8–15 sec' : '~4–10 sec';
-    return '~3–6 sec';
+    if (tab === 'youtube') return '~6–14 sec';
+    if (tab === 'file') return file && file.size > 2 * 1024 * 1024 ? '~10–18 sec' : '~5–12 sec';
+    return '~4–8 sec';
   },
   reset(folderId = '') {
     if (this.folderCtx !== (folderId || '')) { this.file = null; this.folderCtx = folderId || ''; }
@@ -429,10 +1143,17 @@ const Creator = {
   html(folderId) {
     this.reset(folderId);
     const locked = folderId ? folderById(folderId) : null;
+    const lvl = getSchoolLevel();
+    const subPrompt = lvl === 'elementary'
+      ? 'Drop notes, a worksheet photo, or a video — we build Easy → Hard cards & diagrams for you!'
+      : 'Generates 15–28 progressive Easy → Medium → Hard cards, quizzes & diagrams in the background.';
     return `<div class="card creator hero-living hero-flare" id="creator">
       <div class="card-head">
-        <h3>Create Study Pack</h3>
-        <span class="est-badge" id="estBadge">${this.estRange()}</span>
+        <div>
+          <h3>Create Study Pack</h3>
+          <small class="muted block" style="margin-top:2px">${subPrompt}</small>
+        </div>
+        <span class="est-badge" id="estBadge">Est. ${this.estRange()}</span>
       </div>
       <div class="segmented full" role="tablist">
         <button role="tab" class="${this.tab === 'youtube' ? 'active' : ''}" data-tab="youtube">${Ico.video()} YouTube</button>
@@ -447,7 +1168,7 @@ const Creator = {
         </div>
         <div data-pane="text" ${this.tab !== 'text' ? 'hidden' : ''}><textarea id="srcText" rows="5" placeholder="Paste lecture notes, study guides, or term – definition lines…" aria-label="Study notes"></textarea></div>
         ${locked
-          ? `<div class="saving-row"><span class="saving-pill"><span class="dot" style="background:${locked.color || 'var(--blue)'}"></span>Saving into <b>${U.esc(locked.name)}</b></span><label class="grow" style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`
+          ? `<div class="saving-row"><span class="saving-pill"><span class="dot" style="background:${locked.color || 'var(--accent)'}"></span>Saving into <b>${U.esc(locked.name)}</b></span><label class="grow" style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`
           : `<label style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test — subject auto-detected"/></label>`}
         <button class="btn btn-primary btn-block" id="makePack" data-folder="${locked ? locked.id : ''}">${Ico.spark()} Generate Study Pack · <span id="estBtn">${this.estRange()}</span></button>
         <div id="makeStatus"></div>
@@ -475,7 +1196,7 @@ const Creator = {
     window.StudyJobs?.syncView();
   },
   async make(el) {
-    if (window.StudyJobs?.isRunning()) return UI.toast('A study pack is already generating.', 'info');
+    if (window.StudyJobs?.isRunning()) return UI.toast('A study pack is already generating in the background!', 'info');
     const s = Store.s, btn = el.querySelector('#makePack'), status = el.querySelector('#makeStatus');
     const lockedId = btn.dataset.folder || '';
     const hint = (el.querySelector('#srcHint')?.value || '').trim();
@@ -520,25 +1241,28 @@ const Creator = {
   save(pack, folder, source, sourceText = '') {
     const s = Store.s;
     if (!folder) folder = autoMatchFolder(pack, sourceText || source?.label || '');
+    const id = U.uid();
     const p = {
-      id: U.uid(), folderId: folder.id, title: pack.title || 'Study Pack',
+      id, folderId: folder.id, title: pack.title || 'Study Pack',
       summary: pack.summary || '', keyPoints: pack.keyPoints || [],
       conceptMap: pack.conceptMap || null,
       source, created: Date.now(), updatedAt: Date.now(),
-      cards: pack.cards.map(c => ({ id: U.uid(), front: c.front, back: c.back })),
-      questions: pack.questions || [],
+      cards: sanitizeSavedCards(pack.cards || [], id),
+      questions: sanitizeSavedQuestions(pack.questions || []),
     };
-    s.packs.push(p); s.game.stats.packs++; Game.markActive(); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
-    UI.toast(`Saved “${U.esc(p.title)}” in ${U.esc(folder.name)}.`, 'success');
+    s.packs.push(p); s.game.stats.packs++; Game.markActive(); awardStudyXP(20); SFX.ring(); window.FX?.confetti?.({ count: 44 }); window.LiquidGlass?.sparkle?.(); Store.saveNow();
+    UI.toast(`Saved “${U.esc(p.title)}” in ${U.esc(folder.name)} (+20 XP)!`, 'success');
     location.hash = `#/study/pack/${p.id}`;
   },
 };
 
-/* ================================ STUDY ================================ */
+/* ================================ STUDY VIEWS ================================ */
 let _matchTimer = null;
 Views.study = {
   Creator,
   autoMatchFolder,
+  renderVisual,
+  normalizeTier,
   cleanup() {
     keys(null);
     if (_matchTimer) { clearInterval(_matchTimer); _matchTimer = null; }
@@ -585,54 +1309,132 @@ Views.study = {
   },
   hub() {
     const s = Store.s, due = SRS.dueCount(), fresh = SRS.newCount();
-    const recent = [...s.packs].sort((a, b) => (b.lastStudied || b.created) - (a.lastStudied || a.created)).slice(0, 4);
+    const allCards = s.packs.flatMap(p => p.cards || []);
+    const allSt = SRS.stats(allCards);
+    const stats = getStudyStats();
+    const lvl = getSchoolLevel();
+    const ringGoal = 15;
+    const ringLeft = Math.max(0, ringGoal - stats.cardsToday);
+    const ringNudge = ringLeft === 0
+      ? 'Today’s Study ring closed ✓ — keep stacking XP!'
+      : `${ringLeft} more card${ringLeft === 1 ? '' : 's'} to close today’s Study ring`;
+    const recent = [...s.packs].sort((a, b) => (b.lastStudied || b.created) - (a.lastStudied || a.created)).slice(0, 5);
+    const ctaTitle = due
+      ? `${due} card${due > 1 ? 's' : ''} ready to level up`
+      : fresh
+        ? `${fresh} fresh card${fresh > 1 ? 's' : ''} waiting`
+        : 'Run a Smart Study ladder';
+
     return `
-    ${due || fresh ? `<a class="card review-bar hero-living" href="#/study/smart/all">${UI.appIcon('study', 'blue')}<div class="grow"><b class="block">${due ? `${due} card${due > 1 ? 's' : ''} ready` : `${fresh} new card${fresh > 1 ? 's' : ''}`}</b><small class="muted block">Smart Study</small></div><span class="btn btn-primary btn-sm">Start</span></a>` : ''}
+    <div class="metrics-4 study-hero-stats">
+      <div class="card stat-pop">
+        <span class="m-label">Mastery</span>
+        <b class="big-num-sm ${allSt.pct >= 80 ? 'good' : allSt.pct >= 40 ? 'blue' : ''}" data-count="${allSt.pct}" data-suffix="%">${allSt.pct}%</b>
+        <span class="m-sub">${allSt.total ? `${allSt.mastered}/${allSt.total} mastered` : 'Ready to start'}</span>
+      </div>
+      <div class="card stat-pop">
+        <span class="m-label">Study Streak</span>
+        <b class="big-num-sm">${stats.streak}d</b>
+        <span class="streak-pill" style="align-self:flex-start;margin-top:2px">🔥 ${stats.streak ? 'Keep it rolling!' : 'Start today!'}</span>
+      </div>
+      <div class="card stat-pop">
+        <span class="m-label">XP Level</span>
+        <div class="row" style="align-items:baseline;gap:8px"><b class="big-num-sm">Lv ${stats.level}</b><span class="xp-pill">${stats.xp} XP</span></div>
+        ${UI.bar(stats.xpPct, 'var(--accent)')}
+      </div>
+      <div class="card stat-pop">
+        <span class="m-label">Study Packs</span>
+        <b class="big-num-sm" data-count="${s.packs.length}">${s.packs.length}</b>
+        <span class="m-sub">${allSt.total} total card${allSt.total === 1 ? '' : 's'}</span>
+      </div>
+    </div>
+
+    ${(due || fresh || s.packs.length) ? `<a class="card review-bar hero-living" href="#/study/smart/all">
+      ${UI.appIcon('study', 'blue')}
+      <div class="grow">
+        <b class="block">${U.esc(ctaTitle)}</b>
+        <small class="muted block">${U.esc(ringNudge)} · Warm-Up → Level Up → Boss</small>
+      </div>
+      <span class="btn btn-primary btn-sm">Play</span>
+    </a>` : ''}
+
     ${Creator.html()}
+
+    ${!s.packs.length ? `<div class="card center" style="padding:26px 20px">
+      <h3 style="margin-bottom:6px">${lvl === 'elementary' ? 'Build your first awesome study deck!' : 'Turn any notes or video into a mastery game'}</h3>
+      <p class="muted small" style="max-width:460px;margin:0 auto 14px">Drop notes, a worksheet photo, PDF, or YouTube link above. We build Easy → Medium → Hard questions + helpful visual diagrams in the background while you do other stuff.</p>
+      <div class="row center" style="gap:8px;flex-wrap:wrap">
+        <span class="tag tier-easy">1 · Warm-Up</span>
+        <span class="tag tier-med">2 · Level Up</span>
+        <span class="tag tier-hard">3 · Boss Mastery</span>
+        <span class="xp-pill">+20 XP per pack</span>
+      </div>
+    </div>` : ''}
+
     <div class="section-hdr"><h3>Subjects</h3><button class="text-link" data-a="newFolder">New Folder</button></div>
-    <div class="folder-grid">${s.folders.map(f => { const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f).map(U.cleanClassName); return `
-      <a class="folder-card card" href="#/study/folder/${f.id}">
-        <div class="row-between"><span class="folder-badge" style="color:${f.color}">${Ico.folder()}</span>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : ps.length ? '<span class="tag tag-good">Done</span>' : ''}</div>
+    <div class="folder-grid">${s.folders.map(f => {
+      const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards || [])), cls = App.folderClasses(f).map(U.cleanClassName);
+      return `<a class="folder-card card" href="#/study/folder/${f.id}">
+        <div class="row-between"><span class="folder-badge" style="color:${f.color}">${Ico.folder()}</span>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : ps.length ? '<span class="tag tag-good">Mastered</span>' : ''}</div>
         <h3 class="ellipsis">${U.esc(f.name)}</h3>
         <small class="muted ellipsis block">${cls.length ? U.esc(cls.join(', ')) : 'Custom folder'}</small>
         <small class="muted">${ps.length} pack${ps.length === 1 ? '' : 's'}${st.total ? ` · ${st.pct}% mastered` : ''}</small>
         ${st.total ? UI.bar(st.pct, f.color) : ''}
-      </a>`; }).join('')}</div>
-    ${recent.length ? `<div class="card"><div class="card-head"><h3>Recent Packs</h3></div><div class="inset-list">${recent.map(packRow).join('')}</div></div>` : ''}`;
+      </a>`;
+    }).join('')}</div>
+    ${recent.length ? `<div class="card"><div class="card-head"><h3>Recent Packs</h3><span class="muted small">${s.packs.length} total</span></div><div class="inset-list">${recent.map(packRow).join('')}</div></div>` : ''}`;
   },
   folderView(id) {
     const f = folderById(id); if (!f) return UI.empty('', 'Folder not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
-    const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards)), cls = App.folderClasses(f).map(U.cleanClassName);
+    const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards || [])), cls = App.folderClasses(f).map(U.cleanClassName);
     return `<a class="back-link" href="#/study">${Ico.back()} Study</a>
     <div class="card folder-banner hero-living">
-      <div class="grow"><h2>${U.esc(f.name)}</h2><p class="muted small">${cls.length ? U.esc(cls.join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards</p></div>
-      <div class="btn-row">${st.due || st.new ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">Smart Study</a>` : ''}<button class="btn btn-secondary btn-sm" data-a="renameFolder" data-id="${f.id}">Rename</button><button class="btn btn-danger btn-sm" data-a="delFolder" data-id="${f.id}">Delete</button></div>
+      <div class="grow"><h2>${U.esc(f.name)}</h2><p class="muted small">${cls.length ? U.esc(cls.join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards${st.total ? ` · ${st.pct}% mastered` : ''}</p></div>
+      <div class="btn-row">${st.total ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">Smart Study</a>` : ''}<button class="btn btn-secondary btn-sm" data-a="renameFolder" data-id="${f.id}">Rename</button><button class="btn btn-danger btn-sm" data-a="delFolder" data-id="${f.id}">Delete</button></div>
     </div>
-    ${ps.length ? `<div class="card"><div class="inset-list">${ps.map(packRow).join('')}</div></div>` : `<div class="card">${UI.empty('', `No ${U.esc(f.name)} packs yet`, 'Create your first study pack below — it saves directly into this folder.')}</div>`}
+    ${ps.length ? `<div class="card"><div class="inset-list">${ps.map(packRow).join('')}</div></div>` : `<div class="card">${UI.empty('', `No ${U.esc(f.name)} packs yet`, 'Drop notes, a file, or a YouTube video below — it saves straight into this folder!')}</div>`}
     ${Creator.html(f.id)}`;
   },
   packView(id) {
     const p = packById(id); if (!p) return UI.empty('', 'Pack not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
-    const f = folderById(p.folderId), st = SRS.stats(p.cards);
+    const f = folderById(p.folderId), st = SRS.stats(p.cards || []);
+    const cCounts = tierCounts(p.cards || []);
+    const qCounts = tierCounts(p.questions || []);
+    const visCount = (p.cards || []).filter(c => c.visual).length + (p.questions || []).filter(q => q.visual).length;
     return `<a class="back-link" href="#/study/folder/${p.folderId}">${Ico.back()} ${f ? U.esc(f.name) : 'Study'}</a>
     <div class="card pack-banner hero-living">
-      ${UI.ring(st.pct, 96, 8, 'var(--blue)', `<b>${st.pct}%</b><small>Mastery</small>`)}
+      ${UI.ring(st.pct, 96, 8, 'var(--accent)', `<b>${st.pct}%</b><small>Mastery</small>`)}
       <div class="grow">
         <input class="title-in" value="${U.esc(p.title)}" data-a="rename" aria-label="Pack name"/>
-        <p class="muted small">${p.source?.url ? `<a class="text-link" href="${U.esc(p.source.url)}" target="_blank" rel="noopener">${U.esc(p.source.label)} ${Ico.ext()}</a>` : U.esc(p.source?.label || '')} · ${st.total} cards · ${p.questions?.length || 0} quiz questions</p>
+        <p class="muted small">${p.source?.url ? `<a class="text-link" href="${U.esc(p.source.url)}" target="_blank" rel="noopener">${U.esc(p.source.label)} ${Ico.ext()}</a>` : U.esc(p.source?.label || '')} · ${st.total} cards · ${qCounts.all} quiz questions${visCount ? ` · ${visCount} visual${visCount === 1 ? '' : 's'}` : ''}</p>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+          <span class="tag tier-easy">Easy · ${cCounts.easy}</span>
+          <span class="tag tier-med">Medium · ${cCounts.medium}</span>
+          <span class="tag tier-hard">Hard · ${cCounts.hard}</span>
+        </div>
         <div class="mode-row">
-          <a class="btn btn-primary" href="#/study/smart/${p.id}">Smart Study</a>
-          <a class="btn btn-secondary" href="#/study/cards/${p.id}">Flashcards</a>
-          <a class="btn btn-secondary" href="#/study/quiz/${p.id}">Quiz</a>
+          <a class="btn btn-primary" href="#/study/smart/${p.id}">Smart Study Ladder</a>
+          <a class="btn btn-secondary" href="#/study/cards/${p.id}">Flashcards (${cCounts.all})</a>
+          <a class="btn btn-secondary" href="#/study/quiz/${p.id}">Practice Quiz (${Math.max(qCounts.all, cCounts.all >= 4 ? Math.min(12, cCounts.all) : 0)})</a>
           <a class="btn btn-secondary" href="#/study/match/${p.id}">Match</a>
         </div>
       </div>
     </div>
     ${renderConceptDiagram(p)}
     ${p.summary || p.keyPoints?.length ? `<div class="card"><h3>Summary</h3>${p.summary ? `<p>${fmt(p.summary)}</p>` : ''}${p.keyPoints?.length ? `<h4>Key Points</h4><ul class="bullet-list">${p.keyPoints.map(k => `<li>${fmt(k)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-    <details class="card"><summary class="row-between"><b>Cards (${p.cards.length})</b><span class="muted small">Edit or add</span></summary>
+    <details class="card" id="cardsDetails"><summary class="row-between"><b>Cards (${p.cards.length})</b><span class="muted small">Filter, edit or add</span></summary>
+      <div class="row-between" style="gap:10px;flex-wrap:wrap;margin:12px 0 10px">
+        <div class="row" style="gap:6px;flex-wrap:wrap" id="packTierFilters">
+          <button type="button" class="btn btn-sm btn-primary" data-ptier="all">All (${cCounts.all})</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-ptier="easy">Easy (${cCounts.easy})</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-ptier="medium">Medium (${cCounts.medium})</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-ptier="hard">Hard (${cCounts.hard})</button>
+        </div>
+        <input id="packCardSearch" placeholder="Search cards…" style="max-width:210px;padding:6px 10px;font-size:13px" aria-label="Search cards"/>
+      </div>
       <form class="add-card" data-a="addCard"><textarea name="front" placeholder="Term or question" rows="2" required></textarea><textarea name="back" placeholder="Answer or definition" rows="2" required></textarea><button class="btn btn-primary">Add</button></form>
-      <div class="card-list">${p.cards.map(c => `<div class="card-ed"><textarea data-a="edit" data-k="front" data-id="${c.id}" rows="1">${U.esc(c.front)}</textarea><textarea data-a="edit" data-k="back" data-id="${c.id}" rows="1">${U.esc(c.back)}</textarea><button class="icon-btn sm" data-a="delCard" data-id="${c.id}" aria-label="Delete card">${Ico.trash()}</button></div>`).join('')}</div>
+      <div class="card-list" id="packCardList"></div>
+      <div id="packCardMore" class="center" style="margin-top:10px"></div>
     </details>
     <div class="card row gap wrap-row">
       <label class="inline-lbl">Folder<select data-a="move">${Store.s.folders.map(x => `<option value="${x.id}" ${x.id === p.folderId ? 'selected' : ''}>${U.esc(x.name)}</option>`).join('')}</select></label>
@@ -643,6 +1445,49 @@ Views.study = {
   bindPack(root, id) {
     const p = packById(id); if (!p) return;
     const save = () => { p.updatedAt = Date.now(); Store.saveNow(); App.refresh(); };
+    let tierFilter = 'all', searchQ = '', limit = 12;
+    const listHost = root.querySelector('#packCardList');
+    const moreHost = root.querySelector('#packCardMore');
+
+    const renderCardsList = () => {
+      if (!listHost) return;
+      const total = p.cards.length;
+      const annotated = p.cards.map((c, idx) => ({ c, tier: resolveItemTier(c, idx, total) }));
+      const q = searchQ.trim().toLowerCase();
+      const filtered = annotated.filter(({ c, tier }) => {
+        if (tierFilter !== 'all' && tier !== tierFilter) return false;
+        if (q && !`${c.front} ${c.back}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const shown = filtered.slice(0, limit);
+      listHost.innerHTML = shown.length ? shown.map(({ c, tier }) => `<div class="card-ed" style="align-items:start">
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <div class="row" style="gap:6px">${tierBadge(tier, true)}${c.visual ? '<span class="tag tag-blue">◇ Visual</span>' : ''}</div>
+          <textarea data-a="edit" data-k="front" data-id="${c.id}" rows="1">${U.esc(c.front)}</textarea>
+        </div>
+        <textarea data-a="edit" data-k="back" data-id="${c.id}" rows="2">${U.esc(c.back)}</textarea>
+        <button class="icon-btn sm" data-a="delCard" data-id="${c.id}" aria-label="Delete card">${Ico.trash()}</button>
+      </div>`).join('') : '<p class="muted small center" style="padding:14px">No cards match that filter.</p>';
+      if (moreHost) {
+        const rem = filtered.length - shown.length;
+        moreHost.innerHTML = rem > 0 ? `<button type="button" class="btn btn-sm btn-secondary" id="showMoreCards">Show ${Math.min(18, rem)} more (${rem} remaining)</button>` : '';
+        moreHost.querySelector('#showMoreCards')?.addEventListener('click', () => { limit += 18; renderCardsList(); });
+      }
+    };
+    renderCardsList();
+
+    root.querySelectorAll('[data-ptier]').forEach(b => b.onclick = () => {
+      SFX.tap();
+      tierFilter = b.dataset.ptier;
+      limit = 12;
+      root.querySelectorAll('[data-ptier]').forEach(x => {
+        x.classList.toggle('btn-primary', x === b);
+        x.classList.toggle('btn-secondary', x !== b);
+      });
+      renderCardsList();
+    });
+    root.querySelector('#packCardSearch')?.addEventListener('input', e => { searchQ = e.target.value; limit = 12; renderCardsList(); });
+
     UI.delegate(root, {
       click: {
         delCard: t => { p.cards = p.cards.filter(c => c.id !== t.dataset.id); save(); },
@@ -659,193 +1504,736 @@ Views.study = {
         rename: t => { p.title = t.value.trim() || p.title; p.updatedAt = Date.now(); Store.saveNow(); },
         move: t => { p.folderId = t.value; UI.toast('Moved.', 'success'); save(); },
         reverse: t => { p.reverse = t.checked; p.updatedAt = Date.now(); Store.saveNow(); },
-        edit: t => { const c = p.cards.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.value; p.updatedAt = Date.now(); Store.save(); },
+        edit: t => { const c = p.cards.find(x => x.id === t.dataset.id); if (c) { c[t.dataset.k] = t.value; p.updatedAt = Date.now(); Store.save(); } },
       },
-      submit: { addCard: f => { const v = Object.fromEntries(new FormData(f)); p.cards.push({ id: U.uid(), front: v.front.trim(), back: v.back.trim() }); save(); } },
+      submit: { addCard: f => { const v = Object.fromEntries(new FormData(f)); p.cards.push({ id: U.uid(), front: v.front.trim(), back: v.back.trim(), tier: tierFilter !== 'all' ? tierFilter : 'medium', visual: null }); save(); } },
     });
   },
 };
 function packRow(p) {
-  const st = SRS.stats(p.cards), f = folderById(p.folderId);
-  return `<a class="list-row" href="#/study/pack/${p.id}"><span class="dot" style="background:${f?.color || 'var(--blue)'}"></span><div class="grow"><b class="ellipsis block">${U.esc(p.title)}</b><small class="muted">${f ? `${U.esc(f.name)} · ` : ''}${st.total} cards · ${st.pct}% mastered</small></div>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : '<span class="tag tag-good">Done</span>'}${Ico.chev()}</a>`;
+  const st = SRS.stats(p.cards || []), f = folderById(p.folderId);
+  const qLen = (p.questions || []).length;
+  return `<a class="list-row" href="#/study/pack/${p.id}"><span class="dot" style="background:${f?.color || 'var(--accent)'}"></span><div class="grow"><b class="ellipsis block">${U.esc(p.title)}</b><small class="muted">${f ? `${U.esc(f.name)} · ` : ''}${st.total} cards${qLen ? ` · ${qLen} Qs` : ''} · ${st.pct}% mastered</small></div>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : '<span class="tag tag-good">Mastered</span>'}${Ico.chev()}</a>`;
 }
 
-/* ---------- Smart Study · Flashcards · Thea-Style Quiz · Match ---------- */
+/* ---------- Keyboard Helper & Smart Hint Generator ---------- */
 let _keyHandler = null;
 function keys(fn) {
   if (_keyHandler) removeEventListener('keydown', _keyHandler);
-  _keyHandler = fn ? e => { if (!document.getElementById('session')) return keys(null); if (e.target.tagName === 'INPUT' && e.key !== 'Enter') return; if (e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return; if (document.getElementById('modal')) return; fn(e); } : null;
+  _keyHandler = fn ? e => {
+    if (!document.getElementById('session')) return keys(null);
+    if ((e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') && e.key !== 'Enter') return;
+    if (e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
+    if (document.getElementById('modal')) return;
+    fn(e);
+  } : null;
   if (_keyHandler) addEventListener('keydown', _keyHandler);
 }
+function smartHintFor(item) {
+  if (item.hint && String(item.hint).trim()) return String(item.hint).trim();
+  if (item.kind === 'question') {
+    const q = item.q;
+    const src = readSourceQuote(q);
+    if (src) return `Think about this clue from your notes: “${svgTrunc(src, 110)}”`;
+    const ans = String(q.choices?.[q.answer] || '').trim();
+    const firstWord = ans.split(/\s+/)[0] || '';
+    return firstWord.length >= 2 ? `Starts with “${firstWord}…” — check what your source says directly.` : 'Eliminate the choices that contradict your source notes.';
+  }
+  const ans = String(item.answerText || '').trim();
+  const words = ans.split(/\s+/).filter(Boolean);
+  if (words.length >= 3) return `Starts with “${words.slice(0, 2).join(' ')}…” (${words.length} words)`;
+  if (ans.length >= 3) return `Starts with “${ans.slice(0, 2)}…” (${ans.length} letters)`;
+  return 'Think back to the core term in your notes.';
+}
+
+/* ---------- Thea-Style 3-Stage Progressive Mastery Ladder (Smart Study) ---------- */
 const Smart = {
   start(el, scope) {
-    const all = cardsFor(scope), now = Date.now(), rev = c => packById(c._pack)?.reverse, ask = c => rev(c) ? c.back : c.front, ans = c => rev(c) ? c.front : c.back;
-    const pool = [...U.shuffle(all.filter(c => SRS.isDue(c, now))).slice(0, 60), ...all.filter(SRS.isLearning), ...all.filter(SRS.isNew).slice(0, Store.s.settings.newPerDay)];
-    if (!pool.length) {
-      el.innerHTML = `<div class="card center session-card">${UI.empty('', 'All caught up', all.length ? 'Your review queue is clear. Return tomorrow to keep your streak.' : 'Create a study pack first.', all.length ? '<button class="btn btn-primary" id="ahead">Study Ahead</button>' : '<a class="btn btn-primary" href="#/study">New Study Pack</a>')}</div>`;
-      el.querySelector('#ahead')?.addEventListener('click', () => { all.forEach(c => { if (SRS.ensure(c).stage >= 2) c.srs.due = 0; }); this.start(el, scope); });
+    const packs = packsForScope(scope);
+    const allCards = cardsFor(scope);
+    const rev = c => packById(c._pack)?.reverse;
+    const askCard = c => rev(c) ? c.back : c.front;
+    const ansCard = c => rev(c) ? c.front : c.back;
+
+    // Collect progressive questions across scope packs (auto-assigns Easy/Medium/Hard thirds for older packs!)
+    const allQs = [];
+    for (const pk of packs) {
+      const pqs = pk.questions || [];
+      pqs.forEach((q, idx) => {
+        if (!q || !q.q || !Array.isArray(q.choices) || q.choices.length < 2) return;
+        allQs.push({
+          id: `${pk.id}_q${idx}`,
+          kind: 'question',
+          packId: pk.id,
+          tier: resolveItemTier(q, idx, pqs.length),
+          q,
+          hint: q.hint || '',
+          visual: q.visual || null,
+          retry: false,
+        });
+      });
+    }
+
+    // Collect cards with progressive tiers (prefer due/learning/new first within each tier)
+    const now = Date.now();
+    const cardItems = [];
+    for (const pk of packs) {
+      const pcs = pk.cards || [];
+      pcs.forEach((c, idx) => {
+        Object.defineProperty(c, '_pack', { value: pk.id, enumerable: false, configurable: true });
+        cardItems.push({
+          id: c.id || `${pk.id}_c${idx}`,
+          kind: 'card',
+          packId: pk.id,
+          tier: resolveItemTier(c, idx, pcs.length),
+          card: c,
+          promptText: askCard(c),
+          answerText: ansCard(c),
+          hint: c.hint || '',
+          visual: c.visual || null,
+          priority: SRS.isDue(c, now) ? 0 : SRS.isLearning(c) ? 1 : SRS.isNew(c) ? 2 : 3,
+          retry: false,
+        });
+      });
+    }
+
+    if (!allQs.length && !cardItems.length) {
+      el.innerHTML = `<div class="card center session-card">${UI.empty('', 'Nothing to study yet', 'Create your first study pack and we’ll build a 3-stage mastery ladder for you!', '<a class="btn btn-primary" href="#/study">Create Study Pack</a>')}</div>`;
       return;
     }
-    const st = { queue: pool.map(c => ({ c })), total: pool.length, done: 0, answers: 0, correct: 0, streak: 0, best: 0 }, touched = new Set();
-    const next = () => {
-      keys(null); if (!st.queue.length) return finish();
-      const item = st.queue[0], stage = SRS.ensure(item.c).stage;
-      const head = `<div class="session-top"><div class="grow">${UI.bar(st.done / st.total * 100, 'var(--blue)')}</div><small class="muted">${st.done}/${st.total}</small>${st.streak >= 3 ? `<span class="tag tag-warn">${st.streak} in a row</span>` : ''}</div>`;
-      const label = stage === 0 ? '<span class="tag">Recognize</span>' : stage === 1 ? '<span class="tag tag-warn">Recall</span>' : '<span class="tag tag-good">Spaced Review</span>';
-      const sibs = all.filter(x => x._pack === item.c._pack);
-      if (stage === 0 && (sibs.length >= 4 || all.length >= 4)) return mc(head, label, item, sibs.length >= 4 ? sibs : all);
-      if (stage === 1) return typed(head, label, item);
-      return flip(head, label, item);
+
+    // Populate the 3 progressive stages (Level 1 Warm-Up -> Level 2 Level Up -> Level 3 Boss Mastery)
+    const stageQueues = { easy: [], medium: [], hard: [] };
+    for (const tier of TIER_ORDER) {
+      const qsForTier = U.shuffle(allQs.filter(x => x.tier === tier)).slice(0, 7);
+      const csForTier = cardItems
+        .filter(x => x.tier === tier)
+        .sort((a, b) => a.priority - b.priority || Math.random() - 0.5);
+      stageQueues[tier].push(...qsForTier);
+      // Supplement with cards if a tier has fewer than 4 questions (or card-only packs!)
+      const needCards = qsForTier.length === 0 ? Math.min(7, csForTier.length) : Math.max(0, 4 - qsForTier.length);
+      if (needCards > 0) stageQueues[tier].push(...csForTier.slice(0, needCards));
+    }
+
+    const activeStages = TIER_ORDER.filter(t => stageQueues[t].length > 0).map(t => ({
+      ...TIER_META[t],
+      initialCount: stageQueues[t].length,
+      queue: [...stageQueues[t]],
+      mastered: 0,
+      attempts: 0,
+      firstTryRight: 0,
+    }));
+
+    const totalTarget = activeStages.reduce((a, s) => a + s.initialCount, 0);
+    const st = {
+      stages: activeStages,
+      stageIdx: 0,
+      unlockedIdx: 0,
+      masteredTotal: 0,
+      answers: 0,
+      correct: 0,
+      streak: 0,
+      bestStreak: 0,
+      xp: 0,
     };
-    const result = (item, ok, grade) => {
-      st.answers++; Store.s.game.stats.cards++; Game.logCard(1); touched.add(item.c._pack);
-      if (ok) { st.correct++; st.streak++; st.best = Math.max(st.best, st.streak); Store.s.game.stats.correct++; SFX.good(); } else { st.streak = 0; SFX.bad(); }
-      st.queue.shift();
-      if (grade != null) { SRS.rate(item.c, grade); if (grade === 1) st.queue.splice(Math.min(3, st.queue.length), 0, item); else st.done++; }
-      else { SRS.step(item.c, ok); if (SRS.ensure(item.c).stage >= 2) st.done++; else st.queue.splice(Math.min(ok ? 4 : 2, st.queue.length), 0, item); }
+    const touched = new Set();
+
+    const renderHud = () => {
+      const curStage = st.stages[st.stageIdx];
+      const masteryPct = totalTarget ? Math.round((st.masteredTotal / totalTarget) * 100) : 0;
+      return `<div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+        <div class="row-between" style="gap:10px;flex-wrap:wrap">
+          <div class="row" style="align-items:baseline;gap:10px">
+            <b class="big-num-sm" style="line-height:1">${masteryPct}%</b>
+            <small class="muted">Mastered (${st.masteredTotal}/${totalTarget})</small>
+          </div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            ${st.streak >= 2 ? `<span class="combo-pill" id="smartCombo">🔥 ${st.streak} in a row</span>` : ''}
+            <span class="xp-pill" id="smartXp">+${st.xp} XP</span>
+          </div>
+        </div>
+        ${UI.bar(masteryPct, 'var(--accent)')}
+        <div class="ladder-steps" role="list" aria-label="Progressive Mastery Ladder">
+          ${st.stages.map((sg, idx) => {
+            const isDone = idx < st.stageIdx || sg.mastered >= sg.initialCount;
+            const isActive = idx === st.stageIdx;
+            const isLocked = idx > st.unlockedIdx;
+            const stateCls = isDone ? 'done' : isActive ? 'active' : 'locked';
+            return `<div class="ladder-step ${stateCls} ${sg.cls}" role="listitem">
+              <span class="ls-badge" style="font-weight:700">${isDone ? '✓' : isLocked ? '🔒' : sg.level}</span>
+              <div style="min-width:0"><b class="block ellipsis" style="font-size:12.5px">Lv ${sg.level} · ${sg.name}</b><small class="muted block" style="font-size:11px">${sg.label} · ${sg.mastered}/${sg.initialCount}</small></div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+    };
+
+    const recordAttempt = (stage, item, ok, popTarget = null) => {
+      st.answers++;
+      stage.attempts++;
+      touched.add(item.packId);
+      if (item.card) {
+        Store.s.game.stats.cards++;
+        Game.logCard(1);
+        SRS.step(item.card, ok);
+      } else {
+        Game.logCard(1);
+      }
+
+      if (ok) {
+        st.correct++;
+        st.streak++;
+        st.bestStreak = Math.max(st.bestStreak, st.streak);
+        if (!item.retry) stage.firstTryRight++;
+        Store.s.game.stats.correct++;
+        stage.mastered++;
+        st.masteredTotal++;
+        const bonus = st.streak >= 5 ? 10 : st.streak >= 3 ? 5 : 0;
+        const gained = awardStudyXP(stage.xp + bonus, popTarget);
+        st.xp += gained;
+        SFX.good();
+        window.LiquidGlass?.sparkle?.(popTarget);
+      } else {
+        st.streak = 0;
+        SFX.bad();
+        // Adaptive repetition: re-queue missed item inside the CURRENT stage with a helpful hint!
+        item.retry = true;
+        const insertAt = Math.min(2, stage.queue.length);
+        stage.queue.splice(insertAt, 0, item);
+      }
       Store.save();
     };
-    const mc = (head, label, item, src) => {
-      const c = item.c;
-      const distractors = U.shuffle(src.filter(x => ans(x) !== ans(c))).filter((x, idx, arr) => arr.findIndex(y => ans(y) === ans(x)) === idx).slice(0, 3);
-      const optCards = U.shuffle([c, ...distractors]);
-      const opts = optCards.map(ans);
-      const correctIdx = optCards.indexOf(c);
-      el.innerHTML = `${head}<div class="card session-card"><div class="row gap">${label}<small class="muted">Select the match</small></div><div class="prompt">${fmt(ask(c))}</div>
-        <div class="mc-grid">${opts.map((o, i) => `<button class="mc-opt" data-i="${i}"><span class="mc-k">${i + 1}</span><span>${fmt(o)}</span></button>`).join('')}</div><button class="btn btn-text dunno">Skip</button></div>`;
-      const pick = i => {
-        const ok = i != null && i === correctIdx;
-        el.querySelectorAll('.mc-opt').forEach((b, j) => { b.disabled = true; if (j === correctIdx) b.classList.add('right'); else if (j === i) b.classList.add('wrong'); });
-        el.querySelector('.dunno')?.remove();
-        const qObj = {
-          choices: opts,
-          answer: correctIdx,
-          explain: `Directly defines “${ask(c)}” from your study source.`,
-          wrongReasons: optCards.map((oc, j) => j === correctIdx ? '' : `Actually describes “${ask(oc)}”, not “${ask(c)}”.`),
-        };
-        el.querySelector('.session-card').insertAdjacentHTML('beforeend', renderAnswerBreakdown(qObj, i));
-        result(item, ok); feedback(ok);
-      };
-      el.querySelectorAll('.mc-opt').forEach(b => b.onclick = () => pick(Number(b.dataset.i))); el.querySelector('.dunno').onclick = () => pick(null);
-      keys(e => { const n = Number(e.key); if (n >= 1 && n <= opts.length && !el.querySelector('.mc-opt:disabled')) pick(n - 1); });
+
+    const showStageClear = clearedStage => {
+      keys(null);
+      const nextStage = st.stages[st.stageIdx];
+      const stageAcc = clearedStage.attempts ? Math.round((clearedStage.initialCount / clearedStage.attempts) * 100) : 100;
+      const bonus = awardStudyXP(25);
+      st.xp += bonus;
+      SFX.ring();
+      window.FX?.confetti?.({ count: 52, spread: 70 });
+      window.LiquidGlass?.sparkle?.();
+      Store.save();
+
+      el.innerHTML = `${renderHud()}
+      <div class="card center session-card hero-flare">
+        <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
+          <span class="tag ${clearedStage.cls}">✓ Level ${clearedStage.level} Cleared!</span>
+          <span class="xp-pill">+${bonus} XP Bonus</span>
+        </div>
+        <h2>${clearedStage.name} Complete!</h2>
+        <p class="muted" style="max-width:420px;margin:0 auto">You mastered all ${clearedStage.initialCount} ${clearedStage.label.toLowerCase()} challenges (${stageAcc}% efficiency). Ready to unlock <b>Level ${nextStage.level} · ${nextStage.name}</b>?</p>
+        <div class="metrics-3">
+          <div><b class="good">${clearedStage.initialCount}/${clearedStage.initialCount}</b><small>Mastered</small></div>
+          <div><b>${st.bestStreak}</b><small>Best Combo</small></div>
+          <div><b class="blue">+${st.xp}</b><small>Session XP</small></div>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" id="unlockNext">Unlock Level ${nextStage.level} · ${nextStage.name} (${nextStage.label}) →</button>
+      </div>`;
+      const goBtn = el.querySelector('#unlockNext');
+      goBtn.onclick = () => { SFX.tap(); next(); };
+      goBtn.focus({ preventScroll: true });
+      keys(e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); next(); } });
     };
-    const typed = (head, label, item) => {
-      const c = item.c;
-      el.innerHTML = `${head}<div class="card session-card"><div class="row gap">${label}<small class="muted">Type from memory</small></div><div class="prompt">${fmt(ask(c))}</div>
-        <form class="typed"><input id="ty" autocomplete="off" autocapitalize="off" placeholder="Type your answer"/><button class="btn btn-primary">Check</button></form><button class="btn btn-text dunno">Show Answer</button></div>`;
-      const inp = el.querySelector('#ty'); inp.focus();
-      const check = given => {
-        const sim = given == null ? 0 : U.similarity(given, ans(c)), ok = sim >= 0.85 || (U.normalize(ans(c)).length > 20 && sim >= 0.7);
-        el.querySelector('.typed').innerHTML = `<div class="typed-res ${ok ? 'right' : 'wrong'}">${given ? `<div class="muted small">You typed: ${U.esc(given)}</div>` : ''}<div><b>${fmt(ans(c))}</b></div></div>`;
-        el.querySelector('.dunno')?.remove();
-        if (!ok && given) { const o = document.createElement('button'); o.className = 'btn btn-text'; o.textContent = 'Override — I was correct'; el.querySelector('.session-card').appendChild(o); o.onclick = () => { st.queue = st.queue.filter(x => x !== item); st.answers--; Store.s.game.stats.cards--; c.srs.stage = 1; st.queue.unshift(item); result(item, true); next(); }; }
-        result(item, ok); feedback(ok);
-      };
-      el.querySelector('.typed').onsubmit = e => { e.preventDefault(); if (inp.value.trim()) check(inp.value.trim()); }; el.querySelector('.dunno').onclick = () => check(null);
-    };
-    const flip = (head, label, item) => {
-      const c = item.c;
-      el.innerHTML = `${head}<div class="card session-card"><div class="row gap">${label}</div>
-        <div class="flipper" tabindex="0" role="button"><div class="flip-inner"><div class="face front">${fmt(ask(c))}</div><div class="face back">${fmt(ans(c))}</div></div></div>
-        <div class="rate-row" hidden>${[[1, 'Again', 'danger'], [2, 'Hard', 'warn'], [3, 'Good', 'good'], [4, 'Easy', 'blue']].map(([q, l, k]) => `<button class="rate rate-${k}" data-q="${q}"><b>${l}</b><small>${SRS.preview(c, q)}</small></button>`).join('')}</div>
-        <button class="btn btn-primary btn-block show">Reveal Answer</button></div>`;
-      const show = () => { el.querySelector('.flipper').classList.add('flipped'); el.querySelector('.rate-row').hidden = false; el.querySelector('.show')?.remove(); };
-      el.querySelector('.flipper').onclick = show; el.querySelector('.show').onclick = show;
-      const rate = q => { result(item, q >= 2, q); next(); };
-      el.querySelectorAll('.rate').forEach(b => b.onclick = () => rate(Number(b.dataset.q)));
-      keys(e => { if (e.key === ' ') { e.preventDefault(); if (el.querySelector('.show')) show(); } const n = Number(e.key); if (n >= 1 && n <= 4 && el.querySelector('.rate-row:not([hidden])')) rate(n); });
-    };
-    const feedback = ok => {
-      const card = el.querySelector('.session-card');
-      const b = document.createElement('button'); b.className = 'btn btn-primary btn-block'; b.textContent = ok ? 'Continue' : 'Got It — Continue'; b.onclick = next;
-      card.append(b); b.focus({ preventScroll: true }); keys(e => { if (e.key === 'Enter') { e.preventDefault(); next(); } });
-    };
+
     const finish = () => {
-      keys(null); const acc = st.answers ? Math.round(st.correct / st.answers * 100) : 0;
-      Store.s.game.stats.sessions++; touched.forEach(id => { const p = packById(id); if (p) { p.lastStudied = Date.now(); p.updatedAt = Date.now(); } });
-      SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
-      el.innerHTML = `<div class="card center session-card"><h2>Session Complete</h2>
-        <div class="metrics-3"><div><b>${st.total}</b><small>Cards</small></div><div><b>${acc}%</b><small>Accuracy</small></div><div><b>${st.best}</b><small>Best Run</small></div></div>
-        <p class="muted small">Intervals updated for optimal recall.</p>
-        <div class="btn-row center"><a class="btn btn-primary" href="${scopeBack(scope)}">Done</a><button class="btn btn-secondary" id="again">Continue Studying</button></div></div>`;
+      keys(null);
+      const bossBonus = awardStudyXP(50);
+      st.xp += bossBonus;
+      const acc = st.answers ? Math.round((st.correct / st.answers) * 100) : 100;
+      Store.s.game.stats.sessions++;
+      touched.forEach(pid => { const p = packById(pid); if (p) { p.lastStudied = Date.now(); p.updatedAt = Date.now(); } });
+      SFX.ring();
+      window.FX?.confetti?.({ count: 85, spread: 85 });
+      window.LiquidGlass?.sparkle?.();
+      Store.saveNow();
+      const sStats = getStudyStats();
+
+      el.innerHTML = `<div class="card center session-card hero-flare">
+        <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
+          <span class="tag tag-good">🏆 Mastery Ladder Complete</span>
+          <span class="xp-pill">+${st.xp} XP Total</span>
+          <span class="streak-pill">🔥 ${sStats.streak}d Streak</span>
+        </div>
+        <b class="big-num" style="margin:6px 0 0">100%</b>
+        <h2 style="margin-top:2px">Boss Mastery Unlocked!</h2>
+        <p class="muted small">You cleared every tier from Warm-Up to Boss Mastery. Level ${sStats.level} · ${sStats.xp} XP.</p>
+        <div class="metrics-3">
+          <div><b>${st.masteredTotal}</b><small>Mastered</small></div>
+          <div><b class="${acc >= 80 ? 'good' : 'blue'}">${acc}%</b><small>Accuracy</small></div>
+          <div><b>${st.bestStreak}</b><small>Best Combo</small></div>
+        </div>
+        <div class="btn-row center">
+          <a class="btn btn-primary" href="${scopeBack(scope)}">Done</a>
+          <button class="btn btn-secondary" id="again">Play Ladder Again</button>
+          <a class="btn btn-secondary" href="#/study/match/${scope}">Timed Match</a>
+        </div>
+      </div>`;
       el.querySelector('#again').onclick = () => this.start(el, scope);
     };
+
+    const appendContinue = (cardEl, ok, hintNote = '') => {
+      if (hintNote) {
+        cardEl.insertAdjacentHTML('beforeend', `<p class="tiny muted" style="margin:2px 0 0">${U.esc(hintNote)}</p>`);
+      }
+      const b = document.createElement('button');
+      b.className = 'btn btn-primary btn-block';
+      b.textContent = ok ? 'Next Challenge →' : 'Got It — Retry Soon';
+      b.onclick = next;
+      cardEl.append(b);
+      b.focus({ preventScroll: true });
+      keys(e => { if (e.key === 'Enter') { e.preventDefault(); next(); } });
+    };
+
+    const renderMcItem = (stage, item) => {
+      let promptTxt, opts, correctIdx, qObj;
+      if (item.kind === 'question') {
+        const q = item.q;
+        promptTxt = q.q;
+        opts = q.choices;
+        correctIdx = q.answer;
+        qObj = q;
+      } else {
+        const c = item.card;
+        const sibs = allCards.filter(x => x._pack === c._pack);
+        const src = sibs.length >= 4 ? sibs : allCards;
+        const distractors = U.shuffle(src.filter(x => ansCard(x) !== ansCard(c)))
+          .filter((x, idx, arr) => arr.findIndex(y => ansCard(y) === ansCard(x)) === idx)
+          .slice(0, 3);
+        const optCards = U.shuffle([c, ...distractors]);
+        promptTxt = item.promptText;
+        opts = optCards.map(ansCard);
+        correctIdx = optCards.indexOf(c);
+        qObj = {
+          choices: opts,
+          answer: correctIdx,
+          explain: `Directly defines “${item.promptText}” from your study source.`,
+          wrongReasons: optCards.map((oc, j) => j === correctIdx ? '' : `Actually describes “${askCard(oc)}”, not “${item.promptText}”.`),
+          visual: item.visual || null,
+        };
+      }
+
+      const hintTxt = smartHintFor(item);
+      const letters = 'ABCDE';
+      el.innerHTML = `${renderHud()}
+      <div class="card session-card">
+        <div class="row-between" style="gap:8px;flex-wrap:wrap">
+          <div class="row gap">${tierBadge(stage.id)}<span class="tag">Level ${stage.level} · ${stage.name}</span>${item.retry ? '<span class="tag tag-warn">↻ Retry</span>' : ''}</div>
+          <button type="button" class="btn btn-sm btn-secondary" id="hintBtn">💡 Hint</button>
+        </div>
+        ${item.retry ? `<div class="explain" id="hintBox"><b>💡 Hint:</b> ${U.esc(hintTxt)}</div>` : `<div class="explain" id="hintBox" hidden><b>💡 Hint:</b> ${U.esc(hintTxt)}</div>`}
+        <div class="prompt ${promptTxt.length > 90 ? 'sm' : ''}">${fmt(promptTxt)}</div>
+        <div class="mc-grid ${opts.some(o => o.length > 48) ? 'one' : ''}">${opts.map((o, i) => `<button class="mc-opt" data-i="${i}"><span class="mc-k">${letters[i]}</span><span>${fmt(o)}</span></button>`).join('')}</div>
+        <button class="btn btn-text dunno">Not sure — show answer</button>
+      </div>`;
+
+      const hintBtn = el.querySelector('#hintBtn'), hintBox = el.querySelector('#hintBox');
+      if (hintBtn && hintBox) {
+        hintBtn.onclick = () => { SFX.tap(); hintBox.hidden = !hintBox.hidden; };
+      }
+
+      const pick = (i, btnEl = null) => {
+        const ok = i != null && i === correctIdx;
+        el.querySelectorAll('.mc-opt').forEach((b, j) => {
+          b.disabled = true;
+          if (j === correctIdx) b.classList.add('right');
+          else if (j === i) b.classList.add('wrong');
+        });
+        el.querySelector('.dunno')?.remove();
+        el.querySelector('#hintBtn')?.remove();
+        recordAttempt(stage, item, ok, btnEl);
+        // Update top XP/combo live right away!
+        const xpEl = el.querySelector('#smartXp');
+        if (xpEl) { xpEl.textContent = `+${st.xp} XP`; if (ok) window.FX?.pop?.(xpEl); }
+        const cardEl = el.querySelector('.session-card');
+        cardEl.insertAdjacentHTML('beforeend', renderAnswerBreakdown(qObj, i));
+        appendContinue(cardEl, ok, ok ? '' : 'Queued back into this level with a hint until you nail it!');
+      };
+
+      el.querySelectorAll('.mc-opt').forEach(b => b.onclick = () => pick(Number(b.dataset.i), b));
+      el.querySelector('.dunno').onclick = () => pick(null);
+      keys(e => {
+        if (el.querySelector('.mc-opt:disabled')) return;
+        const n = Number(e.key);
+        const alpha = 'abcd'.indexOf(String(e.key || '').toLowerCase());
+        const idx = (n >= 1 && n <= opts.length) ? n - 1 : (alpha >= 0 && alpha < opts.length ? alpha : -1);
+        if (idx >= 0) pick(idx, el.querySelector(`.mc-opt[data-i="${idx}"]`));
+      });
+    };
+
+    const renderRecallItem = (stage, item) => {
+      const hintTxt = smartHintFor(item);
+      const canSwitchMc = allCards.length >= 4;
+      el.innerHTML = `${renderHud()}
+      <div class="card session-card">
+        <div class="row-between" style="gap:8px;flex-wrap:wrap">
+          <div class="row gap">${tierBadge(stage.id)}<span class="tag">Boss Recall</span>${item.retry ? '<span class="tag tag-warn">↻ Retry</span>' : ''}</div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm btn-secondary" id="hintBtn">💡 Hint</button>
+            ${canSwitchMc ? '<button type="button" class="btn btn-sm btn-secondary" id="toMcBtn">Choices</button>' : ''}
+          </div>
+        </div>
+        <div class="explain" id="hintBox" ${item.retry ? '' : 'hidden'}><b>💡 Hint:</b> ${U.esc(hintTxt)}</div>
+        <div class="prompt ${item.promptText.length > 90 ? 'sm' : ''}">${fmt(item.promptText)}</div>
+        <form class="typed"><input id="ty" autocomplete="off" autocapitalize="off" placeholder="Type your answer from memory…"/><button class="btn btn-primary">Check</button></form>
+        <button class="btn btn-text dunno">Reveal Answer</button>
+      </div>`;
+
+      const inp = el.querySelector('#ty');
+      inp.focus();
+      el.querySelector('#hintBtn').onclick = () => { SFX.tap(); const hb = el.querySelector('#hintBox'); hb.hidden = !hb.hidden; };
+      el.querySelector('#toMcBtn')?.addEventListener('click', () => { SFX.tap(); renderMcItem(stage, item); });
+
+      const check = given => {
+        const sim = given == null ? 0 : U.similarity(given, item.answerText);
+        const ok = sim >= 0.82 || (U.normalize(item.answerText).length > 18 && sim >= 0.68);
+        el.querySelector('.typed').innerHTML = `<div class="typed-res ${ok ? 'right' : 'wrong'}">${given ? `<div class="muted small">You typed: ${U.esc(given)}</div>` : ''}<div><b>${fmt(item.answerText)}</b></div></div>`;
+        el.querySelector('.dunno')?.remove();
+        el.querySelector('#hintBtn')?.remove();
+        el.querySelector('#toMcBtn')?.remove();
+        const cardEl = el.querySelector('.session-card');
+        if (item.visual) cardEl.insertAdjacentHTML('beforeend', renderVisual(item.visual));
+
+        recordAttempt(stage, item, ok, el.querySelector('.typed-res'));
+        const xpEl = el.querySelector('#smartXp');
+        if (xpEl) { xpEl.textContent = `+${st.xp} XP`; if (ok) window.FX?.pop?.(xpEl); }
+
+        if (!ok && given) {
+          const ov = document.createElement('button');
+          ov.className = 'btn btn-text';
+          ov.textContent = 'Override — I was close enough';
+          ov.onclick = () => {
+            // Undo retry re-insertion and mark mastered!
+            stage.queue = stage.queue.filter(x => x !== item);
+            stage.mastered++;
+            st.masteredTotal++;
+            st.correct++;
+            st.streak++;
+            st.bestStreak = Math.max(st.bestStreak, st.streak);
+            st.xp += awardStudyXP(stage.xp);
+            if (item.card) SRS.step(item.card, true);
+            SFX.good(); Store.save(); next();
+          };
+          cardEl.appendChild(ov);
+        }
+        appendContinue(cardEl, ok, ok ? '' : 'Queued back into Boss Mastery with a hint so you crush it!');
+      };
+
+      el.querySelector('.typed').onsubmit = e => { e.preventDefault(); if (inp.value.trim()) check(inp.value.trim()); };
+      el.querySelector('.dunno').onclick = () => check(null);
+    };
+
+    const renderFlipItem = (stage, item) => {
+      const visHtml = item.visual ? renderVisual(item.visual) : '';
+      el.innerHTML = `${renderHud()}
+      <div class="card session-card">
+        <div class="row gap">${tierBadge(stage.id)}<span class="tag">Level ${stage.level} · ${stage.name}</span>${item.retry ? '<span class="tag tag-warn">↻ Retry</span>' : ''}</div>
+        <div class="flipper" tabindex="0" role="button" ${visHtml ? 'style="min-height:300px"' : ''}><div class="flip-inner">
+          <div class="face front">${fmt(item.promptText)}</div>
+          <div class="face back" ${visHtml ? 'style="flex-direction:column;justify-content:flex-start;overflow-y:auto;gap:12px"' : ''}><div>${fmt(item.answerText)}</div>${visHtml}</div>
+        </div></div>
+        <div class="flash-btns" id="flipRate" hidden>
+          <button class="btn btn-secondary" id="fMiss">Needs Practice</button>
+          <button class="btn btn-primary" id="fHit">Got It! (+${stage.xp} XP)</button>
+        </div>
+        <button class="btn btn-primary btn-block show">Reveal Answer</button>
+      </div>`;
+      const show = () => {
+        el.querySelector('.flipper').classList.add('flipped');
+        el.querySelector('#flipRate').hidden = false;
+        el.querySelector('.show')?.remove();
+      };
+      el.querySelector('.flipper').onclick = show;
+      el.querySelector('.show').onclick = show;
+      el.querySelector('#fHit').onclick = () => { recordAttempt(stage, item, true); next(); };
+      el.querySelector('#fMiss').onclick = () => { recordAttempt(stage, item, false); next(); };
+      keys(e => {
+        if (e.key === ' ') { e.preventDefault(); if (el.querySelector('.show')) show(); }
+        if (!el.querySelector('#flipRate').hidden) {
+          if (e.key === 'ArrowRight' || e.key === 'Enter') { recordAttempt(stage, item, true); next(); }
+          if (e.key === 'ArrowLeft') { recordAttempt(stage, item, false); next(); }
+        }
+      });
+    };
+
+    const next = () => {
+      keys(null);
+      while (st.stageIdx < st.stages.length && st.stages[st.stageIdx].queue.length === 0) {
+        const cleared = st.stages[st.stageIdx];
+        st.stageIdx++;
+        if (st.stageIdx < st.stages.length) {
+          st.unlockedIdx = Math.max(st.unlockedIdx, st.stageIdx);
+          return showStageClear(cleared);
+        }
+        return finish();
+      }
+      if (st.stageIdx >= st.stages.length) return finish();
+      const stage = st.stages[st.stageIdx];
+      const item = stage.queue.shift();
+
+      if (item.kind === 'question') return renderMcItem(stage, item);
+      // Cards: Level 1 & 2 use crisp MC (when >= 4 cards exist), Level 3 uses Boss Active Recall!
+      if (stage.id === 'hard' && item.answerText.length <= 110) return renderRecallItem(stage, item);
+      if (allCards.length >= 4) return renderMcItem(stage, item);
+      return renderFlipItem(stage, item);
+    };
+
     next();
   },
 };
+
+/* ---------- Flashcards (With Easy / Medium / Hard Filter + Conditional Back Visuals) ---------- */
 const Flash = {
-  start(el, scope, subset) {
-    const base = subset || cardsFor(scope); let cards = [...base], i = 0; const know = new Set(), learn = new Set();
+  start(el, scope, subset, activeTier = 'all') {
+    const baseAll = subset || cardsFor(scope);
+    if (!baseAll.length) { el.innerHTML = `<div class="card">${UI.empty('', 'No cards yet', 'Generate or add cards to start flipping!')}</div>`; return; }
+
+    const tagged = baseAll.map((c, idx) => ({ c, tier: resolveItemTier(c, idx, baseAll.length) }));
+    const counts = { all: tagged.length, easy: 0, medium: 0, hard: 0 };
+    tagged.forEach(x => counts[x.tier]++);
+    const filtered = activeTier === 'all' ? tagged : tagged.filter(x => x.tier === activeTier);
+
+    let cards = [...filtered], i = 0, streak = 0, xp = 0;
+    const know = new Set(), learn = new Set();
     const rev = c => packById(c._pack)?.reverse, ask = c => rev(c) ? c.back : c.front, ans = c => rev(c) ? c.front : c.back;
-    if (!cards.length) { el.innerHTML = `<div class="card">${UI.empty('', 'No cards', '')}</div>`; return; }
     let sx = null;
-    const draw = () => {
-      if (i >= cards.length) return end();
-      const c = cards[i];
-      el.innerHTML = `<div class="session-top"><div class="grow">${UI.bar(i / cards.length * 100, 'var(--blue)')}</div><small class="muted">${i + 1} of ${cards.length}</small><button class="btn btn-sm btn-secondary" id="shuf">Shuffle</button></div>
-      <div class="card session-card"><div class="flipper big" tabindex="0"><div class="flip-inner"><div class="face front">${fmt(ask(c))}</div><div class="face back">${fmt(ans(c))}</div></div></div>
-      <p class="tiny muted center">Tap to flip · swipe left to review again, right if known</p>
-      <div class="flash-btns"><button class="btn btn-secondary sl">Still Learning</button><button class="btn btn-primary kn">Know It</button></div></div>`;
-      const fl = el.querySelector('.flipper'); fl.onclick = () => { SFX.tap(); fl.classList.toggle('flipped'); };
-      fl.addEventListener('touchstart', e => sx = e.touches[0].clientX, { passive: true });
-      fl.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 60) mark(dx > 0); });
-      const mark = k => { (k ? know : learn).add(c.id); (k ? learn : know).delete(c.id); Game.logCard(1); k ? SFX.good() : SFX.tap(); i++; draw(); };
-      el.querySelector('.kn').onclick = () => mark(true); el.querySelector('.sl').onclick = () => mark(false);
-      el.querySelector('#shuf').onclick = () => { cards = U.shuffle(cards); i = 0; draw(); };
-      keys(e => { if (e.key === ' ') { e.preventDefault(); fl.classList.toggle('flipped'); } if (e.key === 'ArrowRight') mark(true); if (e.key === 'ArrowLeft') mark(false); });
-    };
-    const end = () => {
-      keys(null); const rest = base.filter(c => learn.has(c.id)); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
-      el.innerHTML = `<div class="card center session-card"><h2>Round Complete</h2><div class="metrics-3"><div><b class="good">${know.size}</b><small>Known</small></div><div><b class="warn">${learn.size}</b><small>Review Again</small></div></div>
-      <div class="btn-row center">${rest.length ? `<button class="btn btn-primary" id="redo">Review ${rest.length} Remaining</button>` : ''}<a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>`;
-      el.querySelector('#redo')?.addEventListener('click', () => this.start(el, scope, rest));
-    };
-    draw();
-  },
-};
-const Quiz = {
-  start(el, scope) {
-    const p = packById(scope), cards = cardsFor(scope);
-    let qs = (p?.questions || []).map(q => ({ ...q }));
-    if (qs.length < 4 && cards.length >= 4) qs = qs.concat(U.shuffle(cards).slice(0, 10).map(c => {
-      const distractors = U.shuffle(cards.filter(x => x !== c)).slice(0, 3);
-      const optCards = U.shuffle([c, ...distractors]);
-      const answer = optCards.indexOf(c);
-      return {
-        q: c.front,
-        choices: optCards.map(x => x.back),
-        answer,
-        explain: `Your source directly defines “${c.front}” this way.`,
-        sourceQuote: c.back,
-        wrongReasons: optCards.map((oc, idx) => idx === answer ? '' : `This describes “${oc.front}”, not “${c.front}”.`),
-      };
-    }));
-    if (!qs.length) { el.innerHTML = `<div class="card">${UI.empty('', 'Need at least 4 cards', '')}</div>`; return; }
-    qs = U.shuffle(qs).slice(0, 15); let i = 0, score = 0; const wrong = [];
-    const draw = () => {
-      if (i >= qs.length) return end();
-      const q = qs[i];
-      el.innerHTML = `<div class="session-top"><div class="grow">${UI.bar(i / qs.length * 100, 'var(--blue)')}</div><small class="muted">${i + 1} / ${qs.length}</small></div>
-        <div class="card session-card"><div class="prompt sm">${fmt(q.q)}</div><div class="mc-grid one">${q.choices.map((o, j) => `<button class="mc-opt" data-j="${j}"><span class="mc-k">${'ABCDE'[j]}</span><span>${fmt(o)}</span></button>`).join('')}</div></div>`;
-      el.querySelectorAll('.mc-opt').forEach(b => b.onclick = () => {
-        const j = Number(b.dataset.j), ok = j === q.answer;
-        if (ok) { score++; SFX.good(); window.LiquidGlass?.sparkle(b); } else { wrong.push({ q, picked: j }); SFX.bad(); }
-        el.querySelectorAll('.mc-opt').forEach((x, k) => { x.disabled = true; if (k === q.answer) x.classList.add('right'); else if (k === j) x.classList.add('wrong'); });
-        const card = el.querySelector('.session-card');
-        card.insertAdjacentHTML('beforeend', `${renderAnswerBreakdown(q, j)}<button class="btn btn-primary btn-block" id="nx">${i + 1 < qs.length ? 'Next Question' : 'Finish Quiz'}</button>`);
-        card.querySelector('#nx').onclick = () => { i++; draw(); }; Game.logCard(1);
+
+    const filterBar = () => `<div class="row" style="gap:6px;flex-wrap:wrap">
+      ${[
+        ['all', `All · ${counts.all}`],
+        ['easy', `Easy · ${counts.easy}`],
+        ['medium', `Medium · ${counts.medium}`],
+        ['hard', `Hard · ${counts.hard}`],
+      ].filter(([k]) => k === 'all' || counts[k] > 0).map(([k, lbl]) =>
+        `<button type="button" class="btn btn-sm ${activeTier === k ? 'btn-primary' : 'btn-secondary'}" data-ftier="${k}">${lbl}</button>`
+      ).join('')}
+    </div>`;
+
+    const bindFilters = () => {
+      el.querySelectorAll('[data-ftier]').forEach(b => b.onclick = () => {
+        SFX.tap();
+        this.start(el, scope, subset, b.dataset.ftier);
       });
     };
+
+    const draw = () => {
+      if (!cards.length) {
+        el.innerHTML = `${filterBar()}<div class="card center session-card">${UI.empty('', 'No cards in this tier', 'Pick another difficulty level above.')}</div>`;
+        return bindFilters();
+      }
+      if (i >= cards.length) return end();
+      const entry = cards[i], c = entry.c;
+      const visHtml = c.visual ? renderVisual(c.visual) : '';
+      const backStyle = visHtml ? 'style="flex-direction:column;justify-content:flex-start;align-items:stretch;overflow-y:auto;gap:14px;text-align:center"' : '';
+
+      el.innerHTML = `${filterBar()}
+      <div class="session-top">
+        <div class="grow">${UI.bar((i / cards.length) * 100, 'var(--accent)')}</div>
+        <small class="muted nowrap">${i + 1} of ${cards.length}</small>
+        ${streak >= 2 ? `<span class="combo-pill">🔥 ${streak}</span>` : ''}
+        ${xp ? `<span class="xp-pill">+${xp} XP</span>` : ''}
+        <button class="btn btn-sm btn-secondary" id="shuf">Shuffle</button>
+      </div>
+      <div class="card session-card">
+        <div class="row-between">
+          ${tierBadge(entry.tier)}
+          <small class="muted">${visHtml ? '◇ Includes visual diagram on back' : 'Tap card to flip'}</small>
+        </div>
+        <div class="flipper big" tabindex="0" ${visHtml ? 'style="min-height:330px"' : ''}>
+          <div class="flip-inner">
+            <div class="face front">${fmt(ask(c))}</div>
+            <div class="face back" ${backStyle}><div style="font-size:18px;font-weight:600;line-height:1.4">${fmt(ans(c))}</div>${visHtml}</div>
+          </div>
+        </div>
+        <p class="tiny muted center">Tap to flip · swipe left for Still Learning, right for Know It</p>
+        <div class="flash-btns"><button class="btn btn-secondary sl">Still Learning</button><button class="btn btn-primary kn">Know It (+5 XP)</button></div>
+      </div>`;
+      bindFilters();
+      const fl = el.querySelector('.flipper');
+      fl.onclick = () => { SFX.tap(); fl.classList.toggle('flipped'); };
+      fl.addEventListener('touchstart', e => sx = e.touches[0].clientX, { passive: true });
+      fl.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 60) mark(dx > 0); });
+      const mark = k => {
+        (k ? know : learn).add(c.id);
+        (k ? learn : know).delete(c.id);
+        Game.logCard(1);
+        if (k) { streak++; xp += awardStudyXP(5); SFX.good(); } else { streak = 0; SFX.tap(); }
+        i++;
+        draw();
+      };
+      el.querySelector('.kn').onclick = () => mark(true);
+      el.querySelector('.sl').onclick = () => mark(false);
+      el.querySelector('#shuf').onclick = () => { cards = U.shuffle(cards); i = 0; draw(); };
+      keys(e => {
+        if (e.key === ' ') { e.preventDefault(); fl.classList.toggle('flipped'); }
+        if (e.key === 'ArrowRight') mark(true);
+        if (e.key === 'ArrowLeft') mark(false);
+      });
+    };
+
     const end = () => {
-      const pct = Math.round(score / qs.length * 100); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
-      el.innerHTML = `<div class="card center session-card"><h2>${pct}%</h2><p class="muted">${score} of ${qs.length} correct</p>
-        <div class="btn-row center"><button class="btn btn-primary" id="retake">Retake</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>
-        ${wrong.map(({ q, picked }) => `<div class="card"><b>${fmt(q.q)}</b>${renderAnswerBreakdown(q, picked)}</div>`).join('')}`;
-      el.querySelector('#retake').onclick = () => this.start(el, scope);
+      keys(null);
+      const rest = cards.map(x => x.c).filter(c => learn.has(c.id));
+      SFX.ring();
+      if (!rest.length) window.FX?.confetti?.({ count: 60 });
+      window.LiquidGlass?.sparkle?.();
+      Store.saveNow();
+      el.innerHTML = `${filterBar()}<div class="card center session-card hero-flare">
+        <span class="xp-pill" style="align-self:center">+${xp} XP</span>
+        <h2>${rest.length ? 'Round Complete!' : 'All Cards Crushed! 🎉'}</h2>
+        <div class="metrics-3"><div><b class="good">${know.size}</b><small>Known</small></div><div><b class="warn">${learn.size}</b><small>Review Again</small></div></div>
+        <div class="btn-row center">${rest.length ? `<button class="btn btn-primary" id="redo">Review ${rest.length} Remaining</button>` : ''}<button class="btn btn-secondary" id="restart">Flip Again</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div>
+      </div>`;
+      bindFilters();
+      el.querySelector('#redo')?.addEventListener('click', () => this.start(el, scope, rest, 'all'));
+      el.querySelector('#restart')?.addEventListener('click', () => this.start(el, scope, subset, activeTier));
     };
     draw();
   },
 };
+
+/* ---------- Practice Quiz (With Easy / Medium / Hard Filter + Conditional Visuals) ---------- */
+const Quiz = {
+  start(el, scope, activeTier = 'all') {
+    const packs = packsForScope(scope), cards = cardsFor(scope);
+    let baseQs = [];
+    for (const pk of packs) {
+      const pqs = pk.questions || [];
+      pqs.forEach((q, idx) => {
+        if (!q || !q.q || !Array.isArray(q.choices) || q.choices.length < 2) return;
+        baseQs.push({ ...q, tier: resolveItemTier(q, idx, pqs.length) });
+      });
+    }
+    if (baseQs.length < 4 && cards.length >= 4) {
+      const extra = U.shuffle(cards).slice(0, Math.min(18, cards.length)).map((c, idx, arr) => {
+        const distractors = U.shuffle(cards.filter(x => x !== c)).slice(0, 3);
+        const optCards = U.shuffle([c, ...distractors]);
+        const answer = optCards.indexOf(c);
+        return {
+          q: c.front,
+          choices: optCards.map(x => x.back),
+          answer,
+          tier: resolveItemTier(c, idx, arr.length),
+          explain: `Your source directly defines “${c.front}” this way.`,
+          sourceQuote: c.back,
+          wrongReasons: optCards.map((oc, j) => j === answer ? '' : `This describes “${oc.front}”, not “${c.front}”.`),
+          visual: c.visual || null,
+        };
+      });
+      baseQs = baseQs.concat(extra);
+    }
+    if (!baseQs.length) { el.innerHTML = `<div class="card">${UI.empty('', 'Need at least 4 cards', 'Add a few more cards or generate a full study pack first.')}</div>`; return; }
+
+    const counts = { all: baseQs.length, easy: 0, medium: 0, hard: 0 };
+    baseQs.forEach(q => counts[q.tier]++);
+
+    // Keep progressive Easy -> Medium -> Hard order (shuffled within each tier!) and support full 12-21+ question packs
+    const qs = activeTier === 'all'
+      ? [...U.shuffle(baseQs.filter(q => q.tier === 'easy')), ...U.shuffle(baseQs.filter(q => q.tier === 'medium')), ...U.shuffle(baseQs.filter(q => q.tier === 'hard'))]
+      : U.shuffle(baseQs.filter(q => q.tier === activeTier));
+
+    let i = 0, score = 0, streak = 0, bestStreak = 0, xp = 0;
+    const wrong = [];
+
+    const filterBar = () => `<div class="row" style="gap:6px;flex-wrap:wrap">
+      ${[
+        ['all', `All · ${counts.all}`],
+        ['easy', `Easy · ${counts.easy}`],
+        ['medium', `Medium · ${counts.medium}`],
+        ['hard', `Hard · ${counts.hard}`],
+      ].filter(([k]) => k === 'all' || counts[k] > 0).map(([k, lbl]) =>
+        `<button type="button" class="btn btn-sm ${activeTier === k ? 'btn-primary' : 'btn-secondary'}" data-qtier="${k}">${lbl}</button>`
+      ).join('')}
+    </div>`;
+
+    const bindFilters = () => {
+      el.querySelectorAll('[data-qtier]').forEach(b => b.onclick = () => {
+        SFX.tap();
+        this.start(el, scope, b.dataset.qtier);
+      });
+    };
+
+    const draw = () => {
+      keys(null);
+      if (!qs.length) {
+        el.innerHTML = `${filterBar()}<div class="card center session-card">${UI.empty('', 'No questions in this difficulty', 'Choose another difficulty filter above.')}</div>`;
+        return bindFilters();
+      }
+      if (i >= qs.length) return end();
+      const q = qs[i];
+      const letters = 'ABCDE';
+      el.innerHTML = `${filterBar()}
+      <div class="session-top">
+        <div class="grow">${UI.bar((i / qs.length) * 100, 'var(--accent)')}</div>
+        <small class="muted nowrap">${i + 1} / ${qs.length}</small>
+        ${streak >= 2 ? `<span class="combo-pill">🔥 ${streak}</span>` : ''}
+        ${xp ? `<span class="xp-pill">+${xp} XP</span>` : ''}
+      </div>
+      <div class="card session-card">
+        <div class="row-between">${tierBadge(q.tier)}<small class="muted">${TIER_META[q.tier]?.name || 'Practice'}</small></div>
+        <div class="prompt sm">${fmt(q.q)}</div>
+        <div class="mc-grid one">${q.choices.map((o, j) => `<button class="mc-opt" data-j="${j}"><span class="mc-k">${letters[j]}</span><span>${fmt(o)}</span></button>`).join('')}</div>
+      </div>`;
+      bindFilters();
+
+      const pick = (j, btnEl = null) => {
+        const ok = j === q.answer;
+        if (ok) {
+          score++; streak++; bestStreak = Math.max(bestStreak, streak);
+          xp += awardStudyXP(TIER_META[q.tier]?.xp || 10, btnEl);
+          SFX.good();
+          window.LiquidGlass?.sparkle?.(btnEl);
+        } else {
+          streak = 0;
+          wrong.push({ q, picked: j });
+          SFX.bad();
+        }
+        el.querySelectorAll('.mc-opt').forEach((x, k) => {
+          x.disabled = true;
+          if (k === q.answer) x.classList.add('right');
+          else if (k === j) x.classList.add('wrong');
+        });
+        const card = el.querySelector('.session-card');
+        card.insertAdjacentHTML('beforeend', `${renderAnswerBreakdown(q, j)}<button class="btn btn-primary btn-block" id="nx">${i + 1 < qs.length ? 'Next Question →' : 'See Quiz Results'}</button>`);
+        const nxBtn = card.querySelector('#nx');
+        nxBtn.onclick = () => { i++; draw(); };
+        nxBtn.focus({ preventScroll: true });
+        Game.logCard(1);
+        keys(e => { if (e.key === 'Enter') { e.preventDefault(); i++; draw(); } });
+      };
+
+      el.querySelectorAll('.mc-opt').forEach(b => b.onclick = () => pick(Number(b.dataset.j), b));
+      keys(e => {
+        if (el.querySelector('.mc-opt:disabled')) return;
+        const n = Number(e.key);
+        const alpha = 'abcde'.indexOf(String(e.key || '').toLowerCase());
+        const idx = (n >= 1 && n <= q.choices.length) ? n - 1 : (alpha >= 0 && alpha < q.choices.length ? alpha : -1);
+        if (idx >= 0) pick(idx, el.querySelector(`.mc-opt[data-j="${idx}"]`));
+      });
+    };
+
+    const end = () => {
+      keys(null);
+      const pct = Math.round((score / qs.length) * 100);
+      SFX.ring();
+      if (pct >= 80) window.FX?.confetti?.({ count: 72 });
+      window.LiquidGlass?.sparkle?.();
+      Store.saveNow();
+      el.innerHTML = `${filterBar()}<div class="card center session-card hero-flare">
+        <span class="xp-pill" style="align-self:center">+${xp} XP</span>
+        <b class="big-num ${pct >= 90 ? 'good' : pct >= 70 ? 'blue' : 'warn'}">${pct}%</b>
+        <p class="muted">${score} of ${qs.length} correct · Best combo: ${bestStreak}</p>
+        <div class="btn-row center"><button class="btn btn-primary" id="retake">Retake Quiz</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div>
+      </div>
+      ${wrong.map(({ q, picked }) => `<div class="card"><div class="row-between" style="margin-bottom:8px"><b>${fmt(q.q)}</b>${tierBadge(q.tier, true)}</div>${renderAnswerBreakdown(q, picked)}</div>`).join('')}`;
+      bindFilters();
+      el.querySelector('#retake').onclick = () => this.start(el, scope, activeTier);
+    };
+    draw();
+  },
+};
+
+/* ---------- Timed Match Game ---------- */
 const Match = {
   start(el, scope) {
     if (_matchTimer) { clearInterval(_matchTimer); _matchTimer = null; }
@@ -854,7 +2242,7 @@ const Match = {
     const pick = U.shuffle(all).slice(0, innerWidth < 600 ? 4 : 6);
     const tiles = U.shuffle(pick.flatMap(c => [{ id: c.id, txt: c.front }, { id: c.id, txt: c.back }]));
     let sel = null, left = pick.length, t0 = performance.now(), pen = 0;
-    el.innerHTML = `<div class="session-top"><b id="mt" class="timer-sm">0.0s</b><small class="muted">Match each pair · wrong match adds 1s</small></div><div class="match-grid">${tiles.map((t, i) => `<button class="tile" data-i="${i}">${fmt(t.txt)}</button>`).join('')}</div>`;
+    el.innerHTML = `<div class="session-top"><b id="mt" class="timer-sm">0.0s</b><small class="muted">Match every pair · wrong match adds 1s</small></div><div class="match-grid">${tiles.map((t, i) => `<button class="tile" data-i="${i}">${fmt(t.txt)}</button>`).join('')}</div>`;
     const timer = setInterval(() => { const e = el.querySelector('#mt'); if (!e) { clearInterval(timer); _matchTimer = null; return; } e.textContent = ((performance.now() - t0) / 1000 + pen).toFixed(1) + 's'; }, 100);
     _matchTimer = timer;
     el.querySelectorAll('.tile').forEach(b => b.onclick = () => {
@@ -867,8 +2255,15 @@ const Match = {
       a.classList.remove('sel'); sel = null;
       if (!left) {
         clearInterval(timer); _matchTimer = null; const time = (performance.now() - t0) / 1000 + pen, best = p?.matchBest, isBest = !best || time < best;
-        if (p && isBest) { p.matchBest = time; p.updatedAt = Date.now(); } Game.markActive(); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
-        el.innerHTML = `<div class="card center session-card"><h2>${time.toFixed(1)}s</h2><p class="muted">${isBest ? 'New personal best.' : `Best ${best.toFixed(1)}s`}</p><div class="btn-row center"><button class="btn btn-primary" id="again">Play Again</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div></div>`;
+        if (p && isBest) { p.matchBest = time; p.updatedAt = Date.now(); }
+        const gained = awardStudyXP(isBest ? 25 : 15);
+        Game.markActive(); SFX.ring(); window.FX?.confetti?.({ count: isBest ? 68 : 40 }); window.LiquidGlass?.sparkle?.(); Store.saveNow();
+        el.innerHTML = `<div class="card center session-card hero-flare">
+          <span class="xp-pill" style="align-self:center">+${gained} XP</span>
+          <b class="big-num">${time.toFixed(1)}s</b>
+          <p class="muted">${isBest ? '🏆 New personal best!' : `Best ${best.toFixed(1)}s`}</p>
+          <div class="btn-row center"><button class="btn btn-primary" id="again">Play Again</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div>
+        </div>`;
         el.querySelector('#again').onclick = () => this.start(el, scope);
       }
     });
@@ -879,7 +2274,6 @@ const Match = {
 Views.calendar = {
   month: null, selected: null,
   shiftMonth(delta) {
-    // DW-09: Always clamp selected day into the newly displayed month (handles Jan 31 -> Feb 28/29)
     let y = this.month.y, m = this.month.m + delta;
     if (m < 0) { m = 11; y--; }
     if (m > 11) { m = 0; y++; }
@@ -953,6 +2347,8 @@ Views.calendar = {
     const totalAbs = Math.max(att.absences || 0, absRecs.length);
     const unrep = Notif.unreportedAbsences();
     const cleared = Math.max(0, totalAbs - unrep.length);
+    const nextBreak = (FISD.CALENDAR || []).find(e => e.type === 'holiday' && e.date > today);
+    const daysToBreak = nextBreak ? U.daysBetween(new Date(), U.parseDate(nextBreak.date)) : null;
 
     return `
     <div class="card att-strip hero-living">
@@ -960,7 +2356,9 @@ Views.calendar = {
       <div class="att-stat"><b class="${unrep.length ? 'danger' : 'good'}">${unrep.length}</b><small>Unreported</small></div>
       <div class="att-stat"><b class="good">${cleared}</b><small>Excused / Reported</small></div>
       <div class="att-stat"><b>${att.tardies || 0}</b><small>Tardies</small></div>
-      ${unrep.length ? `<button class="btn btn-sm btn-danger att-cta" data-a="report" data-date="${U.esc(unrep[0].date || sel)}">Report Absence</button>` : ''}
+      ${unrep.length
+        ? `<button class="btn btn-sm btn-danger att-cta" data-a="report" data-date="${U.esc(unrep[0].date || sel)}">Report Absence</button>`
+        : `<div class="att-cta row" style="gap:8px;flex-wrap:wrap"><span class="tag tag-good">All Caught Up ✓</span>${daysToBreak != null && daysToBreak > 0 ? `<span class="tag tag-blue">${daysToBreak}d to ${U.esc(nextBreak.title.split('—')[0].trim())}</span>` : ''}</div>`}
     </div>
 
     <div class="cal-split">
@@ -1009,7 +2407,7 @@ Views.calendar = {
           ${!s.canvas.connected ? '<p class="tiny muted" style="margin-top:12px">Canvas disconnected — <a class="text-link tiny" href="#/account">connect Canvas</a> to include Canvas due dates.</p>' : ''}`
           : (!s.canvas.connected
             ? `<div class="inset-list"><a class="list-row" href="#/account">${UI.appIcon('calendar', 'orange', 'sm')}<div class="grow"><b class="block">No local reminders</b><small class="muted block">Connect Canvas to sync due dates</small></div>${Ico.chev()}</a></div>`
-            : `<p class="muted small">Nothing due in the next two weeks.</p>`)}
+            : `<p class="muted small">Nothing due in the next two weeks — all clear! ✓</p>`)}
         </div>
       </div>
     </div>`;
@@ -1019,7 +2417,8 @@ Views.calendar = {
   reportAbsenceModal(dateStr) {
     const s = Store.s, rec = this.absenceOn(dateStr) || { date: dateStr, label: 'Unexcused Absence', excused: false };
     const reported = Store.s.reportedAbsences?.[dateStr];
-    const school = FISD.schoolByName(s.profile.schoolName);
+    const campusInfo = window.FISD_DATA?.getCampusInfo?.(s.profile.schoolName) || FISD.schoolByName(s.profile.schoolName);
+    const school = campusInfo || null;
     const schoolUrl = school?.url || 'https://www.friscoisd.org/schools';
     const schoolEmail = school?.email || '';
     const schoolName = school?.name || s.profile.schoolName || 'your Frisco ISD school';
@@ -1080,7 +2479,7 @@ Views.calendar = {
       Store.s.reportedAbsences ||= {};
       Store.s.reportedAbsences[dateStr] = { at: Date.now(), reason: String(f.get('reason') || ''), note: String(f.get('note') || '') };
       (Store.s.notifications || []).filter(n => n.kind === 'absence' && n.date === dateStr).forEach(n => { n.read = true; Notif.dismiss(n.id); });
-      SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow(); UI.close();
+      SFX.ring(); window.FX?.confetti?.({ count: 38 }); window.LiquidGlass?.sparkle?.(); Store.saveNow(); UI.close();
       UI.toast('Absence marked as reported.', 'success');
       if (location.hash.includes('/absence/')) location.hash = '#/calendar'; else App.refresh();
     });
@@ -1121,7 +2520,7 @@ Views.calendar = {
         prev: () => { SFX.tap(); this.shiftMonth(-1); App.refresh(); },
         next: () => { SFX.tap(); this.shiftMonth(1); App.refresh(); },
         add: () => this.addModal(this.selected || U.dateKey()),
-        toggle: t => { const e = s.events.find(x => x.id === t.dataset.id); if (e) { e.done = !e.done; e.updatedAt = Date.now(); if (e.done) { SFX.good(); Game.logCheck(); window.LiquidGlass?.sparkle(t); } else SFX.tap(); Store.saveNow(); App.refresh(); } },
+        toggle: t => { const e = s.events.find(x => x.id === t.dataset.id); if (e) { e.done = !e.done; e.updatedAt = Date.now(); if (e.done) { SFX.good(); Game.logCheck(); window.FX?.pop?.(t); window.LiquidGlass?.sparkle?.(t); } else SFX.tap(); Store.saveNow(); App.refresh(); } },
         del: t => { Store.markDeleted('events', t.dataset.id); s.events = s.events.filter(x => x.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); },
       },
       submit: {

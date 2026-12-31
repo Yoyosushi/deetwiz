@@ -1,18 +1,21 @@
 /* =========================================================================
-   DeetWiz Server v12
-   - Serves the Apple-styled DeetWiz web app
+   DeetWiz Server v12.1
+   - Serves the Apple-styled DeetWiz web app (Elementary K-5, Middle 6-8, HS 9-12)
    - DeetWiz Cloud Accounts (encrypted AES-256-GCM per student ID in data/)
      created automatically from Frisco ISD HAC sign-in so all student data
      syncs seamlessly across phone, tablet, and computer.
    - Deep Frisco ISD HAC Sync: Registration, Schedule, Assignments (all
-     quarters Q1–Q4), Report Cards, Transcript, Test Scores (STAAR EOC /
-     SAT / PSAT / ACT / AP), Attendance, and IPRs.
+     quarters Q1–Q4 incl. elementary standards marks), Report Cards, Transcript,
+     Texas Test Scores -> Texas Student Portal (multi-year STAAR & EOC),
+     SAT / PSAT / ACT / AP, Attendance, and IPRs.
    - Frisco ISD Canvas Sync: automatically connects using the student's
      same FISD credentials (with optional Canvas Access Token or .ics
      Calendar Feed fallback if Portal SSO enforces interactive browser login)
      to pull Canvas courses, upcoming planner items, to-dos, announcements,
      and missing work.
-   - AI Study Pack Generator (YouTube / PDF / Office / Images / Audio / Notes)
+   - Persistent Background AI Study Pack Generator (15–28 progressive cards,
+     12–21 progressive Easy/Medium/Hard questions, conditional visual diagrams,
+     monotonic % progress persisted in Upstash Redis / local fallback)
    Zero npm dependencies. Node 18+.
    ========================================================================= */
 const http = require('http');
@@ -21,7 +24,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-const APP_VERSION = 'v12';
+const APP_VERSION = 'v12.1';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -930,11 +933,34 @@ async function hacLogin(username, password) {
 
 function splitName(raw) { const m = String(raw).match(/^(\S+)\s*-\s*(\d+)\s+(.*)$/); return m ? { code: m[1], section: m[2], title: m[3].trim() } : { code: '', section: '', title: String(raw).trim() }; }
 
+const GRADE_MARK_RE = /^(?:E\+|E-|E|S\+|S-|S|N|U|M|P|D|I|NG|CR|NC|A\+|A-|A|B\+|B-|B|C\+|C-|C|D\+|D-|F)$/;
+
+/** Preserve both numeric grades (0-100) and elementary standards / letter marks (E, S, N, U, M, P, D, A-F) */
+function parseGradeMark(raw) {
+  const cleaned = String(raw ?? '')
+    .replace(/\b(?:cycle|current|quarter|marking\s*period|overall|final)?\s*(?:average|avg|grade|mark)\b\s*:?/gi, '')
+    .replace(/%/g, '')
+    .trim();
+  if (!cleaned) return { average: null, rawAverage: '' };
+  const strippedNum = cleaned.replace(/,/g, '');
+  if (/^-?\d+(?:\.\d+)?$/.test(strippedNum)) {
+    return { average: Number(strippedNum), rawAverage: cleaned };
+  }
+  const token = cleaned.split(/\s+/)[0].toUpperCase();
+  if (GRADE_MARK_RE.test(token)) {
+    return { average: token, rawAverage: token };
+  }
+  const n = num(cleaned);
+  if (n != null) return { average: n, rawAverage: cleaned };
+  return { average: null, rawAverage: cleaned };
+}
+
 function parseAssignments(html) {
   const chunks = String(html).split(/<div[^>]*class="AssignmentClass"[^>]*>/i).slice(1);
   return chunks.map(ch => {
     const rawName = text(ch.match(/<a[^>]*class="sg-header-heading"[^>]*>([\s\S]*?)<\/a>/i)?.[1] || '');
-    const average = num(text(ch.match(/<span[^>]*class="sg-header-heading sg-right"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ''));
+    const avgTxt = text(ch.match(/<span[^>]*class="sg-header-heading sg-right"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || '');
+    const { average, rawAverage } = parseGradeMark(avgTxt);
     const ts = tables(ch);
     const at = ts.find(t => /CourseAssignments/i.test(t.id)) || ts.find(t => t.headers.some(h => /^assignment/i.test(h)));
     const ct = ts.find(t => /CourseCategories/i.test(t.id)) || ts.find(t => t.headers.some(h => /category weight/i.test(h)));
@@ -944,14 +970,15 @@ function parseAssignments(html) {
       const iDue = col(H, /date due/i), iName = col(H, /^assignment/i), iCat = col(H, /category/i), iScore = col(H, /^score/i), iTot = col(H, /total points/i), iW = col(H, /^weight$/i);
       assignments = at.rows.filter(r => r.length > 3).map(r => {
         const raw = text(r[iScore]);
-        return { date: toISO(text(r[iDue])), name: text(r[iName]).replace(/^\*\s*/, ''), category: text(r[iCat]), score: /^-?\d/.test(raw) ? num(raw) : null, status: /^-?\d/.test(raw) ? '' : raw.toUpperCase(), total: num(text(r[iTot])) ?? 100, weight: iW >= 0 ? (num(text(r[iW])) || 1) : 1 };
+        const isNum = /^-?\d/.test(raw);
+        return { date: toISO(text(r[iDue])), name: text(r[iName]).replace(/^\*\s*/, ''), category: text(r[iCat]), score: isNum ? num(raw) : null, status: isNum ? '' : raw.toUpperCase(), rawScore: raw, total: num(text(r[iTot])) ?? 100, weight: iW >= 0 ? (num(text(r[iW])) || 1) : 1 };
       }).filter(a => a.name);
     }
     if (ct) {
       const H = ct.headers; const iC = Math.max(0, col(H, /category/i)), iW = col(H, /weight/i), iP = col(H, /percent/i);
       categories = ct.rows.filter(r => r.length > 2 && !/^total/i.test(text(r[iC]))).map(r => ({ name: text(r[iC]), weight: num(text(r[iW])) ?? 0, percent: iP >= 0 ? num(text(r[iP])) : null }));
     }
-    return { ...splitName(rawName), rawName, average, assignments, categories };
+    return { ...splitName(rawName), rawName, average, rawAverage, assignments, categories };
   }).filter(c => c.rawName);
 }
 
@@ -967,7 +994,15 @@ function parseReportCard(html) {
     if (k && map[k] == null) map[k] = i;
   });
   const iC = col(t.headers, /^course$/i), iD = col(t.headers, /description/i), iT = col(t.headers, /teacher/i), iP = col(t.headers, /period/i), iCr = col(t.headers, /att\.? ?credit/i);
-  return t.rows.map(r => { const o = { code: text(r[iC]), title: text(r[iD]), teacher: iT >= 0 ? text(r[iT]) : '', period: iP >= 0 ? num(text(r[iP])) : null, credit: iCr >= 0 ? num(text(r[iCr])) : null }; for (const k in map) o[k] = num(text(r[map[k]])); return o; }).filter(r => r.code || r.title);
+  return t.rows.map(r => {
+    const o = { code: text(r[iC]), title: text(r[iD]), teacher: iT >= 0 ? text(r[iT]) : '', period: iP >= 0 ? num(text(r[iP])) : null, credit: iCr >= 0 ? num(text(r[iCr])) : null, rawMarks: {} };
+    for (const k in map) {
+      const m = parseGradeMark(text(r[map[k]]));
+      o[k] = m.average;
+      if (m.rawAverage) o.rawMarks[k] = m.rawAverage;
+    }
+    return o;
+  }).filter(r => r.code || r.title);
 }
 
 function parseSchedule(html) {
@@ -985,7 +1020,10 @@ function parseIPR(html) {
   if (!t) return [];
   const H = t.headers;
   const iC = col(H, /^course$/i), iD = col(H, /description/i), iM = col(H, /mark|grade|avg/i), iCm = col(H, /comment/i);
-  return t.rows.map(r => ({ code: iC >= 0 ? text(r[iC]) : '', title: iD >= 0 ? text(r[iD]) : '', mark: iM >= 0 ? num(text(r[iM])) : null, comment: iCm >= 0 ? text(r[iCm]) : '' })).filter(r => (r.code || r.title) && (r.mark != null || r.comment));
+  return t.rows.map(r => {
+    const pm = iM >= 0 ? parseGradeMark(text(r[iM])) : { average: null, rawAverage: '' };
+    return { code: iC >= 0 ? text(r[iC]) : '', title: iD >= 0 ? text(r[iD]) : '', mark: pm.average, rawMark: pm.rawAverage, comment: iCm >= 0 ? text(r[iCm]) : '' };
+  }).filter(r => (r.code || r.title) && (r.mark != null || r.comment));
 }
 
 function parseTranscript(html) {
@@ -1005,12 +1043,15 @@ function parseTranscript(html) {
   return { years, gpa };
 }
 
-/** Parse HAC TestScores.aspx → STAAR EOCs, SAT, PSAT, ACT, AP scores */
+const HAC_TEST_SCORES_PATH = 'HAC → Grades → Texas Test Scores → Click here to go to the Texas Student Portal (English version)';
+const PORTAL_HOST_ALLOWLIST = ['texasassessment.gov', 'txfamilyportal.org', 'cambiumast.com', 'friscoisd.org'];
+const ACCESS_CODE_STOPWORDS = new Set(['CLICK', 'ENTER', 'PORTAL', 'SCORES', 'TEXAS', 'ACCESS', 'UNIQUE', 'STUDENT', 'PARENT', 'LOGIN', 'ENGLISH', 'SPANISH', 'STAAR', 'ONLINE', 'FAMILY', 'ASSESSMENT']);
+
+/** Parse HAC TestScores.aspx → STAAR EOCs, SAT, PSAT, ACT, AP scores (kept backward-compatible) */
 function parseTestScores(html) {
   const out = { eocs: {}, scores: [], raw: [] };
   for (const t of tables(html)) {
     if (!t.rows.length) continue;
-    const H = t.headers.map(h => h.toLowerCase());
     const iTest = col(t.headers, /test|exam|assessment|subtest/i);
     const iDate = col(t.headers, /date/i);
     const iScore = col(t.headers, /score|result|scale|value/i);
@@ -1039,6 +1080,608 @@ function parseTestScores(html) {
     }
   }
   return out;
+}
+
+/** Strict SSRF allowlist for Texas Student Portal / HAC URLs */
+function isAllowedPortalUrl(rawUrl, baseUrl = HAC) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  let u;
+  try { u = new URL(rawUrl, baseUrl); } catch { return false; }
+  const host = u.hostname.toLowerCase();
+  if (!host) return false;
+  let base;
+  try { base = new URL(baseUrl); } catch { base = null; }
+  const baseHost = base ? base.hostname.toLowerCase() : '';
+  const isLocalMock = base && (baseHost === 'localhost' || baseHost === '127.0.0.1');
+  if (isLocalMock && u.origin.toLowerCase() === base.origin.toLowerCase() && (u.protocol === 'http:' || u.protocol === 'https:')) {
+    return true;
+  }
+  if (u.protocol !== 'https:') return false;
+  if (base && u.origin.toLowerCase() === base.origin.toLowerCase()) return true;
+  return PORTAL_HOST_ALLOWLIST.some(dom => host === dom || host.endsWith(`.${dom}`));
+}
+
+function normalizeSchoolYear(raw, fallbackDate = '') {
+  const s = String(raw || '').trim();
+  const mRange4 = s.match(/\b(20\d{2})\s*[-–/]\s*(20\d{2})\b/);
+  if (mRange4) return `${mRange4[1]}-${mRange4[2].slice(-2)}`;
+  const mRange2 = s.match(/\b(20\d{2})\s*[-–/]\s*(\d{2})\b/);
+  if (mRange2) return `${mRange2[1]}-${mRange2[2]}`;
+  const dateStr = String(fallbackDate || s);
+  const mIso = dateStr.match(/\b(20\d{2})-(\d{2})-\d{2}\b/);
+  if (mIso) {
+    const y = Number(mIso[1]), mo = Number(mIso[2]);
+    return mo >= 8 ? `${y}-${String((y + 1) % 100).padStart(2, '0')}` : `${y - 1}-${String(y % 100).padStart(2, '0')}`;
+  }
+  const mUs = dateStr.match(/\b(\d{1,2})\/\d{1,2}\/(20\d{2})\b/);
+  if (mUs) {
+    const mo = Number(mUs[1]), y = Number(mUs[2]);
+    return mo >= 8 ? `${y}-${String((y + 1) % 100).padStart(2, '0')}` : `${y - 1}-${String(y % 100).padStart(2, '0')}`;
+  }
+  const mSeason = s.match(/\b(spring|summer|may|april|march|february|january|june|july|fall|winter|december|november|october|september|august)\s+(20\d{2})\b/i);
+  if (mSeason) {
+    const y = Number(mSeason[2]);
+    const isFall = /fall|winter|december|november|october|september|august/i.test(mSeason[1]);
+    return isFall ? `${y}-${String((y + 1) % 100).padStart(2, '0')}` : `${y - 1}-${String(y % 100).padStart(2, '0')}`;
+  }
+  const mYr = s.match(/\b(20\d{2})\b/);
+  if (mYr) {
+    const y = Number(mYr[1]);
+    return `${y - 1}-${String(y % 100).padStart(2, '0')}`;
+  }
+  return '';
+}
+
+function normalizeStaarPerf(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/master/i.test(s)) return 'Masters';
+  if (/meet/i.test(s)) return 'Meets';
+  if (/did\s*not\s*meet|\bdnm\b|fail|unsatisfactory/i.test(s)) return 'Did Not Meet';
+  if (/approach|pass|satisfactory/i.test(s)) return 'Approaches';
+  return '';
+}
+
+function classifyStaarTest(rawName, rawSubject = '') {
+  const name = String(rawName || '').trim();
+  const subj = String(rawSubject || '').trim();
+  const combined = `${name} ${subj}`;
+  if (!name) return null;
+  if (/\b(PSAT|SAT|ACT|AP\s|TELPAS|MAP|COGAT|IOWA|TSIA)\b/i.test(name) && !/\b(STAAR|EOC)\b/i.test(name)) return null;
+
+  // EOC checks (Algebra I, Biology, English I, English II, U.S. History)
+  const isEocHint = /\b(eoc|end[- ]of[- ]course|algebra\s*(i|1)\b|biology\b|english\s*(i|ii|1|2)\b|u\.?s\.?\s*history\b)\b/i.test(combined);
+  if (isEocHint && /\b(staar|eoc|algebra\s*(i|1)\b|biology|english\s*(i|ii|1|2)\b|u\.?s\.?\s*hist)/i.test(combined)) {
+    if (/algebra\s*(i|1)\b(?!\s*(i|2))/i.test(combined)) return { category: 'EOC', subject: 'Math', eocKey: 'alg1', testName: 'Algebra I EOC' };
+    if (/bio(?:logy)?\b/i.test(combined)) return { category: 'EOC', subject: 'Science', eocKey: 'bio', testName: 'Biology EOC' };
+    if (/english\s*(ii|2)\b/i.test(combined)) return { category: 'EOC', subject: 'English', eocKey: 'eng2', testName: 'English II EOC' };
+    if (/english\s*(i|1)\b(?!\s*(i|2))/i.test(combined)) return { category: 'EOC', subject: 'English', eocKey: 'eng1', testName: 'English I EOC' };
+    if (/u\.?s\.?\s*hist(?:ory)?\b/i.test(combined)) return { category: 'EOC', subject: 'Social Studies', eocKey: 'ush', testName: 'U.S. History EOC' };
+  }
+
+  // STAAR Grades 3-8 checks
+  const gradeMatch = combined.match(/\b(?:grade\s*([3-8])|([3-8])(?:rd|th)\s*grade|\bg([3-8])\b)/i);
+  const gNum = gradeMatch ? (gradeMatch[1] || gradeMatch[2] || gradeMatch[3]) : '';
+  const hasStaar = /\bstaar\b/i.test(combined);
+  if (hasStaar || gNum) {
+    let subject = 'General';
+    if (/math/i.test(combined)) subject = 'Math';
+    else if (/read|rla|language\s*arts|ela\b|english/i.test(combined)) subject = 'Reading';
+    else if (/sci/i.test(combined)) subject = 'Science';
+    else if (/soc(?:ial)?\s*stud|hist/i.test(combined)) subject = 'Social Studies';
+    else if (/writ/i.test(combined)) subject = 'Writing';
+    else if (subj) subject = subj;
+    const testName = gNum && subject !== 'General' ? `Grade ${gNum} ${subject} STAAR` : name.replace(/\s+/g, ' ');
+    return { category: 'STAAR', subject, eocKey: null, testName };
+  }
+  return null;
+}
+
+/** Extract STAAR & EOC rows from any HAC or Texas Student Portal HTML page */
+function extractStaarEocRows(html, defaultYear = '') {
+  const raw = String(html || '');
+  const out = [];
+  const headingYear = normalizeSchoolYear(
+    raw.match(/<h[1-4][^>]*>([\s\S]{0,120}(?:20\d{2}\s*[-–/]\s*(?:20)?\d{2}|(?:spring|fall)\s+20\d{2})[\s\S]{0,60})<\/h[1-4]>/i)?.[1] || ''
+  ) || normalizeSchoolYear(defaultYear);
+
+  // 1) Parse HTML tables
+  for (const t of tables(raw)) {
+    if (!t.rows.length) continue;
+    const iYear = col(t.headers, /year|school\s*year|admin/i);
+    const iTest = col(t.headers, /test|exam|assessment|subtest/i);
+    const iSubj = col(t.headers, /subject|content/i);
+    const iDate = col(t.headers, /date/i);
+    const iScore = col(t.headers, /scale|score|result|value/i);
+    const iLevel = col(t.headers, /level|perf|status|pass|met|master|category/i);
+    for (const r of t.rows) {
+      const cells = r.map(text);
+      const line = cells.join(' ');
+      if (!line || line.length < 4) continue;
+      const rawTest = iTest >= 0 ? cells[iTest] : cells[0];
+      const rawSubj = iSubj >= 0 ? cells[iSubj] : '';
+      const cls = classifyStaarTest(rawTest, rawSubj);
+      if (!cls) continue;
+      const rawDate = iDate >= 0 ? cells[iDate] : (cells.find(c => /\d{1,2}\/\d{1,2}\/20\d{2}|20\d{2}-\d{2}-\d{2}/.test(c)) || '');
+      const date = toISO(rawDate) || (/\b20\d{2}-\d{2}-\d{2}\b/.test(rawDate) ? rawDate.match(/\b20\d{2}-\d{2}-\d{2}\b/)[0] : rawDate);
+      const year = normalizeSchoolYear(iYear >= 0 ? cells[iYear] : '', date) || headingYear || normalizeSchoolYear(line, date);
+      const scaleScore = iScore >= 0 ? num(cells[iScore]) : (cells.map(num).find(v => v != null && v >= 500 && v <= 9000) ?? null);
+      const rawLevel = iLevel >= 0 ? cells[iLevel] : (cells.find(c => /master|meet|approach|did\s*not|pass|fail/i.test(c)) || '');
+      const performance = normalizeStaarPerf(rawLevel || line) || (scaleScore != null ? 'Approaches' : '');
+      if (!performance && scaleScore == null) continue;
+      out.push({
+        year: year || 'Unknown',
+        testName: cls.testName,
+        subject: cls.subject,
+        category: cls.category,
+        date: date || '',
+        scaleScore,
+        performance: performance || 'Approaches',
+        passed: performance !== 'Did Not Meet',
+        _eocKey: cls.eocKey,
+      });
+    }
+  }
+
+  // 2) Parse embedded JSON state if portal embeds scores in a <script type="application/json"> block
+  for (const m of raw.matchAll(/<script\b[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    const obj = extractJson(m[1]);
+    const list = Array.isArray(obj) ? obj : (Array.isArray(obj?.scores) ? obj.scores : Array.isArray(obj?.assessments) ? obj.assessments : []);
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const cls = classifyStaarTest(item.testName || item.name || item.assessmentName || '', item.subject || '');
+      if (!cls) continue;
+      const date = toISO(item.date || item.testDate || '') || String(item.date || item.testDate || '').slice(0, 10);
+      const year = normalizeSchoolYear(item.year || item.schoolYear || '', date) || headingYear || 'Unknown';
+      const scaleScore = num(item.scaleScore ?? item.score);
+      const performance = normalizeStaarPerf(item.performance || item.performanceLevel || item.level || '') || 'Approaches';
+      out.push({
+        year,
+        testName: cls.testName,
+        subject: cls.subject,
+        category: cls.category,
+        date,
+        scaleScore,
+        performance,
+        passed: performance !== 'Did Not Meet',
+        _eocKey: cls.eocKey,
+      });
+    }
+  }
+  return out;
+}
+
+/** Extract the "Click here to go to the Texas Student Portal (English version)" link/SSO form & Unique Access Code */
+function extractPortalLinkAndCode(html, pageUrl = HAC) {
+  const raw = String(html || '');
+  let portalUrl = null;
+  let portalPriority = 0;
+  let ssoForm = null;
+  let accessCode = null;
+
+  const resolve = href => {
+    const h = String(href || '').trim();
+    if (!h || /^javascript:|^mailto:|^#/i.test(h)) return null;
+    try { return new URL(h, pageUrl).href; } catch { return null; }
+  };
+
+  // 1) Scan anchor tags for the exact Texas Student Portal link
+  for (const m of raw.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const tag = `<a${m[1]}>`;
+    const href = attr(tag, 'href') || '';
+    const txt = text(m[2]);
+    const onclick = attr(tag, 'onclick') || '';
+    const winUrl = onclick.match(/window\.open\(\s*['"]([^'"]+)['"]/i)?.[1] || '';
+    const target = resolve(href) || resolve(winUrl);
+    if (!target) continue;
+    const isSpanish = /\b(spanish|español)\b|\/es\b|lang=es/i.test(`${txt} ${target}`);
+    let prio = 0;
+    if (/click\s+here\s+to\s+go\s+to\s+the\s+texas\s+student\s+portal\s*\(\s*english/i.test(txt)) prio = 100;
+    else if (/click\s+here\s+to\s+go\s+to\s+the\s+texas\s+student\s+portal/i.test(txt) && !isSpanish) prio = 90;
+    else if (/texas\s+(?:student|assessment|family)\s+portal/i.test(txt) && !isSpanish) prio = 80;
+    else if (/(?:texasassessment\.gov|txfamilyportal\.org|cambiumast\.com|texasstudentportal)/i.test(target) && !isSpanish) prio = 70;
+    else if (/texas\s+student\s+portal/i.test(txt)) prio = 40;
+    if (prio > portalPriority) {
+      portalPriority = prio;
+      portalUrl = target;
+    }
+  }
+
+  // 2) Scan <form> blocks for Cambium SIS auto-login POST forms (English preferred over /es)
+  for (const fm of raw.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)) {
+    const fTag = `<form${fm[1]}>`, fBody = fm[2];
+    const action = resolve(attr(fTag, 'action') || '');
+    const method = (attr(fTag, 'method') || 'GET').toUpperCase();
+    const isPortalForm = action && /(?:cambiumast\.com|texasassessment\.gov|txfamilyportal\.org|texasstudentportal)/i.test(action);
+    const isSpanish = action && (/\/es\b|lang=es/i.test(action) || /spanish|español/i.test(fBody));
+    if (isPortalForm && method === 'POST' && (!ssoForm || (ssoForm.isSpanish && !isSpanish))) {
+      ssoForm = { action, fields: serializeForm(fBody), isSpanish: !!isSpanish };
+    }
+    // Check hidden inputs for Cambium accesscode
+    for (const inp of fBody.matchAll(/<input\b[^>]*>/gi)) {
+      const nm = (attr(inp[0], 'name') || attr(inp[0], 'id') || '').toLowerCase();
+      const val = (attr(inp[0], 'value') || '').trim().toUpperCase();
+      if (/access_?code|unique_?code|portal_?code|tea_?code/.test(nm) && /^[A-Z0-9]{5,12}$/.test(val) && !ACCESS_CODE_STOPWORDS.has(val)) {
+        accessCode = accessCode || val;
+      }
+    }
+  }
+
+  // 3) Check iframes pointing to Texas Student Portal
+  if (!portalUrl) {
+    for (const m of raw.matchAll(/<iframe\b[^>]*>/gi)) {
+      const src = resolve(attr(m[0], 'src') || '');
+      if (src && /(?:texasassessment\.gov|txfamilyportal\.org|cambiumast\.com|texasstudentportal)/i.test(src)) {
+        portalUrl = src;
+        break;
+      }
+    }
+  }
+
+  // 4) Extract Unique Access Code from labeled elements or page text
+  if (!accessCode) {
+    const idVal = byId(raw, 'AccessCode') || byId(raw, 'UniqueCode') || byId(raw, 'PortalCode') || byId(raw, 'PortalCd');
+    const cleanIdVal = String(idVal || '').trim().toUpperCase();
+    if (/^[A-Z0-9]{5,12}$/.test(cleanIdVal) && !ACCESS_CODE_STOPWORDS.has(cleanIdVal)) {
+      accessCode = cleanIdVal;
+    }
+  }
+  if (!accessCode) {
+    const plain = text(raw);
+    const patterns = [
+      /unique\s+(?:student\s+)?access\s+code\s*[:#\-–]?\s*([A-Z0-9]{5,12})\b/i,
+      /tea\s+(?:student\s+)?portal\s+(?:access\s+)?code\s*[:#\-–]?\s*([A-Z0-9]{5,12})\b/i,
+      /portal\s+cd\s*[:#\-–]?\s*([A-Z0-9]{5,12})\b/i,
+      /access\s+code\s*[:#\-–]?\s*([A-Z0-9]{5,12})\b/i,
+    ];
+    for (const re of patterns) {
+      const m = plain.match(re);
+      const cand = m ? m[1].toUpperCase() : '';
+      if (cand && !ACCESS_CODE_STOPWORDS.has(cand) && (/\d/.test(cand) || cand.length === 6)) {
+        accessCode = cand;
+        break;
+      }
+    }
+  }
+  return { portalUrl, ssoForm, accessCode };
+}
+
+/** Discover Texas Test Scores sub-tab links from HAC Grades / Classes navigation HTML */
+function discoverHacTestScoreLinks(html, baseUrl) {
+  const found = [];
+  const seen = new Set();
+  const baseOrigin = (() => { try { return new URL(baseUrl).origin.toLowerCase(); } catch { return ''; } })();
+  const add = rawHref => {
+    const h = String(rawHref || '').trim();
+    if (!h || /^javascript:|^mailto:|^#/i.test(h)) return;
+    try {
+      const u = new URL(h, baseUrl);
+      if (u.origin.toLowerCase() !== baseOrigin) return;
+      const href = u.href;
+      if (!seen.has(href)) { seen.add(href); found.push(href); }
+    } catch { }
+  };
+  for (const m of String(html || '').matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const tag = `<a${m[1]}>`, href = attr(tag, 'href') || '', txt = text(m[2]);
+    if (/texas\s*test|test\s*score|state\s*test|staar/i.test(`${txt} ${href}`)) add(href);
+  }
+  for (const m of String(html || '').matchAll(/<iframe\b[^>]*>/gi)) {
+    const src = attr(m[0], 'src') || '';
+    if (/texas\s*test|test\s*score|state\s*test/i.test(src)) add(src);
+  }
+  return found;
+}
+
+/** Discover school-year switcher links on a Texas Student Portal page (e.g. 2025-26, 2024-25) */
+function discoverPortalYearUrls(html, pageUrl, baseUrl) {
+  const urls = [];
+  const seen = new Set([pageUrl]);
+  const add = (href, year) => {
+    try {
+      const resolved = new URL(href, pageUrl).href;
+      if (!seen.has(resolved) && isAllowedPortalUrl(resolved, baseUrl)) {
+        seen.add(resolved);
+        urls.push({ url: resolved, year });
+      }
+    } catch { }
+  };
+  for (const m of String(html || '').matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const tag = `<a${m[1]}>`, href = attr(tag, 'href') || '', txt = text(m[2]);
+    const yr = normalizeSchoolYear(txt) || normalizeSchoolYear(href);
+    if (yr && href && !/^javascript:|^#/i.test(href)) add(href, yr);
+  }
+  // Also check GET <select name="*year*"> options if no direct links were found
+  if (!urls.length) {
+    const sel = selectOptions(html, /year|schoolyear/i);
+    if (sel) {
+      for (const opt of sel.options) {
+        const yr = normalizeSchoolYear(opt.value) || normalizeSchoolYear(opt.text);
+        if (!yr || opt.selected) continue;
+        try {
+          const u = new URL(pageUrl);
+          u.searchParams.set(sel.name || 'year', opt.value);
+          add(u.href, yr);
+        } catch { }
+      }
+    }
+  }
+  return urls.slice(0, 4);
+}
+
+/** Bounded fetch with strict host allowlist verified on EVERY redirect hop (timeout <= 8s, <= 5 redirects) */
+async function safePortalFetch(sess, targetUrl, baseUrl, opts = {}, maxHops = 5) {
+  let curUrl = targetUrl;
+  let method = opts.method || 'GET';
+  let body = opts.body;
+  let extraHeaders = opts.headers || {};
+  const cookie = () => [...(sess?.jar || [])].map(([k, v]) => `${k}=${v}`).join('; ');
+  const store = res => {
+    if (!sess?.jar) return;
+    for (const c of res.headers.getSetCookie?.() || []) {
+      const [kv] = c.split(';'); const i = kv.indexOf('=');
+      if (i > 0) sess.jar.set(kv.slice(0, i).trim(), kv.slice(i + 1));
+    }
+  };
+  for (let hop = 0; hop <= maxHops; hop++) {
+    if (!isAllowedPortalUrl(curUrl, baseUrl)) return null;
+    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 8000);
+    let res;
+    try {
+      const headers = {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 DeetWiz/12.1',
+        Accept: 'text/html,application/json,*/*',
+        ...(cookie() ? { Cookie: cookie() } : {}),
+        ...extraHeaders,
+      };
+      res = await fetch(curUrl, { method, body, headers, signal: ctrl.signal, redirect: 'manual' });
+      store(res);
+    } catch { return null; }
+    finally { clearTimeout(to); }
+    const loc = res.headers.get('location');
+    if (res.status >= 300 && res.status < 400 && loc) {
+      let nextUrl;
+      try { nextUrl = new URL(loc, curUrl).href; } catch { return null; }
+      if (!isAllowedPortalUrl(nextUrl, baseUrl)) return null;
+      curUrl = nextUrl;
+      method = 'GET';
+      body = undefined;
+      extraHeaders = {};
+      continue;
+    }
+    const html = await res.text().catch(() => '');
+    return { status: res.status, html, url: curUrl, contentType: res.headers.get('content-type') || '' };
+  }
+  return null;
+}
+
+function ensureSession(cookieJar) {
+  if (cookieJar && typeof cookieJar.go === 'function' && typeof cookieJar.post === 'function') return cookieJar;
+  const s = session();
+  if (cookieJar instanceof Map) {
+    for (const [k, v] of cookieJar.entries()) s.jar.set(String(k), String(v));
+  } else if (typeof cookieJar === 'string') {
+    for (const part of cookieJar.split(';')) {
+      const i = part.indexOf('=');
+      if (i > 0) s.jar.set(part.slice(0, i).trim(), part.slice(i + 1).trim());
+    }
+  } else if (cookieJar && typeof cookieJar === 'object') {
+    for (const [k, v] of Object.entries(cookieJar)) s.jar.set(String(k), String(v));
+  }
+  return s;
+}
+
+/**
+ * Scrape Frisco ISD HAC -> Grades -> Texas Test Scores -> Texas Student Portal (STAAR & EOC).
+ * Gracefully degrades to extracted portalUrl + accessCode + direct HAC rows if the external
+ * portal blocks server-side HTML scraping — NEVER throws or fails HAC sync.
+ */
+async function hacScrapeTestScores(cookieJar, baseUrl = HAC, extraHtml = {}) {
+  const base = String(baseUrl || HAC).replace(/\/$/, '');
+  const emptyResult = () => ({
+    syncedAt: new Date().toISOString(),
+    portalUrl: 'https://www.texasassessment.gov/',
+    portalLinkFound: false,
+    hacPath: HAC_TEST_SCORES_PATH,
+    accessCode: null,
+    years: [],
+    scores: [],
+    eocs: {},
+    standardized: [],
+    portalScraped: false,
+  });
+
+  try {
+    const s = ensureSession(cookieJar);
+    const safeGet = async url => {
+      try {
+        const r = await s.go(url);
+        if (!r || r.status >= 400 || !r.html) return null;
+        if (/LogOnDetails\.Password|page cannot be found|404\s*-\s*file or directory not found/i.test(r.html.slice(0, 2500))) return null;
+        return r;
+      } catch { return null; }
+    };
+
+    // Stage 1: Fetch standard TestScores.aspx & Grades shell tab navigation in parallel
+    const [stdPage, gradesPage] = await Promise.all([
+      safeGet(`${base}/HomeAccess/Content/Student/TestScores.aspx`),
+      safeGet(`${base}/HomeAccess/Grades`),
+    ]);
+
+    const pages = [];
+    const visited = new Set([`${base}/HomeAccess/Content/Student/TestScores.aspx`, `${base}/HomeAccess/Grades`]);
+    if (stdPage) pages.push(stdPage);
+    if (gradesPage) pages.push(gradesPage);
+
+    // Stage 2: Discover "Texas Test Scores" links from Grades/TestScores HTML + probe standard eSchoolPLUS routes
+    const discovered = [
+      ...(gradesPage ? discoverHacTestScoreLinks(gradesPage.html, gradesPage.url || `${base}/HomeAccess/Grades`) : []),
+      ...(stdPage ? discoverHacTestScoreLinks(stdPage.html, stdPage.url || `${base}/HomeAccess/Content/Student/TestScores.aspx`) : []),
+    ];
+    const fallbackRoutes = [
+      `${base}/HomeAccess/Content/Student/TexasTestScores.aspx`,
+      `${base}/HomeAccess/Grades/TexasTestScores`,
+      `${base}/HomeAccess/Classes/TestScores`,
+      `${base}/HomeAccess/Classes/Classwork`,
+    ];
+    const candidates = [...new Set([...discovered, ...fallbackRoutes])].filter(u => !visited.has(u));
+
+    let portalUrl = null, ssoForm = null, accessCode = null;
+    const inspectPage = p => {
+      const info = extractPortalLinkAndCode(p.html, p.url || base);
+      if (info.portalUrl && !portalUrl) portalUrl = info.portalUrl;
+      if (info.ssoForm && !ssoForm) ssoForm = info.ssoForm;
+      if (info.accessCode && !accessCode) accessCode = info.accessCode;
+    };
+    for (const p of pages) inspectPage(p);
+
+    // Probe candidate Texas Test Scores routes until we find the portal link/code
+    for (const candUrl of candidates) {
+      if (portalUrl && accessCode) break;
+      visited.add(candUrl);
+      const r = await safeGet(candUrl);
+      if (!r) continue;
+      pages.push(r);
+      inspectPage(r);
+      // If this was a Classes/Classwork shell, check if it revealed a TexasTestScores sub-tab
+      if (!portalUrl && /classes\/classwork/i.test(candUrl)) {
+        for (const sub of discoverHacTestScoreLinks(r.html, r.url || candUrl)) {
+          if (visited.has(sub)) continue;
+          visited.add(sub);
+          const sr = await safeGet(sub);
+          if (sr) { pages.push(sr); inspectPage(sr); }
+        }
+      }
+    }
+
+    // Also inspect Registration.aspx HTML (if provided) for fallback Unique Access Code
+    if (!accessCode && extraHtml?.regHtml) {
+      const regInfo = extractPortalLinkAndCode(extraHtml.regHtml, `${base}/HomeAccess/Content/Student/Registration.aspx`);
+      if (regInfo.accessCode) accessCode = regInfo.accessCode;
+    }
+
+    // Extract direct HAC standardized tests (SAT/PSAT/ACT/AP) + direct HAC STAAR/EOC rows
+    const stdParsed = stdPage ? parseTestScores(stdPage.html) : { eocs: {}, scores: [], raw: [] };
+    const rawRows = [];
+    for (const p of pages) {
+      rawRows.push(...extractStaarEocRows(p.html));
+    }
+
+    // Stage 3: Safe bounded fetch of Texas Student Portal (allowlisted hosts ONLY) for multi-year STAAR & EOC
+    let portalScraped = false;
+    let browserPortalUrl = portalUrl;
+    const portalFetchTarget = portalUrl && isAllowedPortalUrl(portalUrl, base) ? portalUrl : null;
+    const canPostSso = !portalFetchTarget && ssoForm && isAllowedPortalUrl(ssoForm.action, base);
+
+    if (portalFetchTarget || canPostSso) {
+      const firstPortal = portalFetchTarget
+        ? await safePortalFetch(s, portalFetchTarget, base)
+        : await safePortalFetch(s, ssoForm.action, base, {
+            method: 'POST',
+            body: ssoForm.fields.toString(),
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          });
+
+      if (firstPortal && firstPortal.status < 400 && firstPortal.html) {
+        if (!browserPortalUrl && firstPortal.url && !/\/api\/auth\/autologin/i.test(firstPortal.url)) {
+          browserPortalUrl = firstPortal.url;
+        }
+        const pInfo = extractPortalLinkAndCode(firstPortal.html, firstPortal.url);
+        if (!accessCode && pInfo.accessCode) accessCode = pInfo.accessCode;
+
+        const firstRows = extractStaarEocRows(firstPortal.html);
+        if (firstRows.length) {
+          portalScraped = true;
+          rawRows.push(...firstRows);
+        }
+
+        // Discover and fetch additional school years (e.g. 2024-25, 2023-24) in parallel
+        const extraYears = discoverPortalYearUrls(firstPortal.html, firstPortal.url, base);
+        if (extraYears.length) {
+          const yearPages = await Promise.all(
+            extraYears.map(async y => {
+              const r = await safePortalFetch(s, y.url, base);
+              return r && r.status < 400 && r.html ? { html: r.html, year: y.year } : null;
+            })
+          );
+          for (const yp of yearPages) {
+            if (!yp) continue;
+            const yRows = extractStaarEocRows(yp.html, yp.year);
+            if (yRows.length) {
+              portalScraped = true;
+              rawRows.push(...yRows);
+            }
+          }
+        }
+      }
+    }
+
+    // Deduplicate & merge STAAR/EOC rows cleanly across HAC + all portal years
+    const perfRank = { 'Masters': 4, 'Meets': 3, 'Approaches': 2, 'Did Not Meet': 1 };
+    const byKey = new Map();
+    for (const row of rawRows) {
+      const yr = row.year && row.year !== 'Unknown' ? row.year : normalizeSchoolYear('', row.date) || 'Other';
+      const dedupKey = `${yr}|${row.testName.toLowerCase()}`;
+      const cleanRow = {
+        year: yr,
+        testName: row.testName,
+        subject: row.subject,
+        category: row.category,
+        date: row.date || '',
+        scaleScore: row.scaleScore ?? null,
+        performance: row.performance || 'Approaches',
+        passed: row.performance !== 'Did Not Meet',
+      };
+      const prev = byKey.get(dedupKey);
+      if (!prev) {
+        byKey.set(dedupKey, { row: cleanRow, eocKey: row._eocKey });
+      } else {
+        // Prefer richer row (has scaleScore, higher performance, or more specific date)
+        const prevScore = (prev.row.scaleScore != null ? 2 : 0) + (perfRank[prev.row.performance] || 0);
+        const nextScore = (cleanRow.scaleScore != null ? 2 : 0) + (perfRank[cleanRow.performance] || 0);
+        if (nextScore > prevScore || (!prev.row.date && cleanRow.date)) {
+          byKey.set(dedupKey, { row: cleanRow, eocKey: row._eocKey || prev.eocKey });
+        }
+      }
+    }
+
+    const scores = [...byKey.values()]
+      .map(x => x.row)
+      .sort((a, b) => String(b.year).localeCompare(String(a.year)) || (a.category === b.category ? a.testName.localeCompare(b.testName) : a.category === 'EOC' ? -1 : 1));
+
+    const years = [...new Set(scores.map(r => r.year).filter(y => y && y !== 'Other'))].sort((a, b) => b.localeCompare(a));
+
+    // Populate backward-compatible eocs map (highest achievement wins for HS graduation EOC tracker)
+    const eocs = { ...(stdParsed.eocs || {}) };
+    const eocStatusMap = { 'Masters': 'masters', 'Meets': 'meets', 'Approaches': 'approaches', 'Did Not Meet': 'dnm' };
+    const eocRank = { masters: 4, meets: 3, approaches: 2, dnm: 1 };
+    for (const { row, eocKey } of byKey.values()) {
+      if (!eocKey) continue;
+      const st = eocStatusMap[row.performance] || 'approaches';
+      const cur = eocs[eocKey];
+      if (!cur || (eocRank[st] || 0) >= (eocRank[cur.status] || 0)) {
+        eocs[eocKey] = { status: st, score: row.scaleScore, date: row.date };
+      }
+    }
+
+    const safeBrowserUrl = browserPortalUrl && !/\/api\/auth\/autologin/i.test(browserPortalUrl)
+      ? browserPortalUrl
+      : 'https://www.texasassessment.gov/';
+
+    return {
+      syncedAt: new Date().toISOString(),
+      portalUrl: safeBrowserUrl,
+      portalLinkFound: Boolean(portalUrl || ssoForm),
+      hacPath: HAC_TEST_SCORES_PATH,
+      accessCode: accessCode || null,
+      years,
+      scores,
+      eocs,
+      standardized: stdParsed.scores || [],
+      portalScraped,
+    };
+  } catch {
+    return emptyResult();
+  }
 }
 
 /** Normalize CSS color strings (hex / rgb / named) so HAC legend swatches match calendar cells */
@@ -1231,19 +1874,27 @@ async function hacSync(username, password) {
   const s = await hacLogin(username, password);
   const base = `${HAC}/HomeAccess/Content/Student`;
   const get = async p => { try { const r = await s.go(`${base}/${p}`); return r.status < 400 ? r.html : ''; } catch { return ''; } };
-  const [reg, sched, report, ipr, transcript, asg, tests, attendance] = await Promise.all([
+  const [reg, sched, report, ipr, transcript, asg, testScores, attendance] = await Promise.all([
     get('Registration.aspx'), get('Classes.aspx'), get('ReportCards.aspx'), get('InterimProgress.aspx'),
-    get('Transcript.aspx'), get('Assignments.aspx'), get('TestScores.aspx'), fetchAllAttendance(s),
+    get('Transcript.aspx'), get('Assignments.aspx'), hacScrapeTestScores(s, HAC), fetchAllAttendance(s),
   ]);
   if (!asg || /LogOnDetails/i.test(asg)) throw httpErr(401, 'HAC signed you out — please sign in again.');
+
+  // Backfill Unique Access Code from Registration.aspx if Texas Test Scores page didn't expose it
+  if (testScores && !testScores.accessCode && reg) {
+    const regInfo = extractPortalLinkAndCode(reg, `${base}/Registration.aspx`);
+    if (regInfo.accessCode) testScores.accessCode = regInfo.accessCode;
+  }
 
   const cleanRegVal = (val, lblRe) => {
     const v = String(val || '').replace(lblRe, '').replace(/^[:\-\s]+/, '').trim();
     return v && !/^(n\/a|none|unknown|homeroom|locker)$/i.test(v) ? v : '';
   };
+  const rawGrade = byId(reg, 'lblGrade');
+  const parsedGrade = num(rawGrade) ?? (/^(?:pk|pre-?k|k|kg)$/i.test(rawGrade.trim()) ? rawGrade.trim().toUpperCase() : null);
   const student = {
     name: byId(reg, 'lblRegStudentName') || byId(reg, 'StudentName') || text(asg.match(/class="sg-banner-chooser"[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ''),
-    grade: num(byId(reg, 'lblGrade')),
+    grade: parsedGrade,
     building: byId(reg, 'lblBuildingName') || byId(reg, 'Building'),
     homeroom: cleanRegVal(byId(reg, 'lblHomeroom'), /^homeroom\s*:?\s*/i),
     locker: cleanRegVal(byId(reg, 'lblLocker'), /^locker\s*:?\s*/i),
@@ -1268,7 +1919,7 @@ async function hacSync(username, password) {
   return {
     student, currentQuarter: curKey, quarters,
     schedule: parseSchedule(sched), reportCard: parseReportCard(report), ipr: parseIPR(ipr),
-    transcript: parseTranscript(transcript), testScores: parseTestScores(tests), attendance,
+    transcript: parseTranscript(transcript), testScores, attendance,
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -1543,11 +2194,170 @@ function officeText(buf, ext) {
   return slides.map((k, i) => `Slide ${i + 1}:\n${xml2txt(z[k])}`).join('\n\n');
 }
 
-/* ---------------- AI study packs (Fast Cached Gemini + Async Background Jobs + Local Fallback) ---------------- */
-const PACK_PROMPT = (subjects, lockedSubject, classes = '') => `You are a Frisco ISD high-school study coach. Build a crisp, high-yield Thea-style study pack grounded strictly in the source.
+/* ---------------- AI study packs (Fast Cached Gemini + Persistent Background Jobs + Local Fallback) ---------------- */
+const PACK_PROMPT = (subjects, lockedSubject, classes = '') => `You are a Frisco ISD K-12 & AP study coach. Build a rich, thorough, Thea-style progressive study pack grounded strictly in the provided source.
 Return ONLY valid JSON:
-{"title":"2-6 word topic name","subject":${lockedSubject ? JSON.stringify(lockedSubject) : `"exact match from: ${subjects.join(', ')}"`},"summary":"2-3 concise sentences from the source","keyPoints":["5-7 concise must-know points"],"conceptMap":{"center":"Main Topic","branches":[{"label":"2-4 word subtopic","detail":"4-8 word takeaway"}]},"cards":[{"front":"term or question","back":"concise answer (<=16 words)"}],"questions":[{"q":"exam-style question","choices":["A","B","C","D"],"answer":0,"explain":"1 concise sentence on why the right answer is correct from the source","wrongReasons":["","brief reason B is wrong","brief reason C is wrong","brief reason D is wrong"],"sourceQuote":"short supporting fact from the source"}]}
-Rules: 10-14 high-yield cards; 6-8 sharp questions; 4 choices each; "answer" is 0-based index; "wrongReasons" has 4 entries ("" at answer index); 4-5 conceptMap branches; vary answer index.${lockedSubject ? '' : `\nSubject auto-detection: infer the single best matching subject folder from [${subjects.map(s => JSON.stringify(s)).join(', ')}] using BOTH the source material AND the student's enrolled classes${classes ? ` (${classes})` : ''} — e.g., map Biology/Chemistry/Physics/Earth topics to Science, Algebra/Geometry/Calculus/Stats to Math, Literature/Rhetoric/Essay/Debate to English, World/US History/Gov/Econ/Human Geo/Psych to Social Studies, Spanish/French/Latin/ASL to World Language, Computer Science/Coding/PLTW/Engineering/Robotics to Tech & Engineering, Art/Music/Band/Choir/Theatre/3D Modeling to Fine Arts, and use Other only if no subject folder fits.`}`;
+{"title":"2-6 word topic name","subject":${lockedSubject ? JSON.stringify(lockedSubject) : `"exact match from: ${subjects.join(', ')}"`},"summary":"2-3 crisp sentences from the source","keyPoints":["6-9 must-know takeaways from the source"],"conceptMap":{"center":"Main Topic","branches":[{"label":"2-4 word subtopic","detail":"4-8 word takeaway"}]},"cards":[{"front":"term or question","back":"concise answer (<=20 words)","tier":"easy|medium|hard","visual":null}],"questions":[{"q":"exam-style question","choices":["A","B","C","D"],"answer":0,"tier":"easy|medium|hard","hint":"short helpful nudge if missed","whyRight":"1-2 concise sentences explaining why the right answer is correct from the source","whyWrong":["","brief reason B is wrong","brief reason C is wrong","brief reason D is wrong"],"sourceRef":"short supporting fact/quote from the source","visual":null}]}
+Rules:
+1. Scale depth generously to the source: generate 15-28 high-yield flashcards (minimum 15 for substantive sources) and 12-21 progressive exam questions (minimum 12 for substantive sources). Never truncate to tiny 6-8 card packs when the source has rich detail.
+2. Order BOTH cards and questions progressively by "tier": first third "easy" (Foundations: definitions & key facts), middle third "medium" (Application: cause/effect, steps, comparisons), final third "hard" (Exam Mastery: multi-step synthesis, AP/STAAR/EOC-level reasoning).
+3. Every question MUST have 4 choices, 0-based "answer" index (varied across 0-3), "whyRight", "whyWrong" (exact length 4, "" at answer index), "sourceRef", and "hint".
+4. CONDITIONAL VISUAL DIAGRAMS — set "visual": null whenever plain text is clearer! Never spam useless diagrams. Include a structured "visual" object ONLY when a diagram genuinely helps explain the solution (e.g. a math/physics formula breakdown, science/process flowchart, biological/chemical cycle, history timeline, side-by-side comparison, or coordinate/function graph). Supported schemas ONLY:
+   - {"type":"flowchart","title":"...","steps":["step 1","step 2","step 3"]} (3-6 steps)
+   - {"type":"cycle","title":"...","steps":["stage 1","stage 2","stage 3"]} (3-6 cyclic stages)
+   - {"type":"timeline","title":"...","items":[{"label":"1776","sub":"Event detail"}]} (3-5 events)
+   - {"type":"comparison","title":"...","left":{"title":"A","points":["p1","p2"]},"right":{"title":"B","points":["p1","p2"]}}
+   - {"type":"formula","title":"...","formula":"F = m * a","parts":[{"sym":"F","meaning":"Net force (N)"},{"sym":"m","meaning":"Mass (kg)"}]}
+   - {"type":"graph","title":"...","xLabel":"Time","yLabel":"Value","points":[{"x":0,"y":1,"label":"Start"},{"x":2,"y":5,"label":"Peak"}]}
+5. Include 4-6 conceptMap branches.${lockedSubject ? '' : `\n6. Subject auto-detection: infer the single best matching subject folder from [${subjects.map(s => JSON.stringify(s)).join(', ')}] using BOTH the source material AND the student's enrolled classes${classes ? ` (${classes})` : ''} — e.g., map Biology/Chemistry/Physics/Earth topics to Science, Algebra/Geometry/Calculus/Stats to Math, Literature/Rhetoric/Essay/Debate to English, World/US History/Gov/Econ/Human Geo/Psych to Social Studies, Spanish/French/Latin/ASL to World Language, Computer Science/Coding/PLTW/Engineering/Robotics to Tech & Engineering, Art/Music/Band/Choir/Theatre/3D Modeling to Fine Arts, and use Other only if no subject folder fits.`}`;
+
+/** Strictly validate & sanitize optional conditional visual diagrams (returns null when invalid or empty) */
+function sanitizeVisual(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const type = String(v.type || '').trim().toLowerCase();
+  const cleanStr = (s, max = 90) => String(s ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  const title = cleanStr(v.title || '', 72);
+  if (type === 'flowchart' || type === 'cycle') {
+    const steps = (Array.isArray(v.steps) ? v.steps : []).map(s => cleanStr(s, 88)).filter(Boolean).slice(0, 6);
+    if (steps.length < 3) return null;
+    return { type, title: title || (type === 'cycle' ? 'Cycle' : 'Process Flow'), steps };
+  }
+  if (type === 'timeline') {
+    const items = (Array.isArray(v.items) ? v.items : [])
+      .filter(it => it && typeof it === 'object')
+      .map(it => ({ label: cleanStr(it.label, 36), sub: cleanStr(it.sub || it.detail || '', 88) }))
+      .filter(it => it.label)
+      .slice(0, 5);
+    if (items.length < 3) return null;
+    return { type: 'timeline', title: title || 'Timeline', items };
+  }
+  if (type === 'comparison') {
+    const normSide = side => {
+      if (!side || typeof side !== 'object') return null;
+      const st = cleanStr(side.title || side.label || '', 44);
+      const pts = (Array.isArray(side.points) ? side.points : []).map(p => cleanStr(p, 84)).filter(Boolean).slice(0, 5);
+      return st && pts.length >= 2 ? { title: st, points: pts } : null;
+    };
+    const left = normSide(v.left), right = normSide(v.right);
+    if (!left || !right) return null;
+    return { type: 'comparison', title: title || `${left.title} vs. ${right.title}`, left, right };
+  }
+  if (type === 'formula') {
+    const formula = cleanStr(v.formula || '', 120);
+    const parts = (Array.isArray(v.parts) ? v.parts : [])
+      .filter(p => p && typeof p === 'object')
+      .map(p => ({ sym: cleanStr(p.sym || p.symbol || '', 24), meaning: cleanStr(p.meaning || p.desc || '', 88) }))
+      .filter(p => p.sym && p.meaning)
+      .slice(0, 6);
+    if (!formula || parts.length < 2) return null;
+    return { type: 'formula', title: title || 'Formula Breakdown', formula, parts };
+  }
+  if (type === 'graph') {
+    const points = (Array.isArray(v.points) ? v.points : [])
+      .filter(pt => pt && typeof pt === 'object' && Number.isFinite(Number(pt.x)) && Number.isFinite(Number(pt.y)))
+      .map(pt => {
+        const out = { x: Number(pt.x), y: Number(pt.y) };
+        const lbl = cleanStr(pt.label || '', 28);
+        if (lbl) out.label = lbl;
+        return out;
+      })
+      .slice(0, 12);
+    if (points.length < 2) return null;
+    return {
+      type: 'graph',
+      title: title || 'Coordinate Plot',
+      xLabel: cleanStr(v.xLabel || 'X', 28),
+      yLabel: cleanStr(v.yLabel || 'Y', 28),
+      points,
+    };
+  }
+  return null;
+}
+
+const TIER_ORDER = { easy: 0, medium: 1, hard: 2 };
+function normalizeTier(raw, idx, total) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'easy' || s === 'foundation' || s === 'foundations' || s === 'warmup' || s === '1') return 'easy';
+  if (s === 'medium' || s === 'med' || s === 'application' || s === 'intermediate' || s === '2') return 'medium';
+  if (s === 'hard' || s === 'mastery' || s === 'advanced' || s === 'boss' || s === '3') return 'hard';
+  if (total <= 1) return 'easy';
+  const ratio = idx / total;
+  return ratio < 0.34 ? 'easy' : ratio < 0.67 ? 'medium' : 'hard';
+}
+
+/** Normalize & validate any AI / mock / local study pack into canonical v12.1 progressive schema */
+function normalizePack(raw, { subjects, lockedSubject, classesStr = '', labelWithHint = '', extractedText = '' } = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const rawCards = (Array.isArray(src.cards) ? src.cards : [])
+    .filter(c => c && c.front && c.back)
+    .slice(0, 35);
+  const cards = rawCards
+    .map((c, idx) => ({
+      front: String(c.front).trim().slice(0, 400),
+      back: String(c.back).trim().slice(0, 600),
+      tier: normalizeTier(c.tier, idx, rawCards.length),
+      visual: sanitizeVisual(c.visual),
+    }))
+    .sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier]);
+
+  const rawQs = (Array.isArray(src.questions) ? src.questions : [])
+    .filter(q => q && q.q && Array.isArray(q.choices) && q.choices.length >= 2)
+    .slice(0, 28);
+  const questions = rawQs
+    .map((q, idx) => {
+      const ch = q.choices.slice(0, 5).map(x => String(x || '').trim());
+      const ans = Math.max(0, Math.min(ch.length - 1, Number(q.answer) || 0));
+      const rawWrong = Array.isArray(q.whyWrong) ? q.whyWrong : (Array.isArray(q.wrongReasons) ? q.wrongReasons : []);
+      const wrongArr = ch.map((_, i) => i === ans ? '' : String(rawWrong[i] || 'Does not match what the source states for this concept.').trim().slice(0, 260));
+      const whyRight = String(q.whyRight || q.explain || '').trim().slice(0, 320);
+      const sourceRef = String(q.sourceRef || q.sourceQuote || '').trim().slice(0, 240);
+      const hint = String(q.hint || '').trim().slice(0, 160) || `Think back to ${sourceRef ? sourceRef.slice(0, 64) : 'the core rule in your notes'}.`;
+      return {
+        q: String(q.q).trim().slice(0, 320),
+        choices: ch,
+        answer: ans,
+        tier: normalizeTier(q.tier, idx, rawQs.length),
+        hint,
+        explain: whyRight,
+        whyRight,
+        wrongReasons: wrongArr,
+        whyWrong: wrongArr,
+        sourceQuote: sourceRef,
+        sourceRef,
+        visual: sanitizeVisual(q.visual),
+      };
+    })
+    .sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier]);
+
+  const title = String(src.title || 'Study Pack').trim().slice(0, 80);
+  const conceptMap = src.conceptMap?.branches?.length
+    ? {
+        center: String(src.conceptMap.center || title || 'Overview').slice(0, 50),
+        branches: src.conceptMap.branches.slice(0, 6).map(b => ({ label: String(b.label || '').slice(0, 40), detail: String(b.detail || '').slice(0, 80) })).filter(b => b.label),
+      }
+    : {
+        center: String(title || 'Overview').slice(0, 50),
+        branches: cards.slice(0, 6).map(c => ({ label: c.front.slice(0, 32), detail: c.back.slice(0, 64) })),
+      };
+
+  const resolvedSubject = lockedSubject || inferSubject(
+    `${title}\n${src.summary || ''}\n${extractedText}`,
+    labelWithHint,
+    subjects,
+    classesStr,
+    src.subject
+  );
+
+  return {
+    title,
+    subject: resolvedSubject,
+    summary: String(src.summary || '').trim(),
+    keyPoints: (Array.isArray(src.keyPoints) ? src.keyPoints : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 12),
+    conceptMap,
+    cards,
+    questions,
+  };
+}
 
 function compactSourceText(raw, maxChars = 28000) {
   const cleaned = String(raw || '')
@@ -1931,8 +2741,8 @@ function localPackFromText(rawText, label, subjects, forcedSubject, classes = ''
 
   // Pass B: Definitional sentences ("X is/are/means/produces/occurs in Y")
   for (const s of sentences) {
-    if (cards.length >= 18) break;
-    const m = s.match(/^(?:The\s+|A\s+|An\s+)?([A-Za-z][A-Za-z0-9'()/\- ]{1,55}?)\s+(is|are|was|were|refers to|means|produces|converts|controls|causes|represents|consists of|involves|occurs in)\s+(.{10,220}?)[.!?]?$/i);
+    if (cards.length >= 28) break;
+    const m = s.match(/^(?:The\s+|A\s+|An\s+)?([A-Za-z][A-Za-z0-9'()/\- ]{1,55}?)\s+(is|are|was|were|refers to|means|produces|converts|controls|causes|represents|consists of|involves|occurs in|breaks down|uses|creates|forms|measures|describes)\s+(.{10,240}?)[.!?]?$/i);
     if (m && m[1].trim().split(/\s+/).length <= 7) {
       const term = m[1].trim();
       const capTerm = term[0].toUpperCase() + term.slice(1);
@@ -1942,7 +2752,7 @@ function localPackFromText(rawText, label, subjects, forcedSubject, classes = ''
 
   // Pass C: Heading + body cards
   for (const hb of headingBodies) {
-    if (cards.length >= 16) break;
+    if (cards.length >= 26) break;
     pushCard(hb.heading, hb.body);
   }
 
@@ -1964,10 +2774,14 @@ function localPackFromText(rawText, label, subjects, forcedSubject, classes = ''
     .map((s, idx) => ({ s, idx, score: scoreSentence(s) }))
     .sort((a, b) => b.score - a.score);
 
-  // Pass D: Key-concept cards from top ranked sentences if still light on cards
-  if (cards.length < 10) {
+  // Target card count scales generously with source depth (15-28 cards for substantive sources)
+  const isSubstantive = normalized.length >= 500 || sentences.length >= 10 || lines.length >= 12;
+  const targetCards = isSubstantive ? Math.min(28, Math.max(15, Math.ceil(normalized.length / 110))) : Math.min(18, Math.max(cards.length, 10));
+
+  // Pass D: Key-concept cards from top ranked sentences
+  if (cards.length < targetCards) {
     for (const { s } of rankedSentences) {
-      if (cards.length >= 14) break;
+      if (cards.length >= targetCards) break;
       const capPhrase = s.slice(1).match(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/)?.[1];
       let term = capPhrase && !STOP_WORDS.has(capPhrase.toLowerCase()) ? capPhrase : '';
       if (!term) {
@@ -1979,6 +2793,30 @@ function localPackFromText(rawText, label, subjects, forcedSubject, classes = ''
     }
   }
 
+  // Pass D2: Clause & application cards for long/dense sources still short of 15 cards
+  if (isSubstantive && cards.length < 15) {
+    const clauses = normalized
+      .split(/(?:\n+|(?<=[.!?;])\s+)/)
+      .map(cleanMd)
+      .filter(c => c.length >= 24 && c.length <= 240);
+    for (const cl of clauses) {
+      if (cards.length >= 18) break;
+      const words = (cl.match(/\b[A-Za-z][a-zA-Z0-9-]{4,}\b/g) || []).filter(w => !STOP_WORDS.has(w.toLowerCase()));
+      words.sort((a, b) => (freq.get(b.toLowerCase()) || 0) - (freq.get(a.toLowerCase()) || 0) || b.length - a.length);
+      if (words.length >= 2) {
+        const front = `${words[0][0].toUpperCase() + words[0].slice(1)} & ${words[1][0].toUpperCase() + words[1].slice(1)}`;
+        pushCard(front, cl);
+      }
+    }
+    // Synthesize comparison/application prompts from existing core cards if still below 15 on substantive material
+    const baseLen = cards.length;
+    for (let i = 0; i < baseLen && cards.length < 15; i++) {
+      const a = cards[i], b = cards[(i + 1) % baseLen];
+      if (!a || !b || a === b) continue;
+      pushCard(`Compare: ${a.front} vs. ${b.front}`, `${a.front}: ${a.back.slice(0, 95)} | ${b.front}: ${b.back.slice(0, 95)}`);
+    }
+  }
+
   // Pass E: Guarantee at least 3 cards even for minimal short notes
   if (cards.length < 3) {
     const chunks = normalized.split(/(?:\n+|(?<=[.!?;])\s+)/).map(cleanMd).filter(c => c.length >= 8);
@@ -1986,7 +2824,12 @@ function localPackFromText(rawText, label, subjects, forcedSubject, classes = ''
       pushCard(`Key Concept ${i + 1}`, chunks[i]);
     }
   }
-  const finalCards = cards.slice(0, 18);
+  const finalCards = cards.slice(0, 28).map((c, idx, arr) => ({
+    front: c.front,
+    back: c.back,
+    tier: normalizeTier('', idx, arr.length),
+    visual: null,
+  }));
 
   // Title
   const cleanLabel = String(label || '')
@@ -1997,6 +2840,76 @@ function localPackFromText(rawText, label, subjects, forcedSubject, classes = ''
     .replace(/\s+/g, ' ')
     .trim();
   const title = (headings[0] || (cleanLabel.length >= 3 && cleanLabel.length <= 60 ? cleanLabel : '') || finalCards[0]?.front || 'Study Pack').slice(0, 80);
+
+  // Detect conditional visuals ONLY when source genuinely has formula / timeline / cycle / process / comparison structure
+  const localVisuals = {};
+  // 1) Formula visual if explicit equation appears (e.g. "F = ma", "y = mx + b", "a^2 + b^2 = c^2")
+  const eqMatch = normalized.match(/\b([A-Za-z][A-Za-z0-9_]{0,6})\s*=\s*([A-Za-z0-9_+\-*/^(). ]{3,48})/);
+  if (eqMatch && /[+\-*/^]|\b[a-z]\s+[a-z]\b/i.test(eqMatch[2])) {
+    const lhs = eqMatch[1].trim(), rhs = eqMatch[2].trim().replace(/[.,;]+$/, '');
+    const syms = [...new Set([lhs, ...(rhs.match(/\b[A-Za-z][A-Za-z0-9_]{0,5}\b/g) || [])])].slice(0, 5);
+    if (syms.length >= 2) {
+      localVisuals.formula = sanitizeVisual({
+        type: 'formula',
+        title: `${title} Formula`,
+        formula: `${lhs} = ${rhs}`,
+        parts: syms.map(sym => {
+          const hit = finalCards.find(c => c.front.toLowerCase().includes(sym.toLowerCase()) || c.back.toLowerCase().includes(sym.toLowerCase()));
+          return { sym, meaning: hit ? hit.front : `Variable ${sym} in the relationship` };
+        }),
+      });
+    }
+  }
+  // 2) Timeline visual if 3+ distinct historical years exist in the source
+  const yearHits = [];
+  const seenYrs = new Set();
+  for (const s of [...sentences, ...finalCards.map(c => `${c.front}: ${c.back}`)]) {
+    const ym = s.match(/\b(1[5-9]\d{2}|20[0-2]\d)\b/);
+    if (ym && !seenYrs.has(ym[1])) {
+      seenYrs.add(ym[1]);
+      yearHits.push({ label: ym[1], sub: s.replace(ym[1], '').replace(/\s+/g, ' ').trim().slice(0, 72) });
+    }
+  }
+  if (yearHits.length >= 3) {
+    yearHits.sort((a, b) => Number(a.label) - Number(b.label));
+    localVisuals.timeline = sanitizeVisual({ type: 'timeline', title: `${title} Timeline`, items: yearHits.slice(0, 5) });
+  }
+  // 3) Cycle or Flowchart visual if source explicitly describes cyclic stages or ordered steps
+  if (/\b(cycle|regenerat|loop|repeats?)\b/i.test(normalized) && finalCards.length >= 3) {
+    localVisuals.cycle = sanitizeVisual({
+      type: 'cycle',
+      title: `${title} Cycle`,
+      steps: finalCards.slice(0, Math.min(5, finalCards.length)).map(c => c.front.slice(0, 48)),
+    });
+  } else if (/\b(first|second|third|step\s*1|stage\s*1|next|finally|then|process|pathway)\b/i.test(normalized) && finalCards.length >= 3) {
+    localVisuals.flowchart = sanitizeVisual({
+      type: 'flowchart',
+      title: `${title} Process`,
+      steps: finalCards.slice(0, Math.min(5, finalCards.length)).map(c => c.front.slice(0, 48)),
+    });
+  }
+  // 4) Comparison visual if source contrasts two clear concepts (e.g. aerobic vs anaerobic, divergent vs convergent)
+  const cmpPairs = [
+    [/\baerobic\b/i, /\banaerobic\b/i],
+    [/\bmitosis\b/i, /\bmeiosis\b/i],
+    [/\bdivergent\b/i, /\bconvergent\b/i],
+    [/\bionic\b/i, /\bcovalent\b/i],
+    [/\bprokaryot/i, /\beukaryot/i],
+    [/\bphotosynthesis\b/i, /\brespiration\b/i],
+  ];
+  for (const [reA, reB] of cmpPairs) {
+    const cA = finalCards.find(c => reA.test(c.front) || reA.test(c.back));
+    const cB = finalCards.find(c => c !== cA && (reB.test(c.front) || reB.test(c.back)));
+    if (cA && cB) {
+      localVisuals.comparison = sanitizeVisual({
+        type: 'comparison',
+        title: `${cA.front} vs. ${cB.front}`,
+        left: { title: cA.front, points: cA.back.split(/[;,.]+/).map(x => x.trim()).filter(x => x.length >= 4).slice(0, 3).concat([`Key term: ${cA.front}`]).slice(0, 3) },
+        right: { title: cB.front, points: cB.back.split(/[;,.]+/).map(x => x.trim()).filter(x => x.length >= 4).slice(0, 3).concat([`Key term: ${cB.front}`]).slice(0, 3) },
+      });
+      break;
+    }
+  }
 
   // Summary
   let summary = '';
@@ -2014,27 +2927,49 @@ function localPackFromText(rawText, label, subjects, forcedSubject, classes = ''
   const seenKP = new Set();
   const addKP = txt => {
     const k = normKey(txt);
-    if (!k || seenKP.has(k) || keyPoints.length >= 8) return;
+    if (!k || seenKP.has(k) || keyPoints.length >= 10) return;
     seenKP.add(k);
     keyPoints.push(txt.slice(0, 180));
   };
   for (const { s } of rankedSentences.slice(0, 8)) addKP(s);
   for (const c of finalCards) addKP(`${c.front}: ${c.back}`);
 
-  // 4-choice quiz questions
+  // Progressive Easy -> Medium -> Hard 4-choice quiz questions (12-21 for substantive sources)
   const questions = [];
-  const qLimit = Math.min(10, finalCards.length);
+  const qTarget = isSubstantive ? Math.min(21, Math.max(12, finalCards.length)) : Math.min(12, finalCards.length);
+  const usedVisualKeys = new Set();
+  const pickConditionalVisual = (card, tier) => {
+    const textBag = `${card.front} ${card.back}`;
+    if (localVisuals.formula && !usedVisualKeys.has('formula') && /=|formula|equation|rate|force|energy/i.test(textBag)) {
+      usedVisualKeys.add('formula'); return localVisuals.formula;
+    }
+    if (localVisuals.comparison && !usedVisualKeys.has('comparison') && tier !== 'easy' && /\b(vs|versus|compare|aerobic|anaerobic|mitosis|meiosis|divergent|convergent|ionic|covalent)\b/i.test(textBag)) {
+      usedVisualKeys.add('comparison'); return localVisuals.comparison;
+    }
+    if (localVisuals.timeline && !usedVisualKeys.has('timeline') && /\b(1[5-9]\d{2}|20[0-2]\d)\b/.test(textBag)) {
+      usedVisualKeys.add('timeline'); return localVisuals.timeline;
+    }
+    if (localVisuals.cycle && !usedVisualKeys.has('cycle') && /\b(cycle|krebs|calvin|regenerat|stage)\b/i.test(textBag)) {
+      usedVisualKeys.add('cycle'); return localVisuals.cycle;
+    }
+    if (localVisuals.flowchart && !usedVisualKeys.has('flowchart') && /\b(first|step|stage|process|pathway|converts|splits)\b/i.test(textBag)) {
+      usedVisualKeys.add('flowchart'); return localVisuals.flowchart;
+    }
+    return null;
+  };
+
   if (finalCards.length >= 2) {
     const numChoices = Math.min(4, finalCards.length);
-    for (let i = 0; i < qLimit; i++) {
-      const card = finalCards[i];
-      const reverse = i % 2 === 1 && !card.front.endsWith('?') && card.front.length <= 80;
+    for (let i = 0; i < qTarget; i++) {
+      const card = finalCards[i % finalCards.length];
+      const tier = normalizeTier('', i, qTarget);
+      const isSecondPass = i >= finalCards.length;
+      const reverse = (tier === 'medium' || isSecondPass) && !card.front.endsWith('?') && card.front.length <= 80 && !/^Compare:/i.test(card.front);
       const correctVal = reverse ? card.front : card.back;
       const pool = finalCards
-        .filter((c, j) => j !== i)
+        .filter(c => c !== card)
         .map(c => (reverse ? c.front : c.back))
         .filter(v => normKey(v) !== normKey(correctVal));
-      // Prefer distractors with similar length so choices look balanced
       const uniqPool = [];
       const seenPool = new Set([normKey(correctVal)]);
       for (const v of pool.sort((a, b) => Math.abs(a.length - correctVal.length) - Math.abs(b.length - correctVal.length))) {
@@ -2046,11 +2981,16 @@ function localPackFromText(rawText, label, subjects, forcedSubject, classes = ''
       const ansIdx = (i * 3 + 1) % (distractors.length + 1);
       const choices = [...distractors];
       choices.splice(ansIdx, 0, correctVal);
-      const q = reverse
-        ? `Which term matches: "${card.back}"?`
-        : card.front.endsWith('?')
+      let q;
+      if (tier === 'hard' && !reverse) {
+        q = card.front.endsWith('?')
           ? card.front
-          : `Which best describes "${card.front}"?`;
+          : `Exam application: Which statement accurately reflects the role of "${card.front}" in ${title}?`;
+      } else if (reverse) {
+        q = `Which concept from your notes matches: "${card.back}"?`;
+      } else {
+        q = card.front.endsWith('?') ? card.front : `Which best describes "${card.front}"?`;
+      }
       const wrongReasons = choices.map((ch, idx) => {
         if (idx === ansIdx) return '';
         const other = finalCards.find(c => normKey(reverse ? c.front : c.back) === normKey(ch));
@@ -2058,21 +2998,40 @@ function localPackFromText(rawText, label, subjects, forcedSubject, classes = ''
           ? `"${ch.slice(0, 60)}" refers to ${reverse ? other.back : other.front} in your source, not ${reverse ? card.back.slice(0, 50) : card.front}.`
           : `Does not match what the source states for ${card.front}.`;
       });
+      const whyRight = `According to your source, ${card.front} is defined as: ${card.back}`.slice(0, 260);
+      const sourceRef = `${card.front}: ${card.back}`.slice(0, 180);
+      const visual = pickConditionalVisual(card, tier);
       questions.push({
-        q, choices, answer: ansIdx,
-        explain: `According to your source, ${card.front} is defined as: ${card.back}`.slice(0, 240),
+        q,
+        choices,
+        answer: ansIdx,
+        tier,
+        hint: `Focus on how your notes define ${card.front.slice(0, 48)}.`,
+        explain: whyRight,
+        whyRight,
         wrongReasons,
-        sourceQuote: `${card.front}: ${card.back}`.slice(0, 180),
+        whyWrong: wrongReasons,
+        sourceQuote: sourceRef,
+        sourceRef,
+        visual,
       });
     }
   }
+
+  // Attach one relevant visual to a matching flashcard if available
+  const firstVis = localVisuals.cycle || localVisuals.flowchart || localVisuals.formula;
+  if (firstVis && finalCards.length) finalCards[0].visual = firstVis;
 
   const conceptMap = {
     center: title,
     branches: finalCards.slice(0, 6).map(c => ({ label: c.front.slice(0, 32), detail: c.back.slice(0, 64) })),
   };
-  return { title, subject, summary, keyPoints, conceptMap, cards: finalCards, questions };
+  return normalizePack(
+    { title, subject, summary, keyPoints, conceptMap, cards: finalCards, questions },
+    { subjects: subjectList, lockedSubject: forcedSubject || '', classesStr: classes, labelWithHint: label, extractedText: normalized }
+  );
 }
+const buildLocalPack = localPackFromText;
 
 const RETRY_STATUSES = new Set([400, 403, 404, 429, 500, 502, 503]);
 let _discoveredModels = { at: 0, list: [] };
@@ -2080,7 +3039,11 @@ let _workingModel = { name: '', at: 0 };
 const packCache = new Map();
 const PACK_CACHE_TTL = 20 * 60000;
 const studyJobs = new Map();
-const JOB_TTL_MS = 30 * 60000;
+const JOB_TTL_MS = 24 * 60 * 60 * 1000;
+const UPSTASH_JOB_PREFIX = 'deetwiz:studyjob:';
+const STUDY_JOBS_FILE = path.join(path.dirname(DATA_DIR), 'study-jobs.json');
+let studyJobsLoadedLocal = false;
+let studyJobsSaveTimer = null;
 
 function getCachedPack(key) {
   const hit = packCache.get(key);
@@ -2096,10 +3059,127 @@ function setCachedPack(key, pack) {
   }
   packCache.set(key, { at: Date.now(), pack: structuredClone(pack) });
 }
+function serializeJob(j) {
+  return {
+    jobId: j.id,
+    id: j.id,
+    packId: j.packId,
+    accountId: j.accountId || null,
+    status: j.status,
+    progress: j.progress ?? 0,
+    stage: j.stage || '',
+    etaSec: j.etaSec ?? 0,
+    title: j.title || j.label || 'Study Pack',
+    label: j.label || j.title || 'Study Pack',
+    kind: j.kind || 'text',
+    folderId: j.folderId || '',
+    folderName: j.folderName || '',
+    sourceMeta: j.sourceMeta || null,
+    createdAt: j.createdAt || j.startedAt,
+    startedAt: j.startedAt || j.createdAt,
+    updatedAt: j.updatedAt || j.startedAt,
+    finishedAt: j.finishedAt || null,
+    cancelled: !!j.cancelled,
+    savedToCloud: !!j.savedToCloud,
+    pack: j.status === 'done' ? j.pack : null,
+    error: j.status === 'error' ? j.error : null,
+  };
+}
+function jobStatusPayload(job) {
+  const now = Date.now();
+  return {
+    jobId: job.id,
+    id: job.id,
+    packId: job.packId,
+    status: job.status,
+    progress: job.progress ?? (job.status === 'done' ? 100 : 5),
+    stage: job.stage || '',
+    etaSec: job.status === 'done' || job.status === 'error' || job.status === 'cancelled' ? 0 : Math.max(0, Math.round(job.etaSec ?? 0)),
+    title: job.title || job.label || 'Study Pack',
+    createdAt: job.createdAt || job.startedAt,
+    updatedAt: job.updatedAt || job.startedAt,
+    startedAt: job.startedAt || job.createdAt,
+    finishedAt: job.finishedAt || null,
+    elapsedMs: (job.finishedAt || now) - (job.startedAt || now),
+    folderId: job.folderId || '',
+    folderName: job.folderName || '',
+    sourceMeta: job.sourceMeta || null,
+    savedToCloud: !!job.savedToCloud,
+    pack: job.status === 'done' ? job.pack : null,
+    error: job.status === 'error' ? job.error : null,
+  };
+}
+function loadStudyJobsLocal() {
+  if (studyJobsLoadedLocal) return;
+  studyJobsLoadedLocal = true;
+  try {
+    if (!fs.existsSync(STUDY_JOBS_FILE)) return;
+    const parsed = JSON.parse(fs.readFileSync(STUDY_JOBS_FILE, 'utf8'));
+    const now = Date.now();
+    for (const [id, raw] of Object.entries(parsed || {})) {
+      if (!raw || typeof raw !== 'object') continue;
+      const refTime = raw.updatedAt || raw.finishedAt || raw.createdAt || 0;
+      if (now - refTime > JOB_TTL_MS) continue;
+      if (!studyJobs.has(id)) {
+        const hydrated = { ...raw, id: raw.id || raw.jobId || id };
+        // If a previous process exited mid-job and >2m elapsed, mark interrupted cleanly
+        if (hydrated.status === 'running' && now - (hydrated.updatedAt || hydrated.startedAt || 0) > 120000) {
+          hydrated.status = 'error';
+          hydrated.error = 'Server restarted before generation finished — please try again.';
+          hydrated.etaSec = 0;
+          hydrated.finishedAt = now;
+        }
+        studyJobs.set(id, hydrated);
+      }
+    }
+  } catch { }
+}
+function flushStudyJobsLocal() {
+  clearTimeout(studyJobsSaveTimer);
+  studyJobsSaveTimer = null;
+  try {
+    pruneStudyJobs();
+    fs.mkdirSync(path.dirname(STUDY_JOBS_FILE), { recursive: true });
+    const dump = {};
+    const entries = [...studyJobs.entries()].slice(-100);
+    for (const [id, j] of entries) dump[id] = serializeJob(j);
+    const tmp = `${STUDY_JOBS_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(dump), 'utf8');
+    fs.renameSync(tmp, STUDY_JOBS_FILE);
+  } catch { }
+}
+function saveStudyJob(job, immediate = false) {
+  if (!job?.id) return;
+  studyJobs.set(job.id, job);
+  if (immediate) flushStudyJobsLocal();
+  else if (!studyJobsSaveTimer) studyJobsSaveTimer = setTimeout(flushStudyJobsLocal, 400);
+  if (STORAGE_MODE === 'upstash') {
+    const sealed = seal(serializeJob(job));
+    upstashCmd(['SET', `${UPSTASH_JOB_PREFIX}${job.id}`, sealed, 'EX', '86400']).catch(() => {});
+  }
+}
+async function getStudyJob(jobId) {
+  const id = String(jobId || '').trim();
+  if (!id) return null;
+  loadStudyJobsLocal();
+  pruneStudyJobs();
+  let job = studyJobs.get(id) || null;
+  if (!job && STORAGE_MODE === 'upstash') {
+    try {
+      const raw = await upstashCmd(['GET', `${UPSTASH_JOB_PREFIX}${id}`]);
+      const parsed = raw ? unseal(raw) : null;
+      if (parsed && (parsed.id || parsed.jobId)) {
+        job = { ...parsed, id: parsed.id || parsed.jobId };
+        studyJobs.set(job.id, job);
+      }
+    } catch { }
+  }
+  return job;
+}
 function pruneStudyJobs() {
   const now = Date.now();
   for (const [id, j] of studyJobs) {
-    if (now - (j.finishedAt || j.startedAt) > JOB_TTL_MS) studyJobs.delete(id);
+    if (now - (j.updatedAt || j.finishedAt || j.startedAt || 0) > JOB_TTL_MS) studyJobs.delete(id);
   }
   while (studyJobs.size > 200) {
     const oldest = studyJobs.keys().next().value;
@@ -2149,13 +3229,13 @@ async function discoverFlashModels() {
 }
 
 async function callGeminiModel(model, parts, allowThinkingOff = true) {
-  const generationConfig = { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 2800 };
+  const generationConfig = { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 8192 };
   if (allowThinkingOff && /^gemini-(2\.5|3)/i.test(model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
     body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
-    signal: AbortSignal.timeout(22000),
+    signal: AbortSignal.timeout(45000),
   });
   const data = await res.json().catch(() => ({}));
   // If a newer model rejects thinkingConfig with 400, immediately retry the same model without it
@@ -2216,43 +3296,257 @@ async function gemini(parts) {
 }
 
 function mockPack(label) {
-  const cards = [['Mitochondria', 'Organelle where cellular respiration makes ATP'], ['Glycolysis', 'First step; splits glucose in the cytoplasm'], ['Krebs cycle', 'Second step; happens in the mitochondrial matrix'], ['Electron transport chain', 'Final step; makes most ATP using oxygen'], ['ATP', 'Energy currency of the cell'], ['Aerobic', 'Requires oxygen'], ['Anaerobic', 'Does not require oxygen'], ['Fermentation', 'Anaerobic pathway regenerating NAD+']];
-  return {
-    title: 'Cellular Respiration', subject: 'Science',
-    summary: `Study pack generated from “${String(label).slice(0, 60)}”. Cellular respiration converts glucose and oxygen into ATP, carbon dioxide, and water across three main stages.`,
-    keyPoints: ['Glycolysis splits glucose in the cytoplasm (2 ATP)', 'Krebs cycle occurs in the mitochondrial matrix', 'Electron transport chain generates the most ATP (~34 ATP)', 'Oxygen acts as the final electron acceptor'],
+  const flowVisual = {
+    type: 'flowchart',
+    title: 'Aerobic Cellular Respiration Pathway',
+    steps: [
+      'Glucose (C₆H₁₂O₆) enters cytoplasm',
+      'Glycolysis splits glucose → 2 Pyruvate (+2 ATP)',
+      'Krebs Cycle in matrix → CO₂, NADH, FADH₂ (+2 ATP)',
+      'Electron Transport Chain in cristae → ~34 ATP + H₂O',
+    ],
+  };
+  const cycleVisual = {
+    type: 'cycle',
+    title: 'Krebs (Citric Acid) Cycle',
+    steps: [
+      'Acetyl-CoA joins 4C Oxaloacetate → 6C Citrate',
+      'CO₂ released + NAD⁺ reduced to NADH',
+      'Substrate-level phosphorylation makes ATP',
+      'FADH₂ & NADH recharge Oxaloacetate to repeat',
+    ],
+  };
+  const formulaVisual = {
+    type: 'formula',
+    title: 'Overall Cellular Respiration Equation',
+    formula: 'C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O + ~38 ATP',
+    parts: [
+      { sym: 'C₆H₁₂O₆', meaning: 'Glucose fuel broken down step-by-step' },
+      { sym: '6O₂', meaning: 'Oxygen acting as final electron acceptor' },
+      { sym: '6CO₂', meaning: 'Carbon dioxide exhaled from Krebs cycle' },
+      { sym: '~38 ATP', meaning: 'Usable chemical energy produced for the cell' },
+    ],
+  };
+  const compareVisual = {
+    type: 'comparison',
+    title: 'Aerobic Respiration vs. Anaerobic Fermentation',
+    left: {
+      title: 'Aerobic Respiration',
+      points: ['Requires oxygen (O₂)', 'Uses mitochondria (Krebs + ETC)', 'High yield: ~36–38 ATP per glucose'],
+    },
+    right: {
+      title: 'Anaerobic Fermentation',
+      points: ['Runs without oxygen', 'Stays in cytoplasm only', 'Low yield: 2 ATP + regenerates NAD⁺'],
+    },
+  };
+  const graphVisual = {
+    type: 'graph',
+    title: 'ATP Yield by Respiration Stage',
+    xLabel: 'Stage',
+    yLabel: 'Net ATP',
+    points: [
+      { x: 1, y: 2, label: 'Glycolysis (2)' },
+      { x: 2, y: 2, label: 'Krebs (2)' },
+      { x: 3, y: 34, label: 'ETC (~34)' },
+    ],
+  };
+
+  const rawCards = [
+    // Easy (Foundations) — 5 cards
+    { front: 'ATP (Adenosine Triphosphate)', back: 'Primary usable energy currency of the cell', tier: 'easy', visual: null },
+    { front: 'Mitochondria', back: 'Double-membraned organelle where aerobic respiration makes most ATP', tier: 'easy', visual: null },
+    { front: 'Glycolysis', back: 'First stage in the cytoplasm; splits glucose into 2 pyruvate and nets 2 ATP', tier: 'easy', visual: flowVisual },
+    { front: 'Aerobic Process', back: 'Metabolic pathway that requires oxygen to run', tier: 'easy', visual: null },
+    { front: 'Anaerobic Process', back: 'Metabolic pathway that operates without oxygen', tier: 'easy', visual: null },
+    // Medium (Application) — 5 cards
+    { front: 'Pyruvate Oxidation', back: 'Links glycolysis to Krebs by converting pyruvate into Acetyl-CoA and releasing CO₂', tier: 'medium', visual: null },
+    { front: 'Krebs (Citric Acid) Cycle', back: 'Matrix cycle that oxidizes Acetyl-CoA, releases CO₂, and loads NADH & FADH₂', tier: 'medium', visual: cycleVisual },
+    { front: 'NADH & FADH₂', back: 'High-energy electron carriers that shuttle electrons to the inner membrane ETC', tier: 'medium', visual: null },
+    { front: 'Electron Transport Chain (ETC)', back: 'Inner-membrane protein complexes that pump H⁺ to build a proton gradient', tier: 'medium', visual: null },
+    { front: 'Fermentation', back: 'Anaerobic backup regenerating NAD⁺ so glycolysis can keep producing 2 ATP', tier: 'medium', visual: compareVisual },
+    // Hard (Exam Mastery) — 5 cards
+    { front: 'Role of Oxygen (O₂)', back: 'Final electron acceptor at the end of the ETC; combines with H⁺ to form water', tier: 'hard', visual: null },
+    { front: 'Chemiosmosis & ATP Synthase', back: 'H⁺ ions flow down their gradient through ATP synthase to phosphorylate ADP into ~34 ATP', tier: 'hard', visual: null },
+    { front: 'Substrate-Level vs. Oxidative Phosphorylation', back: 'Glycolysis/Krebs transfer phosphate directly (4 ATP); ETC uses proton motive force (~34 ATP)', tier: 'hard', visual: null },
+    { front: 'Lactic Acid vs. Alcoholic Fermentation', back: 'Animal muscles produce lactate; yeast produces ethanol and CO₂ — both recycle NAD⁺', tier: 'hard', visual: null },
+    { front: 'Why Cyanide Halts Aerobic ATP', back: 'Blocks the final ETC complex so electrons back up, proton pumping stops, and chemiosmosis collapses', tier: 'hard', visual: null },
+  ];
+
+  const rawQuestions = [
+    // Easy (Foundations) — 4 questions
+    {
+      q: 'In which part of the cell does glycolysis take place?',
+      choices: ['Cytoplasm', 'Nucleus', 'Mitochondrial matrix', 'Ribosome'],
+      answer: 0,
+      tier: 'easy',
+      hint: 'This first step happens before pyruvate ever enters the mitochondria.',
+      whyRight: 'Glycolysis runs in the cytoplasm and splits glucose into two pyruvate molecules, netting 2 ATP even without oxygen.',
+      whyWrong: ['', 'The nucleus stores DNA rather than running glucose breakdown.', 'The mitochondrial matrix hosts the Krebs cycle, which follows glycolysis.', 'Ribosomes synthesize proteins instead of breaking down glucose.'],
+      sourceRef: 'Glycolysis is the first stage in the cytoplasm and nets 2 ATP.',
+      visual: null,
+    },
+    {
+      q: 'Which sequence shows the correct order of aerobic cellular respiration stages?',
+      choices: ['Krebs cycle → Glycolysis → ETC', 'Glycolysis → Krebs cycle → Electron transport chain', 'ETC → Fermentation → Glycolysis', 'Fermentation → Krebs cycle → ETC'],
+      answer: 1,
+      tier: 'easy',
+      hint: 'Start with splitting glucose in the cytoplasm and end with the big ATP payoff.',
+      whyRight: 'Glucose is first split during glycolysis in the cytoplasm, oxidized in the mitochondrial matrix during the Krebs cycle, and harvested for ~34 ATP in the ETC.',
+      whyWrong: ['Pyruvate from glycolysis must be produced before the Krebs cycle can begin.', '', 'The ETC is the final stage, not the opening step.', 'Fermentation is an anaerobic alternative that bypasses the Krebs cycle and ETC.'],
+      sourceRef: 'Cellular respiration proceeds from glycolysis to the Krebs cycle and finally the electron transport chain.',
+      visual: flowVisual,
+    },
+    {
+      q: 'What is the primary molecule cells use as immediate chemical energy currency?',
+      choices: ['Glucose', 'Carbon dioxide', 'ATP', 'Water'],
+      answer: 2,
+      tier: 'easy',
+      hint: 'Its full name is adenosine triphosphate.',
+      whyRight: 'ATP stores usable energy in its phosphate bonds to power active transport, muscle contraction, and biosynthesis.',
+      whyWrong: ['Glucose is stored fuel that must be broken down into ATP first.', 'Carbon dioxide is a waste product exhaled from respiration.', '', 'Water is formed as a byproduct when oxygen accepts electrons and H⁺.'],
+      sourceRef: 'ATP is the primary usable energy currency of the cell.',
+      visual: null,
+    },
+    {
+      q: 'Which organelle houses both the Krebs cycle and the electron transport chain?',
+      choices: ['Chloroplast', 'Golgi apparatus', 'Lysosome', 'Mitochondria'],
+      answer: 3,
+      tier: 'easy',
+      hint: 'It has an inner folded membrane (cristae) and an interior matrix.',
+      whyRight: 'Mitochondria contain the matrix for the Krebs cycle and the folded inner membrane for the ETC.',
+      whyWrong: ['Chloroplasts perform photosynthesis in plant cells, not aerobic respiration.', 'The Golgi packages and ships proteins rather than making ATP via ETC.', 'Lysosomes digest cellular waste with hydrolytic enzymes.', ''],
+      sourceRef: 'Mitochondria are double-membraned organelles where aerobic respiration makes most ATP.',
+      visual: null,
+    },
+    // Medium (Application) — 4 questions
+    {
+      q: 'Which balanced equation summarizes complete aerobic cellular respiration?',
+      choices: ['C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O + ~38 ATP', '6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂', 'C₆H₁₂O₆ → 2 Lactic Acid + 38 ATP', '6O₂ + 6H₂O → C₆H₁₂O₆ + 6CO₂'],
+      answer: 0,
+      tier: 'medium',
+      hint: 'Glucose and oxygen are the inputs; CO₂, water, and ATP are the outputs.',
+      whyRight: 'Aerobic respiration oxidizes one glucose molecule with six oxygen molecules to produce six CO₂, six H₂O, and roughly 36–38 ATP.',
+      whyWrong: ['', 'That reverse reaction is photosynthesis, which stores light energy as glucose.', 'Lactic acid fermentation is anaerobic and yields only 2 ATP, not 38.', 'Oxygen and water cannot form glucose without a carbon source like CO₂.'],
+      sourceRef: 'C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O + ~38 ATP.',
+      visual: formulaVisual,
+    },
+    {
+      q: 'What is the main purpose of NADH and FADH₂ produced during glycolysis and the Krebs cycle?',
+      choices: ['Directly contract muscle fibers', 'Carry high-energy electrons to the electron transport chain', 'Store genetic instructions in the matrix', 'Split water molecules using sunlight'],
+      answer: 1,
+      tier: 'medium',
+      hint: 'Think about how energy travels from the Krebs cycle to the inner membrane.',
+      whyRight: 'NADH and FADH₂ deliver high-energy electrons to inner-membrane protein complexes so they can pump protons for oxidative phosphorylation.',
+      whyWrong: ['ATP — not NADH — directly powers myosin cross-bridges in muscles.', '', 'Mitochondrial DNA stores genetic information, not electron carriers.', 'Splitting water with light occurs in Photosystem II during photosynthesis.'],
+      sourceRef: 'NADH and FADH₂ shuttle high-energy electrons to the inner membrane ETC.',
+      visual: null,
+    },
+    {
+      q: 'How does aerobic respiration differ from anaerobic fermentation in a human muscle cell?',
+      choices: ['Fermentation happens in the mitochondria and needs O₂', 'Both produce ~38 ATP per glucose molecule', 'Aerobic respiration uses O₂ for ~36–38 ATP, while fermentation stays in the cytoplasm for 2 ATP', 'Aerobic respiration does not use glycolysis'],
+      answer: 2,
+      tier: 'medium',
+      hint: 'Compare oxygen requirement, cell location, and total ATP yield.',
+      whyRight: 'With oxygen, mitochondria complete Krebs and ETC for ~36–38 ATP; without oxygen, fermentation runs in the cytoplasm solely to regenerate NAD⁺ for glycolysis (2 ATP).',
+      whyWrong: ['Fermentation is strictly anaerobic and takes place in the cytoplasm.', 'Fermentation yields only 2 net ATP per glucose compared to ~36–38 in aerobic respiration.', '', 'Both pathways start with glycolysis in the cytoplasm.'],
+      sourceRef: 'Aerobic respiration requires O₂ (~36–38 ATP); anaerobic fermentation runs in the cytoplasm (2 ATP) to regenerate NAD⁺.',
+      visual: compareVisual,
+    },
+    {
+      q: 'Why must cells run fermentation when oxygen runs low during an all-out sprint?',
+      choices: ['To build extra mitochondria immediately', 'To convert CO₂ directly into glucose', 'To pump protons across the outer membrane', 'To regenerate NAD⁺ so glycolysis can keep making 2 ATP'],
+      answer: 3,
+      tier: 'medium',
+      hint: 'Glycolysis stalls if every NAD⁺ is stuck as NADH.',
+      whyRight: 'Fermentation transfers electrons from NADH onto pyruvate (forming lactate), freeing NAD⁺ so glycolysis can continue generating 2 ATP per glucose.',
+      whyWrong: ['Organelle biogenesis takes hours/days, not seconds during a sprint.', 'Animals cannot fix CO₂ into glucose via fermentation.', 'Fermentation does not involve electron transport or proton pumping.', ''],
+      sourceRef: 'Fermentation regenerates NAD⁺ so glycolysis can keep producing 2 ATP without oxygen.',
+      visual: null,
+    },
+    // Hard (Exam Mastery) — 4 questions
+    {
+      q: 'If oxygen is suddenly removed from an active cell, why does the Krebs cycle stop even though it does not directly consume O₂?',
+      choices: ['The ETC backs up, so NADH and FADH₂ cannot be oxidized back to NAD⁺ and FAD', 'Glucose can no longer cross the plasma membrane', 'Glycolysis reverses and destroys pyruvate', 'ATP synthase begins consuming oxygen instead'],
+      answer: 0,
+      tier: 'hard',
+      hint: 'Trace what happens to the electron carriers when the final electron acceptor disappears.',
+      whyRight: 'Without O₂ as the final electron acceptor, the ETC halts; NADH and FADH₂ accumulate while NAD⁺ and FAD run out, starving the Krebs cycle of oxidized coenzymes.',
+      whyWrong: ['', 'Glucose transport into cells does not directly require oxygen.', 'Glycolysis continues via fermentation rather than running in reverse.', 'ATP synthase harnesses H⁺ flow and does not bind oxygen.'],
+      sourceRef: 'Oxygen acts as the final electron acceptor at the end of the ETC; without it, electron carriers cannot recycle.',
+      visual: null,
+    },
+    {
+      q: 'How does the proton (H⁺) gradient across the inner mitochondrial membrane directly drive ATP synthesis?',
+      choices: ['Protons break glucose bonds directly in the intermembrane space', 'H⁺ ions flow down their electrochemical gradient through ATP synthase, rotating it to join ADP + Pi', 'Protons bind to pyruvate to form Acetyl-CoA', 'H⁺ ions convert lactic acid into oxygen gas'],
+      answer: 1,
+      tier: 'hard',
+      hint: 'Recall chemiosmosis and the molecular turbine embedded in the cristae.',
+      whyRight: 'During chemiosmosis, H⁺ ions diffuse from the high-concentration intermembrane space back into the matrix through ATP synthase, powering phosphorylation of ADP into ATP.',
+      whyWrong: ['Glucose is split in the cytoplasm during glycolysis, never in the intermembrane space.', '', 'Pyruvate oxidation is catalyzed by pyruvate dehydrogenase, not the H⁺ gradient.', 'Cells do not produce O₂ gas from lactic acid.'],
+      sourceRef: 'H⁺ ions flow down their gradient through ATP synthase to phosphorylate ADP into ~34 ATP.',
+      visual: null,
+    },
+    {
+      q: 'Which stage accounts for the dramatic jump in ATP production shown across aerobic respiration?',
+      choices: ['Glycolysis alone (~2 ATP)', 'Krebs cycle alone (~2 ATP)', 'Electron transport chain & chemiosmosis (~34 ATP)', 'Pyruvate oxidation (~0 ATP)'],
+      answer: 2,
+      tier: 'hard',
+      hint: 'Compare the small 2-ATP substrate-level steps against oxidative phosphorylation.',
+      whyRight: 'While glycolysis and the Krebs cycle each net only 2 ATP via substrate-level phosphorylation, the ETC + chemiosmosis harvests stored electrons to produce ~34 ATP.',
+      whyWrong: ['Glycolysis only yields 2 net ATP per glucose.', 'The Krebs cycle nets 2 ATP directly; its biggest output is NADH/FADH₂.', '', 'Pyruvate oxidation generates NADH and CO₂ without making direct ATP.'],
+      sourceRef: 'Glycolysis (2 ATP) and Krebs (2 ATP) feed the ETC & chemiosmosis (~34 ATP).',
+      visual: graphVisual,
+    },
+    {
+      q: 'A toxin pokes holes in the inner mitochondrial membrane so H⁺ ions leak freely back into the matrix. What happens to ATP production and heat?',
+      choices: ['ATP production doubles while oxygen consumption stops', 'Both glycolysis and heat release stop completely', 'NADH stops donating electrons to the ETC', 'ATP synthesis via chemiosmosis drops sharply while energy dissipates as heat'],
+      answer: 3,
+      tier: 'hard',
+      hint: 'Think of uncoupling: electrons still flow, but the proton dam has a leak.',
+      whyRight: 'Leaking H⁺ collapses the proton motive force so ATP synthase makes far less ATP, while electron transport continues and releases the lost gradient energy as heat.',
+      whyWrong: ['Collapsing the proton gradient reduces ATP output rather than doubling it.', 'Glycolysis still operates in the cytoplasm and heat actually increases.', 'Electrons keep flowing even faster when back-pressure from the gradient drops.', ''],
+      sourceRef: 'Chemiosmosis requires an intact inner membrane H⁺ gradient to drive ATP synthase.',
+      visual: null,
+    },
+  ];
+
+  return normalizePack({
+    title: 'Cellular Respiration',
+    subject: 'Science',
+    summary: `Study pack generated from “${String(label).slice(0, 60)}”. Cellular respiration converts glucose and oxygen into ~38 ATP, CO₂, and water through glycolysis, the Krebs cycle, and oxidative phosphorylation in the electron transport chain.`,
+    keyPoints: [
+      'Glycolysis splits glucose into 2 pyruvate in the cytoplasm, netting 2 ATP (anaerobic)',
+      'Pyruvate oxidation links glycolysis to the Krebs cycle inside the mitochondria',
+      'Krebs cycle in the mitochondrial matrix releases CO₂ and loads NADH & FADH₂',
+      'Electron transport chain + chemiosmosis generate ~34 ATP using O₂ as final electron acceptor',
+      'Without O₂, fermentation regenerates NAD⁺ in the cytoplasm so glycolysis continues (2 ATP)',
+      'Intact inner mitochondrial membrane (cristae) is essential to hold the H⁺ gradient',
+    ],
     conceptMap: {
       center: 'Cellular Respiration',
       branches: [
-        { label: 'Glycolysis', detail: 'Splits glucose in cytoplasm · 2 ATP' },
-        { label: 'Krebs Cycle', detail: 'Matrix reactions · NADH & CO₂' },
-        { label: 'Electron Transport', detail: 'Inner membrane · ~34 ATP via O₂' },
-        { label: 'Fermentation', detail: 'Anaerobic backup · regenerates NAD+' },
+        { label: 'Glycolysis', detail: 'Cytoplasm · splits glucose · 2 ATP' },
+        { label: 'Krebs Cycle', detail: 'Matrix · CO₂, NADH & FADH₂ · 2 ATP' },
+        { label: 'ETC & Chemiosmosis', detail: 'Inner membrane · O₂ acceptor · ~34 ATP' },
+        { label: 'Fermentation', detail: 'No O₂ · recycles NAD⁺ · 2 ATP' },
       ],
     },
-    cards: cards.map(([front, back]) => ({ front, back })),
-    questions: [
-      {
-        q: 'Where does glycolysis occur?', choices: ['Cytoplasm', 'Nucleus', 'Mitochondrial matrix', 'Ribosome'], answer: 0,
-        explain: 'The source states glycolysis is the first stage of respiration and splits glucose directly in the cytoplasm before pyruvate enters the mitochondria.',
-        wrongReasons: ['', 'The nucleus stores DNA and does not run cellular respiration.', 'The mitochondrial matrix is where the Krebs cycle happens, not glycolysis.', 'Ribosomes build proteins rather than breaking down glucose.'],
-        sourceQuote: 'Glycolysis is the first step and splits glucose in the cytoplasm.',
-      },
-      {
-        q: 'Which stage produces the most ATP?', choices: ['Glycolysis', 'Krebs cycle', 'Electron transport chain', 'Fermentation'], answer: 2,
-        explain: 'The electron transport chain uses oxygen as the final electron acceptor to produce the vast majority of ATP (~34 ATP).',
-        wrongReasons: ['Glycolysis only nets 2 ATP in the cytoplasm.', 'The Krebs cycle generates electron carriers (NADH/FADH2) and only 2 ATP.', '', 'Fermentation is an anaerobic pathway that yields far less ATP than aerobic ETC.'],
-        sourceQuote: 'The electron transport chain is the final step and makes most ATP using oxygen.',
-      },
-    ],
-  };
+    cards: rawCards,
+    questions: rawQuestions,
+  });
 }
 
-async function generatePack(body, onStage) {
+async function generatePack(body, onProgress) {
+  const report = (progress, stage, etaSec = 0) => {
+    if (typeof onProgress === 'function') onProgress({ progress, stage, etaSec });
+  };
   const cKey = studyCacheKey(body);
   if (cKey) {
     const cached = getCachedPack(cKey);
-    if (cached) return { ...cached, cached: true };
+    if (cached) {
+      report(93, 'Saving to your cloud deck', 0);
+      return { ...cached, cached: true };
+    }
   }
   const subjects = Array.isArray(body.subjects) && body.subjects.length ? body.subjects.slice(0, 20).map(String) : ['Science', 'Math', 'English', 'Social Studies', 'World Language', 'Tech & Engineering', 'Fine Arts', 'Other'];
   const lockedSubject = body.lockedSubject ? String(body.lockedSubject).trim().slice(0, 80) : '';
@@ -2263,7 +3557,8 @@ async function generatePack(body, onStage) {
   let label = '';
   let extractedText = '';
 
-  onStage?.('Reading your source…');
+  const baseEta = AI_MOCK && !GEMINI_KEY ? 1 : body.kind === 'youtube' ? 12 : body.kind === 'file' ? 10 : 7;
+  report(15, 'Extracting source', Math.max(1, baseEta - 1));
   if (body.kind === 'youtube') {
     const url = String(body.url || '').trim();
     const vid = youtubeId(url);
@@ -2303,10 +3598,19 @@ async function generatePack(body, onStage) {
     parts.push({ text: `MATERIAL:\n${extractedText}` }); label = body.hint || t.slice(0, 60);
   } else throw httpErr(400, 'Unknown source type.');
 
-  onStage?.('Building flashcards & quiz…');
+  report(32, 'Analyzing core concepts', Math.max(1, Math.round(baseEta * 0.7)));
   const labelWithHint = [label, hintStr].filter(Boolean).join(' · ');
+  const normOpts = { subjects, lockedSubject, classesStr, labelWithHint, extractedText };
+
   if (!GEMINI_KEY) {
     if (AI_MOCK) {
+      // Step cleanly through milestones in <1.0s so QA sees live monotonic % progress end-to-end
+      const pause = ms => new Promise(r => setTimeout(r, ms));
+      await pause(180);
+      report(55, 'Building progressive Easy/Medium/Hard flashcards', 1);
+      await pause(200);
+      report(78, 'Crafting progressive quiz + explanations & diagrams', 1);
+      await pause(180);
       const mp = mockPack(label);
       mp.subject = lockedSubject || (extractedText ? inferSubject(extractedText, labelWithHint, subjects, classesStr) : inferSubject('', labelWithHint, subjects, classesStr, mp.subject));
       const res = { ...mp, mock: true };
@@ -2314,7 +3618,10 @@ async function generatePack(body, onStage) {
       return res;
     }
     if (extractedText && extractedText.trim().length >= 20) {
-      const res = { ...localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr), local: true };
+      report(55, 'Building progressive Easy/Medium/Hard flashcards', 1);
+      const built = localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr);
+      report(78, 'Crafting progressive quiz + explanations & diagrams', 1);
+      const res = { ...built, local: true };
       if (cKey) setCachedPack(cKey, res);
       return res;
     }
@@ -2324,26 +3631,41 @@ async function generatePack(body, onStage) {
     throw httpErr(503, 'PDF, image, audio, and video study packs need a GEMINI_API_KEY set on the server. Notes, text, Word (.docx), and PowerPoint (.pptx) files work automatically without one.');
   }
 
+  // Smooth monotonic progress ticker while waiting for Gemini network generation
+  let tickStep = 0;
+  const ticks = [
+    [42, 'Analyzing core concepts', 7],
+    [55, 'Building progressive Easy/Medium/Hard flashcards', 5],
+    [66, 'Building progressive Easy/Medium/Hard flashcards', 4],
+    [78, 'Crafting progressive quiz + explanations & diagrams', 3],
+    [85, 'Crafting progressive quiz + explanations & diagrams', 2],
+    [89, 'Polishing explanations & conditional diagrams', 1],
+  ];
+  const tickTimer = setInterval(() => {
+    if (tickStep < ticks.length) {
+      const [pct, stg, eta] = ticks[tickStep++];
+      report(pct, stg, eta);
+    }
+  }, 1400);
+
   let out;
   try {
     out = await gemini(parts);
   } catch (e) {
     if (extractedText && extractedText.trim().length >= 20) {
+      report(78, 'Crafting progressive quiz + explanations & diagrams', 1);
       const res = { ...localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr), local: true };
       if (cKey) setCachedPack(cKey, res);
       return res;
     }
     throw e;
+  } finally {
+    clearInterval(tickTimer);
   }
 
-  const cards = (out.cards || []).filter(c => c && c.front && c.back).slice(0, 60).map(c => ({ front: String(c.front).slice(0, 400), back: String(c.back).slice(0, 600) }));
-  const questions = (out.questions || []).filter(q => q && q.q && Array.isArray(q.choices) && q.choices.length >= 2).slice(0, 30).map(q => {
-    const ch = q.choices.slice(0, 5).map(String);
-    const ans = Math.max(0, Math.min(ch.length - 1, Number(q.answer) || 0));
-    const wr = Array.isArray(q.wrongReasons) ? ch.map((_, i) => i === ans ? '' : String(q.wrongReasons[i] || '').slice(0, 260)) : ch.map(() => '');
-    return { q: String(q.q), choices: ch, answer: ans, explain: String(q.explain || ''), wrongReasons: wr, sourceQuote: String(q.sourceQuote || '').slice(0, 240) };
-  });
-  if (cards.length < 3) {
+  report(82, 'Crafting progressive quiz + explanations & diagrams', 1);
+  const normalized = normalizePack(out, normOpts);
+  if (normalized.cards.length < 3) {
     if (extractedText && extractedText.trim().length >= 20) {
       const res = { ...localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr), local: true };
       if (cKey) setCachedPack(cKey, res);
@@ -2351,20 +3673,8 @@ async function generatePack(body, onStage) {
     }
     throw httpErr(502, 'Couldn’t extract enough concepts from that source.');
   }
-  const conceptMap = out.conceptMap?.branches?.length
-    ? { center: String(out.conceptMap.center || out.title || 'Overview').slice(0, 50), branches: out.conceptMap.branches.slice(0, 6).map(b => ({ label: String(b.label || '').slice(0, 40), detail: String(b.detail || '').slice(0, 80) })).filter(b => b.label) }
-    : { center: String(out.title || 'Overview').slice(0, 50), branches: cards.slice(0, 6).map(c => ({ label: c.front.slice(0, 32), detail: c.back.slice(0, 64) })) };
-  const resolvedSubject = lockedSubject || inferSubject(`${out.title || ''}\n${out.summary || ''}\n${extractedText}`, labelWithHint, subjects, classesStr, out.subject);
-  const result = {
-    title: String(out.title || 'Study Pack').slice(0, 80),
-    subject: resolvedSubject,
-    summary: String(out.summary || ''),
-    keyPoints: (out.keyPoints || []).map(String).slice(0, 15),
-    conceptMap,
-    cards, questions,
-  };
-  if (cKey) setCachedPack(cKey, result);
-  return result;
+  if (cKey) setCachedPack(cKey, normalized);
+  return normalized;
 }
 
 const SERVER_SUBJECT_META = [
@@ -2415,7 +3725,13 @@ async function persistJobPackToCloud(accountId, job, pack) {
       source: job.sourceMeta || { type: job.kind || 'text', label: job.label || 'Notes' },
       created: now,
       updatedAt: now,
-      cards: (pack.cards || []).map((c, idx) => ({ id: `${job.packId}_c${idx}`, front: c.front, back: c.back })),
+      cards: (pack.cards || []).map((c, idx) => ({
+        id: `${job.packId}_c${idx}`,
+        front: c.front,
+        back: c.back,
+        tier: c.tier || normalizeTier('', idx, (pack.cards || []).length),
+        visual: c.visual || null,
+      })),
       questions: pack.questions || [],
     });
     st.game ||= { stats: {} };
@@ -2431,49 +3747,80 @@ async function persistJobPackToCloud(accountId, job, pack) {
 }
 
 function startStudyJob(body) {
+  loadStudyJobsLocal();
   pruneStudyJobs();
   const tok = body.token ? unseal(body.token) : null;
   const accountId = tok ? (tok.id || acctId(tok.u)) : null;
   const jobId = `job_${crypto.randomBytes(8).toString('hex')}`;
   const packId = `pk_${crypto.randomBytes(6).toString('hex')}`;
+  const now = Date.now();
+  const initEta = AI_MOCK && !GEMINI_KEY ? 1 : body.kind === 'youtube' ? 12 : body.kind === 'file' ? 10 : 8;
+  const title = String(body.label || body.hint || body.name || 'Study Pack').slice(0, 60);
   const job = {
     id: jobId,
     packId,
     accountId,
     kind: body.kind || 'text',
-    label: String(body.label || body.hint || body.name || 'Study Pack').slice(0, 60),
+    title,
+    label: title,
     folderId: body.folderId || '',
     folderName: body.folderName || '',
     sourceMeta: body.sourceMeta || null,
     status: 'running',
-    stage: 'Reading your source…',
-    startedAt: Date.now(),
+    progress: 5,
+    stage: 'Queued',
+    etaSec: initEta,
+    createdAt: now,
+    startedAt: now,
+    updatedAt: now,
     finishedAt: null,
     cancelled: false,
     savedToCloud: false,
     pack: null,
     error: null,
   };
-  studyJobs.set(jobId, job);
+  const advance = (pct, stage, etaSec, immediate = false) => {
+    if (job.cancelled) return;
+    job.progress = Math.max(job.progress || 0, Math.min(100, Math.round(pct)));
+    if (stage) job.stage = stage;
+    if (etaSec != null) job.etaSec = Math.max(0, Math.round(etaSec));
+    job.updatedAt = Date.now();
+    saveStudyJob(job, immediate);
+  };
+  saveStudyJob(job, true);
 
-  (async () => {
+  setImmediate(async () => {
     try {
-      const pack = await generatePack(body, stg => { if (!job.cancelled) job.stage = stg; });
       if (job.cancelled) return;
-      job.stage = 'Saving study pack…';
+      const pack = await generatePack(body, ev => {
+        if (job.cancelled || !ev) return;
+        if (typeof ev === 'string') advance(job.progress, ev, job.etaSec);
+        else advance(ev.progress ?? job.progress, ev.stage, ev.etaSec);
+      });
+      if (job.cancelled) return;
+      if (pack?.title) job.title = String(pack.title).slice(0, 80);
+      advance(93, 'Saving to your cloud deck', 1);
       if (accountId) job.savedToCloud = await persistJobPackToCloud(accountId, job, pack);
+      if (job.cancelled) return;
       job.pack = pack;
       job.status = 'done';
-      job.stage = 'Ready';
+      job.progress = 100;
+      job.stage = 'Ready!';
+      job.etaSec = 0;
       job.finishedAt = Date.now();
+      job.updatedAt = job.finishedAt;
+      saveStudyJob(job, true);
       recordMetricEvent('pack').catch(() => {});
     } catch (e) {
       if (job.cancelled) return;
       job.status = 'error';
       job.error = e.message || 'Could not generate study pack.';
+      job.etaSec = 0;
       job.finishedAt = Date.now();
+      job.updatedAt = job.finishedAt;
+      saveStudyJob(job, true);
     }
-  })();
+  });
 
   return job;
 }
@@ -2510,6 +3857,13 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/health') return json(res, 200, { ok: true, version: APP_VERSION, storage: STORAGE_MODE, verified: storageHealth.verified });
       if (url.pathname === '/api/config') return json(res, 200, { version: APP_VERSION, ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, contactEmail: CONTACT_EMAIL, repoUrl: 'https://github.com/Yoyosushi/deetwiz' });
+      // Support GET /api/study/job/status?id=<jobId> (as well as POST below) so PWA background polling & reconnects always work
+      if (url.pathname === '/api/study/job/status' && req.method === 'GET') {
+        const jid = url.searchParams.get('id') || url.searchParams.get('jobId') || '';
+        const job = await getStudyJob(jid);
+        if (!job) return json(res, 404, { error: 'Job expired or completed earlier.', expired: true });
+        return json(res, 200, jobStatusPayload(job));
+      }
       if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
 
       // Lightweight live presence, visitor & PWA install heartbeat
@@ -2538,10 +3892,16 @@ const server = http.createServer(async (req, res) => {
           grade: hac.student?.grade || nextRec.meta?.grade || null,
           lastLoginAt: Date.now(),
         };
+        if (hac.testScores) {
+          nextRec.testScores = hac.testScores;
+          if (nextRec.state && typeof nextRec.state === 'object') {
+            nextRec.state.testScores = hac.testScores;
+          }
+        }
         await saveAccount(id, nextRec);
         if (isNew) recordMetricEvent('signup').catch(() => {});
         const token = seal({ id, u, p, t: Date.now() });
-        return json(res, 200, { token, accountId: id, isNew, account: existing?.state || null, data: hac, canvas });
+        return json(res, 200, { token, accountId: id, isNew, account: nextRec.state || null, data: hac, canvas });
       }
 
       // Sync HAC + Canvas using saved token
@@ -2553,8 +3913,42 @@ const server = http.createServer(async (req, res) => {
           const id = c.id || acctId(c.u);
           const existing = await loadAccount(id);
           const [hac, canvas] = await Promise.all([hacSync(c.u, c.p), canvasSync(c.u, c.p, existing?.canvasToken)]);
+          if (hac.testScores) {
+            const nextRec = existing || { createdAt: Date.now(), state: null };
+            nextRec.testScores = hac.testScores;
+            if (nextRec.state && typeof nextRec.state === 'object') nextRec.state.testScores = hac.testScores;
+            await saveAccount(id, nextRec).catch(() => {});
+          }
           recordMetricEvent('sync').catch(() => {});
           return json(res, 200, { data: hac, canvas, account: existing?.state || null, updatedAt: existing?.updatedAt || null });
+        } catch (e) { if (e.status === 401) return json(res, 401, { error: e.message, relogin: true }); throw e; }
+      }
+
+      // Dedicated Frisco ISD HAC -> Texas Test Scores -> Texas Student Portal (STAAR & EOC) endpoint
+      if (url.pathname === '/api/hac/test-scores') {
+        if (limited(ip, 'test-scores', 25, 600000)) return json(res, 429, { error: 'Refreshing too frequently — wait a moment.' });
+        const { token } = await readBody(req, 4000);
+        const c = unseal(token);
+        if (!c) return json(res, 401, { error: 'Session expired. Please sign in again.', relogin: true });
+        try {
+          const id = c.id || acctId(c.u);
+          const s = await hacLogin(c.u, c.p);
+          const [testScores, regRes] = await Promise.all([
+            hacScrapeTestScores(s, HAC),
+            s.go(`${HAC}/HomeAccess/Content/Student/Registration.aspx`).catch(() => null),
+          ]);
+          if (testScores && !testScores.accessCode && regRes?.status < 400 && regRes?.html) {
+            const regInfo = extractPortalLinkAndCode(regRes.html, `${HAC}/HomeAccess/Content/Student/Registration.aspx`);
+            if (regInfo.accessCode) testScores.accessCode = regInfo.accessCode;
+          }
+          const cur = (await loadAccount(id)) || { createdAt: Date.now() };
+          cur.testScores = testScores;
+          if (cur.state && typeof cur.state === 'object') {
+            cur.state.testScores = testScores;
+            cur.state.hac = { ...(cur.state.hac || {}), eocs: { ...(cur.state.hac?.eocs || {}), ...(testScores.eocs || {}) } };
+          }
+          await saveAccount(id, cur);
+          return json(res, 200, { ok: true, testScores });
         } catch (e) { if (e.status === 401) return json(res, 401, { error: e.message, relogin: true }); throw e; }
       }
 
@@ -2564,7 +3958,8 @@ const server = http.createServer(async (req, res) => {
         const c = unseal(token); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
         const id = c.id || acctId(c.u);
         const cur = await loadAccount(id);
-        return json(res, 200, { exists: !!cur?.state, account: cur?.state || null, updatedAt: cur?.updatedAt || null });
+        const account = cur?.state ? { ...cur.state, ...(cur.testScores && !cur.state.testScores ? { testScores: cur.testScores } : {}) } : null;
+        return json(res, 200, { exists: !!account, account, testScores: cur?.testScores || account?.testScores || null, updatedAt: cur?.updatedAt || null });
       }
 
       // Save DeetWiz account data to server cloud storage (synced across devices!)
@@ -2581,7 +3976,10 @@ const server = http.createServer(async (req, res) => {
           grade: state?.profile?.grade || cur.meta?.grade || null,
           lastSavedAt: Date.now(),
         };
-        if (state) cur.state = state;
+        if (state) {
+          cur.state = state;
+          if (state.testScores) cur.testScores = state.testScores;
+        }
         if (canvasToken !== undefined) cur.canvasToken = canvasToken ? String(canvasToken).trim() : null;
         await saveAccount(id, cur);
         return json(res, 200, { ok: true, savedAt: Date.now() });
@@ -2615,34 +4013,46 @@ const server = http.createServer(async (req, res) => {
         recordMetricEvent('pack').catch(() => {});
         return json(res, 200, { pack });
       }
-      // Async background study generation (keeps generating even when leaving tab or closing mobile app!)
+      // Async background study generation (persisted to Upstash + local JSON, survives closing PWA or switching apps!)
       if (url.pathname === '/api/study/jobs') {
         if (limited(ip, 'ai', 25, 3600000)) return json(res, 429, { error: 'Hourly study pack limit reached — try again soon.' });
         const body = await readBody(req, 21 * 1024 * 1024);
         if (body.kind === 'youtube' && !youtubeId(body.url)) return json(res, 400, { error: 'Please enter a valid YouTube link.' });
         if (body.kind === 'text' && String(body.text || '').trim().length < 20) return json(res, 400, { error: 'Paste at least a few sentences.' });
         const job = startStudyJob(body);
-        return json(res, 202, { jobId: job.id, packId: job.packId, status: job.status, stage: job.stage, startedAt: job.startedAt });
-      }
-      if (url.pathname === '/api/study/job/status') {
-        const { jobId } = await readBody(req, 2000);
-        pruneStudyJobs();
-        const job = studyJobs.get(String(jobId || ''));
-        if (!job) return json(res, 404, { error: 'Job expired or completed earlier.', expired: true });
-        return json(res, 200, {
-          jobId: job.id, packId: job.packId, status: job.status, stage: job.stage,
-          startedAt: job.startedAt, finishedAt: job.finishedAt,
-          elapsedMs: (job.finishedAt || Date.now()) - job.startedAt,
-          folderId: job.folderId, folderName: job.folderName, sourceMeta: job.sourceMeta,
-          savedToCloud: job.savedToCloud,
-          pack: job.status === 'done' ? job.pack : null,
-          error: job.status === 'error' ? job.error : null,
+        return json(res, 202, {
+          jobId: job.id,
+          id: job.id,
+          packId: job.packId,
+          status: job.status,
+          progress: job.progress,
+          stage: job.stage,
+          etaSec: job.etaSec,
+          title: job.title,
+          createdAt: job.createdAt,
+          updatedAt: job.updatedAt,
+          startedAt: job.startedAt,
         });
       }
+      if (url.pathname === '/api/study/job/status') {
+        const body = await readBody(req, 2000);
+        const jid = body.jobId || body.id || '';
+        const job = await getStudyJob(jid);
+        if (!job) return json(res, 404, { error: 'Job expired or completed earlier.', expired: true });
+        return json(res, 200, jobStatusPayload(job));
+      }
       if (url.pathname === '/api/study/job/cancel') {
-        const { jobId } = await readBody(req, 2000);
-        const job = studyJobs.get(String(jobId || ''));
-        if (job && job.status === 'running') { job.cancelled = true; job.status = 'cancelled'; job.finishedAt = Date.now(); }
+        const body = await readBody(req, 2000);
+        const jid = body.jobId || body.id || '';
+        const job = await getStudyJob(jid);
+        if (job && job.status === 'running') {
+          job.cancelled = true;
+          job.status = 'cancelled';
+          job.etaSec = 0;
+          job.finishedAt = Date.now();
+          job.updatedAt = job.finishedAt;
+          saveStudyJob(job, true);
+        }
         return json(res, 200, { ok: true });
       }
 
@@ -2769,15 +4179,16 @@ const server = http.createServer(async (req, res) => {
 if (require.main === module) {
   server.listen(PORT, () => {
     console.log(`\n  DeetWiz ${APP_VERSION} running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}   DB: ${STORAGE_MODE}\n`);
-    // Warm up Day-1 telemetry from permanent cloud storage on startup so live counters are ready immediately
+    // Warm up Day-1 telemetry & persisted background study jobs on startup
+    loadStudyJobsLocal();
     ensureTelemetryLoaded().catch(() => {});
   });
   const gracefulShutdown = async sig => {
-    try { await flushTelemetry(); } catch { }
+    try { flushStudyJobsLocal(); await flushTelemetry(); } catch { }
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();
   };
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
-module.exports = { APP_VERSION, server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, localPackFromText, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, studyJobs, compactSourceText, MIME };
+module.exports = { APP_VERSION, server, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };
