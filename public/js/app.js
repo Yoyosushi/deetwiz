@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '' };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.3';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.4';
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
     if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
@@ -110,7 +110,7 @@ window.App = (() => {
       home: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase(),
       grades: `${Book.currentQuarter().toUpperCase()} · ${U.schoolYear()}`,
       gpa: level === 'elementary' ? 'MY PROGRESS & GOALS' : level === 'middle' ? 'PROGRESS & HS CREDITS' : 'FRISCO ISD · 6.0 SCALE',
-      study: level === 'elementary' ? 'FUN STUDY STUDIO' : 'SMART STUDY STUDIO',
+      study: 'FLASHCARDS & QUIZZES',
       calendar: new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' }).toUpperCase(),
       service: level === 'elementary' ? 'KINDNESS, READING & BADGES' : level === 'middle' ? 'NJHS & COMMUNITY · 20H GOAL' : 'GRADUATION CORD · 100H',
       account: 'PROFILE, THEME & SYNC',

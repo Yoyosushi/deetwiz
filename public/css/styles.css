@@ -3905,3 +3905,140 @@ details.card summary::-webkit-details-marker { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .season-edge i { animation: none !important; opacity: 0.5; transform: translateY(6px); }
 }
+
+/* =========================================================================
+   v12.4 — A touch of violet, bigger grades, paper grain, lighter glass,
+   and playful (but cheap: transform/opacity only) motion
+   ========================================================================= */
+:root {
+  --violet: #6a55e0;
+  --violet-soft: rgba(106, 85, 224, 0.12);
+  --ring-move: #6a55e0;
+  --ring-move-bg: rgba(106, 85, 224, 0.16);
+  --season-glow-2: rgba(106, 85, 224, 0.12);
+}
+[data-theme="dark"] {
+  --violet: #a594ff;
+  --violet-soft: rgba(165, 148, 255, 0.16);
+  --ring-move: #9d8cff;
+  --ring-move-bg: rgba(157, 140, 255, 0.22);
+  --season-glow-2: rgba(124, 108, 240, 0.17);
+}
+.hero-flare::before,
+.hero-living::before {
+  background: linear-gradient(90deg, transparent 2%, var(--accent) 30%, var(--violet) 64%, transparent 98%);
+}
+.tier-hard,
+.tier-mini.t3 {
+  background: var(--violet-soft);
+  color: var(--violet);
+  border-color: color-mix(in srgb, var(--violet) 34%, transparent);
+}
+
+/* Fine paper grain over the backdrop so surfaces feel like a material, not a template */
+.ambient-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/></svg>");
+}
+[data-theme="light"] .ambient-bg::after { opacity: 0.035; }
+
+/* Cards sit on a smooth backdrop, so blurring behind them costs GPU time for no visible gain.
+   Keep real blur only where content scrolls underneath (top bar, tab bar, sidebar, sheets). */
+.card,
+.segmented {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Typography and spacing carry hierarchy; no decorative icon chips on stat cards */
+.apple-metrics .m-top .ios-ico { display: none; }
+
+/* Grades: bigger numbers and class names so they're the first thing you read */
+.stock-pill { min-width: 58px; padding: 5px 11px; font-size: 16.5px; }
+.stock-pill.lg { min-width: 68px; padding: 6px 12px; font-size: 19px; border-radius: 12px; letter-spacing: -0.025em; }
+.grade-row { padding: 13px 18px; }
+.grade-row-top b { font-size: 17.5px; font-weight: 650; letter-spacing: -0.02em; }
+.sem-top b { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; }
+.sem-meta { font-size: 13px; }
+@media (max-width: 640px) {
+  .grade-row { padding: 12px 12px; }
+  .grade-row-top b { font-size: 16.5px; }
+  .sem-top b { font-size: 16px; }
+  .stock-pill.lg { min-width: 58px; padding: 5px 9px; font-size: 17.5px; }
+  .grade-row .icon-btn.sm.mail-quick-btn,
+  .sem-row .icon-btn.sm.mail-quick-btn { display: none; }
+}
+
+/* ---------- Playful motion ---------- */
+.view.enter .grade-row .stock-pill,
+.view.enter .sem-row .stock-pill {
+  animation: pillPop 0.55s var(--spring) both;
+  animation-delay: 0.12s;
+}
+.view.enter .grade-row:nth-child(2) .stock-pill, .view.enter .sem-row:nth-child(2) .stock-pill { animation-delay: 0.15s; }
+.view.enter .grade-row:nth-child(3) .stock-pill, .view.enter .sem-row:nth-child(3) .stock-pill { animation-delay: 0.18s; }
+.view.enter .grade-row:nth-child(4) .stock-pill, .view.enter .sem-row:nth-child(4) .stock-pill { animation-delay: 0.21s; }
+.view.enter .grade-row:nth-child(5) .stock-pill, .view.enter .sem-row:nth-child(5) .stock-pill { animation-delay: 0.24s; }
+.view.enter .grade-row:nth-child(6) .stock-pill, .view.enter .sem-row:nth-child(6) .stock-pill { animation-delay: 0.27s; }
+.view.enter .grade-row:nth-child(n+7) .stock-pill, .view.enter .sem-row:nth-child(n+7) .stock-pill { animation-delay: 0.3s; }
+@keyframes pillPop {
+  0% { opacity: 0; transform: scale(0.55); }
+  60% { opacity: 1; transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.view.enter .grade-meter i { animation: barGrow 0.8s var(--ease) 0.15s both; transform-origin: left center; }
+.view.enter .hero-metric .big-num { animation: numRise 0.6s var(--spring) 0.06s both; }
+@keyframes numRise {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+.notif-btn:has(.badge-dot:not([hidden])) .ico {
+  transform-origin: 50% 12%;
+  animation: bellRing 1.1s ease-in-out 0.9s 2;
+}
+@keyframes bellRing {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-5deg); }
+  75% { transform: rotate(2deg); }
+}
+.mc-opt.right { animation: answerPop 0.45s var(--spring); }
+.mc-opt.wrong, .bad { animation: shakeX 0.38s ease; }
+@keyframes answerPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@keyframes shakeX {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(2px); }
+}
+.flip-inner { transition: transform 0.62s cubic-bezier(0.3, 1.35, 0.45, 1); }
+.toast { transition: opacity 0.2s var(--ease), transform 0.45s var(--spring); }
+a.list-row { transition: background 0.16s var(--ease), transform 0.22s var(--spring); }
+a.list-row:active { transform: scale(0.985); }
+.empty-icon { animation: floatY 3.2s ease-in-out infinite; }
+@keyframes floatY {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-9deg); }
+  50% { transform: rotate(7deg); }
+  75% { transform: rotate(-3deg); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .grade-row:hover, .sem-row:hover { transform: translateX(3px); }
+  .folder-card:hover .folder-badge { animation: wiggle 0.5s var(--spring); }
+  .metric:hover .m-val { transform: translateY(-1px); }
+}
+.metric .m-val { display: inline-block; transition: transform 0.22s var(--spring); }

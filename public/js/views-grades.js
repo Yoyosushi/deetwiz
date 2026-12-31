@@ -473,7 +473,8 @@ Views.home = {
   render() {
     const s = Store.s, h = new Date().getHours(), cq = Book.currentQuarter();
     const level = getSchoolLevel(s);
-    const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    const nowD = new Date(), md = `${nowD.getMonth() + 1}-${nowD.getDate()}`, dow = nowD.getDay();
+    const greet = md === '12-31' ? 'Happy New Year’s Eve' : md === '1-1' ? 'Happy New Year' : (dow === 5 && h >= 12) ? 'Happy Friday' : h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
     const simActive = App.hasAnyWhatIf();
     const gpa = App.gpaNow({ useWhatIf: simActive }), creds = App.creditSummary(), due = SRS.dueCount(), fresh = SRS.newCount();
     const hrs = U.sum((s.service || []).map(x => Number(x.hours) || 0));
@@ -1367,7 +1368,7 @@ Views.gpa = {
               ${b.simulated && b.actualGrade != null ? `<span class="muted">·</span><span class="warn">Actual ${b.actualGrade}</span>` : ''}
             </div>
           </div>
-          <span class="stock-pill ${U.gradeClass(b.grade)}">${b.grade ?? '—'}</span>
+          <span class="stock-pill lg ${U.gradeClass(b.grade)}">${b.grade ?? '—'}</span>
           <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" aria-label="Email ${U.esc(U.cleanClassName(c.name))} teacher" title="Email teacher">${Ico.mail()}</button>
         </a>`;
       }).join('')}</div>

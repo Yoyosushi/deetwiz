@@ -1145,8 +1145,8 @@ const Creator = {
     const locked = folderId ? folderById(folderId) : null;
     const lvl = getSchoolLevel();
     const subPrompt = lvl === 'elementary'
-      ? 'Drop notes, a worksheet photo, or a video — we build Easy → Hard cards & diagrams for you!'
-      : 'Generates 15–28 progressive Easy → Medium → Hard cards, quizzes & diagrams in the background.';
+      ? 'Add your notes or a photo of a worksheet and we’ll make flashcards for you.'
+      : 'Drop in notes, a PDF, or a YouTube link. You’ll get flashcards and a quiz that start easy and get harder.';
     return `<div class="card creator hero-living hero-flare" id="creator">${UI.heroStars()}
       <div class="card-head">
         <div>
@@ -1336,8 +1336,8 @@ Views.study = {
     ${Creator.html()}
 
     ${!s.packs.length ? `<div class="card center" style="padding:24px 20px">
-      <h3 style="margin-bottom:6px">${lvl === 'elementary' ? 'Build your first awesome study deck!' : 'Turn any notes or video into a Smart Study pack'}</h3>
-      <p class="muted small" style="max-width:460px;margin:0 auto 14px">Drop notes, a worksheet photo, PDF, or YouTube link above. We build progressive Easy → Medium → Hard questions and helpful visual diagrams in the background.</p>
+      <h3 style="margin-bottom:6px">${lvl === 'elementary' ? 'No study decks yet' : 'No packs yet'}</h3>
+      <p class="muted small" style="max-width:460px;margin:0 auto 14px">Paste notes, drop a PDF or a photo, or add a YouTube link above. It keeps working if you leave the app, and you’ll get a notification when it’s ready.</p>
       <div class="row center" style="gap:8px;flex-wrap:wrap">
         <span class="tag tier-easy">1 · Easy</span>
         <span class="tag tier-med">2 · Medium</span>
