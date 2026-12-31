@@ -27,7 +27,12 @@ window.App = (() => {
   const COLORS = ['#fa243c', '#30d158', '#ff9f0a', '#bf5af2', '#ff375f', '#ac8e68', '#a1a1aa', '#8e8e93'];
   let current = 'home', params = [], lastKey = '', prevView = null;
   let deferredInstall = null, syncEpoch = 0;
-  let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz' };
+  let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '' };
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12';
+  function syncSidebarLegal() {
+    const legalEl = document.querySelector('#sidebar .legal');
+    if (legalEl) legalEl.textContent = `Independent app · Not affiliated with Frisco ISD · ${appVersion()}`;
+  }
 
   /* Shared session What-If overlays so What-If propagates to Grades, Semesters & What-If GPA! */
   let whatIfMap = {};
@@ -106,6 +111,7 @@ window.App = (() => {
   }
 
   function updateChrome() {
+    syncSidebarLegal();
     const demoBar = document.getElementById('demoBar');
     if (demoBar) demoBar.hidden = !Store.isDemo();
     const s = Store.s, mono = U.initials(s.profile.name || s.profile.firstName || 'DW');
@@ -573,9 +579,10 @@ window.App = (() => {
     if (demoBar) demoBar.hidden = true;
     document.title = 'DeetWiz — Built for Frisco ISD Students';
     const view = document.getElementById('view');
+    const ver = appVersion();
     const contactLine = appConfig.contactEmail
       ? `<a class="btn btn-sm btn-secondary" href="mailto:${U.esc(appConfig.contactEmail)}">${Ico.mail()} ${U.esc(appConfig.contactEmail)}</a>`
-      : `<a class="btn btn-sm btn-secondary" href="${U.esc(appConfig.repoUrl)}" target="_blank" rel="noopener">View Source & Feedback ${Ico.ext()}</a>`;
+      : `<a class="btn btn-sm btn-secondary" href="${U.esc(appConfig.repoUrl)}" target="_blank" rel="noopener">View Source &amp; Feedback ${Ico.ext()}</a>`;
 
     view.innerHTML = `
       <div class="lp-wrap">
@@ -596,7 +603,6 @@ window.App = (() => {
         </header>
 
         <section class="card lp-hero hero-flare">
-          <div class="hero-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
           <div class="lp-hero-copy">
             <span class="lp-kicker">For Frisco ISD High School Students</span>
             <h1>Know where you stand — in ten seconds, not five tabs.</h1>
@@ -622,59 +628,34 @@ window.App = (() => {
           </div>
         </section>
 
-        <section class="lp-section" id="why">
-          <div class="lp-sec-head">
-            <h2>Built for how Frisco ISD actually works.</h2>
-            <p class="muted">No generic school app guesses. Every calculation follows the published 2026–27 FISD Academic Guide.</p>
+        <section class="lp-grid-3" id="why" aria-label="Why DeetWiz">
+          <div class="card row gap" style="padding:12px 15px;gap:11px">
+            ${UI.appIcon('gpa', 'blue')}
+            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Exact 6.0 GPA &amp; What-If</b><small class="muted block ellipsis">Official 2026–27 FISD Tier I–III semester math</small></div>
           </div>
-          <div class="lp-grid-3">
-            <div class="card lp-pillar">
-              <span class="lp-num">01</span>
-              <h3>Exact 6.0 GPA & What-If</h3>
-              <p class="muted small">Averages Q1+Q2 into real semester grades using official FISD Tier I, II & III rules — and updates your GPA live when you test a What-If exam score.</p>
-            </div>
-            <div class="card lp-pillar">
-              <span class="lp-num">02</span>
-              <h3>Never miss the 3-day absence rule</h3>
-              <p class="muted small">Pulls your full year of HAC attendance, flags unexcused absences automatically, and pre-fills your campus attendance note in one tap.</p>
-            </div>
-            <div class="card lp-pillar">
-              <span class="lp-num">03</span>
-              <h3>Study packs that run in the background</h3>
-              <p class="muted small">Drop notes, slides, PDFs, or a YouTube link. Leave the tab or lock your phone — DeetWiz builds your flashcards and quiz explanations and alerts you when ready.</p>
-            </div>
+          <div class="card row gap" style="padding:12px 15px;gap:11px">
+            ${UI.appIcon('calendar', 'red')}
+            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">3-Day Absence Alerts</b><small class="muted block ellipsis">Flags unexcused HAC days &amp; pre-fills notes</small></div>
           </div>
-        </section>
-
-        <section class="card lp-security" id="security">
-          <div class="lp-sec-top">
-            <div>
-              <span class="lp-kicker">Transparency First</span>
-              <h2>How your HAC credentials stay safe.</h2>
-              <p class="muted small">Entering school credentials should never feel like a leap of faith. Here is exactly what happens under the hood:</p>
-            </div>
-            <button type="button" class="btn btn-sm btn-secondary" id="lpSecModal">Full Privacy Policy</button>
-          </div>
-          <div class="sec-flow">
-            <span>Your Device</span><i aria-hidden="true">→</i><span>AES-256-GCM Encrypted Session</span><i aria-hidden="true">→</i><span>Frisco ISD HAC</span>
-          </div>
-          <div class="lp-sec-grid">
-            <div class="lp-sec-item"><b>Password never stored in a database</b><p class="muted small">Your HAC password is never written to our database. It is sealed in an encrypted session token solely to pull your live grades and attendance.</p></div>
-            <div class="lp-sec-item"><b>Zero ads, zero trackers, zero selling</b><p class="muted small">No ad networks, no third-party tracking scripts, and no data sharing — ever. DeetWiz is 100% free for students.</p></div>
-            <div class="lp-sec-item"><b>Try everything before signing in</b><p class="muted small">Use Live Demo Mode to inspect every calculation, quiz, and screen before deciding if you want to connect your real HAC account.</p></div>
-            <div class="lp-sec-item"><b>1-tap permanent cloud deletion</b><p class="muted small">Export your data anytime or permanently erase your encrypted cloud account from Account Settings in one click.</p></div>
+          <div class="card row gap" style="padding:12px 15px;gap:11px">
+            ${UI.appIcon('study', 'purple')}
+            <div class="grow" style="min-width:0"><b class="block" style="font-size:14px">Background Study Packs</b><small class="muted block ellipsis">Auto-sorted flashcards &amp; quizzes while locked</small></div>
           </div>
         </section>
 
         <section class="lp-auth-split" id="signin">
-          <div class="card lp-founder">
-            <span class="lp-kicker">Who Built This</span>
+          <div class="card lp-founder" id="security">
+            <span class="lp-kicker">Trust &amp; Founder</span>
             <h2>Built by Tejas, a Frisco ISD student.</h2>
-            <p class="muted small">I built DeetWiz because checking grades on HAC, recalculating Frisco ISD's 6.0 GPA in spreadsheets, tracking 100 Xello service hours, and making study guides shouldn't require five different websites.</p>
-            <p class="muted small">DeetWiz is an independent student project — <b>not affiliated with or endorsed by Frisco ISD</b>. Official grades, credits, and transcripts always live in HAC and with your counselor.</p>
-            <div class="btn-row" style="margin-top:14px">
+            <p class="muted small">Built so Frisco ISD students can check HAC grades, exact 6.0 GPA, Xello service hours, and study packs in one place instead of five tabs.</p>
+            <ul class="bullet-list small" style="margin:6px 0 4px;color:var(--text-2)">
+              <li>AES-256 encrypted session — password never stored in DB</li>
+              <li>Zero ads or trackers · Independent from FISD</li>
+              <li>1-tap permanent cloud deletion</li>
+            </ul>
+            <div class="btn-row" style="margin-top:10px">
               ${contactLine}
-              <button type="button" class="btn btn-sm btn-secondary" id="lpDemoBtn2">Try Demo First</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="lpSecModal">Full Security Details</button>
             </div>
           </div>
 
@@ -694,12 +675,12 @@ window.App = (() => {
             <button class="btn btn-primary btn-lg btn-block" id="hacGo">Sign In with HAC</button>
             <button type="button" class="btn btn-secondary btn-block" id="lpDemoBtn3">Or Explore Live Demo</button>
             <p class="tiny danger center" id="hacMsg" role="alert"></p>
-            <p class="tiny muted center gate-note">${Ico.lock()} Independent student app · Encrypted session · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Security & Privacy</button></p>
+            <p class="tiny muted center gate-note">${Ico.lock()} Independent student app · Encrypted session · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Security &amp; Privacy</button></p>
           </form>
         </section>
 
         <footer class="lp-foot">
-          <small class="muted">DeetWiz · Built by Tejas, a Frisco ISD student · Independent &amp; not affiliated with Frisco ISD.</small>
+          <small class="muted">DeetWiz · Built by Tejas, a Frisco ISD student · Independent &amp; not affiliated with Frisco ISD · ${U.esc(ver)}</small>
           <div class="btn-row">
             <button type="button" class="text-link tiny" id="lpFootDemo">Live Demo</button>
             <button type="button" class="text-link tiny" id="lpFootPriv">Security</button>
@@ -716,7 +697,7 @@ window.App = (() => {
     view.querySelector('#lpTop').onclick = e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); };
     view.querySelector('#lpNavSign').onclick = () => scrollToSec('signin');
     view.querySelector('#lpSignBtn').onclick = () => scrollToSec('signin');
-    [view.querySelector('#lpNavDemo'), view.querySelector('#lpDemoBtn'), view.querySelector('#lpDemoBtn2'), view.querySelector('#lpDemoBtn3'), view.querySelector('#lpFootDemo')].forEach(b => {
+    [view.querySelector('#lpNavDemo'), view.querySelector('#lpDemoBtn'), view.querySelector('#lpDemoBtn3'), view.querySelector('#lpFootDemo')].forEach(b => {
       if (b) b.onclick = () => startDemo();
     });
     [view.querySelector('#privBtn'), view.querySelector('#lpSecModal'), view.querySelector('#lpFootPriv')].forEach(b => {
@@ -1286,7 +1267,7 @@ window.App = (() => {
   })();
 
   function init() {
-    Store.load(); applyTheme(); buildNav(); setupMobileAppGuards(); window.LiquidGlass?.init(); Telemetry.start();
+    Store.load(); applyTheme(); buildNav(); syncSidebarLegal(); setupMobileAppGuards(); window.LiquidGlass?.init(); Telemetry.start();
     const syncScroll = () => document.body.classList.toggle('scrolled', scrollY > 10);
     addEventListener('scroll', syncScroll, { passive: true });
     syncScroll();
@@ -1319,8 +1300,9 @@ window.App = (() => {
     if (location.protocol !== 'file:') {
       fetch('/api/config').then(r => r.ok ? r.json() : null).then(cfg => {
         if (!cfg) return;
-        const changed = (cfg.contactEmail || '') !== appConfig.contactEmail;
-        appConfig = { contactEmail: cfg.contactEmail || '', repoUrl: cfg.repoUrl || appConfig.repoUrl };
+        const changed = (cfg.contactEmail || '') !== appConfig.contactEmail || (cfg.version || '') !== appConfig.version;
+        appConfig = { contactEmail: cfg.contactEmail || '', repoUrl: cfg.repoUrl || appConfig.repoUrl, version: cfg.version || appConfig.version };
+        syncSidebarLegal();
         const typing = document.getElementById('hac-u')?.value || document.getElementById('hac-p')?.value;
         if (changed && !typing && document.body.classList.contains('gate')) welcome();
       }).catch(() => {});
@@ -1364,7 +1346,7 @@ window.App = (() => {
     }
   }
 
-  return { init, render, refresh, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, welcome, appVersion, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, startDemo, exitDemo, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

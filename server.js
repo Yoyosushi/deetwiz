@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz Server v3
+   DeetWiz Server v12
    - Serves the Apple-styled DeetWiz web app
    - DeetWiz Cloud Accounts (encrypted AES-256-GCM per student ID in data/)
      created automatically from Frisco ISD HAC sign-in so all student data
@@ -8,9 +8,10 @@
      quarters Q1–Q4), Report Cards, Transcript, Test Scores (STAAR EOC /
      SAT / PSAT / ACT / AP), Attendance, and IPRs.
    - Frisco ISD Canvas Sync: automatically connects using the student's
-     same FISD credentials (with optional Canvas token fallback if ClassLink
-     SSO enforces interactive MFA) to pull Canvas courses, upcoming planner
-     items, to-dos, announcements, and missing work.
+     same FISD credentials (with optional Canvas Access Token or .ics
+     Calendar Feed fallback if Portal SSO enforces interactive browser login)
+     to pull Canvas courses, upcoming planner items, to-dos, announcements,
+     and missing work.
    - AI Study Pack Generator (YouTube / PDF / Office / Images / Audio / Notes)
    Zero npm dependencies. Node 18+.
    ========================================================================= */
@@ -20,6 +21,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
+const APP_VERSION = 'v12';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -1322,6 +1324,110 @@ async function canvasFetchWithSession(getJson) {
   return { connected: true, courses, items, announcements, missing, fetchedAt: new Date().toISOString() };
 }
 
+function normalizeCanvasInput(raw) {
+  let s = String(raw || '').trim().replace(/^["']+|["']+$/g, '').trim();
+  if (/^bearer\s+/i.test(s)) s = s.replace(/^bearer\s+/i, '').trim();
+  if (/^webcal:\/\//i.test(s)) s = 'https://' + s.slice(9);
+  return s;
+}
+
+function canvasIcsUrl(raw, baseUrl = CANVAS) {
+  const s = normalizeCanvasInput(raw);
+  if (!/^https?:\/\//i.test(s)) return '';
+  try {
+    const u = new URL(s), base = new URL(baseUrl);
+    if (u.origin.toLowerCase() !== base.origin.toLowerCase()) return '';
+    if (!/^\/feeds\/calendars\/user_[\w-]+\.ics$/i.test(u.pathname)) return '';
+    return `${base.origin}${u.pathname}`;
+  } catch { return ''; }
+}
+
+function parseCanvasIcs(icsText, baseUrl = CANVAS) {
+  const unfolded = String(icsText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n[ \t]/g, '');
+  if (!/BEGIN:VCALENDAR/i.test(unfolded)) return null;
+  const unesc = s => String(s || '').replace(/\\[nN]/g, ' ').replace(/\\([,;\\])/g, '$1').replace(/\s+/g, ' ').trim();
+  const startCut = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  const endCut = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10);
+  const coursesMap = new Map();
+  const items = [];
+  let idx = 0;
+
+  for (const block of unfolded.matchAll(/BEGIN:VEVENT\n([\s\S]*?)END:VEVENT/gi)) {
+    idx++;
+    const props = {};
+    for (const line of block[1].split('\n')) {
+      const colon = line.indexOf(':');
+      if (colon <= 0) continue;
+      const key = line.slice(0, colon).split(';')[0].trim().toUpperCase();
+      if (!props[key]) props[key] = line.slice(colon + 1).trim();
+    }
+    const rawSummary = unesc(props.SUMMARY || '');
+    if (!rawSummary) continue;
+    const rawDt = props.DTSTART || props.DUE || props.DTEND || '';
+    let due = '', dueAt = '';
+    const mDate = rawDt.match(/^(\d{4})(\d{2})(\d{2})$/);
+    const mTime = rawDt.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/i);
+    if (mDate) {
+      due = `${mDate[1]}-${mDate[2]}-${mDate[3]}`;
+      dueAt = `${due}T23:59:00`;
+    } else if (mTime) {
+      dueAt = `${mTime[1]}-${mTime[2]}-${mTime[3]}T${mTime[4]}:${mTime[5]}:${mTime[6]}${mTime[7] ? 'Z' : ''}`;
+      const ms = Date.parse(dueAt);
+      due = mTime[7] && !isNaN(ms) ? dayKeyCT(ms) : `${mTime[1]}-${mTime[2]}-${mTime[3]}`;
+    }
+    if (!due) continue;
+
+    let title = rawSummary, courseTag = '';
+    const mBracket = rawSummary.match(/\s*\[([^\[\]]+)\]\s*$/);
+    if (mBracket && mBracket.index > 0) {
+      title = rawSummary.slice(0, mBracket.index).trim();
+      courseTag = mBracket[1].trim();
+    }
+    const rawUrl = unesc(props.URL || '');
+    let itemUrl = '';
+    if (rawUrl) {
+      try {
+        const parsedU = new URL(rawUrl, baseUrl);
+        if (/^https?:$/i.test(parsedU.protocol)) itemUrl = parsedU.href;
+      } catch { }
+    }
+    const numCourse = Number((itemUrl.match(/(?:course_|\/courses\/)(\d+)/i) || [])[1]) || null;
+    const courseId = numCourse || (courseTag ? `ics-${courseTag.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : null);
+    if (courseId && (courseTag || numCourse) && !coursesMap.has(courseId)) {
+      coursesMap.set(courseId, {
+        id: courseId,
+        name: courseTag || `Course ${numCourse}`,
+        code: courseTag || '',
+        url: numCourse ? `${baseUrl}/courses/${numCourse}` : baseUrl,
+      });
+    }
+    if (due < startCut || due > endCut) continue;
+    const uid = unesc(props.UID || `item-${idx}`);
+    const type = /quiz/i.test(`${uid} ${title}`) ? 'quiz' : /assignment/i.test(`${uid} ${itemUrl}`) ? 'assignment' : 'event';
+    items.push({
+      id: `cv-ics-${uid.replace(/[^a-zA-Z0-9_-]/g, '') || idx}`,
+      title,
+      due,
+      dueAt,
+      type,
+      courseId,
+      courseName: courseTag,
+      points: null,
+      submitted: false,
+      missing: false,
+      url: itemUrl,
+    });
+  }
+  return {
+    connected: true,
+    courses: [...coursesMap.values()],
+    items,
+    announcements: [],
+    missing: [],
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
 /** Helper: follow standard HTML SAML auto-POST redirects after an IdP login (never bypasses MFA/CAPTCHA) */
 async function followSamlPost(s, res) {
   let cur = res;
@@ -1335,17 +1441,29 @@ async function followSamlPost(s, res) {
   return cur;
 }
 
-/** Attempt Canvas sync on fisd.instructure.com using saved token OR the student's FISD credentials */
+/** Attempt Canvas sync on fisd.instructure.com using saved token / .ics feed URL OR the student's FISD credentials */
 async function canvasSync(username, password, canvasToken) {
-  if (canvasToken) {
-    try {
-      const getJson = async ep => {
-        const r = await fetch(`${CANVAS}${ep}`, { headers: { Authorization: `Bearer ${canvasToken}`, Accept: 'application/json' } });
-        if (!r.ok) return null; return r.json();
-      };
-      const out = await canvasFetchWithSession(getJson);
-      if (out) return { ...out, method: 'token' };
-    } catch { }
+  const cleanSecret = normalizeCanvasInput(canvasToken);
+  if (cleanSecret) {
+    const icsUrl = canvasIcsUrl(cleanSecret);
+    if (icsUrl) {
+      try {
+        const r = await fetch(icsUrl, { headers: { Accept: 'text/calendar,text/plain,*/*' }, signal: AbortSignal.timeout(15000) });
+        if (r.ok) {
+          const parsed = parseCanvasIcs(await r.text(), CANVAS);
+          if (parsed) return { ...parsed, method: 'ics' };
+        }
+      } catch { }
+    } else {
+      try {
+        const getJson = async ep => {
+          const r = await fetch(`${CANVAS}${ep}`, { headers: { Authorization: `Bearer ${cleanSecret}`, Accept: 'application/json' } });
+          if (!r.ok) return null; return r.json();
+        };
+        const out = await canvasFetchWithSession(getJson);
+        if (out) return { ...out, method: 'token' };
+      } catch { }
+    }
   }
   const makeGetter = s => async ep => {
     const r = await s.go(`${CANVAS}${ep}`, { headers: { Accept: 'application/json' } });
@@ -1426,10 +1544,10 @@ function officeText(buf, ext) {
 }
 
 /* ---------------- AI study packs (Fast Cached Gemini + Async Background Jobs + Local Fallback) ---------------- */
-const PACK_PROMPT = (subjects, lockedSubject) => `You are a Frisco ISD high-school study coach. Build a crisp, high-yield Thea-style study pack grounded strictly in the source.
+const PACK_PROMPT = (subjects, lockedSubject, classes = '') => `You are a Frisco ISD high-school study coach. Build a crisp, high-yield Thea-style study pack grounded strictly in the source.
 Return ONLY valid JSON:
-{"title":"2-6 word topic name","subject":${lockedSubject ? JSON.stringify(lockedSubject) : `"one of: ${subjects.join(', ')}"`},"summary":"2-3 concise sentences from the source","keyPoints":["5-7 concise must-know points"],"conceptMap":{"center":"Main Topic","branches":[{"label":"2-4 word subtopic","detail":"4-8 word takeaway"}]},"cards":[{"front":"term or question","back":"concise answer (<=16 words)"}],"questions":[{"q":"exam-style question","choices":["A","B","C","D"],"answer":0,"explain":"1 concise sentence on why the right answer is correct from the source","wrongReasons":["","brief reason B is wrong","brief reason C is wrong","brief reason D is wrong"],"sourceQuote":"short supporting fact from the source"}]}
-Rules: 10-14 high-yield cards; 6-8 sharp questions; 4 choices each; "answer" is 0-based index; "wrongReasons" has 4 entries ("" at answer index); 4-5 conceptMap branches; vary answer index.`;
+{"title":"2-6 word topic name","subject":${lockedSubject ? JSON.stringify(lockedSubject) : `"exact match from: ${subjects.join(', ')}"`},"summary":"2-3 concise sentences from the source","keyPoints":["5-7 concise must-know points"],"conceptMap":{"center":"Main Topic","branches":[{"label":"2-4 word subtopic","detail":"4-8 word takeaway"}]},"cards":[{"front":"term or question","back":"concise answer (<=16 words)"}],"questions":[{"q":"exam-style question","choices":["A","B","C","D"],"answer":0,"explain":"1 concise sentence on why the right answer is correct from the source","wrongReasons":["","brief reason B is wrong","brief reason C is wrong","brief reason D is wrong"],"sourceQuote":"short supporting fact from the source"}]}
+Rules: 10-14 high-yield cards; 6-8 sharp questions; 4 choices each; "answer" is 0-based index; "wrongReasons" has 4 entries ("" at answer index); 4-5 conceptMap branches; vary answer index.${lockedSubject ? '' : `\nSubject auto-detection: infer the single best matching subject folder from [${subjects.map(s => JSON.stringify(s)).join(', ')}] using BOTH the source material AND the student's enrolled classes${classes ? ` (${classes})` : ''} — e.g., map Biology/Chemistry/Physics/Earth topics to Science, Algebra/Geometry/Calculus/Stats to Math, Literature/Rhetoric/Essay/Debate to English, World/US History/Gov/Econ/Human Geo/Psych to Social Studies, Spanish/French/Latin/ASL to World Language, Computer Science/Coding/PLTW/Engineering/Robotics to Tech & Engineering, Art/Music/Band/Choir/Theatre/3D Modeling to Fine Arts, and use Other only if no subject folder fits.`}`;
 
 function compactSourceText(raw, maxChars = 28000) {
   const cleaned = String(raw || '')
@@ -1655,34 +1773,89 @@ async function fetchYouTubeContext(rawUrl) {
 const STOP_WORDS = new Set('the,be,to,of,and,a,in,that,have,i,it,for,not,on,with,he,as,you,do,at,this,but,his,by,from,they,we,say,her,she,or,an,will,my,one,all,would,there,their,what,so,up,out,if,about,who,get,which,go,me,when,make,can,like,time,no,just,him,know,take,into,year,your,good,some,could,them,see,other,than,then,now,look,only,come,its,over,think,also,back,after,use,two,how,our,work,first,well,way,even,new,want,because,any,these,give,day,most,us,is,are,was,were,been,being,has,had,does,did,should,must,may,might,very,more,many,much,such,each,every,both,between,through,during,before,under,within,without,however,therefore,thus,while,where,since,until,using,used,called,known,including,example,slide,notes,chapter,section,page'.split(','));
 const WEAK_FRONTS = new Set(['it', 'this', 'that', 'they', 'these', 'those', 'there', 'here', 'we', 'you', 'he', 'she', 'which', 'who', 'what', 'one', 'some', 'many', 'all', 'each', 'both', 'another', 'note', 'tip', 'example', 'source', 'date', 'name', 'http', 'https']);
 const SUBJECT_HINTS = [
-  [/science|bio|chem|phys|anat|enviro/i, /\b(cell|cells|dna|rna|atp|mitosis|meiosis|atom|atoms|molecule|electron|proton|neutron|enzyme|photosynthesis|respiration|organelle|mitochondria|chloroplast|velocity|acceleration|gravity|force|newton|energy|chemical|reaction|acid|base|mole|stoichiometry|ecosystem|evolution|gene|allele|chromosome|membrane|osmosis|diffusion|thermodynamics|kinetics|equilibrium)\b/gi],
-  [/math|alg|geom|calc|stat|trig/i, /\b(equation|equations|function|functions|derivative|integral|polynomial|quadratic|matrix|theorem|triangle|sine|cosine|tangent|logarithm|slope|intercept|variable|exponent|probability|algebra|geometry|calculus|vector|hypotenuse|radius|circumference|parabola|asymptote|factor|integer)\b/gi],
-  [/social|hist|gov|econ|geo|world|us\b/i, /\b(revolution|constitution|treaty|empire|colony|colonies|amendment|democracy|republic|president|congress|economy|gdp|inflation|civilization|dynasty|reconstruction|industrial|suffrage|cold war|imperialism|nationalism|feudalism|renaissance|enlightenment|slavery|abolition|mercantilism|monarchy|parliament|federalism)\b/gi],
-  [/eng|lit|lang.*art|read|writ/i, /\b(metaphor|simile|theme|protagonist|antagonist|irony|rhetoric|ethos|pathos|logos|thesis|essay|stanza|sonnet|narrator|symbolism|foreshadowing|diction|syntax|allusion|imagery|allegory|hyperbole|motif|tone|juxtaposition|anaphora)\b/gi],
-  [/world lang|span|fren|germ|chin|latin/i, /\b(conjugate|conjugation|preterite|imperfect|subjunctive|vocabulario|español|français|pronoun|infinitive|reflexive|masculine|feminine)\b/gi],
-  [/comp|cs\b|tech|code|program/i, /\b(algorithm|array|recursion|boolean|integer|binary|compiler|database|sql|javascript|python|html|css|pointer|polymorphism|inheritance|encryption|protocol)\b/gi],
+  [/\b(science|bio|biology|chem|chemistry|phys|physics|anat|anatomy|enviro|astronomy|earth|forensic|aquatic)\b/i, /\b(cell|cells|dna|rna|atp|mitosis|meiosis|atom|atoms|molecule|electron|proton|neutron|enzyme|photosynthesis|respiration|organelle|mitochondria|chloroplast|velocity|acceleration|gravity|force|newton|momentum|energy|chemical|reaction|acid|base|mole|stoichiometry|periodic|ecosystem|evolution|gene|allele|chromosome|membrane|osmosis|diffusion|thermodynamics|kinetics|equilibrium|tectonic|magma|crust|mantle|subduction|lithosphere|earthquake|homeostasis|neuron|wavelength)\b/gi],
+  [/\b(math|mathematics|alg|algebra|geom|geometry|calc|calculus|precalc|stat|statistics|trig|trigonometry)\b/i, /\b(equation|equations|function|functions|derivative|integral|limit|polynomial|quadratic|matrix|matrices|theorem|triangle|sine|cosine|tangent|logarithm|slope|intercept|variable|exponent|probability|algebra|geometry|calculus|trigonometry|vector|hypotenuse|radius|circumference|parabola|asymptote|factor|integer|inequality|median|variance)\b/gi],
+  [/\b(social\s*studies|hist|history|gov|government|econ|economics|geog|geography|human\s*geo|world\s*geo|psych|psychology|sociology)\b/i, /\b(revolution|constitution|treaty|empire|colony|colonies|amendment|democracy|republic|president|congress|economy|gdp|inflation|civilization|dynasty|reconstruction|industrial|suffrage|cold war|world war|imperialism|nationalism|feudalism|renaissance|enlightenment|slavery|abolition|mercantilism|monarchy|parliament|federalism|sovereignty|migration)\b/gi],
+  [/\b(english|ela|lit|literature|lang(?:uage)?\s*arts|reading|writing|rhetoric|journalism|debate|speech)\b/i, /\b(metaphor|simile|theme|protagonist|antagonist|irony|rhetoric|ethos|pathos|logos|thesis|essay|stanza|sonnet|shakespeare|narrator|symbolism|foreshadowing|diction|syntax|allusion|imagery|allegory|hyperbole|motif|tone|juxtaposition|anaphora|characterization)\b/gi],
+  [/\b(world\s*lang(?:uage)?s?|lote|span|spanish|fren|french|germ|german|chin|chinese|mandarin|latin|asl|japanese)\b/i, /\b(conjugate|conjugation|preterite|imperfect|subjunctive|vocabulario|español|français|pronoun|infinitive|reflexive|masculine|feminine|hablar|comer|vivir)\b/gi],
+  [/\b(tech(?:nology)?|engr|engineering|pltw|comp(?:uter)?\s*sci(?:ence)?|cs|coding|programming|robotics|cyber)\b/i, /\b(algorithm|array|recursion|boolean|binary|compiler|database|sql|javascript|python|java|html|css|pointer|polymorphism|inheritance|encryption|protocol|cad|prototype|isometric|orthographic|multiview|dimensioning|caliper|microcontroller|circuit|robotics)\b/gi],
+  [/\b(fine\s*arts?|art|music|band|choir|orchestra|theat(?:er|re)|drama|dance|3d\s*model(?:ing)?|animation)\b/i, /\b(melody|harmony|rhythm|tempo|crescendo|clef|octave|chord|symphony|perspective|chiaroscuro|sculpture|kiln|monologue|stagecraft|choreography|keyframe|rigging)\b/gi],
 ];
 
-function localPackFromText(rawText, label, subjects, forcedSubject) {
+function inferSubject(rawText, label, subjects, classes = '', candidateSubject = '') {
+  const subjectList = Array.isArray(subjects) && subjects.length ? subjects.map(String) : ['Science', 'Math', 'English', 'Social Studies', 'World Language', 'Tech & Engineering', 'Fine Arts', 'Other'];
+  const fallbackOther = () => subjectList.find(s => /^other$/i.test(s.trim())) || subjectList.find(s => /other/i.test(s)) || subjectList[subjectList.length - 1] || 'Other';
+  const cand = String(candidateSubject || '').trim();
+  if (cand) {
+    const exact = subjectList.find(s => s.toLowerCase() === cand.toLowerCase());
+    if (exact) return exact;
+    for (const [subRe] of SUBJECT_HINTS) {
+      if (subRe.test(cand)) {
+        const mapped = subjectList.find(s => subRe.test(s));
+        if (mapped) return mapped;
+      }
+    }
+  }
+
+  const headText = String(label || '').trim();
+  const bodyText = String(rawText || '').trim();
+  const combined = `${headText}\n${bodyText}`;
+
+  // 1) Check direct match with custom/named folders in subjectList (excluding generic "Other")
+  for (const folderName of subjectList) {
+    if (/^other$/i.test(folderName.trim()) || folderName.trim().length < 3) continue;
+    const escaped = folderName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`\\b${escaped}\\b`, 'i').test(headText)) return folderName;
+  }
+
+  // 2) Score domain hints across title/hint (3x weight), source body (1x), and enrolled class alignment
+  const classNames = Array.isArray(classes)
+    ? classes.map(String)
+    : String(classes || '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+  const classBoost = new Map();
+  const GENERIC_CLASS_WORDS = new Set(['ap', 'adv', 'advanced', 'dc', 'dual', 'credit', 'ib', 'level', 'honors', 'sem', 'intro', 'introduction', 'principles', 'foundations', 'studies', 'study', 'survey', 'topics', 'seminar', 'practicum', 'independent', 'academic', 'pre']);
+  if (classNames.length && combined) {
+    const lowCombined = combined.toLowerCase();
+    for (const cn of classNames) {
+      const parenMatch = cn.match(/\(([^)]+)\)\s*$/);
+      const classTitleOnly = parenMatch ? cn.slice(0, parenMatch.index).trim() : cn;
+      const tokens = (classTitleOnly.toLowerCase().match(/[a-z]{4,}/g) || []).filter(tk => !GENERIC_CLASS_WORDS.has(tk));
+      const matchedTokens = tokens.filter(tk => lowCombined.includes(tk));
+      if (matchedTokens.length) {
+        for (let idx = 0; idx < SUBJECT_HINTS.length; idx++) {
+          if (SUBJECT_HINTS[idx][0].test(cn)) {
+            classBoost.set(idx, (classBoost.get(idx) || 0) + matchedTokens.length * 3);
+          }
+        }
+      }
+    }
+  }
+
+  let bestIdx = -1, bestScore = 0;
+  for (let idx = 0; idx < SUBJECT_HINTS.length; idx++) {
+    const [subRe, kwRe] = SUBJECT_HINTS[idx];
+    const headHits = ((headText.match(kwRe) || []).length + (subRe.test(headText) ? 2 : 0)) * 3;
+    const bodyHits = (bodyText.match(kwRe) || []).length;
+    const score = headHits + bodyHits + (classBoost.get(idx) || 0);
+    if (score > bestScore) { bestScore = score; bestIdx = idx; }
+  }
+
+  if (bestIdx >= 0 && bestScore >= 2) {
+    const matchedFolder = subjectList.find(s => SUBJECT_HINTS[bestIdx][0].test(s));
+    if (matchedFolder) return matchedFolder;
+  }
+  return fallbackOther();
+}
+
+function localPackFromText(rawText, label, subjects, forcedSubject, classes = '') {
   const subjectList = Array.isArray(subjects) && subjects.length ? subjects.map(String) : ['Science', 'Math', 'English', 'Social Studies', 'World Language', 'Other'];
   const cleanMd = s => String(s || '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\s+/g, ' ').trim();
   const normKey = s => cleanMd(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const normalized = String(rawText || '').replace(/\r\n?/g, '\n').trim();
   const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
 
-  // Subject selection: strictly respect forcedSubject when provided
-  let subject = forcedSubject ? String(forcedSubject).trim() : '';
-  if (!subject) {
-    let bestScore = 0, bestMatch = null;
-    for (const [subRe, kwRe] of SUBJECT_HINTS) {
-      const hits = (normalized.match(kwRe) || []).length;
-      if (hits > bestScore) { bestScore = hits; bestMatch = subRe; }
-    }
-    if (bestScore >= 2 && bestMatch) {
-      subject = subjectList.find(s => bestMatch.test(s)) || '';
-    }
-    if (!subject) subject = subjectList.find(s => /other/i.test(s)) || subjectList[subjectList.length - 1] || 'Other';
-  }
+  // Subject selection: strictly respect forcedSubject when provided; otherwise auto-detect using source + classes
+  const subject = forcedSubject ? String(forcedSubject).trim() : inferSubject(normalized, label, subjectList, classes);
 
   const headings = [];
   const headingBodies = [];
@@ -1936,16 +2109,17 @@ function pruneStudyJobs() {
 function studyCacheKey(body) {
   const locked = String(body.lockedSubject || '').trim().toLowerCase();
   const hint = String(body.hint || '').trim().toLowerCase().slice(0, 120);
+  const subs = Array.isArray(body.subjects) ? body.subjects.map(String).join('|').toLowerCase() : '';
   if (body.kind === 'youtube') {
     const vid = youtubeId(body.url);
-    return vid ? crypto.createHash('sha256').update(`yt:${vid}:${locked}:${hint}`).digest('hex') : '';
+    return vid ? crypto.createHash('sha256').update(`yt:${vid}:${locked}:${hint}:${subs}`).digest('hex') : '';
   }
   if (body.kind === 'text') {
     const t = compactSourceText(body.text, 28000);
-    return crypto.createHash('sha256').update(`txt:${t}:${locked}:${hint}`).digest('hex');
+    return crypto.createHash('sha256').update(`txt:${t}:${locked}:${hint}:${subs}`).digest('hex');
   }
   if (body.kind === 'file' && body.data) {
-    return crypto.createHash('sha256').update(`file:${body.name || ''}:${String(body.data).slice(0, 16000)}:${String(body.data).length}:${locked}:${hint}`).digest('hex');
+    return crypto.createHash('sha256').update(`file:${body.name || ''}:${String(body.data).slice(0, 16000)}:${String(body.data).length}:${locked}:${hint}:${subs}`).digest('hex');
   }
   return '';
 }
@@ -2080,9 +2254,11 @@ async function generatePack(body, onStage) {
     const cached = getCachedPack(cKey);
     if (cached) return { ...cached, cached: true };
   }
-  const subjects = Array.isArray(body.subjects) && body.subjects.length ? body.subjects.slice(0, 20).map(String) : ['Science', 'Math', 'English', 'Social Studies', 'World Language', 'Other'];
+  const subjects = Array.isArray(body.subjects) && body.subjects.length ? body.subjects.slice(0, 20).map(String) : ['Science', 'Math', 'English', 'Social Studies', 'World Language', 'Tech & Engineering', 'Fine Arts', 'Other'];
   const lockedSubject = body.lockedSubject ? String(body.lockedSubject).trim().slice(0, 80) : '';
-  let promptText = PACK_PROMPT(subjects, lockedSubject) + (body.hint ? `\nNote: ${String(body.hint).slice(0, 300)}` : '') + (body.classes ? `\nStudent's classes: ${String(body.classes).slice(0, 600)}` : '');
+  const classesStr = body.classes ? String(body.classes).slice(0, 600) : '';
+  const hintStr = body.hint ? String(body.hint).slice(0, 300) : '';
+  const promptText = PACK_PROMPT(subjects, lockedSubject, classesStr) + (hintStr ? `\nNote: ${hintStr}` : '') + (classesStr ? `\nStudent's classes: ${classesStr}` : '');
   const parts = [{ text: promptText }];
   let label = '';
   let extractedText = '';
@@ -2128,16 +2304,17 @@ async function generatePack(body, onStage) {
   } else throw httpErr(400, 'Unknown source type.');
 
   onStage?.('Building flashcards & quiz…');
+  const labelWithHint = [label, hintStr].filter(Boolean).join(' · ');
   if (!GEMINI_KEY) {
     if (AI_MOCK) {
       const mp = mockPack(label);
-      if (lockedSubject) mp.subject = lockedSubject;
+      mp.subject = lockedSubject || (extractedText ? inferSubject(extractedText, labelWithHint, subjects, classesStr) : inferSubject('', labelWithHint, subjects, classesStr, mp.subject));
       const res = { ...mp, mock: true };
       if (cKey) setCachedPack(cKey, res);
       return res;
     }
     if (extractedText && extractedText.trim().length >= 20) {
-      const res = { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+      const res = { ...localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr), local: true };
       if (cKey) setCachedPack(cKey, res);
       return res;
     }
@@ -2152,7 +2329,7 @@ async function generatePack(body, onStage) {
     out = await gemini(parts);
   } catch (e) {
     if (extractedText && extractedText.trim().length >= 20) {
-      const res = { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+      const res = { ...localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr), local: true };
       if (cKey) setCachedPack(cKey, res);
       return res;
     }
@@ -2168,7 +2345,7 @@ async function generatePack(body, onStage) {
   });
   if (cards.length < 3) {
     if (extractedText && extractedText.trim().length >= 20) {
-      const res = { ...localPackFromText(extractedText, label, subjects, lockedSubject), local: true };
+      const res = { ...localPackFromText(extractedText, labelWithHint, subjects, lockedSubject, classesStr), local: true };
       if (cKey) setCachedPack(cKey, res);
       return res;
     }
@@ -2177,9 +2354,10 @@ async function generatePack(body, onStage) {
   const conceptMap = out.conceptMap?.branches?.length
     ? { center: String(out.conceptMap.center || out.title || 'Overview').slice(0, 50), branches: out.conceptMap.branches.slice(0, 6).map(b => ({ label: String(b.label || '').slice(0, 40), detail: String(b.detail || '').slice(0, 80) })).filter(b => b.label) }
     : { center: String(out.title || 'Overview').slice(0, 50), branches: cards.slice(0, 6).map(c => ({ label: c.front.slice(0, 32), detail: c.back.slice(0, 64) })) };
+  const resolvedSubject = lockedSubject || inferSubject(`${out.title || ''}\n${out.summary || ''}\n${extractedText}`, labelWithHint, subjects, classesStr, out.subject);
   const result = {
     title: String(out.title || 'Study Pack').slice(0, 80),
-    subject: lockedSubject || (subjects.includes(out.subject) ? out.subject : subjects[subjects.length - 1]),
+    subject: resolvedSubject,
     summary: String(out.summary || ''),
     keyPoints: (out.keyPoints || []).map(String).slice(0, 15),
     conceptMap,
@@ -2188,6 +2366,17 @@ async function generatePack(body, onStage) {
   if (cKey) setCachedPack(cKey, result);
   return result;
 }
+
+const SERVER_SUBJECT_META = [
+  { key: 'science', name: 'Science', color: '#30d158' },
+  { key: 'math', name: 'Math', color: '#f5f5f7' },
+  { key: 'english', name: 'English', color: '#ff9f0a' },
+  { key: 'social', name: 'Social Studies', color: '#fa243c' },
+  { key: 'lote', name: 'World Language', color: '#bf5af2' },
+  { key: 'tech', name: 'Tech & Engineering', color: '#a1a1aa' },
+  { key: 'finearts', name: 'Fine Arts', color: '#ff375f' },
+  { key: 'other', name: 'Other', color: '#8e8e93' },
+];
 
 /** Persist a completed background Study Pack directly into the student's cloud account so closing the app never loses it! */
 async function persistJobPackToCloud(accountId, job, pack) {
@@ -2200,7 +2389,19 @@ async function persistJobPackToCloud(accountId, job, pack) {
     st.packs ||= [];
     if (st.packs.some(p => p.id === job.packId)) return true;
     let folder = job.folderId ? st.folders.find(f => f.id === job.folderId) : null;
-    if (!folder && pack.subject) folder = st.folders.find(f => String(f.name || '').toLowerCase() === String(pack.subject).toLowerCase());
+    if (!folder && pack.subject) {
+      folder = st.folders.find(f => String(f.name || '').toLowerCase() === String(pack.subject).toLowerCase());
+      if (!folder) {
+        const std = SERVER_SUBJECT_META.find(m => m.name.toLowerCase() === String(pack.subject).toLowerCase());
+        if (std) {
+          folder = st.folders.find(f => f.key === std.key);
+          if (!folder) {
+            folder = { id: `fld_${std.key}`, key: std.key, name: std.name, color: std.color, updatedAt: Date.now() };
+            st.folders.push(folder);
+          }
+        }
+      }
+    }
     if (!folder) folder = st.folders.find(f => f.key === 'other') || st.folders[0];
     const folderId = folder?.id || job.folderId || 'other';
     const now = Date.now();
@@ -2307,8 +2508,8 @@ const server = http.createServer(async (req, res) => {
   for (const [k, v] of Object.entries(SEC_HEADERS)) res.setHeader(k, v);
   try {
     if (url.pathname.startsWith('/api/')) {
-      if (url.pathname === '/api/health') return json(res, 200, { ok: true, storage: STORAGE_MODE, verified: storageHealth.verified });
-      if (url.pathname === '/api/config') return json(res, 200, { ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, contactEmail: CONTACT_EMAIL, repoUrl: 'https://github.com/Yoyosushi/deetwiz' });
+      if (url.pathname === '/api/health') return json(res, 200, { ok: true, version: APP_VERSION, storage: STORAGE_MODE, verified: storageHealth.verified });
+      if (url.pathname === '/api/config') return json(res, 200, { version: APP_VERSION, ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, contactEmail: CONTACT_EMAIL, repoUrl: 'https://github.com/Yoyosushi/deetwiz' });
       if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
 
       // Lightweight live presence, visitor & PWA install heartbeat
@@ -2395,15 +2596,16 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true, deleted });
       }
 
-      // Connect Canvas with an optional access token (fallback if FISD ClassLink SSO blocks server password login)
+      // Connect Canvas with an optional access token or .ics calendar feed URL (fallback if FISD Portal SSO blocks server password login)
       if (url.pathname === '/api/canvas/connect') {
         const { token, canvasToken } = await readBody(req, 8000);
         const c = unseal(token); if (!c) return json(res, 401, { error: 'Sign in first.', relogin: true });
-        const cv = await canvasSync(c.u, c.p, String(canvasToken || '').trim());
+        const cleanInput = normalizeCanvasInput(canvasToken);
+        const cv = await canvasSync(c.u, c.p, cleanInput);
         if (!cv.connected) return json(res, 401, { error: 'Canvas didn’t accept that token. Generate one in Canvas → Account → Settings → New Access Token.' });
         const id = c.id || acctId(c.u), cur = (await loadAccount(id)) || { createdAt: Date.now() };
         cur.meta = { ...(cur.meta || {}), username: c.u };
-        cur.canvasToken = String(canvasToken).trim(); await saveAccount(id, cur);
+        cur.canvasToken = cleanInput; await saveAccount(id, cur);
         return json(res, 200, { canvas: cv });
       }
 
@@ -2566,7 +2768,7 @@ const server = http.createServer(async (req, res) => {
 
 if (require.main === module) {
   server.listen(PORT, () => {
-    console.log(`\n  DeetWiz running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}   DB: ${STORAGE_MODE}\n`);
+    console.log(`\n  DeetWiz ${APP_VERSION} running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}   DB: ${STORAGE_MODE}\n`);
     // Warm up Day-1 telemetry from permanent cloud storage on startup so live counters are ready immediately
     ensureTelemetryLoaded().catch(() => {});
   });
@@ -2578,4 +2780,4 @@ if (require.main === module) {
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
-module.exports = { server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, localPackFromText, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, studyJobs, compactSourceText, MIME };
+module.exports = { APP_VERSION, server, parseAssignments, parseReportCard, parseSchedule, parseTranscript, parseTestScores, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, localPackFromText, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, studyJobs, compactSourceText, MIME };

@@ -1,8 +1,11 @@
 /* =========================================================================
-   DeetWiz v5 — core: SF-style icons, utilities, Multi-Account Cloud Store,
+   DeetWiz v12 — core: SF-style icons, utilities, Multi-Account Cloud Store,
    FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications
-   (in-app + mobile OS notification bar), SRS, Apple Activity Rings, UI
+   (in-app + mobile OS notification bar), SRS, Apple Activity Rings, UI,
+   iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
+
+window.DEETWIZ_VERSION = 'v12';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -26,6 +29,7 @@ window.Ico = (() => {
     video: () => s('<rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 15 12 10 15" fill="currentColor" stroke="none"/>'),
     file: () => s('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),
     note: () => s('<path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>'),
+    pen: () => s('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
     folder: () => s('<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>'),
     trash: () => s('<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>'),
     copy: () => s('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
@@ -175,7 +179,14 @@ window.Store = (() => {
     notifications: [],
     dismissedNotifs: {},
     rankCutoffs: {},
-    settings: { currentQuarter: null, newPerDay: 15, includeCurrent: true, sound: true, notifications: true },
+    settings: {
+      currentQuarter: null,
+      newPerDay: 15,
+      includeCurrent: true,
+      sound: true,
+      notifications: true,
+      homeLayout: { order: ['hero', 'absences', 'metrics', 'missing', 'classes', 'upcoming', 'announcements'], hidden: {} },
+    },
     ring: { date: null, cardsToday: 0, checksToday: 0 },
     game: { xp: 0, streak: 0, bestStreak: 0, lastActive: null, freezes: 1, activity: {}, stats: { cards: 0, correct: 0, sessions: 0, packs: 0, ringsClosed: 0 } },
   });
@@ -323,6 +334,8 @@ window.Store = (() => {
       notifs: (state.notifications || []).map(n => [n.key, n.read]),
       canvas: !!state.canvas?.connected,
       email: state.profile?.schoolEmail || '',
+      homeLayout: state.settings?.homeLayout || null,
+      teacherEmails: (state.classes || []).map(c => [c.key, c.teacherEmail || '']),
     });
 
     // 1. Merge deletion tombstones & dismissed notification keys so clears/deletes sync across phone <-> computer
@@ -452,9 +465,11 @@ window.Store = (() => {
       for (const lc of state.classes) {
         const cc = cByKey.get(lc.key);
         if (!cc) continue;
+        if (!lc.teacherEmail && cc.teacherEmail) lc.teacherEmail = cc.teacherEmail;
         if ((cc.updatedAt || 0) > (lc.updatedAt || 0)) {
           if (cc.tierSet) { lc.tier = cc.tier; lc.tierSet = true; lc.dual = cc.dual; lc.credits = cc.credits; lc.isWaiver = !!cc.isWaiver; }
           if (cc.subjectSet) { lc.subject = cc.subject; lc.subjectSet = true; }
+          if (cc.teacherEmail !== undefined) lc.teacherEmail = cc.teacherEmail;
           lc.optOut = !!cc.optOut;
           lc.updatedAt = cc.updatedAt;
         }
@@ -469,7 +484,15 @@ window.Store = (() => {
     if (cloudUp > localUp) {
       if (cloudState.profile?.appearance) state.profile.appearance = cloudState.profile.appearance;
       if (cloudState.profile?.schoolEmail) state.profile.schoolEmail = cloudState.profile.schoolEmail;
-      if (cloudState.settings) state.settings = deepMerge(structuredClone(state.settings), cloudState.settings);
+      if (cloudState.settings) {
+        state.settings = deepMerge(structuredClone(state.settings), cloudState.settings);
+        if (cloudState.settings.homeLayout) {
+          state.settings.homeLayout = {
+            order: Array.isArray(cloudState.settings.homeLayout.order) ? [...cloudState.settings.homeLayout.order] : defaults().settings.homeLayout.order,
+            hidden: { ...(cloudState.settings.homeLayout.hidden || {}) },
+          };
+        }
+      }
       state.meta = { ...(state.meta || {}), updatedAt: cloudUp };
     }
     saveLocal();
@@ -483,6 +506,8 @@ window.Store = (() => {
       notifs: (state.notifications || []).map(n => [n.key, n.read]),
       canvas: !!state.canvas?.connected,
       email: state.profile?.schoolEmail || '',
+      homeLayout: state.settings?.homeLayout || null,
+      teacherEmails: (state.classes || []).map(c => [c.key, c.teacherEmail || '']),
     });
     return beforeSig !== afterSig;
   }
@@ -1214,12 +1239,16 @@ window.Game = (() => {
      (NEVER sticks after tapping!)
    - Sliding Elastic Glass Lens (.lg-lens) on #tabbar & .segmented controls
      (remembers previous tab geometry across App.refresh() for seamless glides!)
+   - iOS 26 Press-and-Drag Liquid Glass Scrubbing across #tabbar & .segmented
    --------------------------------------------------------------------------- */
 window.LiquidGlass = (() => {
   const MOUSE_TARGETS = '.card, .btn, .icon-btn, .pill-btn, .avatar-btn, .mc-opt, .tile';
   const TOUCH_TARGETS = '.card, .btn, .icon-btn, .pill-btn, .avatar-btn, .list-row, .mc-opt, .tile, .c-day';
+  const SCRUB_CONTAINERS = '#tabbar, .segmented';
+  const SCRUB_ITEMS = ':scope > a:not([hidden]):not(.disabled), :scope > button:not(:disabled):not([hidden])';
   let initialized = false;
   let activeEl = null, activeOrb = null, tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
+  let scrub = null, suppressClickUntil = 0, activatingScrub = false;
   const segCache = new Map();
 
   function ensureOrb(el) {
@@ -1273,12 +1302,20 @@ window.LiquidGlass = (() => {
     document.querySelectorAll('#view .segmented').forEach((seg, idx) => {
       const act = seg.querySelector('.active');
       if (!act || !act.offsetWidth || !act.offsetHeight) return;
-      segCache.set(`${scopeKey}:${idx}`, { x: act.offsetLeft, y: act.offsetTop, w: act.offsetWidth, h: act.offsetHeight });
+      const lens = seg.querySelector(':scope > .lg-lens');
+      const lx = lens?.dataset?.x != null ? Number(lens.dataset.x) : NaN;
+      segCache.set(`${scopeKey}:${idx}`, {
+        x: !isNaN(lx) ? lx : act.offsetLeft,
+        y: act.offsetTop,
+        w: (lens && lens.offsetWidth) ? lens.offsetWidth : act.offsetWidth,
+        h: (lens && lens.offsetHeight) ? lens.offsetHeight : act.offsetHeight,
+        scrubbed: lens?.dataset?.scrubbed === '1',
+      });
     });
   }
 
   function positionLens(container, instant = false, cacheKey = '') {
-    if (!container) return;
+    if (!container || container.classList.contains('lg-scrubbing')) return;
     const active = container.querySelector('.active');
     let lens = container.querySelector(':scope > .lg-lens');
     if (!active) { if (lens) lens.style.opacity = '0'; return; }
@@ -1290,12 +1327,12 @@ window.LiquidGlass = (() => {
       lens.className = 'lg-lens';
       lens.setAttribute('aria-hidden', 'true');
       container.prepend(lens);
-      if (cached && Math.abs(cached.x - x) > 2) {
+      if (cached && (Math.abs(cached.x - x) > 1 || cached.scrubbed)) {
         lens.classList.add('no-anim');
         lens.style.opacity = '1';
         lens.style.width = `${cached.w}px`;
         lens.style.height = `${cached.h}px`;
-        lens.style.transform = `translate3d(${cached.x}px, ${cached.y}px, 0)`;
+        lens.style.transform = `translate3d(${cached.x}px, ${cached.y}px, 0)${cached.scrubbed ? ' scale(1.06)' : ''}`;
         lens.dataset.x = String(cached.x);
         void lens.offsetWidth;
         lens.classList.remove('no-anim');
@@ -1304,14 +1341,16 @@ window.LiquidGlass = (() => {
       }
     }
     const prevX = Number(lens.dataset.x);
-    const moved = !instant && !isNaN(prevX) && Math.abs(prevX - x) > 2;
+    const wasScrubbed = lens.dataset.scrubbed === '1';
+    delete lens.dataset.scrubbed;
+    const moved = !instant && ((!isNaN(prevX) && Math.abs(prevX - x) > 1.5) || wasScrubbed);
     if (instant) lens.classList.add('no-anim');
     lens.style.opacity = '1';
     lens.style.width = `${w}px`;
     lens.style.height = `${h}px`;
     lens.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     lens.dataset.x = String(x);
-    if (cacheKey) segCache.set(cacheKey, { x, y, w, h });
+    if (cacheKey) segCache.set(cacheKey, { x, y, w, h, scrubbed: false });
     if (instant) { void lens.offsetWidth; lens.classList.remove('no-anim'); }
     else if (moved) {
       lens.classList.remove('lg-morph');
@@ -1333,9 +1372,151 @@ window.LiquidGlass = (() => {
     });
   }
 
+  function scrubItems(container) {
+    return [...container.querySelectorAll(SCRUB_ITEMS)];
+  }
+
+  function ensureScrubLens(container, fallbackItem) {
+    let lens = container.querySelector(':scope > .lg-lens');
+    if (!lens) {
+      const seed = container.querySelector('.active') || fallbackItem;
+      lens = document.createElement('span');
+      lens.className = 'lg-lens no-anim';
+      lens.setAttribute('aria-hidden', 'true');
+      container.prepend(lens);
+      if (seed) {
+        lens.style.width = `${seed.offsetWidth}px`;
+        lens.style.height = `${seed.offsetHeight}px`;
+        lens.style.transform = `translate3d(${seed.offsetLeft}px, ${seed.offsetTop}px, 0)`;
+        lens.dataset.x = String(seed.offsetLeft);
+      }
+      lens.style.opacity = '1';
+      void lens.offsetWidth;
+      lens.classList.remove('no-anim');
+    }
+    return lens;
+  }
+
+  function pickScrubTarget(items, localX) {
+    for (const it of items) {
+      if (localX >= it.offsetLeft && localX <= it.offsetLeft + it.offsetWidth) return it;
+    }
+    let best = items[0], bestDist = Infinity;
+    for (const it of items) {
+      const dist = Math.abs((it.offsetLeft + it.offsetWidth / 2) - localX);
+      if (dist < bestDist) { bestDist = dist; best = it; }
+    }
+    return best;
+  }
+
+  function updateScrub(clientX) {
+    if (!scrub || !scrub.container.isConnected) return;
+    const { container } = scrub;
+    const items = scrubItems(container);
+    if (!items.length) return;
+    const rect = container.getBoundingClientRect();
+    if (!rect.width) return;
+    const localX = (clientX - rect.left - (container.clientLeft || 0)) + (container.scrollLeft || 0);
+    const target = pickScrubTarget(items, localX);
+    scrub.target = target;
+    for (const it of items) it.classList.toggle('lg-scrub-over', it === target);
+    const lens = ensureScrubLens(container, target);
+    const w = target.offsetWidth, h = target.offsetHeight, y = target.offsetTop;
+    const first = items[0], last = items[items.length - 1];
+    const minX = first.offsetLeft;
+    const maxX = Math.max(minX, last.offsetLeft + last.offsetWidth - w);
+    const x = U.clamp(localX - w / 2, minX, maxX);
+    lens.style.opacity = '1';
+    lens.style.width = `${w}px`;
+    lens.style.height = `${h}px`;
+    lens.style.transform = `translate3d(${x.toFixed(1)}px, ${y}px, 0) scale(1.06)`;
+    lens.dataset.x = String(x);
+    lens.dataset.scrubbed = '1';
+  }
+
+  function endScrub(commit) {
+    if (!scrub) return;
+    const { container, pointerId, active, target } = scrub;
+    scrub = null;
+    if (!active) return;
+    try { if (container.hasPointerCapture?.(pointerId)) container.releasePointerCapture(pointerId); } catch { }
+    container.classList.remove('lg-scrubbing');
+    container.querySelectorAll('.lg-scrub-over').forEach(el => el.classList.remove('lg-scrub-over'));
+    suppressClickUntil = performance.now() + 260;
+
+    if (commit && target && target.isConnected) {
+      SFX.tap();
+      if (container.id === 'tabbar') {
+        const href = target.getAttribute('href');
+        if (href && location.hash !== href) {
+          container.querySelectorAll(':scope > a').forEach(a => a.classList.toggle('active', a === target));
+          positionLens(container, false);
+          location.hash = href;
+        } else {
+          positionLens(container, false);
+        }
+      } else {
+        if (!target.classList.contains('active')) {
+          activatingScrub = true;
+          try { target.click(); } finally { activatingScrub = false; }
+        }
+        if (container.isConnected) positionLens(container, false);
+      }
+    } else if (container.isConnected) {
+      positionLens(container, false);
+    }
+  }
+
   function init() {
     if (initialized || typeof document === 'undefined') return;
     initialized = true;
+
+    // Suppress accidental native click immediately following a horizontal scrub gesture
+    document.addEventListener('click', e => {
+      if (activatingScrub) return;
+      if (performance.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+        suppressClickUntil = 0;
+      }
+    }, true);
+
+    // iOS 26 Press-and-Drag Liquid Glass Scrubbing on #tabbar & .segmented
+    document.addEventListener('pointerdown', e => {
+      suppressClickUntil = 0;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const container = e.target?.closest?.(SCRUB_CONTAINERS);
+      if (!container) return;
+      const items = scrubItems(container);
+      if (!items.length) return;
+      scrub = { container, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, active: false, target: null };
+    }, { passive: true });
+
+    document.addEventListener('pointermove', e => {
+      if (!scrub || e.pointerId !== scrub.pointerId) return;
+      if (!scrub.container.isConnected) { scrub = null; return; }
+      const dx = e.clientX - scrub.startX, dy = e.clientY - scrub.startY;
+      if (!scrub.active) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.3) { scrub = null; return; }
+        if (Math.abs(dx) <= 6) return;
+        scrub.active = true;
+        scrub.container.classList.add('lg-scrubbing');
+        try { scrub.container.setPointerCapture?.(e.pointerId); } catch { }
+      }
+      updateScrub(e.clientX);
+    }, { passive: true });
+
+    document.addEventListener('pointerup', e => {
+      if (scrub && e.pointerId === scrub.pointerId) endScrub(true);
+    }, { passive: true });
+
+    document.addEventListener('pointercancel', e => {
+      if (scrub && e.pointerId === scrub.pointerId) endScrub(false);
+    }, { passive: true });
+
+    addEventListener('blur', () => { if (scrub) endScrub(false); }, { passive: true });
+    addEventListener('resize', () => syncLenses(true), { passive: true });
+
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
 
@@ -1376,8 +1557,6 @@ window.LiquidGlass = (() => {
         if (el) spawnTouchRipple(el, e.clientX, e.clientY);
       }
     }, { passive: true });
-
-    addEventListener('resize', () => syncLenses(true), { passive: true });
   }
 
   function sparkle(target) {

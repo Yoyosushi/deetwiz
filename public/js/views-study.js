@@ -115,6 +115,124 @@ function renderAnswerBreakdown(q, pickedIdx) {
   </div>`;
 }
 
+/* ---------- Automatic Subject & Folder Detection (Zero Manual Picker Needed) ---------- */
+const SUBJECT_FALLBACK_META = {
+  science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#f5f5f7' },
+  english: { name: 'English', color: '#ff9f0a' }, social: { name: 'Social Studies', color: '#fa243c' },
+  lote: { name: 'World Language', color: '#bf5af2' }, tech: { name: 'Tech & Engineering', color: '#a1a1aa' },
+  finearts: { name: 'Fine Arts', color: '#ff375f' }, other: { name: 'Other', color: '#8e8e93' },
+};
+const SUBJECT_PATTERNS = [
+  ['science', /\b(sciences?|bio|biology|ap\s*bio|chem|chemistry|ap\s*chem|physics|anatomy|physiology|astronomy|enviro|environmental|ecology|forensics?|genetics?|cells?|cellular|mitosis|meiosis|photosynthesis|respiration|ribosomes?|mitochondria|enzymes?|dna|rna|evolution|atoms?|atomic|molecules?|molecular|periodic\s+table|stoichiometry|covalent|ionic|thermodynamics|acids?|molar|moles?|kinematics|newton|velocity|acceleration|momentum|electromagnetism|optics|tectonics?|lithosphere|homeostasis|organelles?)\b/gi],
+  ['math', /\b(math|mathematics|algebra|pre-?algebra|calc|calculus|ab\s*calc|bc\s*calc|pre-?calc|precalculus|geom|geometry|trig|trigonometry|statistics|ap\s*stats?|probability|derivatives?|integrals?|limits?|polynomials?|quadratics?|parabolas?|logarithms?|exponents?|hypotenuse|pythagorean|sine|cosine|tangent|equations?|inequalities|matrices|vectors?|Linear\s+functions?|slopes?)\b/gi],
+  ['english', /\b(english|ela|elai|lit|literature|essays?|rhetoric|rhetorical|grammar|poetry|poems?|shakespeare|shakespearean|novels?|prose|metaphors?|similes?|alliteration|ethos|pathos|logos|thesis|mla|citations?|synthesis|argumentative|narrative|diction|syntax|figurative|personification|irony|satire|sonnets?|american\s+lit|british\s+lit)\b/gi],
+  ['social', /\b(social\s+studies|history|apush|whap|ap\s*world|world\s+history|us\s+history|european\s+history|gov|government|civics|econ|economics|macroeconomics?|microeconomics?|human\s+geo|human\s+geography|geography|aphug|constitution|amendments?|congress|supreme\s+court|federalism|treaty|treaties|revolutions?|empires?|dynast(?:y|ies)|world\s+war|cold\s+war|industrialization|imperialism|nationalism|renaissance|reformation|colonization|suffrage|gdp|inflation|fiscal|monetary|psychology|sociology)\b/gi],
+  ['lote', /\b(lote|world\s+languages?|foreign\s+languages?|spanish|espa[nñ]ol|french|fran[cç]ais|mandarin|chinese|latin|german|japanese|korean|arabic|asl|sign\s+language|conjugations?|preterite|imperfect|subjunctive|vocabulario|gram[aá]tica)\b/gi],
+  ['tech', /\b(tech|technology|tech\s*&\s*engineering|cs|comp\s*sci|computer\s+science|ap\s*csa|ap\s*csp|coding|programming|software|java|python|javascript|typescript|c\+\+|html|css|sql|algorithms?|data\s+structures?|recursion|arrays?|booleans?|binary|cybersecurity|networking|databases?|robotics|pltw|engineering|ied|edd|cad|isometric|aerospace|digital\s+electronics)\b/gi],
+  ['finearts', /\b(fine\s*arts?|finearts|studio\s+art|art\s+history|drawing|painting|ceramics|sculpture|photography|band|orchestra|symphony|percussion|woodwind|brass|choir|choral|vocal|sight\s+reading|music\s+theory|clef|tempo|chords?|theater|theatre|drama|acting|stagecraft|choreography|3d\s+modeling|animation)\b/gi],
+];
+
+function autoMatchFolder(pack = {}, sourceTextOrLabel = '') {
+  const p = typeof pack === 'string' ? { subject: pack, title: pack } : (pack || {});
+  const srcExtra = typeof sourceTextOrLabel === 'object' && sourceTextOrLabel !== null
+    ? [sourceTextOrLabel.label, sourceTextOrLabel.hint, sourceTextOrLabel.text].filter(Boolean).join(' ')
+    : String(sourceTextOrLabel || '');
+  const s = Store.s || { folders: [], classes: [] };
+  const folders = s.folders || [];
+  const classes = (s.classes || []).filter(c => c && !c.isWaiver);
+  const metaMap = (window.App && App.SUBJECT_META) || SUBJECT_FALLBACK_META;
+  const toFolderKey = subj => (window.App && App.folderKey) ? App.folderKey(subj) : (metaMap[subj] ? subj : 'other');
+  const getOrMakeFolder = key => {
+    const k = metaMap[key] ? key : 'other';
+    if (window.App && App.ensureFolder) return App.ensureFolder(k);
+    let f = folders.find(x => x.key === k) || folders.find(x => String(x.name || '').toLowerCase() === metaMap[k].name.toLowerCase());
+    if (!f) { const m = metaMap[k]; f = { id: U.uid(), key: k, name: m.name, color: m.color }; folders.push(f); }
+    return f;
+  };
+
+  const rawSubj = String(p.subject || '').trim();
+  const rawSubjLow = rawSubj.toLowerCase();
+  const hasExplicitSubj = rawSubj && rawSubjLow !== 'other';
+  const titleAndLabel = [p.title, srcExtra].filter(Boolean).join(' ');
+  const headerText = [hasExplicitSubj ? rawSubj : '', titleAndLabel].filter(Boolean).join(' ');
+  const bodyText = [
+    p.summary || '',
+    Array.isArray(p.keyPoints) ? p.keyPoints.slice(0, 8).join(' ') : '',
+    Array.isArray(p.cards) ? p.cards.slice(0, 10).map(c => `${c.front || ''} ${c.back || ''}`).join(' ') : '',
+  ].filter(Boolean).join(' ');
+
+  // (a) Exact or fuzzy match against existing subject/custom folders & standard SUBJECT_META names
+  if (hasExplicitSubj) {
+    const exactF = folders.find(f => f.key !== 'other' && (String(f.name || '').toLowerCase() === rawSubjLow || String(f.key || '').toLowerCase() === rawSubjLow));
+    if (exactF) return exactF;
+    const exactMeta = Object.entries(metaMap).find(([k, m]) => k !== 'other' && (k === rawSubjLow || m.name.toLowerCase() === rawSubjLow));
+    if (exactMeta) return getOrMakeFolder(exactMeta[0]);
+  }
+  const normHeader = U.normalize(headerText);
+  // Check custom folders first (e.g., "AP Biology", "Debate", "Band") across subject, title, and label
+  for (const f of folders) {
+    if (!f?.name || f.key === 'other' || metaMap[f.key]) continue;
+    const nf = U.normalize(f.name);
+    if (!nf) continue;
+    if ((hasExplicitSubj && U.similarity(f.name, rawSubj) >= 0.74) || (nf.length >= 3 && ` ${normHeader} `.includes(` ${nf} `))) return f;
+  }
+  if (hasExplicitSubj) {
+    let bestF = null, bestSim = 0;
+    for (const f of folders) {
+      if (!f?.name || f.key === 'other') continue;
+      const sim = U.similarity(f.name, rawSubj);
+      if (sim >= 0.74 && sim > bestSim) { bestSim = sim; bestF = f; }
+    }
+    if (bestF) return bestF;
+  }
+
+  // (b) Match against the student's synced Store.s.classes titles & codes -> App.folderKey(cls.subject)
+  let matchedClassKey = '';
+  let bestClsScore = 0;
+  for (const cls of classes) {
+    const fKey = toFolderKey(cls.subject || (window.FISD?.guessCourse ? FISD.guessCourse(cls.name, cls.code)?.subject : ''));
+    if (fKey === 'other') continue;
+    const cleanName = U.cleanClassName(cls.name || '');
+    const normCls = U.normalize(cleanName);
+    const coreCls = normCls.replace(/\b(ap|adv|advanced|pre|honors|dc|dual|credit|ib|gt|sem|semester|yr|i|ii|iii|iv|1|2|3|4)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const code = String(cls.code || '').trim().toLowerCase();
+    let sc = 0;
+    if (code && code.length >= 4 && headerText.toLowerCase().includes(code)) sc = 10;
+    else if (hasExplicitSubj && normCls && (normCls === U.normalize(rawSubj) || U.similarity(cleanName, rawSubj) >= 0.72)) sc = 9;
+    else if (normCls.length >= 4 && ` ${normHeader} `.includes(` ${normCls} `)) sc = 8;
+    else if (coreCls.length >= 4 && ` ${normHeader} `.includes(` ${coreCls} `)) sc = 7;
+    if (sc > bestClsScore) { bestClsScore = sc; matchedClassKey = fKey; }
+  }
+  if (matchedClassKey) return getOrMakeFolder(matchedClassKey);
+
+  // (c) Subject keyword pattern scoring across subject, title/label, summary, keyPoints & cards
+  const scores = {};
+  const addHits = (txt, weight) => {
+    if (!txt) return;
+    for (const [key, rx] of SUBJECT_PATTERNS) {
+      rx.lastIndex = 0;
+      const matches = txt.match(rx);
+      if (matches?.length) scores[key] = (scores[key] || 0) + matches.length * weight;
+    }
+  };
+  if (hasExplicitSubj) addHits(rawSubj, 6);
+  addHits(titleAndLabel, 3);
+  addHits(bodyText, 1);
+
+  // Slight tie-breaker bonus if the student is actively enrolled in a class of that subject
+  const enrolledKeys = new Set(classes.map(c => toFolderKey(c.subject)).filter(k => k !== 'other'));
+  let bestKey = '', bestScore = 0;
+  for (const [key] of SUBJECT_PATTERNS) {
+    const raw = scores[key] || 0;
+    if (!raw) continue;
+    const total = raw + (enrolledKeys.has(key) ? 0.5 : 0);
+    if (total > bestScore) { bestScore = total; bestKey = key; }
+  }
+  if (bestKey) return getOrMakeFolder(bestKey);
+
+  return getOrMakeFolder('other');
+}
+
 /* ---------- Persistent Background Study Pack Job Manager (Survives Tab Switch & App Close!) ---------- */
 window.StudyJobs = (() => {
   const KEY = 'deetwiz-study-jobs-v1';
@@ -174,7 +292,7 @@ window.StudyJobs = (() => {
     const packId = jobInfo.packId || U.uid();
     let existing = s.packs.find(p => p.id === packId);
     let folder = jobInfo.folderId ? folderById(jobInfo.folderId) : null;
-    if (!folder) folder = s.folders.find(f => f.name.toLowerCase() === String(pack.subject || '').toLowerCase()) || App.ensureFolder(Object.entries(App.SUBJECT_META).find(([, m]) => m.name === pack.subject)?.[0] || 'other');
+    if (!folder) folder = autoMatchFolder(pack, [jobInfo.label, jobInfo.sourceMeta?.label, jobInfo.sourceSample].filter(Boolean).join(' '));
     if (!existing) {
       existing = {
         id: packId, folderId: folder.id, title: pack.title || 'Study Pack',
@@ -187,6 +305,9 @@ window.StudyJobs = (() => {
       };
       s.packs.push(existing);
       s.game.stats.packs++;
+    } else if (!jobInfo.folderId && folder && existing.folderId !== folder.id) {
+      existing.folderId = folder.id;
+      existing.updatedAt = Date.now();
     }
     Game.markActive(); SFX.ring(); window.LiquidGlass?.sparkle(); Store.saveNow();
     Notif.push({
@@ -224,6 +345,10 @@ window.StudyJobs = (() => {
         if (pulled) {
           const found = Store.s.packs.find(p => p.id === cur.packId);
           if (found) {
+            if (!cur.folderId) {
+              const matched = autoMatchFolder(found, [cur.label, cur.sourceMeta?.label, cur.sourceSample].filter(Boolean).join(' '));
+              if (matched && found.folderId !== matched.id) { found.folderId = matched.id; found.updatedAt = Date.now(); Store.saveNow(); }
+            }
             readyBanner = { packId: found.id, title: found.title };
             UI.toast(`“${U.esc(found.title)}” finished in the background!`, 'success', 4200);
             renderPill();
@@ -266,7 +391,7 @@ window.StudyJobs = (() => {
   async function start(body, meta) {
     const res = await App.api('/api/study/jobs', { ...body, token: Store.s?.auth?.token || null, folderId: meta.folderId || '', folderName: meta.folderName || '', sourceMeta: meta.sourceMeta, label: meta.label });
     readyBanner = null;
-    active = { jobId: res.jobId, packId: res.packId, folderId: meta.folderId || '', folderName: meta.folderName || '', sourceMeta: meta.sourceMeta, label: meta.label || 'Study Pack', est: meta.est || '~4–10s', stage: res.stage || 'Reading your source…', startedAt: res.startedAt || Date.now() };
+    active = { jobId: res.jobId, packId: res.packId, folderId: meta.folderId || '', folderName: meta.folderName || '', sourceMeta: meta.sourceMeta, sourceSample: String(meta.sourceSample || '').slice(0, 600), label: meta.label || 'Study Pack', est: meta.est || '~4–10s', stage: res.stage || 'Reading your source…', startedAt: res.startedAt || Date.now() };
     saveStored(active);
     startTicking();
     return active;
@@ -287,7 +412,7 @@ window.StudyJobs = (() => {
   }
   function syncView() { renderCreatorStatus(); renderPill(); }
   function isRunning() { return !!active; }
-  return { start, cancel, resume, syncView, isRunning };
+  return { start, cancel, resume, syncView, isRunning, autoMatchFolder };
 })();
 
 /* ---------- Study Pack Creator (YouTube · File Drop · Notes + Background Generation) ---------- */
@@ -303,9 +428,8 @@ const Creator = {
   },
   html(folderId) {
     this.reset(folderId);
-    const s = Store.s, locked = folderId ? folderById(folderId) : null;
+    const locked = folderId ? folderById(folderId) : null;
     return `<div class="card creator hero-living hero-flare" id="creator">
-      <div class="hero-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="card-head">
         <h3>Create Study Pack</h3>
         <span class="est-badge" id="estBadge">${this.estRange()}</span>
@@ -324,7 +448,7 @@ const Creator = {
         <div data-pane="text" ${this.tab !== 'text' ? 'hidden' : ''}><textarea id="srcText" rows="5" placeholder="Paste lecture notes, study guides, or term – definition lines…" aria-label="Study notes"></textarea></div>
         ${locked
           ? `<div class="saving-row"><span class="saving-pill"><span class="dot" style="background:${locked.color || 'var(--blue)'}"></span>Saving into <b>${U.esc(locked.name)}</b></span><label class="grow" style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`
-          : `<div class="grid2"><label>Subject<select id="srcClass"><option value="">Auto-detect subject</option>${s.classes.filter(c => !c.isWaiver).map(c => `<option value="${c.id}">${U.esc(U.cleanClassName(c.name))}</option>`).join('')}${s.folders.filter(f => !s.classes.some(c => !c.isWaiver && App.folderKey(c.subject) === f.key)).map(f => `<option value="folder:${f.id}">${U.esc(f.name)}</option>`).join('')}</select></label><label>Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`}
+          : `<label style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test — subject auto-detected"/></label>`}
         <button class="btn btn-primary btn-block" id="makePack" data-folder="${locked ? locked.id : ''}">${Ico.spark()} Generate Study Pack · <span id="estBtn">${this.estRange()}</span></button>
         <div id="makeStatus"></div>
       </div></div>`;
@@ -354,7 +478,6 @@ const Creator = {
     if (window.StudyJobs?.isRunning()) return UI.toast('A study pack is already generating.', 'info');
     const s = Store.s, btn = el.querySelector('#makePack'), status = el.querySelector('#makeStatus');
     const lockedId = btn.dataset.folder || '';
-    const clsEl = el.querySelector('#srcClass'), clsVal = lockedId ? '' : (clsEl?.value || '');
     const hint = (el.querySelector('#srcHint')?.value || '').trim();
     let body;
     if (this.tab === 'youtube') { const url = el.querySelector('#ytUrl').value.trim(); if (!url) return UI.toast('Paste a YouTube link first.', 'error'); body = { kind: 'youtube', url }; }
@@ -363,30 +486,40 @@ const Creator = {
       const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(this.file); });
       body = { kind: 'file', name: this.file.name, mime: this.file.type, data };
     } else { const text = el.querySelector('#srcText').value.trim(); if (text.length < 20) return UI.toast('Paste a bit more text.', 'error'); body = { kind: 'text', text }; }
-    let folder = null, cls = null;
-    if (lockedId) folder = folderById(lockedId);
-    else if (clsVal.startsWith('folder:')) folder = folderById(clsVal.slice(7));
-    else if (clsVal) { cls = s.classes.find(c => c.id === clsVal); folder = App.ensureFolder(App.folderKey(cls.subject)); }
-    body.subjects = s.folders.map(f => f.name);
-    body.classes = s.classes.filter(c => !c.isWaiver).map(c => U.cleanClassName(c.name)).join(', ');
+
+    const folder = lockedId ? folderById(lockedId) : null;
+    const metaMap = (window.App && App.SUBJECT_META) || SUBJECT_FALLBACK_META;
+    const toFolderKey = subj => (window.App && App.folderKey) ? App.folderKey(subj) : (metaMap[subj] ? subj : 'other');
+    const activeClasses = (s.classes || []).filter(c => !c.isWaiver);
+    const folderNames = (s.folders || []).filter(f => f.key !== 'other').map(f => f.name);
+    const standardNames = Object.entries(metaMap).filter(([k]) => k !== 'other').map(([, m]) => m.name);
+    body.subjects = [...new Set([...folderNames, ...standardNames, 'Other'])];
+    body.folders = (s.folders || []).map(f => f.name);
+    body.classes = activeClasses.map(c => {
+      const fk = toFolderKey(c.subject);
+      const sn = metaMap[fk]?.name || '';
+      return sn && fk !== 'other' ? `${U.cleanClassName(c.name)} (${sn})` : U.cleanClassName(c.name);
+    }).join(', ');
+    body.classList = activeClasses.map(c => ({ name: U.cleanClassName(c.name), code: c.code || '', subject: toFolderKey(c.subject) }));
     if (folder) body.lockedSubject = folder.name;
-    body.hint = [hint, cls ? `Class: ${U.cleanClassName(cls.name)}.` : '', folder ? `Subject: ${folder.name}.` : ''].filter(Boolean).join(' ');
+    body.hint = [hint, folder ? `Subject: ${folder.name}.` : ''].filter(Boolean).join(' ');
 
     const src = body.kind === 'youtube' ? { type: 'youtube', label: 'YouTube', url: body.url } : body.kind === 'file' ? { type: 'file', label: body.name } : { type: 'text', label: 'Notes' };
+    const sourceSample = [hint, body.name || '', (body.text || '').slice(0, 500)].filter(Boolean).join(' ');
     btn.disabled = true;
     try {
-      await window.StudyJobs.start(body, { folderId: folder?.id || '', folderName: folder?.name || '', sourceMeta: src, label: hint || src.label, est: this.estRange() });
+      await window.StudyJobs.start(body, { folderId: folder?.id || '', folderName: folder?.name || '', sourceMeta: src, sourceSample, label: hint || src.label, est: this.estRange() });
       this.file = null; const fi = el.querySelector('#fileIn'); if (fi) fi.value = '';
     } catch (e) {
       btn.disabled = false;
       const fallback = body.kind === 'text' && parseLines(body.text).length >= 3;
       status.innerHTML = `<div class="err-box">${U.esc(e.message)}${fallback ? '<br><button class="btn btn-sm btn-secondary" id="localMake" style="margin-top:8px">Build from “term – definition” lines instead</button>' : ''}</div>`;
-      status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || 'Other' }, folder, src));
+      status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || '' }, folder, src, sourceSample));
     }
   },
-  save(pack, folder, source) {
+  save(pack, folder, source, sourceText = '') {
     const s = Store.s;
-    if (!folder) folder = s.folders.find(f => f.name.toLowerCase() === String(pack.subject || '').toLowerCase()) || App.ensureFolder(Object.entries(App.SUBJECT_META).find(([, m]) => m.name === pack.subject)?.[0] || 'other');
+    if (!folder) folder = autoMatchFolder(pack, sourceText || source?.label || '');
     const p = {
       id: U.uid(), folderId: folder.id, title: pack.title || 'Study Pack',
       summary: pack.summary || '', keyPoints: pack.keyPoints || [],
@@ -404,6 +537,8 @@ const Creator = {
 /* ================================ STUDY ================================ */
 let _matchTimer = null;
 Views.study = {
+  Creator,
+  autoMatchFolder,
   cleanup() {
     keys(null);
     if (_matchTimer) { clearInterval(_matchTimer); _matchTimer = null; }

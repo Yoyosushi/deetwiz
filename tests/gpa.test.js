@@ -3,10 +3,46 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const srv = require('../server.js');
 const store = {};
-const ctx = { window: {}, URL, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v, removeItem: k => delete store[k] }, structuredClone, console, setTimeout, clearTimeout, App: { completedCourses: () => ctx.Store.s.transcript.filter(c => c.status !== 'planned'), currentAsCourses: () => ctx.Store.s.classes.map(c => ({ id: c.id, name: c.name, tier: c.tier, dual: c.dual, credits: c.credits || 0.5, s1: ctx.Book.semesterGrade(c, 's1'), s2: null })) } };
+const ctx = {
+  window: {}, URL, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v, removeItem: k => delete store[k] },
+  structuredClone, console, setTimeout, clearTimeout, setInterval, clearInterval,
+  App: {
+    SUBJECT_META: {
+      science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#f5f5f7' },
+      english: { name: 'English', color: '#ff9f0a' }, social: { name: 'Social Studies', color: '#fa243c' },
+      lote: { name: 'World Language', color: '#bf5af2' }, tech: { name: 'Tech & Engineering', color: '#a1a1aa' },
+      finearts: { name: 'Fine Arts', color: '#ff375f' }, other: { name: 'Other', color: '#8e8e93' },
+    },
+    folderKey: s => ['science', 'math', 'english', 'social', 'lote', 'tech', 'finearts'].includes(s) ? s : 'other',
+    ensureFolder: key => {
+      const s = ctx.Store.s; let f = s.folders.find(x => x.key === key);
+      if (!f) { const m = ctx.App.SUBJECT_META[key] || ctx.App.SUBJECT_META.other; f = { id: ctx.U.uid(), key, name: m.name, color: m.color }; s.folders.push(f); }
+      return f;
+    },
+    folderClasses: f => ctx.Store.s.classes.filter(c => !c.isWaiver && ctx.App.folderKey(c.subject) === f.key).map(c => c.name),
+    whatIfMap: {},
+    hasAnyWhatIf: () => false,
+    getWhatIf: () => null,
+    ensureWhatIf: () => ({ added: [], edits: {}, dropped: {} }),
+    clearWhatIf: () => {},
+    completedCourses: () => ctx.Store.s.transcript.filter(c => c.status !== 'planned'),
+    currentAsCourses: () => ctx.Store.s.classes.filter(c => !c.isWaiver && Number(c.credits) !== 0).map(c => ({
+      id: c.id, code: c.code, name: c.name, tier: c.tier, dual: c.dual, credits: c.credits || 0.5,
+      subject: c.subject, passfail: c.passfail, optOut: c.optOut,
+      s1: ctx.Book.semesterGrade(c, 's1'), s2: null,
+      b1: ctx.Book.semesterBreakdown(c, 's1'), b2: ctx.Book.semesterBreakdown(c, 's2'),
+    })),
+    gpaNow: () => ctx.GPA.calc([...ctx.App.completedCourses(), ...ctx.App.currentAsCourses()], ctx.Store.s.profile.gradYear),
+    creditSummary: () => {
+      const out = {};
+      Object.keys(ctx.FISD.SUBJECTS).forEach(k => out[k] = { earned: 0, prog: 0, items: [], waivedBy: [] });
+      return { out, total: { earned: 0, prog: 0 } };
+    },
+  },
+};
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ['data.js', 'core.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), ctx);
-const { GPA, Book, Notif, SRS, Store, U } = ctx; Store.load();
+for (const f of ['data.js', 'core.js', 'views-grades.js', 'views-study.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), ctx);
+const { GPA, Book, Notif, SRS, Store, U, Views } = ctx; Store.load();
 let n = 0; const tests = []; const t = (name, fn) => tests.push([name, fn]);
 
 t('Tier III chart: 100→6.0, 90→5.0, 70→3.0', () => { assert.equal(GPA.weightedPoints(100, 3), 6.0); assert.equal(GPA.weightedPoints(90, 3), 5.0); assert.equal(GPA.weightedPoints(70, 3), 3.0); });
@@ -551,6 +587,204 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.ok(await srv.loadAccount(aid), 'Account should exist before deletion');
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
+});
+t('v12 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12');
+  assert.equal(typeof ctx.Ico.pen, 'function');
+  assert.ok(ctx.Ico.pen().includes('<svg'));
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.version, '12.0.0');
+  const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.0'"), 'Service worker cache must be bumped to deetwiz-v12.0');
+});
+t('Store.defaults().settings.homeLayout order & visibility persist locally and across cloud merge', () => {
+  const def = Store.defaults();
+  assert.deepEqual(def.settings.homeLayout, {
+    order: ['hero', 'absences', 'metrics', 'missing', 'classes', 'upcoming', 'announcements'],
+    hidden: {},
+  });
+  Store.startFreshForAccount('home-layout-1', '112233', 'tok-hl');
+  Store.s.profile.firstName = 'Jordan';
+  Store.s.classes = [{ id: 'cls-1', key: 'APCHEM', name: 'AP Chemistry', period: 1, tier: 3, credits: 0.5, teacher: 'Dr. Stone', q: { q2: { avg: 95.4, assignments: [], categories: [] } }, rc: {} }];
+  // Customize order & hide hero + metrics
+  Views.home.saveLayout({
+    order: ['classes', 'metrics', 'hero', 'absences', 'missing', 'upcoming', 'announcements'],
+    hidden: { hero: true, metrics: true },
+  });
+  assert.equal(Store.s.settings.homeLayout.order[0], 'classes');
+  assert.equal(Store.s.settings.homeLayout.hidden.hero, true);
+  assert.equal(Store.s.settings.homeLayout.hidden.metrics, true);
+  // Reloading from localStorage preserves exact order and hidden map
+  Store.load();
+  const loaded = Views.home.getLayout();
+  assert.equal(loaded.order[0], 'classes');
+  assert.equal(loaded.hidden.hero, true);
+  assert.equal(loaded.hidden.metrics, true);
+  // Rendered Home respects hidden hero & metrics while keeping Customize pen button accessible
+  const html = Views.home.render();
+  assert.ok(html.includes('data-a="editHome"'), 'Customize Today pen button must remain accessible even when hero is hidden');
+  assert.ok(!html.includes('hero-apple'), 'Hidden hero widget must not render in normal view');
+  assert.ok(!html.includes('apple-metrics'), 'Hidden metrics widget must not render in normal view');
+  assert.ok(html.includes('AP Chemistry'), 'Visible classes widget must render');
+  // Cloud merge with newer timestamp updates homeLayout (including unhiding widgets)
+  Store.mergeFromCloud({
+    meta: { updatedAt: Date.now() + 5000 },
+    settings: {
+      homeLayout: {
+        order: ['metrics', 'classes', 'hero', 'absences', 'missing', 'upcoming', 'announcements'],
+        hidden: { hero: false },
+      },
+    },
+  });
+  const afterCloud = Views.home.getLayout();
+  assert.equal(afterCloud.order[0], 'metrics');
+  assert.equal(afterCloud.hidden.hero, undefined, 'Unhiding a widget on another device must clear hidden flag');
+  Store.removeAccount('home-layout-1');
+});
+t('Study Creator removes manual #srcClass subject dropdown & auto-detects subjects accurately', () => {
+  Store.startFreshForAccount('study-auto-1', '445566', 'tok-sa');
+  Store.s.folders = [];
+  Store.s.classes = [
+    { id: 'c-ied', key: 'CATE03742Y', code: 'CATE03742Y', name: 'PLTW Intro to Engineering Design', subject: 'tech', tier: 1 },
+    { id: 'c-apwh', key: 'SOC33200Y', code: 'SOC33200Y', name: 'AP World History', subject: 'social', tier: 3 },
+    { id: 'c-span', key: 'FL11200Y', code: 'FL11200Y', name: 'Spanish II', subject: 'lote', tier: 1 },
+  ];
+  const unlockedHtml = Views.study.Creator.html();
+  assert.ok(!unlockedHtml.includes('srcClass'), 'Unlocked Creator must NOT include #srcClass manual subject dropdown');
+  assert.ok(!unlockedHtml.includes('<select'), 'Unlocked Creator must have zero <select> subject dropdowns');
+  assert.ok(!unlockedHtml.includes('hero-stars'), 'Creator must not contain .hero-stars AI sparkles');
+  assert.ok(unlockedHtml.includes('id="srcHint"'), 'Creator retains optional Focus (#srcHint) input');
+
+  const sciFolder = ctx.App.ensureFolder('science');
+  const lockedHtml = Views.study.Creator.html(sciFolder.id);
+  assert.ok(!lockedHtml.includes('srcClass'), 'Locked Creator must not include #srcClass dropdown');
+  assert.ok(lockedHtml.includes('Saving into') && lockedHtml.includes('Science'), 'Locked Creator shows target folder pill');
+
+  // Client-side autoMatchFolder matches keywords, enrolled class names/codes, and custom folders
+  assert.equal(Views.study.autoMatchFolder({ title: 'Mitosis, Meiosis & ATP Synthesis', summary: 'Cell division in eukaryotes' }).key, 'science');
+  assert.equal(Views.study.autoMatchFolder({ title: 'Derivatives, Integrals & Limits', summary: 'Fundamental theorem of calculus' }).key, 'math');
+  assert.equal(Views.study.autoMatchFolder({ title: 'Rhetorical Appeals: Ethos, Pathos & Logos', summary: 'Shakespearean diction and syntax' }).key, 'english');
+  assert.equal(Views.study.autoMatchFolder({ title: 'Unit 4 Review', summary: 'Isometric sketches and CAD constraints' }, 'PLTW Intro to Engineering Design').key, 'tech');
+  assert.equal(Views.study.autoMatchFolder({ title: 'Preterite vs Imperfect Conjugations', summary: 'Vocabulario y gramática en español' }).key, 'lote');
+  Store.s.folders.push({ id: 'f-custom-debate', key: 'custom-debate', name: 'Debate', color: '#ff9f0a' });
+  assert.equal(Views.study.autoMatchFolder({ subject: 'Debate', title: 'Lincoln-Douglas Cases' }).id, 'f-custom-debate');
+
+  // Server-side inferSubject & localPackFromText also auto-detect accurately using source + student classes
+  const subjects = ['Science', 'Math', 'English', 'Social Studies', 'World Language', 'Tech & Engineering', 'Fine Arts', 'Other'];
+  assert.equal(srv.inferSubject('Java recursion, arrays, boolean logic, and algorithms', 'cs_notes.txt', subjects, 'Computer Science 1 Advanced (Tech & Engineering)'), 'Tech & Engineering');
+  assert.equal(srv.inferSubject('Preterite and imperfect Spanish verb conjugations', 'unit3.txt', subjects, 'Spanish II (World Language)'), 'World Language');
+  Store.removeAccount('study-auto-1');
+});
+t('Smart Teacher Email modal helper & class-row mailTeacher buttons appear across Home, Grades, Detail & GPA', () => {
+  Store.startFreshForAccount('mail-test-1', '778899', 'tok-mt');
+  Store.s.profile.name = 'Jordan Rivera';
+  Store.s.profile.firstName = 'Jordan';
+  Store.s.profile.gradYear = 2028;
+  Store.s.hac.currentQuarter = 'q2';
+  Store.s.classes = [{
+    id: 'cls-phys', key: 'SCI34100Y', code: 'SCI34100Y', name: 'AP Physics 1', period: 3, tier: 3, credits: 0.5,
+    teacher: 'CANNON, STACIE',
+    q: {
+      q2: {
+        avg: 93.6,
+        categories: [{ name: 'Assessment of Learning', weight: 100 }],
+        assignments: [{ date: '2026-11-12', name: 'Thermodynamics Quiz', category: 'Assessment of Learning', score: 89, total: 100 }],
+      },
+    },
+    rc: { q1: 95 },
+  }];
+  assert.equal(typeof Views.grades.emailTeacherModal, 'function');
+  assert.equal(Views.grades.EMAIL_TEMPLATES.length, 5);
+  assert.equal(Views.grades.suggestTeacherEmail('CANNON, STACIE', ''), 'stacie.cannon@friscoisd.org');
+  assert.equal(Views.grades.suggestTeacherEmail('Dr. Marcus Vance Jr.', ''), 'marcus.vance@friscoisd.org');
+  assert.equal(Views.grades.suggestTeacherEmail('CANNON, STACIE', 'custom.teacher@friscoisd.org'), 'custom.teacher@friscoisd.org');
+
+  const draft = Views.grades.emailTeacherModal('cls-phys', { assignmentIdx: 0, q: 'q2' });
+  assert.equal(draft.to, 'stacie.cannon@friscoisd.org');
+  assert.ok(draft.subject.includes('AP Physics 1') && draft.subject.includes('Thermodynamics Quiz') && draft.subject.includes('Jordan Rivera'));
+  assert.ok(draft.body.includes('Thermodynamics Quiz (89/100)') && draft.body.includes('778899') && draft.body.includes('Period 3') && draft.body.includes('93.6'));
+  assert.ok(draft.mailto.startsWith('mailto:stacie.cannon@friscoisd.org?subject='));
+  assert.ok(draft.gmail.startsWith('https://mail.google.com/mail/?view=cm&fs=1&to='));
+  assert.ok(draft.outlook.startsWith('https://outlook.office.com/mail/deeplink/compose?to='));
+
+  const homeHtml = Views.home.render();
+  const gradesHtml = Views.grades.render([]);
+  const detailHtml = Views.grades.detail('cls-phys', 'q2');
+  const gpaHtml = Views.gpa.render(['overview']);
+  assert.ok(homeHtml.includes('data-a="mailTeacher"') && homeHtml.includes('data-id="cls-phys"'), 'Home classes must include mailTeacher button');
+  assert.ok(gradesHtml.includes('data-a="mailTeacher"') && gradesHtml.includes('data-id="cls-phys"'), 'Grades sheet must include mailTeacher button');
+  assert.ok(detailHtml.includes('data-a="mailTeacher"') && detailHtml.includes('data-asg="0"'), 'Class Detail header and assignment rows must include mailTeacher button');
+  assert.ok(gpaHtml.includes('data-a="mailTeacher"') && gpaHtml.includes('data-id="cls-phys"'), 'GPA Semesters rows must include mailTeacher button');
+  Store.removeAccount('mail-test-1');
+});
+t('Shortened v12 Landing Page removes .hero-stars AI sparkles & retains Tejas credit, #lpDemoBtn, #hacForm & #privBtn', () => {
+  const makeEl = () => ({
+    innerHTML: '', textContent: '', hidden: false, value: '', type: 'password', style: {}, dataset: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {}, getAttribute: () => null, addEventListener() {}, focus() {}, scrollIntoView() {},
+    querySelector: () => makeEl(), querySelectorAll: () => [],
+  });
+  const viewEl = makeEl();
+  const els = { view: viewEl, demoBar: makeEl() };
+  const appCtx = {
+    window: {}, URL, URLSearchParams, structuredClone, console, setTimeout, clearTimeout, setInterval, clearInterval,
+    requestAnimationFrame: fn => fn(0), performance: { now: () => 0 },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    location: { hash: '#/home', href: 'https://deetwiz.onrender.com/', search: '', protocol: 'file:', host: 'deetwiz.onrender.com' },
+    navigator: { userAgent: 'Mozilla/5.0', platform: 'Win32', maxTouchPoints: 0 },
+    innerWidth: 1280, innerHeight: 800, scrollY: 0, scrollTo() {},
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    addEventListener() {}, removeEventListener() {},
+    document: {
+      title: '', hidden: false, visibilityState: 'visible',
+      documentElement: { dataset: {} },
+      body: makeEl(),
+      getElementById: id => els[id] || (els[id] = makeEl()),
+      querySelector: () => makeEl(),
+      querySelectorAll: () => [],
+      createElement: () => makeEl(),
+      addEventListener() {},
+    },
+  };
+  appCtx.window = appCtx;
+  vm.createContext(appCtx);
+  for (const f of ['data.js', 'core.js', 'views-grades.js', 'views-study.js', 'views-more.js', 'app.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), appCtx);
+  }
+  appCtx.Store.load();
+  appCtx.App.welcome();
+  const lp = viewEl.innerHTML;
+  assert.ok(!lp.includes('hero-stars'), 'Landing page must not include .hero-stars AI sparkles');
+  assert.ok(!lp.includes('lp-pillar') && !lp.includes('lp-sec-grid'), 'Landing page middle section must be shortened (no multi-card pillars or 4-box security grid)');
+  assert.ok(lp.includes('Built by Tejas, a Frisco ISD student'), 'Landing page must retain exact Tejas founder credit');
+  assert.ok(lp.includes('id="lpDemoBtn"'), 'Landing page must retain #lpDemoBtn');
+  assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
+  assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
+  assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
+  assert.ok(lp.includes('v12'), 'Landing page footer must display v12');
+  assert.equal(typeof appCtx.LiquidGlass?.init, 'function');
+  assert.equal(typeof appCtx.LiquidGlass?.syncLenses, 'function');
+  // Regression check: Views.home.editing survives App.refresh() on #/home and resets when navigating away
+  appCtx.location.hash = '#/home';
+  appCtx.Views.home.editing = true;
+  appCtx.Views.home.cleanup();
+  assert.equal(appCtx.Views.home.editing, true, 'Customize Today mode must survive App.refresh() while on #/home');
+  appCtx.location.hash = '#/grades';
+  appCtx.Views.home.cleanup();
+  assert.equal(appCtx.Views.home.editing, false, 'Customize Today mode must reset when navigating away from #/home');
+});
+t('Canvas .ics calendar feed URL validation strictly enforces fisd.instructure.com origin & parses VEVENT due dates', () => {
+  assert.equal(srv.canvasIcsUrl('https://fisd.instructure.com/feeds/calendars/user_abc123XYZ.ics'), 'https://fisd.instructure.com/feeds/calendars/user_abc123XYZ.ics');
+  assert.equal(srv.canvasIcsUrl('webcal://fisd.instructure.com/feeds/calendars/user_abc123XYZ.ics'), 'https://fisd.instructure.com/feeds/calendars/user_abc123XYZ.ics');
+  assert.equal(srv.canvasIcsUrl('https://evil.example.com/feeds/calendars/user_abc123XYZ.ics'), '', 'Must reject non-Canvas origins (SSRF guard)');
+  assert.equal(srv.canvasIcsUrl('https://fisd.instructure.com/api/v1/users/self'), '', 'Must reject non-feed paths');
+  const dueSoon = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
+  const parsed = srv.parseCanvasIcs(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:assignment_99\r\nDTSTART:${dueSoon}\r\nSUMMARY:Unit 5 FRQ [AP Chemistry]\r\nURL:https://fisd.instructure.com/calendar?include_contexts=course_42\r\nEND:VEVENT\r\nEND:VCALENDAR`);
+  assert.ok(parsed && parsed.items.length === 1);
+  assert.equal(parsed.items[0].title, 'Unit 5 FRQ');
+  assert.equal(parsed.courses.length, 1);
 });
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log('  ✓', name); }

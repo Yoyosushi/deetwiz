@@ -1,7 +1,7 @@
 /* =========================================================================
-   DeetWiz v7 — Home, Grades (Q1–Q4 + One-Time Deltas + Shared What-If +
-   Accessible Controls), GPA (What-If GPA + Q→S Breakdown + Expandable
-   Credits & Waivers + Strict FISD Catalog Rules + UT Austin Top 5%)
+   DeetWiz v12 — Home (Apple-Style Customizable Today Layout), Grades
+   (Q1–Q4 + Smart Teacher Email Composer + One-Time Deltas + Shared What-If),
+   GPA (What-If GPA + Q→S Breakdown + Expandable Credits & Waivers)
    ========================================================================= */
 window.Views = window.Views || {};
 
@@ -29,8 +29,317 @@ function isOptOutAllowed(course, gradeLevel) {
   return gOk && !!course.optOutEligible;
 }
 
+/* ---------------- Smart Teacher Email Resolver & Composer ---------------- */
+const EMAIL_TEMPLATES = [
+  { id: 'asg', label: 'Assignment / Grade Question' },
+  { id: 'retest', label: 'Retest / Make-Up Request' },
+  { id: 'tutorials', label: 'Tutorials / Office Hours' },
+  { id: 'missing', label: 'Missing / Late Submission Check' },
+  { id: 'custom', label: 'Custom Message' },
+];
+
+function suggestTeacherEmail(teacher, existingEmail = '') {
+  const saved = String(existingEmail || '').trim();
+  if (saved) return saved;
+  const raw = String(teacher || '').trim();
+  if (!raw) return '';
+  let full = U.fullName(raw)
+    .replace(/^(?:mr|mrs|ms|miss|mx|dr|prof|coach)\.?\s+/i, '')
+    .replace(/,?\s+(?:jr|sr|ii|iii|iv)\.?$/i, '')
+    .trim();
+  const slug = x => String(x || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const parts = full.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    const first = slug(parts[0]), last = slug(parts[parts.length - 1]);
+    if (first && last) return `${first}.${last}@friscoisd.org`;
+  }
+  if (parts.length === 1) {
+    const single = slug(parts[0]);
+    if (single) return `${single}@friscoisd.org`;
+  }
+  return '';
+}
+
+function fmtAssignmentRef(a) {
+  if (!a) return '';
+  const sc = a.score != null ? `${a.score}/${a.total ?? 100}` : (a.status ? String(a.status) : `Ungraded/${a.total ?? 100}`);
+  return `${a.name} (${sc})`;
+}
+
+function buildTeacherEmailLinks(to, subject, body) {
+  const cleanTo = String(to || '').trim();
+  const su = encodeURIComponent(subject || '');
+  const bo = encodeURIComponent(body || '');
+  const toEnc = encodeURIComponent(cleanTo);
+  return {
+    mailto: `mailto:${encodeURI(cleanTo)}?subject=${su}&body=${bo}`,
+    gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${toEnc}&su=${su}&body=${bo}`,
+    outlook: `https://outlook.office.com/mail/deeplink/compose?to=${toEnc}&subject=${su}&body=${bo}`,
+  };
+}
+
+function buildTeacherEmailDraft(c, { templateId = 'asg', assignment = null, q = null } = {}) {
+  const s = Store.s;
+  const studentName = String(s.profile?.name || s.profile?.firstName || 'Student').trim();
+  const studentId = String(s.auth?.user || '').trim();
+  const cname = U.cleanClassName(c?.name || 'Class');
+  const hasPeriod = c?.period != null && String(c.period).trim() !== '' && c.period !== '·';
+  const periodLbl = hasPeriod ? `Period ${c.period}` : '';
+  const prefix = `[${cname}${hasPeriod ? ` · P${c.period}` : ''}]`;
+  const qKey = q || Views.grades?.q || Book.currentQuarter();
+  const qUpper = String(qKey || 'q1').toUpperCase();
+  const curGrade = c ? Book.quarterGrade(c, qKey) : null;
+  const gradeTxt = curGrade != null ? U.fix(curGrade, 1) : null;
+  const teacherFull = c?.teacher ? U.fullName(c.teacher) : '';
+  const greeting = teacherFull ? `Hello ${teacherFull},` : 'Hello,';
+  const asgRef = assignment ? fmtAssignmentRef(assignment) : '';
+  const signMeta = [
+    studentId ? `Student ID: ${studentId}` : '',
+    periodLbl,
+    cname,
+    gradeTxt ? `${qUpper} Grade: ${gradeTxt}` : '',
+  ].filter(Boolean).join(' · ');
+  const signOff = `Thank you for your time,\n${studentName}${signMeta ? `\n${signMeta}` : ''}`;
+
+  if (templateId === 'retest') {
+    const target = asgRef || '[Assessment Name]';
+    return {
+      subject: `${prefix} Retest / Make-Up Request${assignment ? `: ${assignment.name}` : ''} — ${studentName}`,
+      body: `${greeting}\n\nI am in your ${periodLbl ? `${periodLbl} ` : ''}${cname} class${gradeTxt ? ` (current ${qUpper} grade: ${gradeTxt})` : ''} and would like to ask about completing a retest or make-up for ${target}.\n\nPlease let me know what tutorials, corrections, or prerequisites I should complete beforehand and which days work best.\n\n${signOff}`,
+    };
+  }
+  if (templateId === 'tutorials') {
+    const topic = assignment ? ` and review ${assignment.name}` : ' for extra help on recent material';
+    return {
+      subject: `${prefix} Tutorials / Office Hours — ${studentName}`,
+      body: `${greeting}\n\nI am in your ${periodLbl ? `${periodLbl} ` : ''}${cname} class${gradeTxt ? ` (current ${qUpper} grade: ${gradeTxt})` : ''} and would like to come in during tutorials${topic}.\n\nWhen are your next available morning or after-school tutorial times, and do I need a tutorial pass in advance?\n\n${signOff}`,
+    };
+  }
+  if (templateId === 'missing') {
+    const target = assignment ? assignment.name : '[Assignment Name]';
+    return {
+      subject: `${prefix} Submission Check: ${assignment ? assignment.name : 'Canvas / HAC Update'} — ${studentName}`,
+      body: `${greeting}\n\nI am writing from your ${periodLbl ? `${periodLbl} ` : ''}${cname} class to follow up on ${target}. I have submitted it on Canvas and wanted to double-check that everything came through properly on your end for HAC${gradeTxt ? ` (current ${qUpper} grade: ${gradeTxt})` : ''}.\n\nNo rush at all — please let me know if anything else is needed from me.\n\n${signOff}`,
+    };
+  }
+  if (templateId === 'custom') {
+    return {
+      subject: `${prefix} Question from ${studentName}`,
+      body: `${greeting}\n\n\n\n${signOff}`,
+    };
+  }
+  // Default: 'asg' — Assignment / Grade Question
+  if (assignment) {
+    return {
+      subject: `${prefix} Question about ${assignment.name} — ${studentName}`,
+      body: `${greeting}\n\nI hope you are having a great week! I am in your ${periodLbl ? `${periodLbl} ` : ''}${cname} class and had a quick question about ${asgRef}${assignment.date ? ` from ${U.fmtDate(assignment.date)}` : ''}.${gradeTxt ? ` My current ${qUpper} average is ${gradeTxt}.` : ''}\n\nWhen you have a moment, could you share what I missed or let me know a good time to briefly review feedback?\n\n${signOff}`,
+    };
+  }
+  return {
+    subject: `${prefix} ${qUpper} Grade Question — ${studentName}`,
+    body: `${greeting}\n\nI hope you are having a great week! I am in your ${periodLbl ? `${periodLbl} ` : ''}${cname} class and wanted to check in regarding my ${qUpper} grade${gradeTxt ? ` (currently ${gradeTxt})` : ''}.\n\nCould you let me know if there are any upcoming areas or review steps you recommend focusing on this quarter?\n\n${signOff}`,
+  };
+}
+
+function emailTeacherModal(classId, { assignmentIdx = null, q = null } = {}) {
+  const s = Store.s;
+  const c = (s.classes || []).find(x => x.id === classId);
+  if (!c) { UI.toast?.('Class not found.', 'error'); return null; }
+  const cname = U.cleanClassName(c.name);
+  const qKey = q || Views.grades?.q || Book.currentQuarter();
+  const qUpper = String(qKey || 'q1').toUpperCase();
+  const curGrade = Book.quarterGrade(c, qKey);
+  const rawAsgs = (Book.qData(c, qKey)?.assignments || []).map((a, idx) => ({ ...a, idx }));
+  const sortedAsgs = [...rawAsgs].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  let activeTpl = 'asg';
+  let selIdx = (assignmentIdx != null && assignmentIdx !== '' && rawAsgs[Number(assignmentIdx)]) ? Number(assignmentIdx) : null;
+  const initialTo = suggestTeacherEmail(c.teacher, c.teacherEmail);
+  const initDraft = buildTeacherEmailDraft(c, { templateId: activeTpl, assignment: selIdx != null ? rawAsgs[selIdx] : null, q: qKey });
+  const initLinks = buildTeacherEmailLinks(initialTo, initDraft.subject, initDraft.body);
+
+  if (typeof document === 'undefined') {
+    return { to: initialTo, subject: initDraft.subject, body: initDraft.body, ...initLinks, templates: EMAIL_TEMPLATES };
+  }
+
+  const teacherTitle = c.teacher ? U.fullName(c.teacher) : `${cname} Teacher`;
+  const hasPeriod = c.period != null && String(c.period).trim() !== '' && c.period !== '·';
+  const subMeta = [cname, hasPeriod ? `Period ${c.period}` : '', c.room ? `Room ${c.room}` : '', curGrade != null ? `${qUpper}: ${U.fix(curGrade, 1)}` : ''].filter(Boolean).join(' · ');
+  const emailHintText = c.teacherEmail
+    ? 'Saved for this class — edits sync automatically.'
+    : initialTo
+      ? 'Auto-suggested from teacher name — confirm or edit once to save.'
+      : 'Enter once and DeetWiz remembers it for this class.';
+
+  let emailTouched = false;
+  const m = UI.modal(`<h2>${Ico.mail()} Email ${U.esc(teacherTitle)}</h2>
+    <p class="muted small">${U.esc(subMeta)}</p>
+    <div style="margin-top:12px">
+      <label>Teacher Email
+        <input type="email" id="em-to" value="${U.esc(initialTo)}" placeholder="firstname.lastname@friscoisd.org" autocomplete="email" spellcheck="false"/>
+        <small class="tiny muted" id="em-to-hint">${U.esc(emailHintText)}</small>
+      </label>
+      <div style="margin:2px 0 12px">
+        <span class="tiny muted block" style="font-weight:600;margin-bottom:6px">Smart 1-Tap Templates</span>
+        <div class="btn-row" role="tablist" aria-label="Email templates">
+          ${EMAIL_TEMPLATES.map(tpl => `<button type="button" role="tab" aria-selected="${tpl.id === activeTpl}" class="btn btn-sm ${tpl.id === activeTpl ? 'btn-primary' : 'btn-secondary'}" data-em-tpl="${tpl.id}">${U.esc(tpl.label)}</button>`).join('')}
+        </div>
+      </div>
+      ${rawAsgs.length ? `<label id="em-asg-wrap">Assignment Reference (${U.esc(qUpper)})
+        <select id="em-asg">
+          <option value="">General ${U.esc(qUpper)} grade${curGrade != null ? ` (${U.fix(curGrade, 1)})` : ''}</option>
+          ${sortedAsgs.map(a => `<option value="${a.idx}" ${selIdx === a.idx ? 'selected' : ''}>${U.esc(fmtAssignmentRef(a))}</option>`).join('')}
+        </select>
+      </label>` : ''}
+      <label>Subject
+        <input type="text" id="em-subj" value="${U.esc(initDraft.subject)}"/>
+      </label>
+      <label>Message
+        <textarea id="em-body" rows="6">${U.esc(initDraft.body)}</textarea>
+      </label>
+      <div class="sheet-actions" style="margin-top:12px">
+        <a id="em-mailto" class="btn btn-primary btn-lg btn-block" href="${U.esc(initLinks.mailto)}">${Ico.mail()} Open Mail App</a>
+        <div class="btn-row" style="display:flex;flex-wrap:wrap;gap:8px;width:100%">
+          <a id="em-gmail" class="btn btn-secondary btn-sm" style="flex:1 1 130px" href="${U.esc(initLinks.gmail)}" target="_blank" rel="noopener">Open in Gmail</a>
+          <a id="em-outlook" class="btn btn-secondary btn-sm" style="flex:1 1 130px" href="${U.esc(initLinks.outlook)}" target="_blank" rel="noopener">Open in Outlook</a>
+          <button type="button" id="em-copy" class="btn btn-secondary btn-sm" style="flex:1 1 120px">${Ico.copy()} Copy Draft</button>
+        </div>
+      </div>
+    </div>`, {
+    wide: true,
+    onClose: () => { if (emailTouched) persistEmail(); },
+  });
+
+  const $ = sel => m.querySelector(sel);
+  const toIn = $('#em-to'), subjIn = $('#em-subj'), bodyIn = $('#em-body'), asgSel = $('#em-asg'), hintEl = $('#em-to-hint');
+  const mailtoBtn = $('#em-mailto'), gmailBtn = $('#em-gmail'), outlookBtn = $('#em-outlook'), copyBtn = $('#em-copy');
+
+  function persistEmail() {
+    const val = toIn.value.trim();
+    if (val !== (c.teacherEmail || '')) {
+      c.teacherEmail = val;
+      c.updatedAt = Date.now();
+      Store.saveNow();
+      if (hintEl && val) hintEl.textContent = 'Saved for this class — synced to your account.';
+    }
+  }
+  function syncLinks() {
+    const links = buildTeacherEmailLinks(toIn.value, subjIn.value, bodyIn.value);
+    mailtoBtn.setAttribute('href', links.mailto);
+    gmailBtn.setAttribute('href', links.gmail);
+    outlookBtn.setAttribute('href', links.outlook);
+  }
+  function applyTemplate() {
+    const asg = selIdx != null ? rawAsgs[selIdx] : null;
+    const draft = buildTeacherEmailDraft(c, { templateId: activeTpl, assignment: asg, q: qKey });
+    subjIn.value = draft.subject;
+    bodyIn.value = draft.body;
+    syncLinks();
+  }
+
+  toIn.addEventListener('input', () => { emailTouched = true; syncLinks(); });
+  toIn.addEventListener('change', () => { emailTouched = true; persistEmail(); syncLinks(); });
+  subjIn.addEventListener('input', syncLinks);
+  bodyIn.addEventListener('input', syncLinks);
+
+  m.querySelectorAll('[data-em-tpl]').forEach(btn => {
+    btn.onclick = () => {
+      SFX.tap();
+      activeTpl = btn.dataset.emTpl;
+      m.querySelectorAll('[data-em-tpl]').forEach(b => {
+        const on = b === btn;
+        b.setAttribute('aria-selected', String(on));
+        b.classList.toggle('btn-primary', on);
+        b.classList.toggle('btn-secondary', !on);
+      });
+      applyTemplate();
+    };
+  });
+
+  if (asgSel) {
+    asgSel.onchange = () => {
+      SFX.tap();
+      selIdx = asgSel.value === '' ? null : Number(asgSel.value);
+      applyTemplate();
+    };
+  }
+
+  [mailtoBtn, gmailBtn, outlookBtn].forEach(a => {
+    a.addEventListener('click', () => {
+      SFX.tap();
+      persistEmail();
+      syncLinks();
+    });
+  });
+
+  copyBtn.onclick = async () => {
+    persistEmail();
+    const to = toIn.value.trim();
+    const draftText = `${to ? `To: ${to}\n` : ''}Subject: ${subjIn.value}\n\n${bodyIn.value}`;
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(draftText);
+      else {
+        const ta = document.createElement('textarea');
+        ta.value = draftText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      SFX.good();
+      UI.toast('Email draft copied to clipboard.', 'success');
+    } catch {
+      UI.toast('Select and copy the message text above.', 'info');
+    }
+  };
+
+  return m;
+}
+
 /* ================================ HOME ================================ */
+const HOME_DEFAULT_ORDER = ['hero', 'absences', 'metrics', 'missing', 'classes', 'upcoming', 'announcements'];
+const HOME_SECTIONS = {
+  hero: { label: 'Daily Summary & Rings', desc: 'Greeting, break countdown & Activity Rings', icon: 'home', tone: 'blue' },
+  absences: { label: 'Unreported Absences', desc: '3-day FISD absence alerts when present', icon: 'alert', tone: 'red', autoHide: true },
+  metrics: { label: 'GPA, Credits & Service', desc: 'Weighted 6.0, Unweighted 4.0, Credits & Service', icon: 'gpa', tone: 'green' },
+  missing: { label: 'Missing in Canvas', desc: 'Overdue Canvas assignments when present', icon: 'alert', tone: 'orange', autoHide: true },
+  classes: { label: 'Classes', desc: 'Current quarter schedule, averages & teacher email', icon: 'grades', tone: 'indigo' },
+  upcoming: { label: 'Up Next', desc: 'Next 7 days of Canvas, HAC & personal reminders', icon: 'calendar', tone: 'purple' },
+  announcements: { label: 'Announcements', desc: 'Recent Canvas announcements when present', icon: 'bell', tone: 'pink', autoHide: true },
+};
+
 Views.home = {
+  editing: false,
+  cleanup() {
+    if (typeof location !== 'undefined') {
+      const id = (location.hash.replace(/^#\/?/, '') || 'home').split('/')[0];
+      const knownOther = ['grades', 'gpa', 'study', 'calendar', 'service', 'account', 'planner', 'grad', 'college', 'resources', 'roadmap', 'me', 'focus'].includes(id);
+      if (!knownOther) return;
+    }
+    this.editing = false;
+  },
+  getLayout(s = Store.s) {
+    const raw = s?.settings?.homeLayout;
+    const seen = new Set(), order = [];
+    if (Array.isArray(raw?.order)) {
+      for (const k of raw.order) if (HOME_SECTIONS[k] && !seen.has(k)) { seen.add(k); order.push(k); }
+    }
+    for (const k of HOME_DEFAULT_ORDER) if (!seen.has(k)) { seen.add(k); order.push(k); }
+    const hidden = {};
+    if (raw?.hidden && typeof raw.hidden === 'object') {
+      for (const [k, v] of Object.entries(raw.hidden)) if (HOME_SECTIONS[k] && v) hidden[k] = true;
+    }
+    return { order, hidden };
+  },
+  saveLayout(layout) {
+    const s = Store.s;
+    s.settings ||= {};
+    const hidden = {};
+    for (const [k, v] of Object.entries(layout.hidden || {})) if (HOME_SECTIONS[k] && v) hidden[k] = true;
+    s.settings.homeLayout = { order: [...layout.order], hidden };
+    Store.saveNow();
+  },
   render() {
     const s = Store.s, h = new Date().getHours(), cq = Book.currentQuarter();
     const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
@@ -60,85 +369,212 @@ Views.home = {
 
     const campus = FISD.schoolByName(s.profile.schoolName);
     const campusTitle = campus ? `${campus.name.replace(' High School', '')} ${campus.mascot}` : (s.profile.schoolName || 'Frisco ISD');
+    const penIco = Ico.pen ? Ico.pen() : Ico.note();
+    const layout = this.getLayout(s);
 
-    return `
-    <div class="card hero-apple hero-living hero-flare">
-      <div class="hero-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
-      <div class="hero-copy">
-        <p class="subhead">${U.esc(campusTitle)}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</p>
-        <h2>${greet}, ${U.esc(s.profile.firstName || 'there')}.</h2>
-        <p class="muted">${U.esc(Game.dailyLine(today, activeBreak))}</p>
-        <div class="ring-legend">
-          <span><i style="background:var(--ring-study)"></i>Study <b>${rings.study.label}</b></span>
-          <span><i style="background:var(--ring-goals)"></i>Standing <b>${rings.standing.label}</b></span>
-          <span><i style="background:var(--ring-move)"></i>Streak <b>${rings.move.label}</b></span>
+    const hasContent = {
+      hero: true,
+      absences: unrep.length > 0,
+      metrics: true,
+      missing: missing.length > 0,
+      classes: true,
+      upcoming: true,
+      announcements: anns.length > 0,
+    };
+
+    const widgets = {
+      hero: () => `<div class="card hero-apple hero-living hero-flare">
+        <div class="hero-copy">
+          <p class="subhead">${U.esc(campusTitle)}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</p>
+          <h2>${greet}, ${U.esc(s.profile.firstName || 'there')}.</h2>
+          <p class="muted">${U.esc(Game.dailyLine(today, activeBreak))}</p>
+          <div class="ring-legend">
+            <span><i style="background:var(--ring-study)"></i>Study <b>${rings.study.label}</b></span>
+            <span><i style="background:var(--ring-goals)"></i>Standing <b>${rings.standing.label}</b></span>
+            <span><i style="background:var(--ring-move)"></i>Streak <b>${rings.move.label}</b></span>
+          </div>
+          <div class="hero-actions">
+            ${due || fresh ? `<a class="btn btn-primary" href="#/study/smart/all">${due ? `Review ${due} Card${due > 1 ? 's' : ''}` : 'Start Studying'}</a>` : `<a class="btn btn-primary" href="#/study">New Study Pack</a>`}
+            <a class="btn btn-secondary" href="#/service">Service · ${hrs}h</a>
+          </div>
         </div>
-        <div class="hero-actions">
-          ${due || fresh ? `<a class="btn btn-primary" href="#/study/smart/all">${due ? `Review ${due} Card${due > 1 ? 's' : ''}` : 'Start Studying'}</a>` : `<a class="btn btn-primary" href="#/study">New Study Pack</a>`}
-          <a class="btn btn-secondary" href="#/service">Service · ${hrs}h</a>
-        </div>
-      </div>
-      <div class="hero-rings">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 134)}</div>
-    </div>
+        <div class="hero-rings">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 134)}</div>
+      </div>`,
 
-    ${unrep.length ? `<div class="card alert-card">
-      <div class="card-head"><h3>${Ico.alert()} Unreported Absence${unrep.length > 1 ? 's' : ''} <span class="tag tag-bad">${unrep.length}</span></h3><a href="#/calendar" class="text-link small">Calendar</a></div>
-      <div class="inset-list">${unrep.slice(0, 3).map(ab => {
-        const left = Math.max(0, 3 - U.schoolDaysSince(ab.date));
-        return `<a class="list-row" href="${ab.date ? `#/calendar/absence/${ab.date}` : '#/calendar'}"><div class="grow"><b class="block">${ab.date ? U.fmtDate(ab.date, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Recent Absence'} · ${U.esc(ab.label)}</b><small class="muted">${left > 0 ? `${left} school day${left === 1 ? '' : 's'} left to report` : 'Report on your school website'}</small></div><span class="btn btn-sm btn-danger">Report</span></a>`;
-      }).join('')}</div>
-    </div>` : ''}
+      absences: () => `<div class="card alert-card">
+        <div class="card-head"><h3>${Ico.alert()} Unreported Absence${unrep.length > 1 ? 's' : ''} <span class="tag tag-bad">${unrep.length}</span></h3><a href="#/calendar" class="text-link small">Calendar</a></div>
+        <div class="inset-list">${unrep.slice(0, 3).map(ab => {
+          const left = Math.max(0, 3 - U.schoolDaysSince(ab.date));
+          return `<a class="list-row" href="${ab.date ? `#/calendar/absence/${ab.date}` : '#/calendar'}"><div class="grow"><b class="block">${ab.date ? U.fmtDate(ab.date, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Recent Absence'} · ${U.esc(ab.label)}</b><small class="muted">${left > 0 ? `${left} school day${left === 1 ? '' : 's'} left to report` : 'Report on your school website'}</small></div><span class="btn btn-sm btn-danger">Report</span></a>`;
+        }).join('')}</div>
+      </div>`,
 
-    <div class="metrics-4 apple-metrics">
-      <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'blue', 'sm')}<span class="m-label">Weighted${simActive ? ' · Sim' : ''}</span></div><b class="m-val" ${gpa.weighted != null ? `data-count="${gpa.weighted}" data-dec="3"` : ''}>${U.fix(gpa.weighted, 3)}</b><span class="m-sub">FISD 6.0</span></a>
-      <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('grades', 'green', 'sm')}<span class="m-label">Unweighted</span></div><b class="m-val" ${gpa.unweighted != null ? `data-count="${gpa.unweighted}" data-dec="3"` : ''}>${U.fix(gpa.unweighted, 3)}</b><span class="m-sub">4.0 Scale</span></a>
-      <a class="metric card" href="#/gpa/credits"><div class="m-top">${UI.appIcon('study', 'purple', 'sm')}<span class="m-label">Credits</span></div><b class="m-val">${U.fix(creds.total.earned, 1)}<small>/26</small></b><span class="m-sub">+${U.fix(creds.total.prog, 1)} active</span></a>
-      <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">Service</span></div><b class="m-val">${hrs}<small>/100h</small></b><span class="m-sub">Cord goal</span></a>
-    </div>
+      metrics: () => `<div class="metrics-4 apple-metrics">
+        <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'blue', 'sm')}<span class="m-label">Weighted${simActive ? ' · Sim' : ''}</span></div><b class="m-val" ${gpa.weighted != null ? `data-count="${gpa.weighted}" data-dec="3"` : ''}>${U.fix(gpa.weighted, 3)}</b><span class="m-sub">FISD 6.0</span></a>
+        <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('grades', 'green', 'sm')}<span class="m-label">Unweighted</span></div><b class="m-val" ${gpa.unweighted != null ? `data-count="${gpa.unweighted}" data-dec="3"` : ''}>${U.fix(gpa.unweighted, 3)}</b><span class="m-sub">4.0 Scale</span></a>
+        <a class="metric card" href="#/gpa/credits"><div class="m-top">${UI.appIcon('study', 'purple', 'sm')}<span class="m-label">Credits</span></div><b class="m-val">${U.fix(creds.total.earned, 1)}<small>/26</small></b><span class="m-sub">+${U.fix(creds.total.prog, 1)} active</span></a>
+        <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">Service</span></div><b class="m-val">${hrs}<small>/100h</small></b><span class="m-sub">Cord goal</span></a>
+      </div>`,
 
-    ${missing.length ? `<div class="card alert-card">
-      <div class="card-head"><h3>${Ico.alert()} Missing in Canvas <span class="tag tag-bad">${missing.length}</span></h3></div>
-      <div class="inset-list">${missing.slice(0, 4).map(m => `<a class="list-row" href="${U.esc(m.url || '#')}" target="_blank" rel="noopener"><div class="grow"><b class="block ellipsis">${U.esc(m.title)}</b><small class="muted">${U.esc(m.course)}${m.due ? ` · Due ${U.fmtDate(m.due)}` : ''}</small></div>${Ico.ext()}</a>`).join('')}</div>
-    </div>` : ''}
+      missing: () => `<div class="card alert-card">
+        <div class="card-head"><h3>${Ico.alert()} Missing in Canvas <span class="tag tag-bad">${missing.length}</span></h3></div>
+        <div class="inset-list">${missing.slice(0, 4).map(m => `<a class="list-row" href="${U.esc(m.url || '#')}" target="_blank" rel="noopener"><div class="grow"><b class="block ellipsis">${U.esc(m.title)}</b><small class="muted">${U.esc(m.course)}${m.due ? ` · Due ${U.fmtDate(m.due)}` : ''}</small></div>${Ico.ext()}</a>`).join('')}</div>
+      </div>`,
 
-    <div class="grid-home">
-      <div class="card">
+      classes: () => `<div class="card">
         <div class="card-head"><h3>Classes <span class="muted small">${cq.toUpperCase()}</span></h3><a href="#/grades" class="text-link">See All</a></div>
         ${s.classes.length ? `<div class="inset-list">${s.classes.map(c => {
           const ov = App.getWhatIf(`${c.id}:${cq}`), hasOv = Book.hasOverlay(ov);
           const a = Book.quarterGrade(c, cq, ov), d = !hasOv ? Book.visibleDelta(c, cq) : null, cname = U.cleanClassName(c.name);
           return `<a class="list-row" href="#/grades/${c.id}">
           <span class="period-dot ${c.isWaiver ? 'g-none' : U.gradeClass(a)}">${c.period ?? '·'}</span><div class="grow"><b class="ellipsis block">${U.esc(cname)}</b><small class="muted ellipsis block">${c.isWaiver ? 'District waiver' : U.esc(c.teacher || `Period ${c.period ?? '—'}`)}</small></div>
-          <div class="row-grade">${hasOv ? '<span class="tag tag-warn">Sim</span>' : deltaPill(d?.delta, d?.label || '')}${gradePill(a)}</div>${Ico.chev()}</a>`;
+          <div class="row-grade row gap">${hasOv ? '<span class="tag tag-warn">Sim</span>' : deltaPill(d?.delta, d?.label || '')}${gradePill(a)}</div>
+          <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" aria-label="Email ${U.esc(c.teacher || cname)} teacher" title="Email teacher">${Ico.mail()}</button>
+          ${Ico.chev()}</a>`;
         }).join('')}</div>`
         : UI.empty('', 'No classes synced', 'Tap Sync to pull your schedule from HAC.')}
-      </div>
+      </div>`,
 
-      <div class="stack">
-        <div class="card">
-          <div class="card-head"><h3>Up Next</h3><a href="#/calendar" class="text-link">Calendar</a></div>
-          ${upcoming.length ? `<div class="inset-list">${upcoming.slice(0, 5).map(it => it.checkable
-            ? `<div class="list-row"><button class="check-circle" data-a="checkEv" data-id="${it.id}" aria-label="Complete ${U.esc(it.title)}"></button><div class="grow"><b class="ellipsis block">${U.esc(it.title)}</b><small class="muted">${U.esc(it.sub)} · ${U.relDay(it.due)}</small></div></div>`
-            : `<a class="list-row" href="${U.esc(it.url || it.href || '#/calendar')}" ${it.url ? 'target="_blank" rel="noopener"' : ''}><div class="grow"><b class="ellipsis block">${U.esc(it.title)}</b><small class="muted">${U.esc(it.sub)} · ${U.relDay(it.due)}</small></div><span class="tag">${it.kind}</span>${it.url ? Ico.ext() : Ico.chev()}</a>`).join('')}</div>
-            ${!s.canvas.connected ? '<p class="tiny muted" style="margin-top:10px"><a class="text-link tiny" href="#/account">Connect Canvas ›</a> to sync due dates.</p>' : ''}`
-          : (!s.canvas.connected
-            ? `<div class="inset-list"><a class="list-row" href="#/account">${UI.appIcon('calendar', 'orange', 'sm')}<div class="grow"><b class="block">No local reminders</b><small class="muted block">Connect Canvas to check assignments</small></div>${Ico.chev()}</a></div>`
-            : `<p class="muted small">Clear for the next 7 days.</p>`)}
+      upcoming: () => `<div class="card">
+        <div class="card-head"><h3>Up Next</h3><a href="#/calendar" class="text-link">Calendar</a></div>
+        ${upcoming.length ? `<div class="inset-list">${upcoming.slice(0, 5).map(it => it.checkable
+          ? `<div class="list-row"><button class="check-circle" data-a="checkEv" data-id="${it.id}" aria-label="Complete ${U.esc(it.title)}"></button><div class="grow"><b class="ellipsis block">${U.esc(it.title)}</b><small class="muted">${U.esc(it.sub)} · ${U.relDay(it.due)}</small></div></div>`
+          : `<a class="list-row" href="${U.esc(it.url || it.href || '#/calendar')}" ${it.url ? 'target="_blank" rel="noopener"' : ''}><div class="grow"><b class="ellipsis block">${U.esc(it.title)}</b><small class="muted">${U.esc(it.sub)} · ${U.relDay(it.due)}</small></div><span class="tag">${it.kind}</span>${it.url ? Ico.ext() : Ico.chev()}</a>`).join('')}</div>
+          ${!s.canvas.connected ? '<p class="tiny muted" style="margin-top:10px"><a class="text-link tiny" href="#/account">Connect Canvas ›</a> to sync due dates.</p>' : ''}`
+        : (!s.canvas.connected
+          ? `<div class="inset-list"><a class="list-row" href="#/account">${UI.appIcon('calendar', 'orange', 'sm')}<div class="grow"><b class="block">No local reminders</b><small class="muted block">Connect Canvas to check assignments</small></div>${Ico.chev()}</a></div>`
+          : `<p class="muted small">Clear for the next 7 days.</p>`)}
+      </div>`,
+
+      announcements: () => `<div class="card"><div class="card-head"><h3>Announcements</h3></div>
+        <div class="inset-list">${anns.slice(0, 3).map(a => `<a class="list-row" href="${U.esc(a.url || '#')}" target="_blank" rel="noopener"><div class="grow"><b class="ellipsis block">${U.esc(a.title)}</b><small class="muted block">${U.esc(a.course)}${a.date ? ` · ${U.fmtDate(a.date)}` : ''}</small>${a.message ? `<p class="ann-body">${U.esc(a.message)}</p>` : ''}</div>${Ico.ext()}</a>`).join('')}</div>
+      </div>`,
+    };
+
+    if (this.editing) {
+      return `
+      <div class="card home-cust-bar is-editing row-between wrap-row" style="padding:12px 16px">
+        <div class="row gap grow" style="min-width:190px">
+          <span class="ios-ico ios-blue sm" aria-hidden="true">${penIco}</span>
+          <div class="grow">
+            <b class="block" style="font-size:14.5px">Editing Today</b>
+            <small class="muted block ellipsis">Reorder or hide widgets — saves automatically</small>
+          </div>
         </div>
-
-        ${anns.length ? `<div class="card"><div class="card-head"><h3>Announcements</h3></div>
-          <div class="inset-list">${anns.slice(0, 3).map(a => `<a class="list-row" href="${U.esc(a.url || '#')}" target="_blank" rel="noopener"><div class="grow"><b class="ellipsis block">${U.esc(a.title)}</b><small class="muted block">${U.esc(a.course)}${a.date ? ` · ${U.fmtDate(a.date)}` : ''}</small>${a.message ? `<p class="ann-body">${U.esc(a.message)}</p>` : ''}</div>${Ico.ext()}</a>`).join('')}</div></div>` : ''}
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm btn-secondary" data-a="resetHome">Reset Default</button>
+          <button type="button" class="btn btn-sm btn-primary" data-a="editHome">Done</button>
+        </div>
       </div>
+      ${layout.order.map((k, idx) => {
+        const meta = HOME_SECTIONS[k];
+        const isHidden = !!layout.hidden[k];
+        const isEmpty = !hasContent[k];
+        return `<div class="card widget-edit-card ${isHidden ? 'is-hidden' : ''}" data-widget="${k}" style="${isHidden ? 'opacity:0.68' : ''}">
+          <div class="row-between wrap-row" style="${!isHidden && !isEmpty ? 'margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--sep)' : ''}">
+            <div class="row gap grow" style="min-width:180px">
+              ${UI.appIcon(meta.icon, meta.tone, 'sm')}
+              <div class="grow">
+                <div class="row gap">
+                  <b class="ellipsis">${U.esc(meta.label)}</b>
+                  ${isHidden ? '<span class="tag">Hidden</span>' : isEmpty ? '<span class="tag">Empty · Auto-hidden</span>' : ''}
+                </div>
+                <small class="muted block ellipsis">${U.esc(meta.desc)}</small>
+              </div>
+            </div>
+            <div class="row gap">
+              <button type="button" class="icon-btn sm" data-a="moveHome" data-k="${k}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Move ${U.esc(meta.label)} up" title="Move up">↑</button>
+              <button type="button" class="icon-btn sm" data-a="moveHome" data-k="${k}" data-dir="1" ${idx === layout.order.length - 1 ? 'disabled' : ''} aria-label="Move ${U.esc(meta.label)} down" title="Move down">↓</button>
+              <label class="switch" aria-label="Toggle ${U.esc(meta.label)}">
+                <input type="checkbox" data-a="toggleHome" data-k="${k}" ${!isHidden ? 'checked' : ''}/><span></span>
+              </label>
+            </div>
+          </div>
+          ${!isHidden && !isEmpty ? `<div class="widget-edit-body">${widgets[k]()}</div>` : ''}
+        </div>`;
+      }).join('')}`;
+    }
+
+    const visibleKeys = layout.order.filter(k => !layout.hidden[k] && hasContent[k]);
+    const blocks = [];
+    for (let i = 0; i < visibleKeys.length; i++) {
+      const k = visibleKeys[i], nxt = visibleKeys[i + 1], nxt2 = visibleKeys[i + 2];
+      if (k === 'classes' && nxt === 'upcoming') {
+        if (nxt2 === 'announcements') {
+          blocks.push(`<div class="grid-home">${widgets.classes()}<div class="stack">${widgets.upcoming()}${widgets.announcements()}</div></div>`);
+          i += 2;
+        } else {
+          blocks.push(`<div class="grid-home">${widgets.classes()}${widgets.upcoming()}</div>`);
+          i += 1;
+        }
+      } else if (k === 'upcoming' && nxt === 'classes') {
+        blocks.push(`<div class="grid-home">${widgets.upcoming()}${widgets.classes()}</div>`);
+        i += 1;
+      } else {
+        blocks.push(widgets[k]());
+      }
+    }
+
+    const topBar = `<div class="home-cust-bar row-between">
+      ${layout.hidden.hero ? `<span class="muted small ellipsis">${U.esc(campusTitle)}${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</span>` : '<span class="grow"></span>'}
+      <button type="button" class="pill-btn home-edit-btn" data-a="editHome" aria-label="Customize Today">${penIco}<span>Customize</span></button>
     </div>`;
+
+    return `${topBar}
+    ${blocks.length ? blocks.join('\n') : `<div class="card">${UI.empty('', 'All Today widgets hidden', 'Tap Customize to turn sections back on or reset your layout.', `<button type="button" class="btn btn-primary" data-a="editHome">${penIco} Customize Today</button>`)}</div>`}`;
   },
   bind(root) {
-    UI.delegate(root, { click: { checkEv: t => { const e = Store.s.events.find(x => x.id === t.dataset.id); if (e) { e.done = true; e.updatedAt = Date.now(); SFX.good(); Game.logCheck(); window.LiquidGlass?.sparkle(t); Store.saveNow(); App.refresh(); } } } });
+    UI.delegate(root, {
+      click: {
+        checkEv: t => {
+          const e = Store.s.events.find(x => x.id === t.dataset.id);
+          if (e) { e.done = true; e.updatedAt = Date.now(); SFX.good(); Game.logCheck(); window.LiquidGlass?.sparkle(t); Store.saveNow(); App.refresh(); }
+        },
+        mailTeacher: (t, e) => {
+          e.preventDefault(); e.stopPropagation();
+          SFX.tap();
+          emailTeacherModal(t.dataset.id, { q: Book.currentQuarter() });
+        },
+        editHome: () => {
+          SFX.tap();
+          this.editing = !this.editing;
+          App.refresh();
+        },
+        moveHome: t => {
+          const k = t.dataset.k, dir = Number(t.dataset.dir) || 0;
+          const layout = this.getLayout();
+          const i = layout.order.indexOf(k), j = i + dir;
+          if (i < 0 || j < 0 || j >= layout.order.length) return;
+          [layout.order[i], layout.order[j]] = [layout.order[j], layout.order[i]];
+          SFX.tap();
+          this.saveLayout(layout);
+          App.refresh();
+        },
+        resetHome: () => {
+          SFX.good();
+          this.saveLayout({ order: [...HOME_DEFAULT_ORDER], hidden: {} });
+          UI.toast('Today layout reset to default.', 'info');
+          App.refresh();
+        },
+      },
+      change: {
+        toggleHome: t => {
+          const layout = this.getLayout();
+          if (t.checked) delete layout.hidden[t.dataset.k];
+          else layout.hidden[t.dataset.k] = true;
+          SFX.tap();
+          this.saveLayout(layout);
+          App.refresh();
+        },
+      },
+    });
   },
 };
 
 /* ================================ GRADES ================================ */
 Views.grades = {
   q: null, tab: 'asg', whatIf: false,
+  emailTeacherModal, suggestTeacherEmail, buildTeacherEmailDraft, EMAIL_TEMPLATES,
   key(c, q) { return `${c.id}:${q}`; },
   render(params) {
     if (params[0]) return this.detail(params[0], params[1]);
@@ -180,6 +616,7 @@ Views.grades = {
         <div class="grade-row-right">
           ${hasOv ? '<span class="tag tag-warn">Sim</span>' : deltaPill(d?.delta, d?.label || '')}
           <span class="stock-pill lg ${c.isWaiver ? 'g-none' : U.gradeClass(g)}">${U.fix(g, 1)}</span>
+          <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" aria-label="Email ${U.esc(c.teacher || cname)} teacher" title="Email teacher">${Ico.mail()}</button>
         </div>
         ${Ico.chev()}
       </a>`; }).join('')}</div></div>`
@@ -216,7 +653,7 @@ Views.grades = {
     const isOverridden = !!c.tierSet && c.tier !== defTier;
 
     return `
-    <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} Grades</a><div class="btn-row">${c.teacherEmail ? `<a class="text-link" href="mailto:${U.esc(c.teacherEmail)}">${Ico.mail()} Email</a>` : ''}${c.canvasUrl ? `<a class="text-link" href="${U.esc(c.canvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}</div></div>
+    <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} Grades</a><div class="btn-row"><button type="button" class="text-link" data-a="mailTeacher" data-id="${c.id}" data-q="${q}">${Ico.mail()} Email Teacher</button>${c.canvasUrl ? `<a class="text-link" href="${U.esc(c.canvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}</div></div>
     <div class="card class-banner hero-living">
       <div class="grow">
         <div class="row gap wrap-row">${tierTag(c.tier, c.dual, c.isWaiver)}${c.code ? `<span class="tag">${U.esc(c.code)}</span>` : ''}${c.credits >= 1 ? '<span class="tag">2-Credit</span>' : ''}${c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : ''}${c.ipr?.mark != null ? `<span class="tag">IPR ${c.ipr.mark}</span>` : ''}${hasOv ? '<span class="tag tag-warn">What-If</span>' : ''}</div>
@@ -259,6 +696,7 @@ Views.grades = {
             <div class="asg-sc">${this.whatIf && !a.hypo ? `<input class="score-in" type="number" step="any" data-a="edit" data-i="${a.i}" value="${a.score ?? ''}" placeholder="—" aria-label="${U.esc(a.name)} score out of ${a.total}" inputmode="decimal"/>` : `<b>${a.score ?? '—'}</b>`}<small class="muted">/${a.total}</small></div>
             <span class="asg-pct ${U.gradeClass(pct)}">${pct == null ? '' : U.fix(pct, 0) + '%'}</span>
             ${deltaPill(imp, 'Impact on quarter average')}
+            ${!a.hypo ? `<button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" data-asg="${a.i}" aria-label="Email teacher about ${U.esc(a.name)}" title="Email teacher about ${U.esc(a.name)}">${Ico.mail()}</button>` : ''}
             ${this.whatIf ? (a.hypo ? `<button type="button" class="icon-btn sm" data-a="delHypo" data-i="${a.i}" aria-label="Delete ${U.esc(a.name)}">✕</button>` : `<button type="button" class="icon-btn sm" data-a="drop" data-i="${a.i}" aria-label="${a.dropped ? 'Restore' : 'Exclude'} ${U.esc(a.name)}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? '↩' : '⊘'}</button>`) : ''}
           </div>`; }).join('') : `<p class="muted center small" style="padding:16px">${U.esc(emptyAsgMsg)}</p>`}</div>
       </div>
@@ -306,6 +744,11 @@ Views.grades = {
         q: t => { SFX.tap(); this.q = t.dataset.q; App.refresh(); },
         clearAllOv: () => { SFX.tap(); App.clearWhatIf(); App.refresh(); },
         sync: () => App.sync(),
+        mailTeacher: (t, e) => {
+          e.preventDefault(); e.stopPropagation();
+          SFX.tap();
+          this.emailTeacherModal(t.dataset.id, { q: t.dataset.q || this.q || Book.currentQuarter() });
+        },
       } });
       return;
     }
@@ -321,6 +764,12 @@ Views.grades = {
         resetTier: () => { const g = FISD.guessCourse(U.cleanClassName(c.name), c.code); c.tier = g.tier; c.dual = g.dual; c.credits = g.credits ?? 0.5; c.tierSet = false; c.updatedAt = Date.now(); SFX.tap(); save(); },
         drop: t => { const o = ov(); o.dropped[t.dataset.i] = !o.dropped[t.dataset.i]; App.refresh(); },
         delHypo: t => { const o = ov(), base = (Book.qData(c, q)?.assignments || []).length; o.added.splice(Number(t.dataset.i) - base, 1); App.refresh(); },
+        mailTeacher: (t, e) => {
+          e.preventDefault(); e.stopPropagation();
+          SFX.tap();
+          const asg = t.dataset.asg != null && t.dataset.asg !== '' ? Number(t.dataset.asg) : null;
+          this.emailTeacherModal(t.dataset.id || c.id, { assignmentIdx: asg, q: t.dataset.q || q });
+        },
       },
       change: {
         whatif: t => { SFX.tap(); this.whatIf = t.checked; App.refresh(); },
@@ -410,7 +859,6 @@ Views.gpa = {
     </div>` : ''}
 
     <div class="card gpa-unified hero-living hero-flare">
-      <div class="hero-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
       <div class="gpa-pair">
         <div class="gpa-col">
           <span class="m-label">Weighted GPA${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</span>
@@ -458,6 +906,7 @@ Views.gpa = {
             </div>
           </div>
           <span class="stock-pill ${U.gradeClass(b.grade)}">${b.grade ?? '—'}</span>
+          <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" aria-label="Email ${U.esc(U.cleanClassName(c.name))} teacher" title="Email teacher">${Ico.mail()}</button>
         </a>`;
       }).join('')}</div>
     </div>` : `<div class="card">${UI.empty('', 'No active classes synced', 'Tap Sync to calculate your semester grades toward FISD GPA.')}</div>`}` : ''}
@@ -519,6 +968,11 @@ Views.gpa = {
         addCourse: () => this.courseModal(),
         editCourse: t => this.courseModal(s.transcript.find(c => c.id === t.dataset.id)),
         del: t => { Store.markDeleted('transcript', t.dataset.id); s.transcript = s.transcript.filter(c => c.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); },
+        mailTeacher: (t, e) => {
+          e.preventDefault(); e.stopPropagation();
+          SFX.tap();
+          emailTeacherModal(t.dataset.id, { q: Book.currentQuarter() });
+        },
       },
       change: {
         t: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = Number(t.value); c.tierSet = true; c.updatedAt = Date.now(); save(); },
