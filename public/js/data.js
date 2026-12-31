@@ -221,9 +221,9 @@ window.FISD = (() => {
     if (cleanCode) {
       if (OFFICIAL_BY_CODE[cleanCode]) return OFFICIAL_BY_CODE[cleanCode];
       // Match semester/section variants like PELR1001A / PELR1001S1 / FNA25101A / CATE03742A
-      const stem = cleanCode.replace(/(?:[YSAB]|[SF][12]|YR|SM)$/, '');
+      const stem = cleanCode.replace(/(?:[YSAB]|[SF][12]|YR|SM|HY)$/, '');
       if (stem.length >= 7) {
-        const hit = OFFICIAL_BY_CODE[`${stem}Y`] || OFFICIAL_BY_CODE[`${stem}YR`] || OFFICIAL_BY_CODE[`${stem}S`] || OFFICIAL_BY_CODE[stem];
+        const hit = OFFICIAL_BY_CODE[`${stem}Y`] || OFFICIAL_BY_CODE[`${stem}YR`] || OFFICIAL_BY_CODE[`${stem}HY`] || OFFICIAL_BY_CODE[`${stem}SM`] || OFFICIAL_BY_CODE[`${stem}S`] || OFFICIAL_BY_CODE[stem];
         if (hit) return hit;
       }
       // Campus Band / Choir / Orchestra / Athletics prefix codes
@@ -249,6 +249,7 @@ window.FISD = (() => {
       .replace(/\bhum\s*geo\b/gi, 'Human Geography')
       .replace(/\bbus\s*mktg\b/gi, 'Business Marketing')
       .replace(/\bprof\.?\s*comm(unications)?\b/gi, 'Professional Communication')
+      .replace(/\bhlth\b/gi, 'Health')
       .replace(/\brec\b/gi, 'Recreation')
       .replace(/\bintro\b/gi, 'Introduction')
       .replace(/\badv\b/gi, 'Advanced')
@@ -296,18 +297,22 @@ window.FISD = (() => {
     if (exact) return { ...exact, totalCredits: exact.credits >= 1 ? 2 : (exact.subject === 'health' || exact.subject === 'speech' ? 0.5 : 1), techWaiverEligible: /3d modeling/i.test(exact.name), ruleSource: 'FISD Catalog' };
     if (n.length > 3) {
       const contained = CATALOG.filter(c => c.name.toLowerCase().includes(n) && (isIntroPLTW ? c.tier === 1 : c.tier >= hTier)).sort((a, b) => a.name.length - b.name.length)[0];
-      if (contained) return { ...contained, tier: isIntroPLTW ? 1 : Math.max(contained.tier, hTier), dual: contained.dual || hDual, totalCredits: contained.credits >= 1 ? 2 : 1, techWaiverEligible: /3d modeling/i.test(contained.name), ruleSource: 'FISD Catalog' };
+      if (contained) return { ...contained, tier: isIntroPLTW ? 1 : Math.max(contained.tier, hTier), dual: contained.dual || hDual, totalCredits: contained.credits >= 1 ? 2 : (contained.subject === 'health' || contained.subject === 'speech' ? 0.5 : 1), techWaiverEligible: /3d modeling/i.test(contained.name), ruleSource: 'FISD Catalog' };
       const sub = CATALOG.filter(c => n.includes(c.name.toLowerCase()) && (isIntroPLTW ? c.tier === 1 : c.tier >= hTier)).sort((a, b) => b.name.length - a.name.length)[0];
-      if (sub) return { ...sub, tier: isIntroPLTW ? 1 : Math.max(sub.tier, hTier), dual: sub.dual || hDual, totalCredits: sub.credits >= 1 ? 2 : 1, techWaiverEligible: /3d modeling/i.test(sub.name), ruleSource: 'FISD Catalog' };
+      if (sub) return { ...sub, tier: isIntroPLTW ? 1 : Math.max(sub.tier, hTier), dual: sub.dual || hDual, totalCredits: sub.credits >= 1 ? 2 : (sub.subject === 'health' || sub.subject === 'speech' ? 0.5 : 1), techWaiverEligible: /3d modeling/i.test(sub.name), ruleSource: 'FISD Catalog' };
     }
 
-    // 5. Official FISD Code-Prefix & Subject Rules (PE/Outdoor, Tech, Fine Arts, Core)
+    // 5. Official FISD Code-Prefix & Subject Rules (Health, PE/Outdoor, Speech, Tech, Fine Arts, Core)
     let subject = 'elective';
-    const isCS = /computer\s*science|\bcs\s*[i123]|\bcybersecurity|mobile\s*app|digital\s*media|a\/v\s*prod|audio\/?video\s*prod|business\s*(info|comm)|web\s*(tech|design)|survey\s*of\s*(info|arch)|esports|yearbook|newspaper|journalism|photojournalism/i.test(expanded);
+    const isHealth = /^(?:HPE45|VHPE45|HLT|CMB18103)/i.test(cleanCode) || (/\b(?:health|hlth)\b/i.test(expanded) && !/\bclinical\b|\bpracticum\b/i.test(expanded));
+    const isSpeech = /\bprof(essional)?\.?\s*(comm|std.*agribus)|\bcomm(unication)?\s*app(lication)?s?\b|\bspeech\b|\bdebate\b|\bpublic\s*speak|\bavid\b|\bap\s*seminar\b/i.test(expanded);
+    const isCS = /computer\s*(sci|maint)|\bcs\s*[i123]|\bcybersecurity|mobile\s*app|digital\s*media|a\/v\s*prod|audio\/?video\s*prod|\bbim\b|\bpit\b|principles\s*of\s*info(rmation)?\s*tech|business\s*(info|comm)|touch\s*system|web\s*(tech|design)|survey\s*of\s*(info|arch)|architectural\s*design|esports|yearbook|newspaper|journalism|photojournalism/i.test(expanded);
     const isEngr = /engineering|\bpltw\b/i.test(expanded);
     const is3D = /3d\s*modeling/i.test(expanded);
-    const isPe = /^(?:PE|SUBA|ATH)/i.test(cleanCode) || /\bathlet|\btennis\b|\bgolf\b|\bswim|\bsoccer\b|\bfootball\b|\bbasketball\b|\bbaseball\b|\bsoftball\b|\bvolleyball\b|\bwrestling\b|\bdiving\b|\bcross\s*country\b|\btrack\b|\bpe\b|\bfitness\b|\boutdoor\b|\brecreation\b|\bwellness\b|\blifetime\b|\bskills[- ]based\b|\bpartners\s*pe\b|\btrainer\b|\bocpe\b|\bcheer\b|\bdrill\b|\bcolor\s*guard\b/i.test(expanded);
+    const isPe = /^(?:PE|SUBA|ATH)/i.test(cleanCode) || /\bathlet|\btennis\b|\bgolf\b|\bswim|\bsoccer\b|\bfootball\b|\bbasketball\b|\bbaseball\b|\bsoftball\b|\bvolleyball\b|\bwrestling\b|\bdiving\b|\bcross\s*country\b|\btrack\b|\bpe\b|\bfitness\b|\boutdoor\b|\brecreation\b|\bwellness\b|\blifetime\b|\bskills[- ]based\b|\bpartners\s*pe\b|\btrainer\b|\bocpe\b|\bcheer\b|\bdrill\b|\bcolor\s*guard\b|\bjrotc\b/i.test(expanded);
     if (is3D) subject = 'finearts';
+    else if (isHealth) subject = 'health';
+    else if (isSpeech) subject = 'speech';
     else if (isPe) subject = 'pe';
     else if (isCS || isIntroPLTW) subject = 'tech';
     else if (isEngr) subject = 'elective';
@@ -317,12 +322,10 @@ window.FISD = (() => {
     else if (/^SST/i.test(cleanCode) || /\bhist(ory)?\b|\bgeog(raphy)?\b|\bgov(ernment)?\b|\becon(omics)?\b/i.test(expanded)) subject = 'social';
     else if (/^(?:FLG|WLG)/i.test(cleanCode) || /\bspan(ish)?\b|\bfren(ch)?\b|\bchin(ese)?\b|sign\s*lang|\basl\b|\blatin\b/i.test(expanded)) subject = 'lote';
     else if (/^FNA/i.test(cleanCode) || /\bband\b|\borch(estra)?\b|\bchoir\b|\bart\b|\btheat(re|er)\b|\bdance\b|\bmusic\b|\bfloral\b/i.test(expanded)) subject = 'finearts';
-    else if (/^HPE45/i.test(cleanCode) || /^health/i.test(expanded)) subject = 'health';
-    else if (/prof(essional)?\s*(comm|std.*agribus)|\bspeech\b|\bdebate\b|\bpublic\s*speak|\bavid\b|\bseminar\b/i.test(expanded)) subject = 'speech';
     else if (/^TEC/i.test(cleanCode)) subject = 'tech';
 
     const isHalfYear = (subject === 'health' && !/health\s*science/i.test(expanded))
-      || (subject === 'speech' && /prof(essional)?\s*comm|intro.*speech/i.test(expanded))
+      || (subject === 'speech' && /prof(essional)?\.?\s*comm|comm(unication)?\s*app|intro.*speech/i.test(expanded))
       || /\bgov(ernment)?\b|\becon(omics)?\b|\bsociology\b|\bpsychology\b(?!.*ap)/i.test(expanded);
     const isBandOrDancePe = /\bband\b|\bdance\s*i\b|\bdrill\b|\bcolor\s*guard\b/i.test(expanded);
 

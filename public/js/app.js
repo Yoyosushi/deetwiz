@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', repoUrl: 'https://github.com/Yoyosushi/deetwiz', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.12';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.13';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -417,7 +417,7 @@ window.App = (() => {
             fullYear: earnedCredits != null ? earnedCredits >= 1 : (n1 != null && n2 != null),
             isWaiver: !!g.isWaiver || tc.credit === 0,
             tier: prev?.tierSet ? prev.tier : g.tier, defaultTier: g.tier, tierSet: prev?.tierSet,
-            dual: prev?.tierSet ? prev.dual : g.dual, subject: g.subject, optOutEligible: !!g.optOutEligible,
+            dual: prev?.tierSet ? prev.dual : g.dual, subject: prev?.subjectSet ? prev.subject : g.subject, subjectSet: !!prev?.subjectSet, optOutEligible: !!g.optOutEligible,
             cbe: isCbe, passfail: isPf, optOut: prev?.optOut || false, updatedAt: prev?.updatedAt || 0, status: 'completed' });
         }
         s.transcript = [...rows, ...s.transcript.filter(t => t.source !== 'hac')];
@@ -480,10 +480,18 @@ window.App = (() => {
       }
     }
     for (const t of s.transcript || []) {
-      if (!t || t.source === 'manual') continue;
+      if (!t) continue;
       const g = FISD.guessCourse(t.name, t.code);
       if (!g) continue;
-      if (g.subject && t.subject !== g.subject) { t.subject = g.subject; changed = true; }
+      if (t.source === 'manual') {
+        // Auto-upgrade legacy manual courses that defaulted to 'elective' when the official FISD catalog knows a specific credit area!
+        if (!t.subjectSet && t.subject === 'elective' && g.subject && g.subject !== 'elective') {
+          t.subject = g.subject;
+          changed = true;
+        }
+        continue;
+      }
+      if (!t.subjectSet && g.subject && t.subject !== g.subject) { t.subject = g.subject; changed = true; }
       if (g.totalCredits != null && t.totalCredits !== g.totalCredits && !t.isWaiver) { t.totalCredits = g.totalCredits; changed = true; }
       if (!!g.techWaiverEligible !== !!t.techWaiverEligible) { t.techWaiverEligible = !!g.techWaiverEligible; changed = true; }
       if (!!g.peWaiverEligible !== !!t.peWaiverEligible) { t.peWaiverEligible = !!g.peWaiverEligible; changed = true; }
@@ -1029,11 +1037,11 @@ window.App = (() => {
   function creditSummary() {
     const s = Store.s, bySub = {};
     Object.keys(FISD.SUBJECTS).forEach(k => bySub[k] = { earned: 0, prog: 0, items: [], waivedBy: [] });
-    const addTo = (subKey, c, kind, amt, note = '') => {
+    const addTo = (subKey, c, kind, amt, note = '', srcKind = '') => {
       if (!amt || amt <= 0) return;
       const bucket = bySub[subKey] || bySub.elective;
       bucket[kind] = U.round(bucket[kind] + amt, 2);
-      bucket.items.push({ name: U.cleanClassName(c.name), code: c.code || '', credits: U.round(amt, 2), status: kind, note });
+      bucket.items.push({ id: c.id || '', srcKind, subject: subKey, name: U.cleanClassName(c.name), code: c.code || '', credits: U.round(amt, 2), status: kind, note });
     };
     const addWaivers = c => {
       const cname = U.cleanClassName(c.name);
@@ -1058,10 +1066,10 @@ window.App = (() => {
       }
       if (amt > 0) {
         if (c.socialDual && amt >= 1) {
-          addTo('english', c, 'earned', amt / 2, c.year || '');
-          addTo('social', c, 'earned', amt / 2, c.year || '');
+          addTo('english', c, 'earned', amt / 2, c.year || '', 'transcript');
+          addTo('social', c, 'earned', amt / 2, c.year || '', 'transcript');
         } else {
-          addTo(c.subject, c, 'earned', amt, c.cbe ? 'CBE' : (c.year || ''));
+          addTo(c.subject, c, 'earned', amt, c.cbe ? 'CBE' : (c.year || ''), 'transcript');
         }
         addWaivers(c);
       }
@@ -1073,10 +1081,10 @@ window.App = (() => {
       }
       const yrCr = Number(c.totalCredits) > 0 ? Number(c.totalCredits) : ((Number(c.credits) || 0.5) * 2);
       if (c.socialDual && yrCr >= 2) {
-        addTo('english', c, 'prog', 1, 'In progress');
-        addTo('social', c, 'prog', 1, 'In progress');
+        addTo('english', c, 'prog', 1, 'In progress', 'class');
+        addTo('social', c, 'prog', 1, 'In progress', 'class');
       } else {
-        addTo(c.subject, c, 'prog', yrCr, 'In progress');
+        addTo(c.subject, c, 'prog', yrCr, 'In progress', 'class');
       }
       addWaivers(c);
     }

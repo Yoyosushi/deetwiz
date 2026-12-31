@@ -6,7 +6,7 @@
    SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
    ========================================================================= */
 
-window.DEETWIZ_VERSION = 'v12.12';
+window.DEETWIZ_VERSION = 'v12.13';
 
 /* Crisp Apple SF-Symbol-inspired SVG icons */
 window.Ico = (() => {
@@ -1333,10 +1333,10 @@ window.GPA = (() => {
       const code = String(c.code || '').replace(/\s*-\s*\d+$/, '').trim().toUpperCase();
       return code || U.normalize(U.cleanClassName(c.name || ''));
     };
-    const pushBucket = (key, meta, course, semKey) => {
+    const pushBucket = (key, meta, course, semKey, isFromCur = false) => {
       if (!course || course.passfail || course.cbe || course.isWaiver || Number(course.credits) === 0) return;
       if (course[semKey] == null || course[semKey] === '' || isNaN(Number(course[semKey]))) return;
-      if (!semBuckets.has(key)) semBuckets.set(key, { ...meta, entries: [], seenKeys: new Set() });
+      if (!semBuckets.has(key)) semBuckets.set(key, { ...meta, entries: [], doneKeys: new Set() });
       const b = semBuckets.get(key);
       // Merge metadata when current-year courses land into the same canonical semester bucket (prevents duplicate 9th S1 / 9th S2!)
       if (meta.isCurrent) {
@@ -1344,15 +1344,26 @@ window.GPA = (() => {
         b.label = meta.label;
         b.shortLabel = meta.shortLabel;
       }
+      // Keep 100% of completed transcript semesters (matching GPA.calc identically),
+      // while guarding active currentCourses against double-counting a semester already on transcript!
       const cKey = normCourseKey(course);
-      if (cKey && b.seenKeys.has(cKey)) return;
-      if (cKey) b.seenKeys.add(cKey);
+      const dedupKey = cKey ? `${cKey}|${semKey}` : '';
+      if (isFromCur) {
+        if (dedupKey && b.doneKeys.has(dedupKey)) {
+          if (!course.simulated) return;
+          const idx = b.entries.findIndex(e => e._dedupKey === dedupKey);
+          if (idx >= 0) b.entries.splice(idx, 1);
+        }
+      } else if (dedupKey) {
+        b.doneKeys.add(dedupKey);
+      }
       const tier = effectiveTier(course, gradYear);
       const mult = Math.max(1, Math.round((Number(course.credits) || 0.5) / 0.5));
       const grade = Number(course[semKey]);
       const wp = weightedPoints(grade, tier);
       const up = unweightedPoints(grade);
       b.entries.push({
+        _dedupKey: dedupKey,
         name: U.cleanClassName(course.name || 'Course'),
         grade, tier, mult,
         inWeighted: !course.passfail && !course.cbe && !course.optOut,
@@ -1365,14 +1376,11 @@ window.GPA = (() => {
     for (const c of done) {
       const gl = inferGradeFromYear(c);
       if (gl <= 8) {
-        pushBucket(`g8-ms`, { order: 800, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's1');
-        pushBucket(`g8-ms`, { order: 800, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's2');
+        pushBucket(`g8-ms`, { order: 800, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's1', false);
+        pushBucket(`g8-ms`, { order: 800, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's2', false);
       } else {
-        pushBucket(`g${gl}-s1`, { order: gl * 100 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1`, shortLabel: `${gl}th S1`, isCurrent: false }, c, 's1');
-        // Do not promote an unfinished/placeholder current-year S2 to an actual point before FISD S2 starts
-        if (gl < detectedGrade || s2Allowed) {
-          pushBucket(`g${gl}-s2`, { order: gl * 100 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2`, shortLabel: `${gl}th S2`, isCurrent: false }, c, 's2');
-        }
+        pushBucket(`g${gl}-s1`, { order: gl * 100 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1`, shortLabel: `${gl}th S1`, isCurrent: false }, c, 's1', false);
+        pushBucket(`g${gl}-s2`, { order: gl * 100 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2`, shortLabel: `${gl}th S2`, isCurrent: false }, c, 's2', false);
       }
     }
 
@@ -1381,10 +1389,10 @@ window.GPA = (() => {
     for (const c of curList) {
       const gl = detectedGrade;
       if (c.s1 != null && !isNaN(Number(c.s1))) {
-        pushBucket(`g${gl}-s1`, { order: gl * 100 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: opts.simulated && currentSem === 's1' ? 'What-If' : `${gl}th S1`, isCurrent: currentSem === 's1' }, c, 's1');
+        pushBucket(`g${gl}-s1`, { order: gl * 100 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: opts.simulated && currentSem === 's1' ? 'What-If' : `${gl}th S1`, isCurrent: currentSem === 's1' }, c, 's1', true);
       }
       if ((s2Allowed || hasActiveS2) && c.s2 != null && !isNaN(Number(c.s2))) {
-        pushBucket(`g${gl}-s2`, { order: gl * 100 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: opts.simulated ? 'What-If' : `${gl}th S2`, isCurrent: true }, c, 's2');
+        pushBucket(`g${gl}-s2`, { order: gl * 100 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2${opts.simulated ? ' (What-If)' : ' (Now)'}`, shortLabel: opts.simulated ? 'What-If' : `${gl}th S2`, isCurrent: true }, c, 's2', true);
       }
     }
 
@@ -1433,9 +1441,13 @@ window.GPA = (() => {
     //    e.g. a 9th grader taking AP Human Geo + Adv classes naturally unlocks more AP/DC
     //    courses in 10th (+1 AP), 11th (+2–3 AP/DC), and 12th (+3–4 AP/DC).
     const lastActual = actualPoints[actualPoints.length - 1] || null;
-    const recent = actualPoints.filter(p => p.termWeighted != null).slice(-3);
+    // Project 10th-12th pace from High School semesters only (never let 8th-grade Tier I MS courses drag down HS projection!)
+    const hsActual = actualPoints.filter(p => p.gradeLevel >= 9 && p.termWeighted != null);
+    const recent = (hsActual.length ? hsActual : actualPoints.filter(p => p.termWeighted != null)).slice(-3);
     let basePace = lastActual?.termWeighted ?? lastActual?.cumWeighted ?? null;
-    if (recent.length >= 2) {
+    if (recent.length === 1) {
+      basePace = recent[0].termWeighted;
+    } else if (recent.length >= 2) {
       const weights = recent.length === 3 ? [0.2, 0.32, 0.48] : [0.38, 0.62];
       basePace = recent.reduce((acc, p, idx) => acc + p.termWeighted * weights[idx], 0);
     }
@@ -1556,7 +1568,77 @@ window.GPA = (() => {
     };
   }
 
-  return { TIER_MAX, effectiveTier, weightedPoints, unweightedPoints, entries, calc, averagePass, avgQuarters, inferGradeFromSchedule, detectGrade, buildTrajectory };
+  // Deterministic campus-calibrated Frisco ISD rank estimator (mirrors server.js FISD_CAMPUS_PROFILES
+  // so Hypothetical Rank renders instantaneously with ZERO flicker or random drift across sessions!)
+  const CAMPUS_PROFILES = {
+    wakeland: { name: 'Wakeland High School', size: 560, med12: 4.55, sdUp: 0.62, sdLo: 0.78 },
+    reedy: { name: 'Reedy High School', size: 540, med12: 4.54, sdUp: 0.61, sdLo: 0.78 },
+    'lebanon trail': { name: 'Lebanon Trail High School', size: 525, med12: 4.56, sdUp: 0.62, sdLo: 0.77 },
+    independence: { name: 'Independence High School', size: 525, med12: 4.57, sdUp: 0.62, sdLo: 0.77 },
+    centennial: { name: 'Centennial High School', size: 510, med12: 4.55, sdUp: 0.62, sdLo: 0.78 },
+    liberty: { name: 'Liberty High School', size: 505, med12: 4.52, sdUp: 0.61, sdLo: 0.79 },
+    heritage: { name: 'Heritage High School', size: 500, med12: 4.47, sdUp: 0.61, sdLo: 0.80 },
+    'lone star': { name: 'Lone Star High School', size: 480, med12: 4.41, sdUp: 0.61, sdLo: 0.82 },
+    frisco: { name: 'Frisco High School', size: 475, med12: 4.43, sdUp: 0.61, sdLo: 0.81 },
+    memorial: { name: 'Memorial High School', size: 470, med12: 4.44, sdUp: 0.61, sdLo: 0.81 },
+    emerson: { name: 'Emerson High School', size: 460, med12: 4.48, sdUp: 0.61, sdLo: 0.80 },
+    'panther creek': { name: 'Panther Creek High School', size: 340, med12: 4.39, sdUp: 0.60, sdLo: 0.82 },
+  };
+  const GRADE_SHIFT = {
+    9: { dMed: -0.24, sdScale: 0.90 },
+    10: { dMed: -0.14, sdScale: 0.94 },
+    11: { dMed: -0.05, sdScale: 0.98 },
+    12: { dMed: 0.00, sdScale: 1.00 },
+  };
+  function estimateRank({ gpa, projectedGpa = null, schoolName = 'Frisco ISD High School', grade = 10 } = {}) {
+    const numGpa = Number(gpa);
+    if (!Number.isFinite(numGpa) || numGpa <= 0) return null;
+    const gLvl = [9, 10, 11, 12].includes(Number(grade)) ? Number(grade) : 10;
+    const normCamp = String(schoolName || '').toLowerCase()
+      .replace(/\b(frisco\s*isd|fisd|high\s*school|hs|mavericks|raccoons|coyotes|knights|titans|redhawks|trail\s*blazers|rangers|lions|warriors|wolverines|panthers)\b/g, ' ')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+    let camp = CAMPUS_PROFILES[normCamp] || Object.entries(CAMPUS_PROFILES).find(([k]) => normCamp && (normCamp.includes(k) || k.includes(normCamp)))?.[1];
+    if (!camp) camp = { name: schoolName || 'Frisco ISD High School', size: 485, med12: 4.48, sdUp: 0.61, sdLo: 0.80 };
+    const sh = GRADE_SHIFT[gLvl] || GRADE_SHIFT[10];
+    const med = camp.med12 + sh.dMed, sdUp = camp.sdUp * sh.sdScale, sdLo = camp.sdLo * sh.sdScale;
+    const normCdf = z => {
+      const sign = z < 0 ? -1 : 1, x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + 0.3275911 * x);
+      const erf = 1 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * Math.exp(-x * x);
+      return 0.5 * (1 + sign * erf);
+    };
+    const quartileOf = p => p <= 10 ? 'Top 10%' : p <= 25 ? '1st Quartile' : p <= 50 ? '2nd Quartile' : p <= 75 ? '3rd Quartile' : '4th Quartile';
+    const calcAt = (val, senior = false) => {
+      const m = senior ? camp.med12 : med, sUp = senior ? camp.sdUp : sdUp, sLo = senior ? camp.sdLo : sdLo;
+      const z = (val - m) / (val >= m ? sUp : sLo);
+      const topPct = Math.round(U.clamp((1 - normCdf(z)) * 100, 0.2, 99.5) * 10) / 10;
+      const rank = Math.max(1, Math.min(camp.size, Math.round((topPct / 100) * camp.size)));
+      return { topPct, rank, quartile: quartileOf(topPct) };
+    };
+    const cur = calcAt(numGpa, false);
+    const projNum = Number(projectedGpa);
+    const proj = Number.isFinite(projNum) && projNum > 0 ? calcAt(projNum, gLvl < 12) : null;
+    const top10Cutoff = Math.min(5.75, Math.round((med + 1.2816 * sdUp) * 1000) / 1000);
+    const seniorTop10Cutoff = Math.min(5.80, Math.round((camp.med12 + 1.2816 * camp.sdUp) * 1000) / 1000);
+    return {
+      schoolName: camp.name,
+      grade: gLvl,
+      gpa: U.round(numGpa, 3),
+      estimatedRank: cur.rank,
+      estimatedClassSize: camp.size,
+      topPct: cur.topPct,
+      quartileLabel: cur.quartile,
+      top10Cutoff,
+      seniorTop10Cutoff,
+      projectedGpa: proj ? U.round(projNum, 3) : null,
+      projectedRank: proj ? proj.rank : null,
+      projectedTopPct: proj ? proj.topPct : null,
+      projectedQuartile: proj ? proj.quartile : null,
+      curve: { med12: camp.med12, sdUp12: camp.sdUp, sdLo12: camp.sdLo, classSize: camp.size },
+      hypothetical: true,
+    };
+  }
+
+  return { TIER_MAX, effectiveTier, weightedPoints, unweightedPoints, entries, calc, averagePass, avgQuarters, inferGradeFromSchedule, detectGrade, buildTrajectory, estimateRank };
 })();
 
 /* --------------------------- Gradebook engine --------------------------- */

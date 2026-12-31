@@ -1293,7 +1293,11 @@ Views.gpa = {
     const selPt = pts.find(p => p.id === this.selectedPtId) || defaultSel;
     const detectedGrade = traj.currentGrade || GPA.detectGrade(s.profile, doneAll, s.classes);
     const rankKey = `${s.auth.accountId || 'demo'}|${s.profile.schoolName || ''}|${detectedGrade}|${U.fix(gpa.weighted, 3)}|${U.fix(traj.projectedFinal, 3)}|${this.paceMode}`;
-    const rankEst = this.rankCache[rankKey] || null;
+    // Instant deterministic FISD estimate eliminates flicker & random rank drift across sessions!
+    const localEst = (gpa.weighted != null && typeof GPA.estimateRank === 'function')
+      ? GPA.estimateRank({ gpa: gpa.weighted, projectedGpa: traj.projectedFinal, schoolName: s.profile.schoolName || 'Frisco ISD High School', grade: detectedGrade })
+      : null;
+    const rankEst = this.rankCache[rankKey] || localEst;
     this._lastTraj = traj;
     this._lastRankEst = rankEst;
     this._lastRankReq = (this.tab === 'rank' && gpa.weighted != null) ? {
@@ -1450,7 +1454,7 @@ Views.gpa = {
             <div class="stack-bar"><i style="width:${Math.min(100, o.earned / r.need * 100)}%;background:var(--green)"></i><i style="width:${Math.min(100, o.prog / r.need * 100)}%;background:var(--blue)"></i></div>
           </summary>
           <div class="cred-items">
-            ${o.items.length ? o.items.map(it => `<div class="cred-item"><span class="grow ellipsis">${U.esc(it.name)}${it.code ? ` <small class="muted">(${U.esc(it.code)})</small>` : ''}</span><small class="${it.status === 'earned' ? 'good' : 'blue'}">+${U.fix(it.credits, 1)} cr</small></div>`).join('') : '<small class="muted block">None yet.</small>'}
+            ${o.items.length ? o.items.map(it => `<div class="cred-item"><span class="grow ellipsis">${U.esc(it.name)}${it.code ? ` <small class="muted">(${U.esc(it.code)})</small>` : ''}</span>${it.id && it.srcKind ? `<select class="mini-sel" data-a="setCreditSub" data-kind="${it.srcKind}" data-id="${it.id}" aria-label="Credit area for ${U.esc(it.name)}">${Object.entries(FISD.SUBJECTS).map(([k, v]) => `<option value="${k}" ${(it.subject || r.key) === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}<small class="${it.status === 'earned' ? 'good' : 'blue'}">+${U.fix(it.credits, 1)} cr</small></div>`).join('') : '<small class="muted block">None yet.</small>'}
             ${hasWaiver ? o.waivedBy.map(w => `<div class="cred-item"><span class="grow ellipsis">${U.esc(w)}</span><small class="good">Waiver · 0 cr</small></div>`).join('') : ''}
           </div>
         </details>`;
@@ -1637,9 +1641,11 @@ Views.gpa = {
       if (!res.ok) return;
       const data = await res.json();
       if (data?.estimate) {
+        const prev = this._lastRankEst;
         this.rankCache[req.key] = data.estimate;
         this._lastRankEst = data.estimate;
-        if (this.tab === 'rank' && root?.querySelector('#cohortRankCard')?.isConnected) {
+        const changed = !prev || prev.estimatedRank !== data.estimate.estimatedRank || prev.projectedRank !== data.estimate.projectedRank || prev.topPct !== data.estimate.topPct;
+        if (changed && this.tab === 'rank' && root?.querySelector('#cohortRankCard')?.isConnected) {
           App.refresh();
         }
       }
@@ -1766,10 +1772,26 @@ Views.gpa = {
       change: {
         t: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = Number(t.value); c.tierSet = true; c.updatedAt = Date.now(); save(); },
         tb: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.checked; if (t.dataset.k === 'dual') c.tierSet = true; c.updatedAt = Date.now(); save(); },
-        incl: t => { s.settings.includeCurrent = t.checked; save(); },
+        incl: t => { s.settings.includeCurrent = t.checked; this.selectedPtId = null; save(); },
         setGrade: t => this.applyGradeOverride(Number(t.value)),
+        setCreditSub: t => {
+          const list = t.dataset.kind === 'class' ? s.classes : s.transcript;
+          const item = (list || []).find(x => x.id === t.dataset.id);
+          if (!item) return;
+          item.subject = t.value;
+          item.subjectSet = true;
+          item.updatedAt = Date.now();
+          SFX.good();
+          save();
+          UI.toast(`${U.esc(U.cleanClassName(item.name))} moved to ${U.esc(FISD.SUBJECTS[t.value] || t.value)}.`, 'success', 2400);
+        },
       },
     });
+  },
+  cleanup() {
+    if (typeof location !== 'undefined' && !location.hash.startsWith('#/gpa')) {
+      this.selectedPtId = null;
+    }
   },
 
   courseModal(existing = null, { presetMode = null } = {}) {
@@ -1816,8 +1838,12 @@ Views.gpa = {
 
         <div id="ck-reg-fields" ${kind !== 'course' ? 'hidden' : ''}>
           <div class="grid2">
+            <label>Credit Area<select id="c-sub">${Object.entries(FISD.SUBJECTS).map(([k, v]) => `<option value="${k}" ${(existing?.subject || 'elective') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
             <label>FISD Tier<select id="c-tier">${[1, 2, 3].map(t => `<option value="${t}" ${(existing?.tier || 1) == t ? 'selected' : ''}>${FISD.TIERS[t].name} (${FISD.TIERS[t].max})</option>`).join('')}</select></label>
+          </div>
+          <div class="grid2">
             <label>Grade Level<select id="c-lvl">${[[8, 'Middle School (HS Credit)'], [9, '9th Grade'], [10, '10th Grade'], [11, '11th Grade'], [12, '12th Grade']].map(([v, l]) => `<option value="${v}" ${(existing?.gradeLevel || 9) == v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+            <label>Credits<select id="c-cr"><option value="0.5" ${(existing?.credits || 0.5) < 1 ? 'selected' : ''}>1 cr/yr (standard)</option><option value="1" ${(existing?.credits || 0.5) >= 1 ? 'selected' : ''}>2 cr/yr (×2)</option></select></label>
           </div>
           <div class="segmented sm full" style="margin:6px 0 12px"><button type="button" data-cm="quarters" class="${mode === 'quarters' ? 'active' : ''}">Q1–Q4 (Auto-Averages)</button><button type="button" data-cm="semesters" class="${mode === 'semesters' ? 'active' : ''}">Sem 1 &amp; Sem 2</button></div>
           <div id="cm-quarters" ${mode !== 'quarters' ? 'hidden' : ''}>
@@ -1836,11 +1862,7 @@ Views.gpa = {
             <label>Transfer Letter Grade<select id="c-ltr"><option value="">Convert letter grade…</option>${Object.entries(FISD.LETTER_TO_NUM).map(([k, v]) => `<option value="${v}">${k} → ${v}</option>`).join('')}</select></label>
           </div>
           <details class="fold-inline" style="margin:10px 0"><summary class="small muted">Additional Options</summary>
-            <div class="grid2" style="margin-top:8px">
-              <label>Subject<select id="c-sub">${Object.entries(FISD.SUBJECTS).map(([k, v]) => `<option value="${k}" ${(existing?.subject || 'elective') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-              <label>Credits<select id="c-cr"><option value="0.5" ${(existing?.credits || 0.5) < 1 ? 'selected' : ''}>1 cr/yr (standard)</option><option value="1" ${(existing?.credits || 0.5) >= 1 ? 'selected' : ''}>2 cr/yr (×2)</option></select></label>
-            </div>
-            <div class="inset-list">
+            <div class="inset-list" style="margin-top:8px">
               <label class="list-row"><span class="grow">Dual Credit${yr >= 2030 ? ' (Tier III)' : ''}</span><span class="switch"><input type="checkbox" id="c-dual" ${existing?.dual ? 'checked' : ''}/><span></span></span></label>
               <label class="list-row"><div class="grow"><span>GPA Opt-Out</span><small class="muted block" id="c-opt-note">11th–12th grade in eligible Fine Arts/Athletics only (FISD Guide p. 33).</small></div><span class="switch"><input type="checkbox" id="c-opt" ${existing?.optOut ? 'checked' : ''}/><span></span></span></label>
             </div>
@@ -1905,17 +1927,23 @@ Views.gpa = {
       updatePreview();
     });
     m.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { mode = b.dataset.cm; SFX.tap(); m.querySelectorAll('[data-cm]').forEach(x => x.classList.toggle('active', x === b)); $('#cm-quarters').hidden = mode !== 'quarters'; $('#cm-semesters').hidden = mode !== 'semesters'; updatePreview(); });
-    $('#c-name').oninput = () => {
+    let subTouched = isEdit;
+    $('#c-sub').addEventListener('change', () => { subTouched = true; updatePreview(); });
+    $('#c-cbe-sub').addEventListener('change', () => { subTouched = true; updatePreview(); });
+    const applyAutoGuess = () => {
       if ($('#c-name').value.trim().length >= 3) {
         const g = FISD.guessCourse($('#c-name').value);
         $('#c-tier').value = g.tier;
-        $('#c-sub').value = g.subject;
-        $('#c-cbe-sub').value = g.subject;
+        if (!subTouched || $('#c-sub').value === 'elective') $('#c-sub').value = g.subject;
+        if (!subTouched) $('#c-cbe-sub').value = g.subject;
         $('#c-dual').checked = g.dual;
         $('#c-cr').value = g.credits || 0.5;
+        if (g.totalCredits === 0.5) $('#c-cbe-cr').value = '0.5';
       }
       updatePreview();
     };
+    $('#c-name').oninput = applyAutoGuess;
+    $('#c-name').onchange = applyAutoGuess;
     $('#c-ltr').onchange = e => { if (!e.target.value) return; if (!$('#c-s1').value) $('#c-s1').value = e.target.value; else $('#c-s2').value = e.target.value; e.target.value = ''; updatePreview(); };
     m.querySelectorAll('input,select').forEach(el => el.addEventListener('input', updatePreview));
     syncKindUi();
@@ -1936,6 +1964,7 @@ Views.gpa = {
           tierSet: true,
           dual: false,
           subject: sub,
+          subjectSet: true,
           credits: 0.5,
           earnedCredits: earnedCr,
           fullYear,
@@ -1957,7 +1986,7 @@ Views.gpa = {
       }
       const { s1, s2 } = computeSems(); if (s1 == null && s2 == null) return UI.toast('Enter at least one grade.', 'error');
       const lvl = Number($('#c-lvl').value), guess = FISD.guessCourse(name);
-      const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: Number($('#c-tier').value), tierSet: true, dual: $('#c-dual').checked, subject: $('#c-sub').value, optOutEligible: guess.optOutEligible || $('#c-sub').value === 'finearts' || $('#c-sub').value === 'pe', credits: Number($('#c-cr').value), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, cbe: false, passfail: false, optOut: $('#c-opt').checked, status: 'completed', updatedAt: Date.now() };
+      const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: Number($('#c-tier').value), tierSet: true, dual: $('#c-dual').checked, subject: $('#c-sub').value, subjectSet: subTouched, optOutEligible: guess.optOutEligible || $('#c-sub').value === 'finearts' || $('#c-sub').value === 'pe', credits: Number($('#c-cr').value), totalCredits: guess.totalCredits || (Number($('#c-cr').value) >= 1 ? 2 : 1), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, cbe: false, passfail: false, optOut: $('#c-opt').checked, status: 'completed', updatedAt: Date.now() };
       if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
       SFX.good(); triggerCelebrate(null, (s1 != null && s1 >= 90) || (s2 != null && s2 >= 90)); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses'; UI.toast(`${U.esc(name)} saved to your GPA.`, 'success');
     };

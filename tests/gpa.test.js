@@ -590,17 +590,17 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.12 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.12');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.12');
+t('v12.13 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v12.13');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.13');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.12.0');
+  assert.equal(pkg.version, '12.13.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.12'") && swSrc.includes('/js/fisd-catalog.js'), 'Service worker cache must be bumped to deetwiz-v12.12 and cache fisd-catalog.js');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.13'") && swSrc.includes('/js/fisd-catalog.js'), 'Service worker cache must be bumped to deetwiz-v12.13 and cache fisd-catalog.js');
   // Stick cleanly to Render — no leftover Firebase config files
   for (const fb of ['firebase.json', '.firebaserc', 'FIREBASE_MIGRATION.md', 'deploy-firebase.ps1']) {
     assert.equal(fs.existsSync(path.join(__dirname, '..', fb)), false, `${fb} must not exist on Render-only setup`);
@@ -772,7 +772,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.12'), 'Landing page footer must display v12.12');
+  assert.ok(lp.includes('v12.13'), 'Landing page footer must display v12.13');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
   const winterEdge = appCtx.Theme.edgeHtml(appCtx.getActiveSeason(new Date('2026-12-15T18:00:00Z')));
@@ -1164,6 +1164,45 @@ t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypo
   assert.equal(ctx.FISD.guessCourse('Multivariable Calculus', 'MTH38100Y').tier, 3);
   assert.equal(ctx.FISD.guessCourse('Rehabilitation Aide', 'COL04200Y').passfail, false, '2-credit CTE Rehabilitation Aide must NOT be marked passfail');
   assert.equal(ctx.FISD.guessCourse('Rehabilitation Aide', 'COL04200Y').totalCredits, 2);
+  // Real-world Health / Speech / Tech HAC title variations must NEVER fall into Elective!
+  assert.equal(ctx.FISD.guessCourse('MS Health').subject, 'health');
+  assert.equal(ctx.FISD.guessCourse('8th Grade Health').subject, 'health');
+  assert.equal(ctx.FISD.guessCourse('HS Health').subject, 'health');
+  assert.equal(ctx.FISD.guessCourse('Health & Wellness').subject, 'health');
+  assert.equal(ctx.FISD.guessCourse('Online Health').subject, 'health');
+  assert.equal(ctx.FISD.guessCourse('Communication Applications').subject, 'speech');
+  assert.equal(ctx.FISD.guessCourse('BIM I').subject, 'tech');
+
+  // Regression: MS HS-credit courses MUST keep BOTH s1 AND s2 so Hypothetical Rank "Now" GPA matches exact Weighted GPA (e.g., 5.013 === 5.013, NOT 4.992!)
+  const msCourses = [
+    { id: 'ms-alg', year: '2025-2026', gradeLevel: 8, code: 'MTH11200Y', name: 'Algebra I Advanced', s1: 96, s2: 98, credits: 0.5, tier: 2 },
+    { id: 'ms-geo', year: '2025-2026', gradeLevel: 8, code: 'MTH21200Y', name: 'Geometry Advanced', s1: 95, s2: 97, credits: 0.5, tier: 2 },
+    { id: 'ms-sp1', year: '2025-2026', gradeLevel: 8, code: 'FLG21100HY', name: 'Spanish I', s1: 96, s2: 98, credits: 0.5, tier: 1 },
+    { id: 'ms-hlt', year: '2025-2026', gradeLevel: 8, code: 'HPE45100', name: 'Health Education', s1: 98, s2: null, credits: 0.5, tier: 1 },
+  ];
+  const hs9Cur = [
+    { id: 'c1', code: 'ELA11500Y', name: 'GT Humanities I', s1: 96, s2: null, credits: 0.5, tier: 2 },
+    { id: 'c2', code: 'MTH12200Y', name: 'Algebra II Advanced', s1: 97, s2: null, credits: 0.5, tier: 2 },
+    { id: 'c3', code: 'SCI11200Y', name: 'Biology Advanced', s1: 96, s2: null, credits: 0.5, tier: 2 },
+    { id: 'c4', code: 'SST11500Y', name: 'AP Human Geography', s1: 94, s2: null, credits: 0.5, tier: 3 },
+    { id: 'c5', code: 'TEC21200Y', name: 'Computer Science I Advanced', s1: 98, s2: null, credits: 0.5, tier: 2 },
+    { id: 'c6', code: 'CATE03742Y', name: 'PLTW Intro to Engineering Design', s1: 99, s2: null, credits: 0.5, tier: 1 },
+    { id: 'c7', code: 'TEC22400Y', name: '3D Modeling & Animation', s1: 98, s2: null, credits: 0.5, tier: 1 },
+    { id: 'c8', code: 'CATE11210Y', name: 'Survey of Business Marketing', s1: 97, s2: null, credits: 0.5, tier: 1 },
+  ];
+  const exactCalc = GPA.calc([...msCourses, ...hs9Cur], 2030);
+  const exactTraj = GPA.buildTrajectory(msCourses, hs9Cur, { gradYear: 2030, grade: 9, profile: { grade: 9, gradYear: 2030 }, includeCurrent: true, currentSem: 's1', now: new Date('2026-12-31T18:00:00Z') });
+  const nowPt = exactTraj.points.find(p => p.isLatestActual);
+  assert.equal(nowPt.shortLabel, '9th S1');
+  assert.equal(Math.round(nowPt.cumWeighted * 1000), Math.round(exactCalc.weighted * 1000), `Hypothetical Rank Now GPA (${nowPt.cumWeighted}) MUST match exact Weighted GPA (${exactCalc.weighted})!`);
+
+  // Deterministic Hypothetical Rank stability: client GPA.estimateRank matches server identically & small random peer fluctuations (<25 peers) NEVER change rank!
+  const cliRank = GPA.estimateRank({ gpa: 5.013, projectedGpa: 5.20, schoolName: 'Emerson High School', grade: 9 });
+  const srvRank0 = srv.computeCohortRankEstimate({ gpa: 5.013, projectedGpa: 5.20, schoolName: 'Emerson High School', grade: 9, peerGpas: [] });
+  const srvRank5 = srv.computeCohortRankEstimate({ gpa: 5.013, projectedGpa: 5.20, schoolName: 'Emerson High School', grade: 9, peerGpas: [5.5, 5.4, 5.3, 5.2, 5.1] });
+  assert.equal(cliRank.estimatedRank, srvRank0.estimatedRank, 'Client deterministic rank must match server rank identically');
+  assert.equal(srvRank5.estimatedRank, srvRank0.estimatedRank, 'Small biased peer samples (<25) must NOT make rank jump randomly across restarts');
+  assert.equal(cliRank.topPct, srvRank0.topPct);
 
   // Official 2026-27 FISD Calendar date-aware S1 vs S2 resolution: Dec 31 (Winter Break) MUST stay S1/Q2 even if HAC dropdown flipped to empty Q3!
   const dec31 = new Date('2026-12-31T18:00:00Z');

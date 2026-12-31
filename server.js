@@ -24,7 +24,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-const APP_VERSION = 'v12.12';
+const APP_VERSION = 'v12.13';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -853,15 +853,17 @@ function computeCohortRankEstimate({ gpa, projectedGpa = null, schoolName = 'Fri
   const deetwizRank = allDeetWiz.findIndex(v => v <= numGpa + 1e-6) + 1;
   const deetwizTotal = allDeetWiz.length;
 
-  // Empirical Bayes shrinkage: smoothly blend campus FISD prior with real anonymized classmates
+  // Empirical Bayes shrinkage: only shift campus FISD prior once a statistically meaningful
+  // same-school, same-grade cohort (>= 25 peers) exists — prevents small-sample selection bias
+  // or container restarts from making a student's hypothetical rank jump around!
   let med = priorMed, sdUp = priorSdUp, sdLo = priorSdLo;
-  if (validPeers.length >= 2) {
+  if (validPeers.length >= 25) {
     const sorted = [...validPeers].sort((a, b) => a - b);
     const pMed = sorted[Math.floor(sorted.length / 2)];
     const pMean = validPeers.reduce((a, b) => a + b, 0) / validPeers.length;
     const pVar = validPeers.reduce((a, b) => a + Math.pow(b - pMean, 2), 0) / validPeers.length;
     const pSd = Math.max(0.38, Math.min(0.90, Math.sqrt(pVar)));
-    const w = validPeers.length / (validPeers.length + 14);
+    const w = Math.min(0.25, validPeers.length / (validPeers.length + 75));
     med = priorMed * (1 - w) + (pMed * 0.6 + pMean * 0.4) * w;
     sdUp = priorSdUp * (1 - w) + (pSd * 0.92) * w;
     sdLo = priorSdLo * (1 - w) + (pSd * 1.12) * w;
@@ -887,10 +889,10 @@ function computeCohortRankEstimate({ gpa, projectedGpa = null, schoolName = 'Fri
     const sLo = useSeniorCurve ? (sdLo / shift.sdScale) : sdLo;
     const modelTopPct = skewTopPct(val, m, sUp, sLo);
     let topPct = modelTopPct;
-    if (!useSeniorCurve && validPeers.length >= 5) {
+    if (!useSeniorCurve && validPeers.length >= 25) {
       const above = validPeers.filter(v => v > val + 1e-6).length;
       const empTopPct = Math.max(0.2, Math.min(99.5, ((above + 0.5) / (validPeers.length + 1)) * 100));
-      const empW = Math.min(0.65, validPeers.length / (validPeers.length + 18));
+      const empW = Math.min(0.25, validPeers.length / (validPeers.length + 75));
       topPct = modelTopPct * (1 - empW) + empTopPct * empW;
     }
     const rank = Math.max(1, Math.min(classSize, Math.round((topPct / 100) * classSize)));
