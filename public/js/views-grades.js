@@ -1565,10 +1565,31 @@ Views.gpa = {
       return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--sep)" stroke-width="1"/>
         <text x="${padL - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="ui-monospace,'SF Mono',Menlo,monospace">${v.toFixed(2)}</text>`;
     }).join('');
-    const top10Line = (refTop10 != null && refTop10 >= minV && refTop10 <= maxV)
-      ? `<line x1="${padL}" y1="${sy(refTop10).toFixed(1)}" x2="${W - padR}" y2="${sy(refTop10).toFixed(1)}" stroke="var(--green)" stroke-opacity="0.45" stroke-dasharray="4 4" stroke-width="1.2"/>
-         <text x="${W - padR}" y="${(sy(refTop10) - 4).toFixed(1)}" text-anchor="end" fill="var(--green-text)" font-size="9.5" font-weight="700">Top 10% (~${refTop10.toFixed(2)})</text>`
-      : '';
+    let top10Rule = '', top10Pill = '';
+    if (refTop10 != null && refTop10 >= minV && refTop10 <= maxV) {
+      const ty = sy(refTop10);
+      const pillW = 94, pillH = 16;
+      const clearanceAt = (xMin, xMax, cy) => coords
+        .filter(c => c.x >= xMin - 24 && c.x <= xMax + 24)
+        .reduce((minD, c) => Math.min(minD, Math.abs(c.y - cy)), 999);
+      const candidates = [
+        { x: W - padR - pillW, y: ty - pillH - 4 },
+        { x: W - padR - pillW, y: ty + 4 },
+        { x: padL + 6, y: ty - pillH - 4 },
+        { x: padL + 6, y: ty + 4 },
+      ].filter(p => p.y >= padT - 4 && p.y + pillH <= padT + plotH + 2);
+      let best = candidates[0] || { x: W - padR - pillW, y: Math.max(padT - 2, ty - pillH - 4) };
+      let bestScore = -1;
+      for (const cand of candidates) {
+        const sc = clearanceAt(cand.x, cand.x + pillW, cand.y + pillH / 2);
+        if (sc > bestScore) { bestScore = sc; best = cand; }
+      }
+      top10Rule = `<line x1="${padL}" y1="${ty.toFixed(1)}" x2="${W - padR}" y2="${ty.toFixed(1)}" stroke="var(--green)" stroke-opacity="0.45" stroke-dasharray="4 4" stroke-width="1.2"/>`;
+      top10Pill = `<g class="traj-top10-pill" aria-hidden="true">
+          <rect x="${best.x.toFixed(1)}" y="${best.y.toFixed(1)}" width="${pillW}" height="${pillH}" rx="5" fill="var(--surface-solid)" fill-opacity="0.94" stroke="var(--green)" stroke-opacity="0.34" stroke-width="1"/>
+          <text x="${(best.x + pillW / 2).toFixed(1)}" y="${(best.y + 11.2).toFixed(1)}" text-anchor="middle" fill="var(--green-text)" font-size="9.5" font-weight="700">Top 10% (~${refTop10.toFixed(2)})</text>
+        </g>`;
+    }
     const modes = [['current', 'Steady'], ['boost', '+APs'], ['high95', '95+']];
 
     return `<div class="card forecast-card hero-living hero-flare" id="cohortRankCard">${UI.heroStars()}
@@ -1606,11 +1627,12 @@ Views.gpa = {
             </linearGradient>
           </defs>
           ${ticks}
-          ${top10Line}
+          ${top10Rule}
           ${actArea ? `<path d="${actArea}" fill="url(#gpaActFill)"/>` : ''}
           ${actPath ? `<path d="${actPath}" class="gpa-draw-path" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
           ${projPath ? `<path d="${projPath}" class="gpa-draw-path is-projected" fill="none" stroke="var(--violet)" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
           <line id="trajGuide" x1="${selCoord.x.toFixed(1)}" y1="${padT}" x2="${selCoord.x.toFixed(1)}" y2="${padT + plotH}" stroke="${selCoord.isProjected ? 'var(--violet)' : 'var(--accent)'}" stroke-width="1.3" stroke-opacity="0.48"/>
+          ${top10Pill}
           <circle id="trajHalo" class="traj-halo" cx="${selCoord.x.toFixed(1)}" cy="${selCoord.y.toFixed(1)}" r="10.5" fill="${selCoord.isProjected ? 'var(--violet)' : 'var(--accent)'}" fill-opacity="0.24"/>
           ${coords.map(c => {
             const isSel = c.id === selCoord.id;

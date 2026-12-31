@@ -2779,7 +2779,6 @@ details.card summary::-webkit-details-marker { display: none; }
   box-shadow: var(--shadow-lg);
   transform: translateY(18px) scale(0.975);
   transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1);
-  will-change: transform;
 }
 .modal::before {
   content: "";
@@ -3180,10 +3179,20 @@ details.card summary::-webkit-details-marker { display: none; }
   .avatar-btn { display: inline-grid; }
   html, body, .main, .view { scrollbar-width: none; -ms-overflow-style: none; }
   html::-webkit-scrollbar, body::-webkit-scrollbar, .main::-webkit-scrollbar, .view::-webkit-scrollbar { display: none; width: 0; height: 0; }
-  /* Silky 120fps mobile web browser GPU tuning: eliminate stacked blur passes on scrolling tiles/controls */
+  /* Silky 120fps mobile web browser GPU tuning: eliminate stacked blur passes & heavy idle animations */
   .metric, .quick-tile, .btn-secondary, .pill-btn, .icon-btn, .whatif-gpa-banner, .modal-wrap {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+  }
+  .aurora-wisp,
+  .hero-rings .act-rings,
+  .hero-actions .ico-wand,
+  .hero-actions .ico-wizard {
+    animation: none !important;
+  }
+  .magic-sky .ms-d:nth-of-type(even),
+  .magic-sky .ms-shoot:nth-of-type(n+3) {
+    display: none;
   }
   .card { contain: layout style; }
   .topbar {
@@ -4883,7 +4892,6 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
   pointer-events: none;
   transform: translate3d(0, 0, 0) rotate(22deg);
   animation: shootStar var(--d, 10s) cubic-bezier(0.22, 1, 0.36, 1) var(--dl, 2s) infinite;
-  will-change: transform, opacity;
 }
 .ms-shoot::after {
   content: "✦";
@@ -5176,7 +5184,6 @@ button:active .ico-wand,
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
-  will-change: transform, opacity;
   opacity: 0.42;
 }
 .aurora-wisp.aw-1 {
@@ -5245,7 +5252,7 @@ button:active .ico-wand,
   100% { opacity: 0; transform: translate3d(calc(-50% + 9px), calc(-50% - 20px), 0) scale(0.25) rotate(125deg); }
 }
 
-/* Enchanted Starlight Shimmer Sweep on Primary Buttons */
+/* Crisp On-Hover Starlight Glint on Primary Buttons (zero idle GPU layer burn!) */
 .btn-primary {
   position: relative;
   overflow: hidden;
@@ -5256,21 +5263,20 @@ button:active .ico-wand,
   position: absolute;
   inset: 0;
   width: 52%;
-  background: linear-gradient(105deg, transparent 10%, rgba(255, 255, 255, 0.34) 50%, transparent 90%);
+  background: linear-gradient(105deg, transparent 10%, rgba(255, 255, 255, 0.32) 50%, transparent 90%);
   transform: translate3d(-165%, 0, 0) skewX(-18deg);
   pointer-events: none;
-  animation: btnSheen 5.2s cubic-bezier(0.22, 1, 0.36, 1) 1.4s infinite;
-  will-change: transform;
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
 }
-@keyframes btnSheen {
-  0%, 74% { transform: translate3d(-165%, 0, 0) skewX(-18deg); }
-  100% { transform: translate3d(280%, 0, 0) skewX(-18deg); }
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled)::after {
+    transform: translate3d(280%, 0, 0) skewX(-18deg);
+  }
 }
 
 /* Subtle Living Wizard Charm: Breathing Rings, Swaying Hero Wand & Elastic Active Tab */
 .hero-rings .act-rings {
   animation: ringBreathe 5.6s ease-in-out infinite;
-  will-change: transform;
 }
 @keyframes ringBreathe {
   0%, 100% { transform: scale(1); }
@@ -5296,7 +5302,7 @@ button:active .ico-wand,
   100% { transform: translateY(0) scale(1); }
 }
 
-/* Emerald Starlight Glint on A-Grade Pills + Tactile Spring Pop */
+/* Emerald Starlight Glint on A-Grade Pills (Hover-triggered — zero idle GPU burn across 8+ rows) */
 .stock-pill {
   position: relative;
   overflow: hidden;
@@ -5307,10 +5313,16 @@ button:active .ico-wand,
   position: absolute;
   inset: 0;
   width: 55%;
-  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.32) 50%, transparent 100%);
+  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.30) 50%, transparent 100%);
   transform: translate3d(-170%, 0, 0) skewX(-16deg);
   pointer-events: none;
-  animation: btnSheen 7.4s ease-in-out 2.8s infinite;
+  transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .list-row:hover .stock-pill.g-a::after,
+  .grade-row:hover .stock-pill.g-a::after {
+    transform: translate3d(270%, 0, 0) skewX(-16deg);
+  }
 }
 
 /* 1-Tap Quick Launch Grid on Today (.quick-grid / .quick-tile) */

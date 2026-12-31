@@ -578,15 +578,15 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v12.22 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v12.22');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v12.22');
+t('v13 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v13');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v13');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '12.22.0');
+  assert.equal(pkg.version, '13.0.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
@@ -594,7 +594,7 @@ t('v12.22 version markers match across server, client, package.json & service wo
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™'), 'Signed-in app must show visible copyright & privacy bar');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v12.22'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v12.22 and cache fisd-catalog.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v13'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v13 and cache fisd-catalog.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -779,7 +779,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must retain #hacForm');
   assert.ok(lp.includes('id="privBtn"'), 'Landing page must retain #privBtn');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v12.22') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v12.22, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v13') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v13, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1403,6 +1403,50 @@ t('v12.18 Mobile PWA Install Bar & Guided 5s Visual Install Modal integrity', ()
   assert.ok(!appSrc.includes("addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false })"), 'Must not attach blocking non-passive touchstart on document (degrades mobile web scroll FPS)');
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
   assert.ok(cssSrc.includes('height: 100lvh;') && cssSrc.includes('-webkit-overflow-scrolling: touch;'), 'Mobile web browser GPU smoothness (100lvh fixed backdrop & smooth sheet scrolling) must stay active');
+});
+t('v13 App-wide SFX navigation sounds + 9th S1 summer-credit Hypothetical Rank regression', () => {
+  // 1. All SFX methods exist and core.js wires global feature navigation (#nav a, #tabbar a, .quick-tile, .brand) + toggles
+  for (const m of ['unlock', 'nav', 'tap', 'toggle', 'close', 'good', 'bad', 'ring']) {
+    assert.equal(typeof ctx.SFX[m], 'function', `SFX.${m} must be a function`);
+  }
+  const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'core.js'), 'utf8');
+  assert.ok(coreSrc.includes('#nav a, #tabbar a, .quick-tile, .brand') && coreSrc.includes('SFX.nav()') && coreSrc.includes('SFX.toggle('), 'Global feature navigation & toggle sound effects must be wired in core.js');
+
+  // 2. Regression: 9th grader in S1 (Dec 31) with completed summer/accelerated 9th-grade Geometry Advanced (s1 & s2)
+  //    MUST show "9th S1 [Now]" (NEVER "9th S2 [Now]"!), start projections at "9th S2", and match exact GPA.calc()!
+  const dec31 = new Date('2026-12-31T18:00:00Z');
+  const completedWithSummer9 = [
+    { id: 'ms-alg', year: '2025-2026', gradeLevel: 8, code: 'MTH11200Y', name: 'Algebra I Advanced', s1: 96, s2: 98, credits: 0.5, tier: 2 },
+    { id: 'ms-sp1', year: '2025-2026', gradeLevel: 8, code: 'FLG21100HY', name: 'Spanish I', s1: 96, s2: 98, credits: 0.5, tier: 1 },
+    { id: 'ms-hlt', year: '2025-2026', gradeLevel: 8, code: 'HPE45100', name: 'Health', s1: 98, s2: null, credits: 0.5, tier: 1 },
+    { id: 'sum-geo', year: '2026-2027', gradeLevel: 9, code: 'MTH21200Y', name: 'Geometry Advanced', s1: 96, s2: 100, credits: 0.5, tier: 2 },
+  ];
+  const active9S1 = [
+    { id: 'a1', code: 'ELA11500Y', name: 'GT Humanities I', s1: 96, s2: null, credits: 0.5, tier: 2 },
+    { id: 'a2', code: 'MTH12200Y', name: 'Algebra II Advanced', s1: 95, s2: null, credits: 0.5, tier: 2 },
+    { id: 'a3', code: 'SCI11200Y', name: 'Biology Advanced', s1: 96, s2: null, credits: 0.5, tier: 2 },
+    { id: 'a4', code: 'SST11500Y', name: 'AP Human Geography', s1: 92, s2: null, credits: 0.5, tier: 3 },
+    { id: 'a5', code: 'TEC21200Y', name: 'Computer Science I Advanced', s1: 99, s2: null, credits: 0.5, tier: 2 },
+    { id: 'a6', code: 'CATE03742Y', name: 'PLTW Intro to Engineering Design', s1: 96, s2: null, credits: 0.5, tier: 1 },
+    { id: 'a7', code: 'TEC22400Y', name: '3D Modeling & Animation', s1: 99, s2: null, credits: 0.5, tier: 1 },
+    { id: 'a8', code: 'CATE11210Y', name: 'Survey of Business Marketing', s1: 97, s2: null, credits: 0.5, tier: 1 },
+  ];
+  const calc = GPA.calc([...completedWithSummer9, ...active9S1], 2030);
+  const traj = GPA.buildTrajectory(completedWithSummer9, active9S1, {
+    gradYear: 2030, grade: 9, profile: { grade: 9, gradYear: 2030 }, includeCurrent: true, currentSem: 's1', now: dec31,
+  });
+  const actuals = traj.points.filter(p => p.isActual);
+  const projs = traj.points.filter(p => p.isProjected);
+  const latest = traj.points.find(p => p.isLatestActual);
+  assert.equal(traj.currentSem, 's1');
+  assert.equal(latest.shortLabel, '9th S1', `Latest actual MUST be 9th S1 during S1, got ${latest.shortLabel}`);
+  assert.ok(!actuals.some(p => p.shortLabel === '9th S2'), 'Must NEVER spawn an actual 9th S2 point during S1!');
+  assert.equal(projs[0].shortLabel, '9th S2', `First projected semester must be 9th S2, got ${projs[0]?.shortLabel}`);
+  assert.equal(Math.round(latest.cumWeighted * 1000), Math.round(calc.weighted * 1000), `9th S1 cumulative GPA (${latest.cumWeighted}) must equal GPA.calc() (${calc.weighted})`);
+
+  // 3. Non-overlapping Top 10% SVG pill renders in Forecast card
+  const vgSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-grades.js'), 'utf8');
+  assert.ok(vgSrc.includes('traj-top10-pill'), 'Top 10% reference label must render in non-overlapping pill');
 });
 (async () => {
   try {

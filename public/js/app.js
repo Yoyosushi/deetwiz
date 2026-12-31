@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.22';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -148,8 +148,11 @@ window.App = (() => {
     const y = scrollY, prevH = view ? view.offsetHeight : 0;
     if (view && prevH) view.style.minHeight = prevH + 'px';
     render(false);
-    scrollTo({ top: y, behavior: 'instant' });
-    requestAnimationFrame(() => { scrollTo({ top: y, behavior: 'instant' }); if (view) view.style.minHeight = ''; });
+    if (scrollY !== y) scrollTo({ top: y, behavior: 'instant' });
+    requestAnimationFrame(() => {
+      if (view) view.style.minHeight = '';
+      if (Math.abs(scrollY - y) > 4) scrollTo({ top: y, behavior: 'instant' });
+    });
   }
 
   function syncInstallBar() {

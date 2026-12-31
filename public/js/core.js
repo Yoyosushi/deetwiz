@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v12.22';
+window.DEETWIZ_VERSION = 'v13';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -1036,11 +1036,28 @@ window.GPA = (() => {
       });
     };
 
+    const allowCurS2 = s2Allowed || hasActiveS2;
     for (const c of done) {
       const gl = inferGradeFromYear(c);
       if (gl <= 8) {
         pushBucket(`g8-ms`, { order: 800, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's1', false);
         pushBucket(`g8-ms`, { order: 800, gradeLevel: 8, sem: 'ms', label: 'Middle School (HS Credit)', shortLabel: 'MS', isCurrent: false }, c, 's2', false);
+      } else if (gl > detectedGrade || (gl === detectedGrade && !allowCurS2)) {
+        // Completed summer/accelerated credit tagged under the current (or later) grade before S2 starts:
+        // fold BOTH semesters into the active S1 bucket so cumulative GPA matches GPA.calc() identically
+        // without spawning a premature S2 "Now" point or skewing future pace!
+        const targetGL = Math.min(gl, detectedGrade);
+        const targetSem = (targetGL === detectedGrade && allowCurS2) ? 's2' : 's1';
+        const meta = {
+          order: targetGL * 100 + (targetSem === 's2' ? 2 : 1),
+          gradeLevel: targetGL,
+          sem: targetSem,
+          label: `${targetGL}th Grade · Sem ${targetSem === 's2' ? '2' : '1'}`,
+          shortLabel: `${targetGL}th ${targetSem.toUpperCase()}`,
+          isCurrent: targetGL === detectedGrade && targetSem === currentSem,
+        };
+        pushBucket(`g${targetGL}-${targetSem}`, meta, c, 's1', false);
+        pushBucket(`g${targetGL}-${targetSem}`, meta, c, 's2', false);
       } else {
         pushBucket(`g${gl}-s1`, { order: gl * 100 + 1, gradeLevel: gl, sem: 's1', label: `${gl}th Grade · Sem 1`, shortLabel: `${gl}th S1`, isCurrent: false }, c, 's1', false);
         pushBucket(`g${gl}-s2`, { order: gl * 100 + 2, gradeLevel: gl, sem: 's2', label: `${gl}th Grade · Sem 2`, shortLabel: `${gl}th S2`, isCurrent: false }, c, 's2', false);
@@ -1622,26 +1639,71 @@ window.SRS = (() => {
   return { fresh, ensure, isNew, isLearning, isDue, mastery, rate, preview, step, stats, dueCount, newCount };
 })();
 
-/* ------------------- Subtle Apple-style tactile audio ------------------- */
+/* ------------------- Crisp Apple-style tactile audio ------------------- */
 window.SFX = (() => {
-  let ctx;
-  const ac = () => (ctx ||= new (window.AudioContext || window.webkitAudioContext)());
-  function tone(freq, dur = 0.07, vol = 0.045, delay = 0) {
-    if (!Store.s?.settings?.sound) return;
+  let ctx = null, lastSoftAt = 0;
+  const enabled = () => Store.s?.settings?.sound !== false;
+  const ac = () => {
+    if (!ctx && typeof window !== 'undefined') {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (Ctor) ctx = new Ctor();
+    }
+    return ctx;
+  };
+  function unlock() {
     try {
-      const a = ac(); if (a.state === 'suspended') a.resume();
-      const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(freq, t);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+      const a = ac();
+      if (a && a.state === 'suspended') a.resume().catch(() => {});
     } catch { }
   }
+  function note(freq, dur = 0.06, vol = 0.05, delay = 0, type = 'sine', endFreq = null) {
+    if (!enabled()) return;
+    try {
+      const a = ac();
+      if (!a) return;
+      if (a.state === 'suspended') a.resume().catch(() => {});
+      const t = a.currentTime + delay;
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      if (endFreq && endFreq !== freq) o.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.007, dur * 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(a.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+    } catch { }
+  }
+  const softReady = () => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastSoftAt < 45) return false;
+    lastSoftAt = now;
+    return true;
+  };
+  const markPriority = () => { lastSoftAt = typeof performance !== 'undefined' ? performance.now() : Date.now(); };
   return {
-    tap: () => tone(640, 0.032, 0.022),
-    good: () => { tone(587.3, 0.07, 0.04, 0); tone(880, 0.11, 0.045, 0.055); },
-    bad: () => tone(260, 0.1, 0.04),
-    ring: () => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.16, 0.045, i * 0.065)),
+    unlock,
+    nav: () => {
+      if (!softReady()) return;
+      note(540, 0.052, 0.056, 0, 'sine', 670);
+      note(1080, 0.036, 0.018, 0.006, 'sine', 1240);
+    },
+    tap: () => {
+      if (!softReady()) return;
+      note(740, 0.038, 0.048, 0, 'sine', 610);
+    },
+    toggle: (on = true) => {
+      if (!softReady()) return;
+      if (on) note(520, 0.046, 0.048, 0, 'sine', 780);
+      else note(650, 0.044, 0.040, 0, 'sine', 430);
+    },
+    close: () => {
+      if (!softReady()) return;
+      note(520, 0.038, 0.036, 0, 'sine', 390);
+    },
+    good: () => { markPriority(); note(587.33, 0.075, 0.056, 0); note(880, 0.12, 0.06, 0.052); },
+    bad: () => { markPriority(); note(265, 0.11, 0.052, 0, 'triangle', 205); },
+    ring: () => { markPriority(); [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => note(f, 0.16, 0.054, i * 0.062)); },
   };
 })();
 
@@ -1931,15 +1993,22 @@ window.LiquidGlass = (() => {
     }
   }
 
+  let syncLensRaf = 0, pendingLensInstant = false, pendingLensScope = '';
   function syncLenses(instant = false, scopeKey = '') {
     if (typeof document === 'undefined') return;
-    requestAnimationFrame(() => {
-      positionLens(document.getElementById('tabbar'), instant);
+    if (instant) pendingLensInstant = true;
+    if (scopeKey) pendingLensScope = scopeKey;
+    if (syncLensRaf) return;
+    syncLensRaf = requestAnimationFrame(() => {
+      syncLensRaf = 0;
+      const inst = pendingLensInstant, sc = pendingLensScope;
+      pendingLensInstant = false; pendingLensScope = '';
+      positionLens(document.getElementById('tabbar'), inst);
       const viewSegs = [...document.querySelectorAll('#view .segmented')];
       document.querySelectorAll('.segmented').forEach(seg => {
         const idx = viewSegs.indexOf(seg);
-        const key = (scopeKey && idx >= 0) ? `${scopeKey}:${idx}` : '';
-        positionLens(seg, instant, key);
+        const key = (sc && idx >= 0) ? `${sc}:${idx}` : '';
+        positionLens(seg, inst, key);
       });
     });
   }
@@ -2050,7 +2119,8 @@ window.LiquidGlass = (() => {
     suppressClickUntil = performance.now() + 260;
 
     if (commit && target && target.isConnected) {
-      SFX.tap();
+      if (container.id === 'tabbar') SFX.nav();
+      else SFX.tap();
       if (container.id === 'tabbar') {
         const href = target.getAttribute('href');
         if (href && location.hash !== href) {
@@ -2145,15 +2215,38 @@ window.LiquidGlass = (() => {
     }, { passive: true });
     addEventListener('orientationchange', () => setTimeout(() => syncLenses(true), 120), { passive: true });
 
-    // Zero-reflow Magic Wand Tap Sparkles on interactive controls (capture phase so DOM swaps never drop it!)
+    // Pre-unlock Web Audio on the very first user gesture so the first tap plays with zero latency
+    document.addEventListener('pointerdown', () => SFX.unlock(), { once: true, capture: true, passive: true });
+    document.addEventListener('keydown', () => SFX.unlock(), { once: true, capture: true, passive: true });
+
+    // App-wide tactile sound effects + Zero-reflow Magic Wand Tap Sparkles (capture phase)
+    const NAV_SFX_SEL = '#nav a, #tabbar a, .quick-tile, .brand';
+    const CLOSE_SFX_SEL = '[data-close], .modal-x';
+    const TAP_SFX_SEL = '.btn, .icon-btn, .pill-btn, .avatar-btn, .acct-pill, .spotlight-bar, .segmented button, .demo-chip, .grade-row, .sem-row, .folder-card, a.list-row, .list-row[data-a], summary, .c-day:not(.empty), .check-circle, .flipper, .tile, .app-legal-btn, .text-link, [data-a], [data-route], [data-open], [data-go]';
     const SPARK_SEL = '.btn-primary, .btn-secondary, .demo-chip, .segmented button, .tabbar a, .nav a, .grade-row, .list-row, .folder-card, .metric, .quick-tile, .icon-btn, .pill-btn, .avatar-btn, summary, .c-day:not(.empty), .check-circle, .mc-opt, [data-magic]';
     document.addEventListener('click', e => {
+      const target = e.target;
+      const navHit = target?.closest?.(NAV_SFX_SEL);
+      if (navHit && !navHit.disabled) {
+        SFX.nav();
+      } else if (target?.closest?.(CLOSE_SFX_SEL)) {
+        SFX.close();
+      } else if (!target?.closest?.('.mc-opt, .rate, input, select, textarea, label')) {
+        const tapHit = target?.closest?.(TAP_SFX_SEL);
+        if (tapHit && !tapHit.disabled) SFX.tap();
+      }
       if (e.clientX === 0 && e.clientY === 0) return;
-      const hit = e.target?.closest?.(SPARK_SEL);
+      const hit = target?.closest?.(SPARK_SEL);
       if (hit && !hit.disabled) {
         const big = hit.classList.contains('btn-primary') || hit.classList.contains('quick-tile');
         castSparkle(e.clientX, e.clientY, big ? 9 : 6);
       }
+    }, { capture: true, passive: true });
+    document.addEventListener('change', e => {
+      const t = e.target;
+      if (!t || t.disabled) return;
+      if (t.matches?.('input[type="checkbox"], input[type="radio"]')) SFX.toggle(!!t.checked);
+      else if (t.matches?.('select')) SFX.tap();
     }, { capture: true, passive: true });
   }
 
@@ -2258,23 +2351,30 @@ window.LiquidGlass = (() => {
         }
       } catch { }
     });
+    const counters = [];
     root.querySelectorAll('[data-count]').forEach(el => {
       const target = Number(el.dataset.count);
       const dec = Number(el.dataset.dec || 0);
       const suffix = el.dataset.suffix || '';
       if (isNaN(target) || target === 0) return;
-      const start = target * 0.72, dur = 420, t0 = performance.now();
+      counters.push({ el, start: target * 0.72, target, dec, suffix });
+    });
+    if (counters.length) {
+      const dur = 380, t0 = performance.now();
       const step = now => {
-        if (!el.isConnected) return;
         const p = Math.min(1, (now - t0) / dur);
         const eased = 1 - Math.pow(1 - p, 3);
-        const val = start + (target - start) * eased;
-        el.textContent = (dec > 0 ? val.toFixed(dec) : String(Math.round(val))) + suffix;
-        if (p < 1) requestAnimationFrame(step);
-        else el.textContent = (dec > 0 ? target.toFixed(dec) : String(target)) + suffix;
+        let anyAlive = false;
+        for (const c of counters) {
+          if (!c.el.isConnected) continue;
+          anyAlive = true;
+          const val = p < 1 ? c.start + (c.target - c.start) * eased : c.target;
+          c.el.textContent = (c.dec > 0 ? val.toFixed(c.dec) : String(Math.round(val))) + c.suffix;
+        }
+        if (p < 1 && anyAlive) requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
-    });
+    }
   }
 
   return { init, snapshotLenses, syncLenses, positionLens, castDust, castSparkle, sparkle, animateEntry };
