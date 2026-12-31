@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.21';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.22';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -1393,8 +1393,8 @@ window.App = (() => {
   }
 
   function setupMobileAppGuards() {
+    // Only intercept iOS gesture pinch events (never attach blocking non-passive touchstart on document — kills mobile scroll FPS!)
     ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
-    document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
     // Apple-style gentle Pull-to-Sync on mobile when scrolled to top (ignores horizontal swipes & modals)
     let startY = null, startX = null, pulling = false;
@@ -1565,12 +1565,13 @@ window.App = (() => {
     const cChg = reconcileOfficialCourses(Store.s);
     if (gChg || cChg) Store.save();
     applyTheme(); buildNav(); syncSidebarLegal(); setupMobileAppGuards(); window.LiquidGlass?.init(); Telemetry.start();
-    let wasScrolled = false;
+    let wasScrolled = false, scrollRaf = 0;
     const syncScroll = () => {
-      const next = scrollY > 10;
+      scrollRaf = 0;
+      const next = wasScrolled ? scrollY > 4 : scrollY > 18;
       if (next !== wasScrolled) { wasScrolled = next; document.body.classList.toggle('scrolled', next); }
     };
-    addEventListener('scroll', syncScroll, { passive: true });
+    addEventListener('scroll', () => { if (!scrollRaf) scrollRaf = requestAnimationFrame(syncScroll); }, { passive: true });
     syncScroll();
     const kbd = isMac() ? '⌘K' : 'Ctrl+K';
     const kEl = document.getElementById('spKbd'); if (kEl) kEl.textContent = kbd;
@@ -1586,7 +1587,9 @@ window.App = (() => {
     }
     addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; syncInstallBar(); });
     addEventListener('appinstalled', () => { deferredInstall = null; syncInstallBar(); });
-    addEventListener('resize', syncInstallBar, { passive: true });
+    let lastWinW = innerWidth;
+    addEventListener('resize', () => { if (innerWidth !== lastWinW) { lastWinW = innerWidth; syncInstallBar(); } }, { passive: true });
+    addEventListener('orientationchange', () => setTimeout(syncInstallBar, 120), { passive: true });
     try { matchMedia('(display-mode: standalone)').addEventListener?.('change', syncInstallBar); } catch { }
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); updateChrome(); });
     document.getElementById('themeBtn').onclick = () => {

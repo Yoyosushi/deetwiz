@@ -171,9 +171,14 @@
 /* Flavorful Luminous Aurora Orbs behind Completely Transparent Liquid Glass */
 .ambient-bg {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
   z-index: 0;
   pointer-events: none;
+  transform: translate3d(0, 0, 0);
   background:
     radial-gradient(54% 44% at 14% 6%, var(--season-glow-1) 0%, transparent 64%),
     radial-gradient(50% 42% at 86% 12%, var(--season-glow-2) 0%, transparent 66%),
@@ -326,7 +331,7 @@ html {
   height: 100%;
   background-color: var(--bg);
   touch-action: manipulation;
-  overscroll-behavior-y: none;
+  overscroll-behavior-x: none;
 }
 body {
   margin: 0;
@@ -341,7 +346,7 @@ body {
   -webkit-tap-highlight-color: transparent;
   overflow-x: clip;
   touch-action: manipulation;
-  overscroll-behavior-y: none;
+  overscroll-behavior-x: none;
 }
 .sidebar, .topbar, .tabbar, .btn, .pill-btn, .icon-btn, .card, .list-row, .segmented, .c-day, .tile {
   -webkit-user-select: none;
@@ -781,23 +786,21 @@ body.gate .sidebar, body.gate .topbar, body.gate .tabbar { display: none !import
 body.gate .main { min-height: 100vh; min-height: 100dvh; justify-content: flex-start; }
 body.gate .view { max-width: 1060px; padding: 14px 20px 56px; align-items: stretch; justify-content: flex-start; }
 
-/* Mobile Browser Sticky "Install App" Smart Banner (auto-hidden on Desktop & Installed PWA) */
+/* Mobile Browser "Install App" Smart Top Banner (scrolls naturally so .topbar stays silky at top: 0!) */
 .install-bar {
-  position: sticky;
-  top: 0;
-  z-index: 48;
+  position: relative;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 54px;
-  padding: max(8px, env(safe-area-inset-top)) 14px 8px;
+  min-height: 48px;
+  padding: 7px 14px;
   background: var(--surface);
   border-bottom: 1px solid var(--sep-strong);
   font-size: 13px;
 }
 .install-bar[hidden] { display: none !important; }
-body.has-install-bar .topbar { top: calc(54px + env(safe-area-inset-top, 0px)); padding-top: 10px; min-height: 56px; }
-body.gate.has-install-bar .view { padding-top: 12px; }
+body.gate.has-install-bar .view { padding-top: 10px; }
 .install-bar-ico {
   width: 34px;
   height: 34px;
@@ -2765,6 +2768,8 @@ details.card summary::-webkit-details-marker { display: none; }
   max-width: 460px;
   max-height: min(88vh, 88dvh);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   background: var(--glass-modal);
   backdrop-filter: saturate(170%) blur(16px);
   -webkit-backdrop-filter: saturate(170%) blur(16px);
@@ -3173,6 +3178,14 @@ details.card summary::-webkit-details-marker { display: none; }
   .sidebar { display: none; }
   .hide-mob { display: none !important; }
   .avatar-btn { display: inline-grid; }
+  html, body, .main, .view { scrollbar-width: none; -ms-overflow-style: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar, .main::-webkit-scrollbar, .view::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  /* Silky 120fps mobile web browser GPU tuning: eliminate stacked blur passes on scrolling tiles/controls */
+  .metric, .quick-tile, .btn-secondary, .pill-btn, .icon-btn, .whatif-gpa-banner, .modal-wrap {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .card { contain: layout style; }
   .topbar {
     padding: calc(env(safe-area-inset-top, 0px) + 14px) calc(env(safe-area-inset-right, 0px) + 16px) 10px calc(env(safe-area-inset-left, 0px) + 16px);
     min-height: calc(62px + env(safe-area-inset-top, 0px));
@@ -3233,6 +3246,8 @@ details.card summary::-webkit-details-marker { display: none; }
     background: var(--glass-dock);
     backdrop-filter: saturate(160%) blur(14px);
     -webkit-backdrop-filter: saturate(160%) blur(14px);
+    transform: translate3d(0, 0, 0);
+    will-change: transform;
     border: 1px solid var(--glass-border);
     box-shadow: inset 0 1.5px 0.5px var(--glass-rim), 0 18px 44px rgba(0, 0, 0, 0.28);
     overflow: hidden;
@@ -3376,6 +3391,7 @@ details.card summary::-webkit-details-marker { display: none; }
 
 /* Native Standalone PWA Safe-Area Handling (Fixes iOS 26 Top Status-Bar Progressive Blur!) */
 @media (display-mode: standalone), (display-mode: fullscreen) {
+  html, body { overscroll-behavior-y: none; }
   html, body, .main, .view { scrollbar-width: none; -ms-overflow-style: none; }
   html::-webkit-scrollbar, body::-webkit-scrollbar, .main::-webkit-scrollbar, .view::-webkit-scrollbar { display: none; width: 0; height: 0; }
   html { background-color: var(--bg); }
@@ -4309,12 +4325,16 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
 /* Pure-GPU Twinkling Magical Starfield (.magic-sky) — Single Composited Layer, Zero Shadows = Silky 120fps */
 .magic-sky {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
   contain: strict;
-  transform: translateZ(0);
+  transform: translate3d(0, 0, 0);
 }
 .magic-sky i {
   position: absolute;

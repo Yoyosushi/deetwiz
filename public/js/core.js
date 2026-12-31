@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v12.21';
+window.DEETWIZ_VERSION = 'v12.22';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -2137,7 +2137,13 @@ window.LiquidGlass = (() => {
     }, { passive: true });
 
     addEventListener('blur', () => { if (scrub) endScrub(false); }, { passive: true });
-    addEventListener('resize', () => syncLenses(true), { passive: true });
+    let lastLensW = innerWidth, lensResizeRaf = 0;
+    addEventListener('resize', () => {
+      if (innerWidth === lastLensW) return;
+      lastLensW = innerWidth;
+      if (!lensResizeRaf) lensResizeRaf = requestAnimationFrame(() => { lensResizeRaf = 0; syncLenses(true); });
+    }, { passive: true });
+    addEventListener('orientationchange', () => setTimeout(() => syncLenses(true), 120), { passive: true });
 
     // Zero-reflow Magic Wand Tap Sparkles on interactive controls (capture phase so DOM swaps never drop it!)
     const SPARK_SEL = '.btn-primary, .btn-secondary, .demo-chip, .segmented button, .tabbar a, .nav a, .grade-row, .list-row, .folder-card, .metric, .quick-tile, .icon-btn, .pill-btn, .avatar-btn, summary, .c-day:not(.empty), .check-circle, .mc-opt, [data-magic]';
@@ -2171,6 +2177,7 @@ window.LiquidGlass = (() => {
 
   function castSparkle(cx, cy, count = 7) {
     if (typeof document === 'undefined' || !document.body || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (matchMedia('(pointer: coarse)').matches) count = Math.min(count, 5);
     const host = document.createElement('div');
     host.className = 'wand-burst';
     host.setAttribute('aria-hidden', 'true');
