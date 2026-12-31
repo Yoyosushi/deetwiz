@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.20';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v12.21';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');

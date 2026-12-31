@@ -1326,28 +1326,45 @@ Views.gpa = {
       const optOk = isOptOutAllowed(c, c.gradeLevel);
       const ptLabel = g => g == null ? '' : excluded ? 'Excl.' : (GPA.weightedPoints(g, tier) ?? '');
       const crAmt = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : ((Number(c.credits) || 0.5) * (c.fullYear === false ? 1 : (c.s1 != null && c.s2 != null ? 2 : (isCbe ? 2 : 1))));
+      const scoreChip = (lbl, val, cls, sub) => `<span class="tx-score ${cls}"><small>${lbl}</small><b>${val}</b>${sub ? `<em>${sub}</em>` : ''}</span>`;
+      const actions = isManual
+        ? `<button type="button" class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit ${U.esc(c.name)}">✎</button><button type="button" class="icon-btn sm" data-a="del" data-id="${c.id}" aria-label="Delete ${U.esc(c.name)}">${Ico.trash()}</button>`
+        : `<button type="button" class="btn btn-sm btn-secondary" data-a="toggleCbe" data-id="${c.id}" title="${isCbe ? 'Switch back to graded course' : 'Mark as Credit by Exam (CBE) — earns credit with 0 GPA impact'}">${isCbe ? 'Unmark CBE' : 'CBE'}</button>`;
       if (isCbe) {
         const s1Disp = c.s1 != null ? `${c.s1}` : 'CBE';
-        const s2Disp = c.fullYear === false ? '—' : (c.s2 != null ? `${c.s2}` : 'CBE');
-        return `<tr>
-        <td><b>${U.esc(c.name)}</b> <span class="tag tag-cbe">CBE · ${U.fix(crAmt, 1)} cr</span>${c.gradeLevel ? ` <small class="muted">${c.gradeLevel === 8 ? 'MS' : `${c.gradeLevel}th`}</small>` : ''}</td>
-        <td class="center good">${s1Disp}<small class="pts">No GPA</small></td>
-        <td class="center ${s2Disp === '—' ? 'muted' : 'good'}">${s2Disp}<small class="pts">${s2Disp === '—' ? '' : 'No GPA'}</small></td>
-        <td colspan="3"><span class="muted tiny">Credit earned · Excluded from GPA</span></td>
-        <td class="nowrap">${isManual
-          ? `<button class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit ${U.esc(c.name)}">✎</button><button class="icon-btn sm" data-a="del" data-id="${c.id}" aria-label="Delete ${U.esc(c.name)}">${Ico.trash()}</button>`
-          : `<button class="btn btn-sm btn-secondary" data-a="toggleCbe" data-id="${c.id}" title="Switch back to graded course">Unmark CBE</button>`}</td></tr>`;
+        const s2Disp = c.fullYear === false ? null : (c.s2 != null ? `${c.s2}` : 'CBE');
+        return `<div class="list-row tx-row">
+          <div class="tx-top">
+            <div class="tx-title"><b>${U.esc(c.name)}</b><span class="tag tag-cbe">CBE · ${U.fix(crAmt, 1)} cr</span>${c.gradeLevel ? `<small class="muted">${c.gradeLevel === 8 ? 'MS' : `${c.gradeLevel}th`}</small>` : ''}</div>
+            <div class="tx-scores">
+              ${scoreChip('S1', s1Disp, 'good', 'No GPA')}
+              ${s2Disp != null ? scoreChip('S2', s2Disp, 'good', 'No GPA') : ''}
+            </div>
+          </div>
+          <div class="tx-ctrls">
+            <span class="muted tiny grow">Credit earned · Excluded from GPA</span>
+            <div class="tx-act">${actions}</div>
+          </div>
+        </div>`;
       }
-      return `<tr>
-      <td><b>${U.esc(c.name)}</b>${isManual ? ' <span class="tag tag-blue">Added</span>' : ''}${excluded ? ' <span class="tag">Excluded</span>' : ''}${c.credits >= 1 ? ' <span class="tag">×2</span>' : ''}</td>
-      <td class="center ${U.gradeClass(c.s1)}">${c.s1 ?? (c.passfail ? 'P' : '—')}<small class="pts">${ptLabel(c.s1)}</small></td>
-      <td class="center ${U.gradeClass(c.s2)}">${c.s2 ?? (c.passfail && c.fullYear !== false ? 'P' : '—')}<small class="pts">${ptLabel(c.s2)}</small></td>
-      <td><select class="mini-sel" data-a="t" data-k="tier" data-id="${c.id}" aria-label="Tier for ${U.esc(c.name)}" ${excluded ? 'disabled' : ''}>${[1, 2, 3].map(t => `<option value="${t}" ${c.tier == t ? 'selected' : ''}>Tier ${FISD.TIERS[t].short}</option>`).join('')}</select></td>
-      <td class="center"><input type="checkbox" data-a="tb" data-k="dual" data-id="${c.id}" ${c.dual ? 'checked' : ''} ${excluded ? 'disabled' : ''} aria-label="Dual credit for ${U.esc(c.name)}"/></td>
-      <td class="center"><input type="checkbox" data-a="tb" data-k="optOut" data-id="${c.id}" ${c.optOut ? 'checked' : ''} ${optOk || c.optOut ? '' : 'disabled'} title="${optOk ? 'Exclude from weighted GPA only' : 'Requires 11th–12th grade in eligible Fine Arts/Athletics'}" aria-label="Opt-out for ${U.esc(c.name)}"/></td>
-      <td class="nowrap">${isManual
-        ? `<button class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit ${U.esc(c.name)}">✎</button><button class="icon-btn sm" data-a="del" data-id="${c.id}" aria-label="Delete ${U.esc(c.name)}">${Ico.trash()}</button>`
-        : `<button class="btn btn-sm btn-secondary" data-a="toggleCbe" data-id="${c.id}" title="Mark as Credit by Exam (CBE) — earns credit with 0 GPA impact">CBE</button>`}</td></tr>`;
+      const s1Val = c.s1 ?? (c.passfail ? 'P' : '—');
+      const s2Val = c.s2 ?? (c.passfail && c.fullYear !== false ? 'P' : '—');
+      const showS2 = c.s2 != null || (c.passfail && c.fullYear !== false) || c.s1 == null;
+      return `<div class="list-row tx-row">
+        <div class="tx-top">
+          <div class="tx-title"><b>${U.esc(c.name)}</b>${isManual ? '<span class="tag tag-blue">Added</span>' : ''}${excluded ? '<span class="tag">Excluded</span>' : ''}${c.credits >= 1 ? '<span class="tag">×2</span>' : ''}</div>
+          <div class="tx-scores">
+            ${scoreChip('S1', s1Val, U.gradeClass(c.s1), ptLabel(c.s1))}
+            ${showS2 ? scoreChip('S2', s2Val, U.gradeClass(c.s2), ptLabel(c.s2)) : ''}
+          </div>
+        </div>
+        <div class="tx-ctrls">
+          <select class="mini-sel" data-a="t" data-k="tier" data-id="${c.id}" aria-label="Tier for ${U.esc(c.name)}" ${excluded ? 'disabled' : ''}>${[1, 2, 3].map(t => `<option value="${t}" ${c.tier == t ? 'selected' : ''}>Tier ${FISD.TIERS[t].short}</option>`).join('')}</select>
+          <label class="tx-chk ${excluded ? 'is-dis' : ''}"><input type="checkbox" data-a="tb" data-k="dual" data-id="${c.id}" ${c.dual ? 'checked' : ''} ${excluded ? 'disabled' : ''} aria-label="Dual credit for ${U.esc(c.name)}"/><span>DC</span></label>
+          <label class="tx-chk ${optOk || c.optOut ? '' : 'is-dis'}" title="${optOk ? 'Exclude from weighted GPA only' : 'Requires 11th–12th grade in eligible Fine Arts/Athletics'}"><input type="checkbox" data-a="tb" data-k="optOut" data-id="${c.id}" ${c.optOut ? 'checked' : ''} ${optOk || c.optOut ? '' : 'disabled'} aria-label="Opt-out for ${U.esc(c.name)}"/><span>Opt-Out</span></label>
+          <div class="tx-act">${actions}</div>
+        </div>
+      </div>`;
     };
 
     const creds = App.creditSummary();
@@ -1437,7 +1454,7 @@ Views.gpa = {
         const isCbeGrp = y.startsWith('CBE');
         const grpCreds = U.sum(cs.map(c => Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : ((Number(c.credits) || 0.5) * (c.fullYear === false ? 1 : 2))));
         return `<div class="year-sec"><div class="year-hdr"><h4>${U.esc(y)}</h4><span class="muted small">${isCbeGrp ? `+${U.fix(grpCreds, 1)} cr · No GPA impact` : `${U.fix(g.weighted, 3)} W · ${U.fix(g.unweighted, 3)} UW`}</span></div>
-        <div class="table-wrap"><table class="table"><thead><tr><th>Course</th><th class="center">S1</th><th class="center">S2</th><th>Tier</th><th class="center">DC</th><th class="center">Opt-Out</th><th></th></tr></thead><tbody>${cs.map(txRow).join('')}</tbody></table></div></div>`;
+        <div class="inset-list tx-list">${cs.map(txRow).join('')}</div></div>`;
       }).join('')
       : `<div class="empty"><p class="muted">No past courses yet — add a CBE credit or prior course above.</p></div>`}
     </div>` : ''}
