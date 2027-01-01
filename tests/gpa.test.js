@@ -579,15 +579,15 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v13.4 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v13.4');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v13.4');
+t('v13.5 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v13.5');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v13.5');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '13.4.0');
+  assert.equal(pkg.version, '13.5.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
@@ -595,7 +595,7 @@ t('v13.4 version markers match across server, client, package.json & service wor
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™'), 'Signed-in app must show visible copyright & privacy bar');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v13.4'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v13.4 and cache fisd-catalog.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v13.5'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v13.5 and cache fisd-catalog.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -779,7 +779,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="lpNavPriv"') && lp.includes('id="privBtn"') && lp.includes('Privacy Policy'), 'Landing page must provide clean Privacy Policy access without clutter');
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
-  assert.ok(lp.includes('v13.4') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v13.4, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v13.5') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v13.5, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1398,7 +1398,7 @@ t('v12.18 Mobile PWA Install Bar & Guided 5s Visual Install Modal integrity', ()
   assert.ok(html.includes('id="installBar"') && html.includes('id="installBarBtn"'), 'Mobile sticky Install App bar must exist in index.html');
   assert.ok(html.includes('id="appCopyrightBar"'), 'In-app copyright bar must remain in index.html');
   assert.ok(appSrc.includes('function syncInstallBar()') && appSrc.includes("has-install-bar"), 'syncInstallBar must toggle mobile banner cleanly');
-  assert.ok(appSrc.includes('enforceWait: true'), 'Auto mobile install guide must enforce the 5-second read countdown');
+  assert.ok(!appSrc.includes('enforceWait: true'), 'Auto mobile install guide must pop up immediately without a countdown timer lock');
   assert.ok(appSrc.includes('isIOSChrome()') && appSrc.includes('Tap More (⋯)') && appSrc.includes('mock-frame'), 'Visual image directions & browser auto-detection must remain intact');
   assert.ok(!appSrc.includes("addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false })"), 'Must not attach blocking non-passive touchstart on document (degrades mobile web scroll FPS)');
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');

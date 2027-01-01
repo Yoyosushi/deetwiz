@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.4';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.5';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -955,7 +955,7 @@ window.App = (() => {
         Game.markActive(); SFX.good();
         UI.toast(`Welcome${res.restored ? ' back' : ''}, ${U.esc(Store.s.profile.firstName)}.`, 'success');
         location.hash = '#/home'; route();
-        if (shouldAutoInstallGuide()) setTimeout(() => installGuide({ manual: false, enforceWait: true }), 550);
+        if (shouldAutoInstallGuide()) setTimeout(() => installGuide({ manual: false, enforceWait: false }), 550);
       } catch (err) { SFX.bad(); msg.textContent = err.message; btn.disabled = false; btn.innerHTML = `${Ico.wand()} Sign In`; }
     };
   }
@@ -1185,7 +1185,7 @@ window.App = (() => {
       <div id="instPane">${paneFor(plat)}</div>
       <div class="install-actions">
         ${waitSec ? '<div class="inst-lock-bar"><i id="instProg"></i></div>' : ''}
-        <button type="button" class="btn ${waitSec ? 'btn-secondary' : 'btn-primary'} btn-lg btn-block" id="instOk" ${waitSec ? 'disabled' : ''}>${waitSec ? `Read the steps above (${waitSec}s)` : 'Got it'}</button>
+        <button type="button" class="btn ${waitSec ? 'btn-secondary' : 'btn-primary'} btn-lg btn-block" id="instOk" ${waitSec ? 'disabled' : ''}>${waitSec ? `Read the steps above (${waitSec}s)` : (manual ? 'Got it' : 'Continue in Browser')}</button>
       </div>`;
 
     let countdownIv = null, finished = false;
@@ -1193,6 +1193,7 @@ window.App = (() => {
       if (finished) return;
       finished = true;
       if (countdownIv) { clearInterval(countdownIv); countdownIv = null; }
+      try { sessionStorage.setItem('deetwiz-install-seen', '1'); } catch { }
       UI.close(true);
       onDone?.();
     };
@@ -1618,9 +1619,9 @@ window.App = (() => {
     const iabDismissed = (() => { try { return sessionStorage.getItem('deetwiz-iab-dismissed') === '1'; } catch { return false; } })();
     const iab = previewIab ? U.detectInAppBrowser(previewIab, false) : (!iabDismissed ? U.detectInAppBrowser(navigator.userAgent, isStandalone()) : null);
     if (iab) {
-      inAppBrowserGate(iab, () => { syncInstallBar(); if (shouldAutoInstallGuide()) installGuide({ manual: false, enforceWait: true }); }, !!previewIab);
+      inAppBrowserGate(iab, () => { syncInstallBar(); if (shouldAutoInstallGuide()) installGuide({ manual: false, enforceWait: false }); }, !!previewIab);
     } else if (shouldAutoInstallGuide()) {
-      installGuide({ manual: false, enforceWait: true });
+      installGuide({ manual: false, enforceWait: false });
     }
 
     if (Store.s.auth.token && Store.s.profile.onboarded) {
