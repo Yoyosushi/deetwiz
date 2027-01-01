@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.6';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.7';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -852,7 +852,7 @@ window.App = (() => {
     }
   }
 
-  /* ---------------- Spacious Zero-Scroll Human Sign-In Screen (First Impression = Best Impression) ---------------- */
+  /* ---------------- Glassmorphic Kinetic Sign-In Screen (Optical Alignment + 2x2 Bento + HAC Sign-In) ---------------- */
   function welcome() {
     document.body.classList.add('gate');
     syncInstallBar();
@@ -865,7 +865,7 @@ window.App = (() => {
       <div class="lp-wrap">
         <header class="lp-nav">
           <a class="lp-brand" href="#top" id="lpTop">
-            <span class="brand-mark"><img src="logo.jpg" alt="DeetWiz" class="brand-logo" /></span>
+            <span class="brand-mark lp-nav-sq"><img src="logo.jpg" alt="DeetWiz" class="brand-logo" /></span>
             <b>DeetWiz</b>
           </a>
           <div class="lp-nav-cta">
@@ -876,18 +876,41 @@ window.App = (() => {
 
         <section class="lp-stage" id="signin">
           <div class="lp-pitch" id="why">
-            <h1>Your FISD grades,<br/><span class="lp-accent">without HAC.</span></h1>
-            <p class="lp-lead">Live grades, exact 6.0 GPA, and flashcards in one fast app. Sign in once and stay logged in.</p>
+            <div class="lp-emblem-wrap" aria-hidden="true">
+              <span class="lp-emblem-sq"><img src="logo.jpg" alt="" class="lp-emblem-img" /></span>
+              <i class="lp-glint g1">✦</i>
+              <i class="lp-glint g2">✦</i>
+            </div>
 
-            <div class="lp-proof" aria-label="Sample Frisco ISD view">
-              <div class="lp-proof-gpa">
-                <small>FISD 6.0 GPA</small>
-                <b>5.240</b>
+            <h1 class="lp-kinetic">
+              <i class="lp-head-glint" aria-hidden="true">✦</i>
+              <span class="kt-line"><span class="kt-w" style="--wi:0">Your</span> <span class="kt-w" style="--wi:1">FISD</span> <span class="kt-w lp-hang-punc" style="--wi:2">grades,</span></span>
+              <span class="kt-line"><span class="kt-w lp-accent" style="--wi:3">without</span> <span class="kt-w lp-accent lp-hang-punc" style="--wi:4">HAC.</span></span>
+            </h1>
+
+            <p class="lp-lead">Live grades, exact 6.0 GPA, service hours, and attendance in one fast app. Sign in once and stay logged in.</p>
+
+            <div class="lp-bento" aria-label="DeetWiz features">
+              <div class="lp-bcard" style="--bi:0">
+                <i class="lp-bcard-glint" aria-hidden="true">✦</i>
+                <span class="lp-bcard-lbl">${Ico.grades()}<span>Rank</span></span>
+                <b class="lp-bcard-val">Top 2%</b>
+                <small class="lp-bcard-sub">Class Rank</small>
               </div>
-              <div class="lp-proof-sep" aria-hidden="true"></div>
-              <div class="lp-proof-pills">
-                <span class="lp-mini-row"><span>AP Chemistry</span><b class="g-a">94.8</b></span>
-                <span class="lp-mini-row"><span>Algebra II Adv</span><b class="g-a">95.4</b></span>
+              <div class="lp-bcard" style="--bi:1">
+                <span class="lp-bcard-lbl">${Ico.cap()}<span>Exact 6.0 GPA</span></span>
+                <b class="lp-bcard-val">6.00 GPA</b>
+                <small class="lp-bcard-sub">Exact 6.0 Scale</small>
+              </div>
+              <div class="lp-bcard" style="--bi:2">
+                <span class="lp-bcard-lbl">${Ico.clock()}<span>Log Service Hours</span></span>
+                <b class="lp-bcard-val">Log Hours</b>
+                <small class="lp-bcard-sub">Service Hours Tracked</small>
+              </div>
+              <div class="lp-bcard" style="--bi:3">
+                <span class="lp-bcard-lbl">${Ico.calendar()}<span>Auto Report Absences</span></span>
+                <b class="lp-bcard-val">Auto Absences</b>
+                <small class="lp-bcard-sub">Report Absences</small>
               </div>
             </div>
           </div>
@@ -895,17 +918,28 @@ window.App = (() => {
           <form class="card gate-card lp-signin-card" id="hacForm">
             <div class="lp-form-head">
               <h2>Sign in with HAC</h2>
-              <p class="muted small">Same login as Frisco ISD Home Access Center.</p>
+              <p class="muted small">Same login as Frisco ISD Home Access Center</p>
             </div>
             <div class="gate-field">
               <label for="hac-u">Student ID</label>
-              <input id="hac-u" name="u" placeholder="e.g. 123456" autocomplete="username" inputmode="text" required />
+              <div class="lp-in-wrap">
+                <span class="lp-in-ico" aria-hidden="true">${Ico.idCard()}</span>
+                <input id="hac-u" name="u" placeholder="e.g. 123456" autocomplete="username" inputmode="text" required />
+              </div>
             </div>
             <div class="gate-field">
               <label for="hac-p">HAC Password</label>
-              <div class="pw-wrap"><input id="hac-p" name="p" type="password" placeholder="Enter HAC password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="pwEye" aria-label="Show password">Show</button></div>
+              <div class="lp-in-wrap lp-pw-wrap">
+                <span class="lp-in-ico" aria-hidden="true">${Ico.key()}</span>
+                <input id="hac-p" name="p" type="password" placeholder="Enter HAC password" autocomplete="current-password" required />
+                <button type="button" class="lp-pw-btn" id="pwEye" aria-label="Show password"><span class="lp-eye-ico">${Ico.eye()}</span><span class="lp-eye-lbl">Show</span></button>
+              </div>
             </div>
-            <button class="btn btn-primary btn-lg btn-block lp-go-btn" id="hacGo">Continue with HAC</button>
+            <button class="btn btn-primary btn-lg btn-block lp-go-btn" id="hacGo">
+              <span class="lp-go-sp" aria-hidden="true"></span>
+              <span class="lp-go-txt">Continue with HAC</span>
+              <span class="lp-go-arr" aria-hidden="true">${Ico.arrowRight()}</span>
+            </button>
             <p class="tiny danger center" id="hacMsg" role="alert" hidden></p>
             <p class="tiny muted center gate-note" id="security">${Ico.lock()} Password never saved · 100% Free · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Privacy Policy</button></p>
           </form>
@@ -927,17 +961,25 @@ window.App = (() => {
     });
     const termsBtn = view.querySelector('#lpFootTerms');
     if (termsBtn) termsBtn.onclick = () => termsModal();
-    view.querySelector('#pwEye').onclick = e => { const i = view.querySelector('#hac-p'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; e.target.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
+    view.querySelector('#pwEye').onclick = () => {
+      const i = view.querySelector('#hac-p'), btn = view.querySelector('#pwEye');
+      const show = i.type === 'password';
+      i.type = show ? 'text' : 'password';
+      btn.querySelector('.lp-eye-ico').innerHTML = show ? Ico.eyeOff() : Ico.eye();
+      btn.querySelector('.lp-eye-lbl').textContent = show ? 'Hide' : 'Show';
+      btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    };
     view.querySelector('#hacForm').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target), btn = view.querySelector('#hacGo'), msg = view.querySelector('#hacMsg');
-      btn.disabled = true; msg.hidden = true; msg.textContent = ''; btn.textContent = 'Signing in…';
+      const txt = btn.querySelector('.lp-go-txt');
+      btn.disabled = true; msg.hidden = true; msg.textContent = ''; if (txt) txt.textContent = 'Signing in…';
       try {
         const res = await signIn(f.get('u').trim(), f.get('p'));
         Game.markActive(); SFX.good();
         UI.toast(`Welcome${res.restored ? ' back' : ''}, ${U.esc(Store.s.profile.firstName)}.`, 'success');
         location.hash = '#/home'; route();
         if (shouldAutoInstallGuide()) setTimeout(() => installGuide({ manual: false, enforceWait: false }), 550);
-      } catch (err) { SFX.bad(); msg.textContent = err.message; msg.hidden = false; btn.disabled = false; btn.textContent = 'Continue with HAC'; }
+      } catch (err) { SFX.bad(); msg.textContent = err.message; msg.hidden = false; btn.disabled = false; if (txt) txt.textContent = 'Continue with HAC'; }
     };
   }
 

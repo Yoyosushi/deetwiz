@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v13.6';
+window.DEETWIZ_VERSION = 'v13.7';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -57,6 +57,13 @@ window.Ico = (() => {
     star: () => s('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'),
     award: () => s('<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>'),
     zap: () => s('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
+    idCard: () => s('<rect x="2" y="5" width="20" height="14" rx="2.5"/><circle cx="8.5" cy="11.2" r="1.9"/><path d="M5.5 15.8c.6-1.3 1.7-2 3-2s2.4.7 3 2M14 10h4M14 14h3"/>'),
+    key: () => s('<circle cx="7.5" cy="15.5" r="4.2"/><path d="m10.8 12.2 8.7-8.7M16.5 6.5 19 9M14 9l2 2"/>'),
+    eye: () => s('<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/>'),
+    eyeOff: () => s('<path d="M9.9 9.9a2.8 2.8 0 1 0 4.2 4.2M10.7 5.6A10.4 10.4 0 0 1 12 5.5c6.5 0 10 6.5 10 6.5a13 13 0 0 1-1.8 2.6M6.6 6.8A13.5 13.5 0 0 0 2 12s3.5 6.5 10 6.5a9.7 9.7 0 0 0 5.4-1.6M2.5 2.5l19 19"/>'),
+    arrowRight: () => s('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
+    cap: () => s('<path d="m2 10 10-5 10 5-10 5-10-5Z"/><path d="M6 12v4.6c0 1.6 2.7 2.9 6 2.9s6-1.3 6-2.9V12"/>'),
+    clock: () => s('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   };
 })();
 
