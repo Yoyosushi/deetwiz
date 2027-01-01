@@ -1,7 +1,7 @@
 /* =========================================================================
-   DeetWiz v12.1 — Adaptive K-12 Service / NJHS / Kindness & Badges Hub
+   DeetWiz v14.0 — Adaptive K-12 Service / NJHS / Kindness & Badges Hub
    & Account Settings (Seasonal Theme Selector, School Level Selector,
-   Multi-User Switcher, Notifications, Canvas & Cloud Sync)
+   Multi-User Switcher, Notifications, Canvas Token/ICS & Cloud Sync)
    ========================================================================= */
 window.Views = window.Views || {};
 
@@ -79,49 +79,49 @@ Views.service = {
 
     const catOf = x => {
       const txt = `${x.kind || ''} ${x.org || ''} ${x.activity || ''}`.toLowerCase();
-      if (/read|book|library|story/.test(txt)) return { key: 'reading', emoji: '📚', label: 'Reading' };
-      if (/kind|help|share|friend|volunteer|family|chore/.test(txt)) return { key: 'kindness', emoji: '💛', label: 'Kindness' };
-      if (/art|music|sport|soccer|piano|club|swim|dance|lego|stem/.test(txt)) return { key: 'activity', emoji: '🎨', label: 'Activity' };
-      return { key: 'star', emoji: '⭐', label: 'Awesome' };
+      if (/read|book|library|story/.test(txt)) return { key: 'reading', ico: 'study', tone: 'blue', label: 'Reading' };
+      if (/kind|help|share|friend|volunteer|family|chore/.test(txt)) return { key: 'kindness', ico: 'service', tone: 'pink', label: 'Kindness' };
+      if (/art|music|sport|soccer|piano|club|swim|dance|lego|stem/.test(txt)) return { key: 'activity', ico: 'palette', tone: 'purple', label: 'Activity' };
+      return { key: 'star', ico: 'star', tone: 'orange', label: 'Awesome' };
     };
 
     const hasReading = list.some(x => catOf(x).key === 'reading');
     const hasKind = list.some(x => catOf(x).key === 'kindness');
     const hasAct = list.some(x => catOf(x).key === 'activity');
     const badges = [
-      { emoji: '📚', name: 'Bookworm', desc: 'Log a reading session', earned: hasReading },
-      { emoji: '💛', name: 'Kindness Hero', desc: 'Log a kind act or helping', earned: hasKind },
-      { emoji: '🎨', name: 'Creative Star', desc: 'Log art, music, or sports', earned: hasAct },
-      { emoji: '🔥', name: 'Streak Champ', desc: 'Reach a 3-day study streak', earned: streak >= 3 },
-      { emoji: '🏆', name: 'Super Star', desc: 'Collect 10+ total stars', earned: stars >= 10 },
+      { ico: 'study', tone: 'blue', name: 'Bookworm', desc: 'Log a reading session', earned: hasReading },
+      { ico: 'service', tone: 'pink', name: 'Kindness Hero', desc: 'Log a kind act or helping', earned: hasKind },
+      { ico: 'palette', tone: 'purple', name: 'Creative Star', desc: 'Log art, music, or sports', earned: hasAct },
+      { ico: 'flame', tone: 'orange', name: 'Streak Champ', desc: 'Reach a 3-day study streak', earned: streak >= 3 },
+      { ico: 'trophy', tone: 'green', name: 'Super Star', desc: 'Collect 10+ total stars', earned: stars >= 10 },
     ];
     const earnedCount = badges.filter(b => b.earned).length;
 
     return `
-    <div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
-      <div class="hero-copy">
+    <div class="card hero-apple hero-living hero-flare">
+      <div class="hero-copy" data-parallax="0.04">
         <p class="subhead">Kindness, Reading &amp; Activities · ${earnedCount}/${badges.length} Badges</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:4px 0 6px">
           <b class="big-num" data-count="${stars}" data-dec="0">${stars}</b>
-          <span style="font-size:20px;font-weight:700">⭐ Stars</span>
+          <span style="font-size:20px;font-weight:700;display:inline-flex;align-items:center;gap:6px">${Ico.star()} Stars</span>
         </div>
-        <p class="muted">${stars >= nextGoal ? 'Awesome job — you crushed your goal! 🎉' : `${nextGoal - stars} more star${nextGoal - stars === 1 ? '' : 's'} to reach your ${nextGoal}-star milestone!`}</p>
+        <p class="muted">${stars >= nextGoal ? 'Goal reached — great work.' : `${nextGoal - stars} more star${nextGoal - stars === 1 ? '' : 's'} to reach your ${nextGoal}-star milestone.`}</p>
         <div class="hero-actions">
           <button class="btn btn-primary" data-a="add">${Ico.plus()} Log Activity</button>
-          <button class="btn btn-secondary" data-a="quickStar" data-kind="Reading" data-title="Read for 20 minutes">📚 +1 Read</button>
-          <button class="btn btn-secondary" data-a="quickStar" data-kind="Kindness" data-title="Helped someone today">💛 +1 Kindness</button>
+          <button class="btn btn-secondary" data-a="quickStar" data-kind="Reading" data-title="Read for 20 minutes">${Ico.study()} +1 Read</button>
+          <button class="btn btn-secondary" data-a="quickStar" data-kind="Kindness" data-title="Helped someone today">${Ico.service()} +1 Kindness</button>
         </div>
       </div>
-      <div class="hero-rings">${UI.ring(pct, 124, 10, 'var(--green)', `<b>${stars}/${nextGoal}</b><small>Stars</small>`)}</div>
+      <div class="hero-rings" data-parallax="-0.08">${UI.ring(pct, 124, 10, 'var(--green)', `<b>${stars}/${nextGoal}</b><small>Stars</small>`)}</div>
     </div>
 
     <div class="card">
       <div class="card-head"><h3>My Badges</h3><span class="tag tag-good">${earnedCount} Unlocked</span></div>
       <div class="grid2" style="gap:10px">${badges.map(b => `
         <div class="subcard row gap" style="padding:12px 14px;${b.earned ? 'border-color:var(--green)' : 'opacity:0.65'}">
-          <span style="font-size:24px;line-height:1" aria-hidden="true">${b.emoji}</span>
+          ${UI.appIcon(b.ico, b.tone, 'sm')}
           <div class="grow">
-            <div class="row gap"><b class="ellipsis">${U.esc(b.name)}</b>${b.earned ? '<span class="tag tag-good">Earned ✓</span>' : ''}</div>
+            <div class="row gap"><b class="ellipsis">${U.esc(b.name)}</b>${b.earned ? `<span class="tag tag-good">${Ico.check()} Earned</span>` : ''}</div>
             <small class="muted block">${U.esc(b.desc)}</small>
           </div>
         </div>`).join('')}</div>
@@ -133,16 +133,16 @@ Views.service = {
         const cat = catOf(x);
         const st = Math.max(1, Math.round(Number(x.hours) || 1));
         return `<div class="list-row svc-item">
-          <div class="svc-hrs" style="font-size:18px" aria-hidden="true">${cat.emoji}</div>
+          <div class="svc-hrs" aria-hidden="true">${Ico[cat.ico] ? Ico[cat.ico]() : Ico.star()}</div>
           <div class="grow">
-            <b class="block">${U.esc(x.activity || x.org || 'Awesome Activity')}</b>
+            <b class="block">${U.esc(x.activity || x.org || 'Activity')}</b>
             <small class="muted block">${U.esc(x.kind || cat.label)}${x.date ? ` · ${U.fmtDate(x.date, { month: 'short', day: 'numeric' })}` : ''}${x.desc ? ` · ${U.esc(x.desc)}` : ''}</small>
           </div>
-          <span class="tag tag-good">+${st} ⭐</span>
+          <span class="tag tag-good">+${st} ${Ico.star()}</span>
           <button class="icon-btn sm" data-a="del" data-id="${x.id}" aria-label="Delete">${Ico.trash()}</button>
         </div>`;
       }).join('')}</div>`
-      : UI.empty('', 'Start your star collection!', 'Log reading, helping out, sports, or art to unlock fun badges.', `<button class="btn btn-primary" data-a="add">${Ico.plus()} Log Your First Star</button>`)}
+      : UI.empty('', 'Start your star collection', 'Log reading, helping out, sports, or art to unlock badges.', `<button class="btn btn-primary" data-a="add">${Ico.plus()} Log Your First Star</button>`)}
     </div>`;
   },
 
@@ -155,20 +155,20 @@ Views.service = {
     const verified = U.sum(list.filter(x => x.xello).map(x => Number(x.hours) || 0));
 
     return `
-    <div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
-      <div class="hero-copy">
+    <div class="card hero-apple hero-living hero-flare">
+      <div class="hero-copy" data-parallax="0.04">
         <p class="subhead">NJHS &amp; Community Service · ${goal}-Hour Goal</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:4px 0 6px">
           <b class="big-num" data-count="${total}" data-dec="1">${U.fix(total, 1)}</b>
           <span class="muted" style="font-size:18px;font-weight:600">of ${goal} Hours</span>
         </div>
-        <p class="muted">${left <= 0 ? '🎉 You crushed the 20-hour NJHS goal!' : `${U.fix(left, 1)}h left to hit your ${goal}-hour goal`}${verified ? ` · ${U.fix(verified, 1)}h verified` : ''}</p>
+        <p class="muted">${left <= 0 ? '20-hour NJHS goal reached.' : `${U.fix(left, 1)}h left to hit your ${goal}-hour goal`}${verified ? ` · ${U.fix(verified, 1)}h verified` : ''}</p>
         <div class="hero-actions">
           <button class="btn btn-primary" data-a="add">${Ico.plus()} Log Service Hours</button>
           ${list.length ? `<button class="btn btn-secondary" data-a="print">Export Log</button>` : ''}
         </div>
       </div>
-      <div class="hero-rings">${UI.ring(pct, 124, 10, 'var(--green)', `<b>${pct}%</b><small>NJHS</small>`)}</div>
+      <div class="hero-rings" data-parallax="-0.08">${UI.ring(pct, 124, 10, 'var(--green)', `<b>${pct}%</b><small>NJHS</small>`)}</div>
     </div>
 
     <div class="card">
@@ -179,10 +179,10 @@ Views.service = {
           <b class="block">${U.esc(x.org)}${x.activity ? ` · ${U.esc(x.activity)}` : ''}</b>
           <small class="muted block">${x.date ? U.fmtDate(x.date, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}${x.supervisor ? ` · ${U.esc(x.supervisor)}` : ''}</small>
         </div>
-        <button type="button" class="btn btn-sm ${x.xello ? 'btn-good' : 'btn-secondary'}" data-a="toggleVerify" data-id="${x.id}">${x.xello ? 'Signed ✓' : 'Mark Signed'}</button>
+        <button type="button" class="btn btn-sm ${x.xello ? 'btn-good' : 'btn-secondary'}" data-a="toggleVerify" data-id="${x.id}">${x.xello ? `${Ico.check()} Signed` : 'Mark Signed'}</button>
         <button class="icon-btn sm" data-a="del" data-id="${x.id}" aria-label="Delete">${Ico.trash()}</button>
       </div>`).join('')}</div>`
-      : UI.empty('', 'No service hours logged yet', 'Track NJHS, school club, and community volunteer hours in one clean place.', `<button class="btn btn-primary" data-a="add">${Ico.plus()} Log Your First Hours</button>`)}
+      : UI.empty('', 'No service hours logged yet', 'Track NJHS, school club, and community volunteer hours in one place.', `<button class="btn btn-primary" data-a="add">${Ico.plus()} Log Your First Hours</button>`)}
     </div>
 
     <details class="card fold-card">
@@ -190,7 +190,7 @@ Views.service = {
       <ul class="bullet-list muted small" style="margin-top:12px">
         <li><b>NJHS Chapters</b> typically look for 15–20 hours of school &amp; community volunteering each year.</li>
         <li>Great local ideas: Frisco Public Library, Frisco Family Services, campus cleanups, peer tutoring, and youth sports volunteering.</li>
-        <li>Tap <b>Export Log</b> anytime to print or share your hours with your NJHS sponsor!</li>
+        <li>Tap <b>Export Log</b> anytime to print or share your hours with your NJHS sponsor.</li>
       </ul>
     </details>`;
   },
@@ -205,21 +205,21 @@ Views.service = {
     const daysLeft = deadline ? U.daysBetween(new Date(), U.parseDate(deadline)) : null;
 
     return `
-    <div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
-      <div class="hero-copy">
+    <div class="card hero-apple hero-living hero-flare">
+      <div class="hero-copy" data-parallax="0.04">
         <p class="subhead">Graduation Cord · 100 Hours${daysLeft != null && daysLeft > 0 ? ` · ${daysLeft}d left` : ''}</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:4px 0 6px">
           <b class="big-num" data-count="${total}" data-dec="1">${U.fix(total, 1)}</b>
           <span class="muted" style="font-size:18px;font-weight:600">of 100 Hours</span>
         </div>
-        <p class="muted">${left <= 0 ? '🎉 Graduation Cord 100-hour goal reached!' : `${U.fix(left, 1)}h left to Graduation Cord`}${logged ? ` · ${U.fix(logged, 1)}h verified in Xello` : ''}${pending > 0 ? ` · ${U.fix(pending, 1)}h pending` : ''}</p>
+        <p class="muted">${left <= 0 ? 'Graduation Cord 100-hour goal reached.' : `${U.fix(left, 1)}h left to Graduation Cord`}${logged ? ` · ${U.fix(logged, 1)}h verified in Xello` : ''}${pending > 0 ? ` · ${U.fix(pending, 1)}h pending` : ''}</p>
         <div class="hero-actions">
           <button class="btn btn-primary" data-a="add">${Ico.wand()} Log Hours</button>
           <a class="btn btn-secondary" href="${PORTAL_URL}" target="_blank" rel="noopener">FISD Portal ${Ico.ext()}</a>
           ${list.length ? `<button class="btn btn-secondary" data-a="print">Export</button>` : ''}
         </div>
       </div>
-      <div class="hero-rings">${UI.ring(Math.min(100, total), 124, 10, 'var(--green)', `<b>${Math.min(100, Math.round(total))}%</b><small>Cord</small>`)}</div>
+      <div class="hero-rings" data-parallax="-0.08">${UI.ring(Math.min(100, total), 124, 10, 'var(--green)', `<b>${Math.min(100, Math.round(total))}%</b><small>Cord</small>`)}</div>
     </div>
 
     <div class="card">
@@ -230,7 +230,7 @@ Views.service = {
           <b class="block">${U.esc(x.org)}${x.activity ? ` · ${U.esc(x.activity)}` : ''}</b>
           <small class="muted block">${x.date ? U.fmtDate(x.date, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}${x.supervisor ? ` · ${U.esc(x.supervisor)}` : ''}</small>
         </div>
-        ${x.xello ? `<span class="tag tag-good">In Xello ✓</span>` : `<button class="btn btn-sm btn-primary" data-a="xello" data-id="${x.id}">Submit</button>`}
+        ${x.xello ? `<span class="tag tag-good">${Ico.check()} In Xello</span>` : `<button class="btn btn-sm btn-primary" data-a="xello" data-id="${x.id}">Submit</button>`}
         <button class="icon-btn sm" data-a="del" data-id="${x.id}" aria-label="Delete">${Ico.trash()}</button>
       </div>`).join('')}</div>`
       : UI.empty('', 'No hours logged yet', 'Track your volunteer hours here and copy them straight into Xello.', `<button class="btn btn-primary" data-a="add">${Ico.plus()} Log Your First Hours</button>`)}
@@ -250,31 +250,31 @@ Views.service = {
     const level = moreSchoolLevel();
     if (level === 'elementary') {
       const m = UI.modal(`<h2>Log Kindness, Reading or Activity</h2>
-        <p class="muted small">Earn ⭐ stars and unlock fun badges!</p>
+        <p class="muted small">Earn stars and unlock badges.</p>
         <form id="ef-act">
           <label>Category
             <select name="kind">
-              <option value="Reading">📚 Reading</option>
-              <option value="Kindness">💛 Kindness &amp; Helping</option>
-              <option value="Sports &amp; Clubs">⚽ Sports &amp; Clubs</option>
-              <option value="Art &amp; Music">🎨 Art &amp; Music</option>
-              <option value="Family &amp; Chores">🏡 Family &amp; Chores</option>
+              <option value="Reading">Reading</option>
+              <option value="Kindness">Kindness &amp; Helping</option>
+              <option value="Sports &amp; Clubs">Sports &amp; Clubs</option>
+              <option value="Art &amp; Music">Art &amp; Music</option>
+              <option value="Family &amp; Chores">Family &amp; Chores</option>
             </select>
           </label>
           <label>What did you do?<input name="activity" placeholder="e.g. Read 2 chapters of Percy Jackson, helped a classmate" required/></label>
           <div class="grid2">
-            <label>Stars Earned<select name="hours"><option value="1">1 ⭐ Star</option><option value="2">2 ⭐ Stars</option><option value="3">3 ⭐ Stars (Big Win!)</option></select></label>
+            <label>Stars Earned<select name="hours"><option value="1">1 Star</option><option value="2">2 Stars</option><option value="3">3 Stars (Big Win)</option></select></label>
             <label>Date<input name="date" type="date" value="${U.dateKey()}" required/></label>
           </div>
-          <label>Fun Note (optional)<input name="desc" placeholder="What was your favorite part?"/></label>
-          <button class="btn btn-primary btn-lg btn-block">Save &amp; Collect Stars ⭐</button>
+          <label>Note (optional)<input name="desc" placeholder="What was your favorite part?"/></label>
+          <button class="btn btn-primary btn-lg btn-block">${Ico.star()} Save &amp; Collect Stars</button>
         </form>`, { wide: true });
       m.querySelector('#ef-act').onsubmit = e => {
         e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
         const stars = Math.max(1, Number(d.hours) || 1);
         Store.s.service.push({ id: U.uid(), kind: d.kind, org: d.kind, activity: d.activity.trim(), hours: stars, date: d.date, desc: d.desc.trim(), xello: true, updatedAt: Date.now() });
         Game.markActive(); Game.addXP?.(stars * 15); SFX.ring(); moreCelebrate(null, true); Store.saveNow(); UI.close();
-        UI.toast(`Awesome! +${stars} ⭐ earned!`, 'success', 3000);
+        UI.toast(`Saved · +${stars} star${stars === 1 ? '' : 's'} earned.`, 'success', 3000);
         App.refresh();
       };
       return;
@@ -300,7 +300,7 @@ Views.service = {
         e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
         const entry = { id: U.uid(), org: d.org.trim(), activity: d.activity.trim(), hours: Number(d.hours), date: d.date, supervisor: d.supervisor.trim(), contact: '', desc: d.desc.trim(), xello: false, updatedAt: Date.now() };
         Store.s.service.push(entry); Game.markActive(); Game.addXP?.(20); SFX.ring(); moreCelebrate(null, true); Store.saveNow(); UI.close();
-        UI.toast(`Logged ${entry.hours}h for ${U.esc(entry.org)}! 🎉`, 'success', 3200);
+        UI.toast(`Logged ${entry.hours}h for ${U.esc(entry.org)}.`, 'success', 3200);
         App.refresh();
       };
       return;
@@ -390,7 +390,7 @@ Views.service = {
     m.querySelector('#copyAll').onclick = () => { navigator.clipboard?.writeText(summary); SFX.tap(); UI.toast('All fields copied.', 'success'); };
     m.querySelector('#markDone').onclick = () => {
       const target = Store.s.service.find(e => e.id === x.id);
-      if (target) { target.xello = true; target.xelloAt = Date.now(); target.updatedAt = Date.now(); SFX.ring(); moreCelebrate(null, true); Store.saveNow(); UI.close(); UI.toast('Marked as submitted in Xello! 🎉', 'success'); App.refresh(); }
+      if (target) { target.xello = true; target.xelloAt = Date.now(); target.updatedAt = Date.now(); SFX.ring(); moreCelebrate(null, true); Store.saveNow(); UI.close(); UI.toast('Marked as submitted in Xello.', 'success'); App.refresh(); }
     };
   },
 
@@ -421,7 +421,7 @@ Views.service = {
           const kind = t.dataset.kind || 'Kindness', title = t.dataset.title || 'Great job today!';
           Store.s.service.push({ id: U.uid(), kind, org: kind, activity: title, hours: 1, date: U.dateKey(), desc: '', xello: true, updatedAt: Date.now() });
           Game.markActive(); Game.addXP?.(15); SFX.ring(); moreCelebrate(t, true); Store.saveNow();
-          UI.toast(`+1 ⭐ logged (${U.esc(title)})!`, 'success', 2600);
+          UI.toast(`+1 star logged (${U.esc(title)}).`, 'success', 2600);
           App.refresh();
         },
         toggleVerify: t => {
@@ -454,10 +454,12 @@ Views.account = {
     const seasons = moreSeasonList();
     const levelNames = { elementary: 'Elementary (K–5)', middle: 'Middle School (6–8)', high: 'High School (9–12)' };
 
+    const cloudErr = Store.getLastCloudError ? Store.getLastCloudError() : '';
+
     return `
-    <div class="card acct-hero hero-living hero-flare">${UI.heroStars()}
+    <div class="card acct-hero hero-living hero-flare">
       <div class="avatar-lg">${U.esc(U.initials(s.profile.name || s.profile.firstName || 'DW'))}</div>
-      <div class="grow">
+      <div class="grow" data-parallax="0.03">
         <div class="row gap wrap-row" style="align-items:center">
           <h2>${U.esc(s.profile.name || 'Student')}</h2>
           <span class="tag tag-blue">${U.esc(levelNames[level] || 'High School')}</span>
@@ -470,6 +472,16 @@ Views.account = {
         </div>
       </div>
     </div>
+
+    ${(s.auth.cloudNeedsRelogin || cloudErr) ? `<div class="card alert-card" style="padding:12px 16px">
+      <div class="row-between gap wrap-row">
+        <div class="grow" style="min-width:200px">
+          <b>${s.auth.cloudNeedsRelogin ? 'Cloud Sync needs sign-in' : 'Cloud Sync notice'}</b>
+          <small class="muted block">${U.esc(cloudErr || 'Sign in again with your Frisco ISD HAC credentials to resume syncing across devices.')}</small>
+        </div>
+        <button class="btn btn-sm btn-primary" data-a="${s.auth.cloudNeedsRelogin ? 'reconnect' : 'syncCloud'}">${s.auth.cloudNeedsRelogin ? 'Reconnect' : 'Retry Sync'}</button>
+      </div>
+    </div>` : ''}
 
     ${accts.length > 1 ? `<div class="card">
       <div class="card-head"><h3>Switch Student</h3></div>
@@ -488,7 +500,7 @@ Views.account = {
         <div class="inset-list">
           <div class="list-row">${UI.appIcon('grades', 'green')}<div class="grow"><b>HAC</b><small class="muted block">${s.auth.lastSync ? U.ago(s.auth.lastSync) : 'Ready'}</small></div><span class="tag tag-good">On</span></div>
           <div class="list-row">${UI.appIcon('calendar', 'orange')}<div class="grow"><b>Canvas</b><small class="muted block">${cv.connected ? `${cv.courses.length} classes` : 'Not connected'}</small></div>${cv.connected ? '<span class="tag tag-good">On</span>' : '<button class="btn btn-sm btn-primary" data-a="canvasTok">Connect</button>'}</div>
-          <div class="list-row">${UI.appIcon('lock', 'blue')}<div class="grow"><b>Cloud Sync</b><small class="muted block">${s.auth.cloudNeedsRelogin ? 'Session expired' : s.auth.cloudSavedAt ? `Synced ${U.ago(s.auth.cloudSavedAt)}` : 'Active'}</small></div>${s.auth.cloudNeedsRelogin ? '<button class="btn btn-sm btn-primary" data-a="reconnect">Reconnect</button>' : '<button class="btn btn-sm btn-secondary" data-a="syncCloud">Sync</button>'}</div>
+          <div class="list-row">${UI.appIcon('lock', 'blue')}<div class="grow"><b>Cloud Sync</b><small class="muted block">${s.auth.cloudNeedsRelogin ? 'Session expired — reconnect' : cloudErr ? 'Needs attention — tap Sync' : s.auth.cloudSavedAt ? `Synced ${U.ago(s.auth.cloudSavedAt)}` : 'Active'}</small></div>${s.auth.cloudNeedsRelogin ? '<button class="btn btn-sm btn-primary" data-a="reconnect">Reconnect</button>' : '<button class="btn btn-sm btn-secondary" data-a="syncCloud">Sync</button>'}</div>
         </div>
       </div>
 
@@ -572,17 +584,41 @@ Views.account = {
           <a class="btn btn-sm btn-secondary" href="${CANVAS_URL}/profile/settings" target="_blank" rel="noopener">Open fisd.instructure.com Settings ${Ico.ext()}</a>
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Paste Token Below</b><small class="muted block">Saved encrypted in your DeetWiz account — never needed again</small></div></div>
-          <form id="cvf" style="margin-top:4px"><input name="tok" placeholder="Paste Canvas access token…" required style="margin-bottom:8px"/><button class="btn btn-primary btn-block">Connect Canvas</button><p class="tiny danger" id="cvm"></p></form>
+          <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Paste Token or Calendar Feed (.ics) Below</b><small class="muted block">Accepts either a Canvas Access Token or a <code>fisd.instructure.com</code> Calendar Feed (.ics) URL</small></div></div>
+          <form id="cvf" style="margin-top:4px" novalidate><input name="tok" placeholder="Paste Canvas access token or .ics calendar link…" required style="margin-bottom:8px"/><button class="btn btn-primary btn-block">Connect Canvas</button><p class="tiny danger" id="cvm" role="alert"></p></form>
         </div>
       </div>`, { wide: true });
     m.querySelector('#cvf').onsubmit = async e => {
       e.preventDefault(); const btn = e.target.querySelector('button'), msg = m.querySelector('#cvm');
+      const raw = String(new FormData(e.target).get('tok') || '').trim();
+      if (!raw) { SFX.bad(); msg.textContent = 'Paste a Canvas Access Token or a Frisco ISD Canvas Calendar Feed (.ics) link first.'; return; }
+      const isUrl = /^(?:https?|webcal):\/\//i.test(raw);
+      if (isUrl) {
+        const normalized = raw.replace(/^webcal:\/\//i, 'https://');
+        let parsed = null;
+        try { parsed = new URL(normalized); } catch { }
+        if (!parsed || parsed.hostname.toLowerCase() !== 'fisd.instructure.com') {
+          SFX.bad();
+          msg.textContent = 'That calendar link is not from Frisco ISD Canvas. Open fisd.instructure.com → Calendar → Calendar Feed and copy the .ics link.';
+          return;
+        }
+        if (!/^\/feeds\/calendars\/user_[\w-]+\.ics$/i.test(parsed.pathname)) {
+          SFX.bad();
+          msg.textContent = 'That looks like a Canvas page URL rather than a Calendar Feed (.ics) link. Copy the .ics link from Canvas → Calendar → Calendar Feed, or generate a New Access Token in Settings.';
+          return;
+        }
+      }
       btn.disabled = true; btn.textContent = 'Connecting…'; msg.textContent = '';
       try {
-        const r = await App.api('/api/canvas/connect', { token: Store.s.auth.token, canvasToken: new FormData(e.target).get('tok') });
+        const r = await App.api('/api/canvas/connect', { token: Store.s.auth.token, canvasToken: raw });
         Store.s.canvas = r.canvas; Store.saveNow(); UI.close(); SFX.ring(); moreCelebrate(null, true); UI.toast('Canvas connected.', 'success'); App.sync({ quiet: true }); App.refresh();
-      } catch (err) { msg.textContent = err.message; btn.disabled = false; btn.textContent = 'Connect Canvas'; }
+      } catch (err) {
+        SFX.bad();
+        msg.textContent = err?.message || (isUrl
+          ? 'Could not load that Canvas .ics calendar feed. Re-copy the Calendar Feed URL from fisd.instructure.com → Calendar → Calendar Feed and try again.'
+          : 'Frisco ISD Canvas rejected that access token. Generate a new token in Canvas → Account → Settings → New Access Token and try again.');
+        btn.disabled = false; btn.textContent = 'Connect Canvas';
+      }
     };
   },
 
@@ -619,9 +655,9 @@ Views.account = {
         syncCloud: async () => {
           SFX.tap();
           const res = await Store.syncCloudNow();
-          if (res.ok) { SFX.good(); App.applyTheme(); App.refresh(); UI.toast(res.changed ? 'Synced latest updates from your other devices!' : 'Cloud account is up to date across all devices.', 'success', 3000); }
-          else if (Store.s.auth?.cloudNeedsRelogin) App.reloginModal('Sign in once to resume cloud sync across devices.');
-          else UI.toast('Could not reach Cloud Sync right now.', 'error');
+          if (res.ok) { SFX.good(); App.applyTheme(); App.refresh(); UI.toast(res.changed ? 'Synced latest updates from your other devices.' : 'Cloud account is up to date across all devices.', 'success', 3000); }
+          else if (res.relogin || Store.s.auth?.cloudNeedsRelogin) App.reloginModal(res.error || 'Your session expired — sign in once to resume Cloud Sync across devices.');
+          else { App.refresh(); UI.toast(U.esc(res.error || 'Could not reach Cloud Sync right now. Check your connection and tap Sync again.'), 'error', 5200); }
         },
         reconnect: () => App.reloginModal(),
         canvasTok: () => this.canvasModal(),
@@ -696,7 +732,7 @@ Views.account = {
         pStr: t => { s.profile[t.dataset.k] = t.value.trim(); Store.saveNow(); },
         notifOn: t => { s.settings.notifications = t.checked; Store.saveNow(); SFX.tap(); },
         sound: t => { s.settings.sound = t.checked; Store.saveNow(); if (t.checked) SFX.tap(); },
-        import: t => { const f = t.files[0]; if (!f) return; f.text().then(txt => { try { Store.importJSON(txt); App.applyTheme(); App.refresh(); UI.toast('Backup restored.', 'success'); } catch { UI.toast('Invalid backup file.', 'error'); } }); },
+        import: t => { const f = t.files[0]; if (!f) return; f.text().then(txt => { try { Store.importJSON(txt); App.applyTheme(); App.refresh(); UI.toast('Backup restored.', 'success'); } catch { UI.toast('Could not read that backup file. Select a valid .json file exported from DeetWiz Account Settings.', 'error', 4800); } }); },
       },
     });
   },

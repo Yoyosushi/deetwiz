@@ -579,23 +579,24 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v13.7 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v13.7');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v13.7');
+t('v14.0 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.0');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.0');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '13.7.0');
+  assert.equal(pkg.version, '14.0.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™'), 'Signed-in app must show visible copyright & privacy bar');
+  assert.ok(idxHtml.includes('?v=14.0') && !idxHtml.includes('?v=13.7'), 'index.html asset cache-busters must all be bumped to v14.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v13.7'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v13.7 and cache fisd-catalog.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.0'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.0 and cache fisd-catalog.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -668,7 +669,7 @@ t('Study Creator removes manual #srcClass subject dropdown & auto-detects subjec
   const unlockedHtml = Views.study.Creator.html();
   assert.ok(!unlockedHtml.includes('srcClass'), 'Unlocked Creator must NOT include #srcClass manual subject dropdown');
   assert.ok(!unlockedHtml.includes('<select'), 'Unlocked Creator must have zero <select> subject dropdowns');
-  assert.ok(unlockedHtml.includes('hero-stars'), 'v12.6 Study Creator displays magical twinkling hero stars');
+  assert.ok(!unlockedHtml.includes('hero-stars'), 'v14.0 Study Creator removes decorative hero-stars clutter');
   assert.ok(unlockedHtml.includes('id="srcHint"'), 'Creator retains optional Focus (#srcHint) input');
 
   const sciFolder = ctx.App.ensureFolder('science');
@@ -779,7 +780,8 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v13.7') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v13.7, DeetWiz™, and All Rights Reserved');
+  assert.ok(!lp.includes('lp-glint') && !lp.includes('lp-head-glint') && !lp.includes('lp-bcard-glint'), 'v14.0 Sign-In must remove decorative glint sparkles');
+  assert.ok(lp.includes('v14.0') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.0, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -829,20 +831,21 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   const elProg = appCtx.Views.gpa.render([]);
   assert.ok(!elProg.includes('staar-card') && !elProg.includes('STAAR'), 'Elementary Progress must not render STAAR section');
 
-  // CSS enforces unified Starlight Magic palette, Apple SF Pro (no Plus Jakarta Sans), ZERO feTurbulence lag filter, .magic-sky & GPA chart/rank rules
+  // CSS enforces v14.0 flat solid zero-gradient design system, WCAG AA accents, Inter Variable (no Plus Jakarta Sans), ZERO feTurbulence, parallax support
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(cssSrc.includes('--accent: #0062d6;') && cssSrc.includes('--accent: #0a84ff;'), 'Unified Starlight Blue accent must be set');
+  assert.ok(cssSrc.includes('--accent: #0052bc;') && cssSrc.includes('--accent: #2e8cff;'), 'WCAG AA Light & Dark accent tokens must be set');
   assert.ok(!cssSrc.includes('feTurbulence'), 'Lag-inducing SVG feTurbulence filter must stay removed');
-  assert.ok(!cssSrc.includes('Plus Jakarta Sans') && !htmlSrc.includes('Plus+Jakarta+Sans'), 'Reverted to native Apple SF Pro (no Plus Jakarta Sans)');
-  assert.ok(htmlSrc.includes('class="magic-sky"') && htmlSrc.includes('aurora-wisp') && htmlSrc.includes('ms-shoot') && cssSrc.includes('.magic-sky') && cssSrc.includes('.aurora-wisp') && cssSrc.includes('.wand-burst') && cssSrc.includes('.wand-dust') && cssSrc.includes('.quick-tile') && cssSrc.includes('.forecast-card') && cssSrc.includes('.wiz-loader'), 'v12.10 aurora wisps, twinkling starfield, shooting stars, magic wand bursts, stardust trail, 1-tap quick grid, Forecast & Study Spell Loader CSS must be present');
-  assert.equal(typeof appCtx.LiquidGlass?.castDust, 'function', 'LiquidGlass.castDust zero-reflow stardust trail helper must exist');
+  assert.ok(!cssSrc.includes('Plus Jakarta Sans') && !htmlSrc.includes('Plus+Jakarta+Sans'), 'Must not load Plus Jakarta Sans');
+  assert.ok(!htmlSrc.includes('class="magic-sky"') && !htmlSrc.includes('aurora-wisp') && !cssSrc.includes('.magic-sky') && !cssSrc.includes('.aurora-wisp'), 'v14.0 pure flat solid canvas must remove .magic-sky and .aurora-wisp');
+  assert.ok(cssSrc.includes('.quick-tile') && cssSrc.includes('.forecast-card') && cssSrc.includes('.wiz-loader') && cssSrc.includes('[data-parallax]'), 'v14.0 quick grid, Forecast, Study Loader & Parallax CSS must be present');
+  assert.equal(typeof appCtx.LiquidGlass?.castDust, 'function', 'LiquidGlass.castDust clean no-op helper must exist');
+  assert.equal(typeof appCtx.LiquidGlass?.castSparkle, 'function', 'LiquidGlass.castSparkle clean no-op helper must exist');
   const appended = [];
   appCtx.document.body.appendChild = el => { appended.push(el); return el; };
   appCtx.LiquidGlass.castSparkle(120, 240, 7);
   appCtx.LiquidGlass.castDust(160, 280);
-  assert.ok(appended.some(el => el.className === 'wand-burst' && el.innerHTML.includes('✦')), 'castSparkle must append .wand-burst sparkle host');
-  assert.ok(appended.some(el => el.className === 'wand-dust'), 'castDust must append .wand-dust stardust particle');
+  assert.equal(appended.length, 0, 'v14.0 castSparkle & castDust must be clean no-ops with zero floating confetti spam');
   seedStudent('high');
   const acctHtml = appCtx.Views.account.render();
   assert.ok(acctHtml.includes('fold-card') && acctHtml.includes('More Settings &amp; FISD Tools'), 'Account collapses secondary settings into a clean drawer');
@@ -1447,6 +1450,264 @@ t('v13 App-wide SFX navigation sounds + 9th S1 summer-credit Hypothetical Rank r
   // 3. Non-overlapping Top 10% SVG pill renders in Forecast card
   const vgSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-grades.js'), 'utf8');
   assert.ok(vgSrc.includes('traj-top10-pill'), 'Top 10% reference label must render in non-overlapping pill');
+});
+t('v14.0 Strict Zero-Gradient Audit & CSS Brace Balance across styles.css, index.html, admin.html & privacy.html', () => {
+  const pubFiles = [
+    path.join(__dirname, '..', 'public', 'css', 'styles.css'),
+    path.join(__dirname, '..', 'public', 'index.html'),
+    path.join(__dirname, '..', 'public', 'admin.html'),
+    path.join(__dirname, '..', 'public', 'privacy.html'),
+  ];
+  const gradRe = /(?:linear|radial|conic)-gradient\s*\(/gi;
+  const svgGradRe = /<(?:linearGradient|radialGradient)\b/gi;
+  for (const fp of pubFiles) {
+    const src = fs.readFileSync(fp, 'utf8');
+    const rel = path.relative(path.join(__dirname, '..'), fp);
+    assert.deepEqual(src.match(gradRe) || [], [], `${rel} must contain literally 0 CSS gradients`);
+    assert.deepEqual(src.match(svgGradRe) || [], [], `${rel} must contain literally 0 SVG gradients`);
+  }
+  const jsDir = path.join(__dirname, '..', 'public', 'js');
+  for (const name of fs.readdirSync(jsDir).filter(f => f.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(jsDir, name), 'utf8');
+    assert.deepEqual(src.match(gradRe) || [], [], `public/js/${name} must contain 0 CSS gradients`);
+    assert.deepEqual(src.match(svgGradRe) || [], [], `public/js/${name} must contain 0 SVG gradients`);
+  }
+  const css = fs.readFileSync(pubFiles[0], 'utf8');
+  let braceDiff = 0;
+  for (const ch of css) { if (ch === '{') braceDiff++; else if (ch === '}') braceDiff--; }
+  assert.equal(braceDiff, 0, 'public/css/styles.css brace balance must equal 0');
+});
+t('v14.0 Consistent 24x24 SVG Icons in core.js + Parallax & RubberBand engines behave cleanly', () => {
+  // 1. Every icon in Ico must share unified 24x24 stroke-width 1.85 geometry
+  const iconEntries = Object.entries(ctx.Ico);
+  assert.ok(iconEntries.length >= 40, `Expected 40+ unified icons in Ico, got ${iconEntries.length}`);
+  for (const [name, fn] of iconEntries) {
+    assert.equal(typeof fn, 'function', `Ico.${name} must be a function`);
+    const svg = fn();
+    assert.ok(svg.startsWith('<svg ') && svg.endsWith('</svg>'), `Ico.${name} must render an <svg>`);
+    assert.ok(svg.includes('viewBox="0 0 24 24"'), `Ico.${name} must use viewBox="0 0 24 24"`);
+    assert.ok(svg.includes('fill="none"'), `Ico.${name} must use fill="none"`);
+    assert.ok(svg.includes('stroke="currentColor"'), `Ico.${name} must use stroke="currentColor"`);
+    assert.ok(svg.includes('stroke-width="1.85"'), `Ico.${name} must use stroke-width="1.85"`);
+    assert.ok(svg.includes('stroke-linecap="round"') && svg.includes('stroke-linejoin="round"'), `Ico.${name} must use round linecap & linejoin`);
+  }
+
+  // 2. window.Parallax & window.RubberBand exist and compute bounded offsets cleanly
+  assert.ok(ctx.Parallax && typeof ctx.Parallax.init === 'function' && typeof ctx.Parallax.computeOffset === 'function');
+  assert.equal(ctx.Parallax.MAX_OFFSET, 18);
+  assert.equal(ctx.Parallax.computeOffset(0, 0.08), 0);
+  assert.equal(ctx.Parallax.computeOffset(100, 0.08), 8);
+  assert.equal(ctx.Parallax.computeOffset(100, -0.06), -6);
+  assert.equal(ctx.Parallax.computeOffset(5000, 0.08), 18, 'Parallax offset must clamp at +18px');
+  assert.equal(ctx.Parallax.computeOffset(5000, -0.06), -18, 'Parallax offset must clamp at -18px');
+  assert.equal(ctx.Parallax.computeOffset(200, 0), 0);
+  assert.equal(ctx.Parallax.computeOffset(200, 'invalid'), 0);
+
+  // Parallax.update() applies --plx-y and reduced-motion resets to 0px
+  let reduced = false;
+  const layerA = { dataset: { parallax: '0.08' }, isConnected: true, style: { props: {}, setProperty(k, v) { this.props[k] = v; } } };
+  const layerB = { dataset: { parallax: '-0.06' }, isConnected: true, style: { props: {}, setProperty(k, v) { this.props[k] = v; } } };
+  const plxCtx = {
+    window: {}, URL, structuredClone, console, setTimeout, clearTimeout, setInterval, clearInterval,
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    scrollY: 100,
+    matchMedia: q => ({ matches: q.includes('reduced-motion') ? reduced : false, addEventListener() {} }),
+    addEventListener() {},
+    requestAnimationFrame: fn => { fn(0); return 1; },
+    document: {
+      readyState: 'complete',
+      documentElement: { scrollTop: 100, dataset: {} },
+      querySelectorAll: sel => sel === '[data-parallax]' ? [layerA, layerB] : [],
+      addEventListener() {},
+    },
+  };
+  plxCtx.window = plxCtx;
+  vm.createContext(plxCtx);
+  for (const f of ['fisd-catalog.js', 'data.js', 'core.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), plxCtx);
+  plxCtx.Parallax.init();
+  assert.equal(layerA.style.props['--plx-y'], '8.00px');
+  assert.equal(layerB.style.props['--plx-y'], '-6.00px');
+  reduced = true;
+  plxCtx.Parallax.refresh();
+  assert.equal(layerA.style.props['--plx-y'], '0px', 'Reduced motion must reset parallax offset to 0px');
+  assert.equal(layerB.style.props['--plx-y'], '0px');
+
+  assert.ok(ctx.RubberBand && typeof ctx.RubberBand.init === 'function' && typeof ctx.RubberBand.damp === 'function');
+  assert.equal(ctx.RubberBand.damp(0, 72), 0);
+  const dPos1 = ctx.RubberBand.damp(40, 72), dPos2 = ctx.RubberBand.damp(200, 72);
+  assert.ok(dPos1 > 0 && dPos2 > dPos1 && dPos2 < 72, 'RubberBand.damp must asymptotically approach maxPull');
+  const dNeg = ctx.RubberBand.damp(-80, 72);
+  assert.ok(dNeg < 0 && dNeg > -72, 'RubberBand.damp must preserve sign on negative overscroll');
+
+  // 3. Actionable U.friendlyError never surfaces bare HTTP codes
+  const e401 = ctx.U.friendlyError({ status: 401, path: '/api/auth/login', payload: { error: 'HTTP 401' } });
+  const e403 = ctx.U.friendlyError({ status: 403, path: '/api/account/save', payload: { error: 'Forbidden' } });
+  const eTo = ctx.U.friendlyError({ timedOut: true, path: '/api/study/jobs' });
+  const eOff = ctx.U.friendlyError({ offline: true, path: '/api/sync' });
+  assert.ok(e401.includes('HAC') && e401.length > 35);
+  assert.ok(/cloud storage|read-only|locally/i.test(e403));
+  assert.ok(/timed out/i.test(eTo));
+  assert.ok(/offline/i.test(eOff));
+});
+t('v14.0 Upstash 403 Read-Only Token error classification, actionable hint, SCAN diagnostics & Backup/Restore', async () => {
+  const http = require('http');
+  const { spawn } = require('child_process');
+
+  // 1. Unit assertions on classifyUpstashError & absence of KEYS command in server.js
+  const ro = srv.classifyUpstashError(403, 'NOPERM this user has no permissions to run the set command', 'SET');
+  assert.equal(ro.code, 'read_only_token');
+  assert.ok(ro.message.includes('403') && ro.message.includes('NOPERM'));
+  assert.ok(ro.hint.includes('UPSTASH_REDIS_REST_TOKEN') && /Read-Write/i.test(ro.hint) && /Read-Only/i.test(ro.hint));
+  assert.equal(srv.classifyUpstashError(401, 'WRONGPASS invalid password', 'GET').code, 'invalid_token');
+  assert.equal(srv.classifyUpstashError(429, 'ERR max daily request limit exceeded', 'GET').code, 'quota_exceeded');
+  assert.equal(srv.classifyUpstashError(404, 'Not Found', 'GET').code, 'bad_url');
+  const srvSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.ok(!/\['KEYS'\s*,/.test(srvSrc), 'server.js must use cursor-based SCAN instead of KEYS');
+  assert.ok(srvSrc.includes("'SCAN'") && typeof srv.upstashScanKeys === 'function' && typeof srv.probeStorageHealth === 'function');
+
+  // 2. Live mock-Upstash test: Read-Only 403 vs Read-Write + SCAN + Backup/Restore
+  let readOnlyMode = true;
+  const seenCmds = [];
+  const kv = new Map();
+  const hashes = new Map();
+  const mockUpstash = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      const args = JSON.parse(body || '[]');
+      const cmd = String(args[0] || '').toUpperCase();
+      seenCmds.push(cmd);
+      const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+      if (readOnlyMode && ['SET', 'HSET', 'HDEL', 'DEL'].includes(cmd)) {
+        return send(403, { error: `NOPERM this user has no permissions to run the '${cmd.toLowerCase()}' command` });
+      }
+      if (cmd === 'GET') return send(200, { result: kv.has(args[1]) ? kv.get(args[1]) : null });
+      if (cmd === 'SET') { kv.set(args[1], args[2]); return send(200, { result: 'OK' }); }
+      if (cmd === 'HGET') return send(200, { result: hashes.get(args[1])?.get(args[2]) ?? null });
+      if (cmd === 'HSET') {
+        if (!hashes.has(args[1])) hashes.set(args[1], new Map());
+        hashes.get(args[1]).set(args[2], args[3]);
+        return send(200, { result: 1 });
+      }
+      if (cmd === 'HGETALL') {
+        const h = hashes.get(args[1]);
+        const out = [];
+        if (h) for (const [k, v] of h.entries()) out.push(k, v);
+        return send(200, { result: out });
+      }
+      if (cmd === 'SCAN') {
+        const allKeys = [...new Set([...kv.keys(), ...hashes.keys()])].filter(k => k.startsWith('deetwiz:'));
+        return send(200, { result: ['0', allKeys] });
+      }
+      if (cmd === 'EXISTS') return send(200, { result: (kv.has(args[1]) || hashes.has(args[1])) ? 1 : 0 });
+      return send(200, { result: 'OK' });
+    });
+  });
+
+  await new Promise(r => mockUpstash.listen(0, '127.0.0.1', r));
+  const upPort = mockUpstash.address().port;
+  const APP_PORT = 3119;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deetwiz-upstash-qa-'));
+  const appProc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: {
+      ...process.env,
+      PORT: String(APP_PORT),
+      DATA_DIR: tmpDir,
+      ADMIN_KEY: 'qa-upstash-admin',
+      TOKEN_SECRET: 'qa-fixed-secret-v14',
+      UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${upPort}`,
+      UPSTASH_REDIS_REST_TOKEN: 'qa-mock-token',
+    },
+    stdio: 'pipe',
+  });
+  const waitUp = async () => {
+    for (let i = 0; i < 40; i++) {
+      try { const r = await fetch(`http://127.0.0.1:${APP_PORT}/api/health`); if (r.status === 200) return; } catch { }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    throw new Error('Timed out waiting for mock-Upstash test server');
+  };
+  try {
+    await waitUp();
+    // Phase A: Read-Only Token (HTTP 403 on write)
+    const h1 = await (await fetch(`http://127.0.0.1:${APP_PORT}/api/health`)).json();
+    assert.equal(h1.version, 'v14.0');
+    assert.equal(h1.storage, 'upstash');
+    assert.equal(h1.readOk, true, 'Read probe should succeed with Read-Only token');
+    assert.equal(h1.writeOk, false, 'Write probe must FAIL with Read-Only token');
+    assert.equal(h1.verified, false, 'verified must NEVER be true when writes fail');
+    assert.equal(h1.errorCode, 'read_only_token');
+    assert.ok(h1.hint && h1.hint.includes('UPSTASH_REDIS_REST_TOKEN'));
+
+    const loginRes = await (await fetch(`http://127.0.0.1:${APP_PORT}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'qa-upstash-admin' }),
+    })).json();
+    assert.ok(loginRes.adminToken, 'Admin login must return sealed adminToken');
+    const adminToken = loginRes.adminToken;
+
+    const d1 = await (await fetch(`http://127.0.0.1:${APP_PORT}/api/admin/diagnostics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminToken }),
+    })).json();
+    assert.equal(d1.storageMode, 'upstash');
+    assert.equal(d1.errorCode, 'read_only_token');
+    assert.equal(d1.readOk, true);
+    assert.equal(d1.writeOk, false);
+    assert.equal(d1.verified, false);
+    assert.ok(d1.hint && d1.hint.includes('UPSTASH_REDIS_REST_TOKEN'));
+    assert.equal(d1.scanUsed, true, 'Diagnostics must use cursor-based SCAN');
+    assert.ok(seenCmds.includes('SCAN') && !seenCmds.includes('KEYS'), 'Must issue SCAN and never KEYS');
+
+    // Phase B: Switch mock Upstash to Read-Write token -> verified turns true + Backup/Restore work
+    readOnlyMode = false;
+    const d2 = await (await fetch(`http://127.0.0.1:${APP_PORT}/api/admin/diagnostics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminToken }),
+    })).json();
+    assert.equal(d2.verified, true);
+    assert.equal(d2.readOk, true);
+    assert.equal(d2.writeOk, true);
+    assert.equal(d2.errorCode, null);
+
+    const bkp = await (await fetch(`http://127.0.0.1:${APP_PORT}/api/admin/backup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminToken }),
+    })).json();
+    assert.equal(bkp.ok, true);
+    assert.equal(bkp.backup.version, 'v14.0');
+
+    const rst = await (await fetch(`http://127.0.0.1:${APP_PORT}/api/admin/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        adminToken,
+        backup: {
+          ...bkp.backup,
+          telemetry: { totals: { visits: 77, uniqueVisitors: 12, installs: 5, signups: 9, syncs: 30, packs: 14 }, daily: { '2026-10-01': { visits: 20, uniqueCount: 8, signups: 4, installs: 2, peakConcurrent: 5 } } },
+        },
+      }),
+    })).json();
+    assert.equal(rst.ok, true);
+    assert.equal(rst.cloudSaved, true);
+    assert.ok(rst.mergedDays >= 1);
+
+    const ov = await (await fetch(`http://127.0.0.1:${APP_PORT}/api/admin/overview`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminToken }),
+    })).json();
+    assert.ok(ov.analytics.totalVisits >= 77 && ov.analytics.uniqueVisitors >= 12);
+  } finally {
+    try { appProc.kill(); } catch { }
+    await new Promise(r => mockUpstash.close(r));
+    await new Promise(r => setTimeout(r, 150));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 (async () => {
   try {

@@ -1,13 +1,12 @@
 /* =========================================================================
-   DeetWiz v12.1 — core: SF-style icons, utilities, Multi-Account Cloud Store
-   (K-12 Elementary/Middle/High + STAAR/EOC + Study Stats), Seasonal Theme
-   Engine, FX Micro-Celebrations, Background PWA Study Sync (BgStudy),
-   FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications,
-   SRS, Apple Activity Rings, UI, iOS 26 Press-and-Drag Liquid Glass Scrubbing
+   DeetWiz v14.0 — core: Consistent 24×24 SVG Icons, Clear Error Mapping,
+   Multi-Account Cloud Store, Seasonal Theme Engine, Background PWA Study
+   Sync (BgStudy), FISD GPA & Gradebook Engines, Notifications, SRS,
+   Apple Activity Rings, Liquid Glass Scrubbing, RubberBand & GPU Parallax
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v13.7';
+window.DEETWIZ_VERSION = 'v14.0';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -18,13 +17,13 @@ if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof 
   } catch { }
 }
 
-/* Crisp Apple SF-Symbol-inspired SVG icons */
+/* Crisp Apple SF-Symbol-inspired SVG icons — unified 24×24 stroke-width 1.85 geometry */
 window.Ico = (() => {
-  const s = (d, fill = false) => `<svg class="ico" viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const s = (d, extraCls = '') => `<svg class="ico${extraCls ? ` ${extraCls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   return {
     home: () => s('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9.5"/>'),
     grades: () => s('<rect x="3" y="12" width="4" height="9" rx="1.2"/><rect x="10" y="7" width="4" height="14" rx="1.2"/><rect x="17" y="3" width="4" height="18" rx="1.2"/>'),
-    gpa: () => s('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>'),
+    gpa: () => s('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'),
     study: () => s('<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>'),
     calendar: () => s('<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
     service: () => s('<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>'),
@@ -33,11 +32,12 @@ window.Ico = (() => {
     moon: () => s('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'),
     flame: () => s('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'),
     plus: () => s('<path d="M12 5v14M5 12h14"/>'),
+    x: () => s('<path d="M18 6 6 18M6 6l12 12"/>'),
     chev: () => s('<path d="m9 18 6-6-6-6"/>'),
     back: () => s('<path d="m15 18-6-6 6-6"/>'),
     check: () => s('<path d="M20 6 9 17l-5-5"/>'),
     ext: () => s('<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'),
-    video: () => s('<rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 15 12 10 15" fill="currentColor" stroke="none"/>'),
+    video: () => s('<rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 15 12 10 15"/>'),
     file: () => s('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),
     note: () => s('<path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>'),
     pen: () => s('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
@@ -46,8 +46,8 @@ window.Ico = (() => {
     copy: () => s('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
     bell: () => s('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
     spark: () => s('<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>'),
-    wand: () => '<svg class="ico ico-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5"/><path d="m3 21 9-9"/><path d="m12.2 11.8 2.8-2.8"/></svg>',
-    wizard: () => '<svg class="ico ico-wizard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19c3.5 1.5 14.5 1.5 18 0"/><path d="M6 18 11.2 4.6a.9.9 0 0 1 1.6 0L18 18"/><path d="M8.2 13.5c2.2.7 5.4.7 7.6 0"/><path d="M19 5v3M17.5 6.5h3"/></svg>',
+    wand: () => s('<path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5"/><path d="m3 21 9-9"/><path d="m12.2 11.8 2.8-2.8"/>', 'ico-wand'),
+    wizard: () => s('<path d="M3 19c3.5 1.5 14.5 1.5 18 0"/><path d="M6 18 11.2 4.6a.9.9 0 0 1 1.6 0L18 18"/><path d="M8.2 13.5c2.2.7 5.4.7 7.6 0"/><path d="M19 5v3M17.5 6.5h3"/>', 'ico-wizard'),
     alert: () => s('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
     lock: () => s('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
     search: () => s('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
@@ -56,12 +56,19 @@ window.Ico = (() => {
     phone: () => s('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/>'),
     star: () => s('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'),
     award: () => s('<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>'),
+    trophy: () => s('<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/>'),
     zap: () => s('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
+    bulb: () => s('<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2Z"/>'),
+    palette: () => s('<circle cx="13.5" cy="6.5" r=".6"/><circle cx="17.5" cy="10.5" r=".6"/><circle cx="8.5" cy="7.5" r=".6"/><circle cx="6.5" cy="12.5" r=".6"/><path d="M12 2a10 10 0 0 0 0 20 2 2 0 0 0 2-2v-.5a1.5 1.5 0 0 1 1.5-1.5H17a5 5 0 0 0 5-5c0-6.1-4.5-11-10-11Z"/>'),
     idCard: () => s('<rect x="2" y="5" width="20" height="14" rx="2.5"/><circle cx="8.5" cy="11.2" r="1.9"/><path d="M5.5 15.8c.6-1.3 1.7-2 3-2s2.4.7 3 2M14 10h4M14 14h3"/>'),
     key: () => s('<circle cx="7.5" cy="15.5" r="4.2"/><path d="m10.8 12.2 8.7-8.7M16.5 6.5 19 9M14 9l2 2"/>'),
     eye: () => s('<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/>'),
     eyeOff: () => s('<path d="M9.9 9.9a2.8 2.8 0 1 0 4.2 4.2M10.7 5.6A10.4 10.4 0 0 1 12 5.5c6.5 0 10 6.5 10 6.5a13 13 0 0 1-1.8 2.6M6.6 6.8A13.5 13.5 0 0 0 2 12s3.5 6.5 10 6.5a9.7 9.7 0 0 0 5.4-1.6M2.5 2.5l19 19"/>'),
     arrowRight: () => s('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
+    arrowUp: () => s('<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>'),
+    arrowDown: () => s('<path d="M12 5v14"/><path d="m6 13 6 6 6-6"/>'),
+    undo: () => s('<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>'),
+    ban: () => s('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>'),
     cap: () => s('<path d="m2 10 10-5 10 5-10 5-10-5Z"/><path d="M6 12v4.6c0 1.6 2.7 2.9 6 2.9s6-1.3 6-2.9V12"/>'),
     clock: () => s('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   };
@@ -196,8 +203,120 @@ window.U = (() => {
       return `${u.protocol === 'http:' ? 'googlechrome' : 'googlechromes'}://${noProto}`;
     } catch { return String(href || ''); }
   }
-  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince, detectInAppBrowser, externalBrowserUrl, chromeIOSUrl };
+  /** Map HTTP errors, timeouts, offline state & server { error, hint } payloads into clear, actionable guidance */
+  function friendlyError({ status = 0, payload = null, path = '', timedOut = false, offline = false, fallback = '' } = {}) {
+    const rawMsg = String(payload?.error || payload?.message || '').trim();
+    const hint = String(payload?.hint || '').trim();
+    const isBare = !rawMsg || /^(?:error|http|failed|request failed|fetch failed|internal server error|bad gateway|service unavailable|unauthorized|forbidden|not found|too many requests|gateway timeout)\s*\d*\.?$/i.test(rawMsg);
+    const withHint = msg => (hint && !msg.includes(hint)) ? `${msg} ${hint}` : msg;
+    const p = String(path || '');
+
+    if (offline || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      return 'You appear to be offline. Reconnect to Wi-Fi or cellular data and try again.';
+    }
+    if (timedOut) {
+      if (p.includes('/auth/login') || p.includes('/sync') || p.includes('/hac/')) {
+        return 'Frisco ISD HAC took too long to respond. Wait a few seconds and try again — HAC can slow down during peak school hours.';
+      }
+      if (p.includes('/study/')) {
+        return 'Study pack generation timed out before finishing. Try a shorter note or smaller file, or tap Generate again.';
+      }
+      if (p.includes('/canvas/')) {
+        return 'Frisco ISD Canvas took too long to respond. Check your token or .ics calendar link and try again.';
+      }
+      if (p.includes('/account/')) {
+        return 'Cloud Sync timed out. Your data stays safe on this device — check your connection and tap Sync again.';
+      }
+      return 'The request timed out before the server responded. Check your connection and try again.';
+    }
+
+    if (!isBare) return withHint(rawMsg);
+
+    if (status === 400) {
+      if (p.includes('/auth/login')) return 'Enter both your Frisco ISD Student ID and HAC password, then try again.';
+      if (p.includes('/canvas/')) return 'That Canvas access token or .ics calendar link is not valid. Copy a fresh token or Calendar Feed URL from fisd.instructure.com and try again.';
+      if (p.includes('/study/')) return 'Could not read that study source. Paste at least a few sentences of notes, upload a supported file under 15 MB, or paste a valid YouTube link.';
+      return 'Some details in that request were invalid. Check what you entered and try again.';
+    }
+    if (status === 401) {
+      if (p.includes('/auth/login')) return 'Frisco ISD HAC rejected that Student ID or password. Double-check your HAC credentials (same login as Home Access Center) and try again.';
+      if (p.includes('/canvas/')) return 'Frisco ISD Canvas rejected that token or calendar link. Create a new Access Token in Canvas → Account → Settings, or copy the Calendar Feed (.ics) link from Canvas Calendar.';
+      return 'Your DeetWiz session expired. Sign in again with your Frisco ISD HAC credentials to reconnect.';
+    }
+    if (status === 403) {
+      if (p.includes('/canvas/')) return 'Frisco ISD Canvas denied access for that token. Generate a new Access Token in Canvas Settings → Approved Integrations and paste it again.';
+      if (p.includes('/account/')) return 'Cloud storage rejected the save request (read-only or restricted credentials). Your data is still saved locally on this device.';
+      return 'Access was denied for that request. Verify your credentials and try again.';
+    }
+    if (status === 404) {
+      if (p.includes('/study/job')) return 'That study job expired on the server before finishing. Start a new generation to build your study pack.';
+      return 'That DeetWiz resource could not be found. Refresh the page and try again.';
+    }
+    if (status === 413) {
+      return 'That file or text is too large (max 15 MB). Upload a smaller file or split your notes into two packs.';
+    }
+    if (status === 429) {
+      if (p.includes('/study/')) return 'Study pack rate limit reached. Wait a few minutes before generating another pack.';
+      return 'Too many requests in a short time. Wait 30 seconds and try again.';
+    }
+    if (status === 502 || status === 503 || status === 504) {
+      if (p.includes('/auth/login') || p.includes('/sync') || p.includes('/hac/')) {
+        return 'Frisco ISD HAC is temporarily unreachable or under maintenance. Wait a minute and try signing in or syncing again.';
+      }
+      if (p.includes('/canvas/')) {
+        return 'Frisco ISD Canvas is temporarily unreachable. Wait a minute and try connecting again.';
+      }
+      return 'DeetWiz is temporarily waking up or busy. Wait a few seconds and try again.';
+    }
+    if (status >= 500) {
+      if (p.includes('/account/')) return 'Cloud Sync hit a server storage error. Your changes remain saved on this device — try Cloud Sync again shortly.';
+      if (p.includes('/study/')) return 'The Study Pack generator hit an unexpected server error. Try again in a moment or paste your notes directly.';
+      return 'DeetWiz hit a server error while completing your request. Wait a moment and try again.';
+    }
+    return fallback || 'Could not reach DeetWiz. Check your internet connection and try again.';
+  }
+  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince, detectInAppBrowser, externalBrowserUrl, chromeIOSUrl, friendlyError };
 })();
+
+window.api = async function api(path, body, { signal, timeoutMs, method = 'POST' } = {}) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw Object.assign(new Error(U.friendlyError({ offline: true, path })), { offline: true, status: 0 });
+  }
+  const ms = timeoutMs || (String(path).includes('/study/generate') ? 95000 : String(path).includes('/study/jobs') ? 45000 : 35000);
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const to = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
+  const onCallerAbort = () => ctrl.abort();
+  if (signal) {
+    if (signal.aborted) { clearTimeout(to); throw new DOMException('Aborted', 'AbortError'); }
+    signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  let res;
+  try {
+    const init = { method, signal: ctrl.signal, headers: {} };
+    if (method !== 'GET' && method !== 'HEAD') {
+      init.headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body ?? {});
+    }
+    res = await fetch(path, init);
+  } catch (err) {
+    if (timedOut) {
+      throw Object.assign(new Error(U.friendlyError({ timedOut: true, path })), { timedOut: true, status: 0 });
+    }
+    if (err?.name === 'AbortError') throw err;
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    throw Object.assign(new Error(U.friendlyError({ offline, path })), { offline, network: true, status: 0 });
+  } finally {
+    clearTimeout(to);
+    if (signal) signal.removeEventListener('abort', onCallerAbort);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = U.friendlyError({ status: res.status, payload: data, path });
+    throw Object.assign(new Error(msg), { relogin: !!data.relogin || res.status === 401, status: res.status, payload: data });
+  }
+  return data;
+};
 
 window.SESSION_ID = U.uid();
 
@@ -394,7 +513,8 @@ window.Store = (() => {
     }
     return c;
   }
-  let localT, cloudT, cloudDirty = false, cloudInFlight = false, lastPullAt = 0;
+  let localT, cloudT, cloudDirty = false, cloudInFlight = false, lastPullAt = 0, lastCloudError = '';
+  const getLastCloudError = () => lastCloudError;
   function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); cloudDirty = false; }
   function save() {
     syncMirrors(state);
@@ -418,24 +538,38 @@ window.Store = (() => {
   }
   async function pushCloud({ keepalive = false } = {}) {
     if (!state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      lastCloudError = U.friendlyError({ offline: true, path: '/api/account/save' });
+      cloudDirty = true;
+      return false;
+    }
     const snapId = state.auth.accountId, snapTok = state.auth.token, snapPayload = cloudPayload();
     const body = JSON.stringify({ token: snapTok, state: snapPayload });
     cloudDirty = false;
     if (!keepalive) cloudInFlight = true;
     // Browsers cap fetch keepalive payloads at 64 KB; only use keepalive when comfortably under limit
     const useKA = keepalive && body.length < 58000;
-    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 12000);
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const to = setTimeout(() => { timedOut = true; ctrl.abort(); }, 12000);
     try {
       const r = await fetch('/api/account/save', { method: 'POST', signal: useKA ? undefined : ctrl.signal, keepalive: useKA, headers: { 'Content-Type': 'application/json' }, body });
+      const d = await r.json().catch(() => ({}));
       if (r.status === 401 && state?.auth?.accountId === snapId) {
         state.auth.cloudNeedsRelogin = true;
+        lastCloudError = U.friendlyError({ status: 401, payload: d, path: '/api/account/save' });
         saveLocal();
         return false;
       }
-      if (r.ok && state?.auth?.accountId === snapId) {
-        const d = await r.json();
+      if (!r.ok) {
+        cloudDirty = true;
+        lastCloudError = U.friendlyError({ status: r.status, payload: d, path: '/api/account/save' });
+        return false;
+      }
+      if (state?.auth?.accountId === snapId) {
         state.auth.cloudSavedAt = d.savedAt;
         state.auth.cloudNeedsRelogin = false;
+        lastCloudError = '';
         if (d.account && typeof d.account === 'object') {
           const merged = mergeFromCloud(d.account);
           if (merged && !keepalive) window.App?.refresh?.();
@@ -443,7 +577,10 @@ window.Store = (() => {
         saveLocal();
         return true;
       }
-    } catch { cloudDirty = true; }
+    } catch {
+      cloudDirty = true;
+      lastCloudError = U.friendlyError({ timedOut, offline: typeof navigator !== 'undefined' && navigator.onLine === false, path: '/api/account/save' });
+    }
     finally { clearTimeout(to); if (!keepalive) cloudInFlight = false; }
     return false;
   }
@@ -746,20 +883,31 @@ window.Store = (() => {
   async function pullCloud({ force = false } = {}) {
     if (pulling || !state?.auth?.token || !state?.profile?.onboarded || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
     if (!force && Date.now() - lastPullAt < 18000) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      lastCloudError = U.friendlyError({ offline: true, path: '/api/account/pull' });
+      return false;
+    }
     const snapId = state.auth.accountId, snapTok = state.auth.token;
     pulling = true;
-    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 12000);
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const to = setTimeout(() => { timedOut = true; ctrl.abort(); }, 12000);
     try {
       const r = await fetch('/api/account/pull', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: snapTok }) });
+      const d = await r.json().catch(() => ({}));
       if (r.status === 401 && state?.auth?.accountId === snapId) {
         state.auth.cloudNeedsRelogin = true;
+        lastCloudError = U.friendlyError({ status: 401, payload: d, path: '/api/account/pull' });
         saveLocal();
         return false;
       }
-      if (!r.ok || state?.auth?.accountId !== snapId) return false;
+      if (!r.ok || state?.auth?.accountId !== snapId) {
+        if (!r.ok) lastCloudError = U.friendlyError({ status: r.status, payload: d, path: '/api/account/pull' });
+        return false;
+      }
       lastPullAt = Date.now();
       state.auth.cloudNeedsRelogin = false;
-      const d = await r.json();
+      lastCloudError = '';
       if (!d.exists || !d.account) {
         // Server has no copy yet (e.g. fresh container restart) — immediately re-sync local account up to cloud!
         await pushCloud();
@@ -780,14 +928,17 @@ window.Store = (() => {
         pushCloud();
       }
       return changed;
-    } catch { return false; }
+    } catch {
+      lastCloudError = U.friendlyError({ timedOut, offline: typeof navigator !== 'undefined' && navigator.onLine === false, path: '/api/account/pull' });
+      return false;
+    }
     finally { clearTimeout(to); pulling = false; }
   }
   async function syncCloudNow() {
-    if (!state?.auth?.token) return { ok: false, changed: false };
+    if (!state?.auth?.token) return { ok: false, changed: false, error: 'Sign in with Frisco ISD HAC first to enable Cloud Sync.', relogin: true };
     const changed = await pullCloud({ force: true });
     const ok = await pushCloud();
-    return { ok, changed };
+    return { ok, changed, error: ok ? '' : (lastCloudError || U.friendlyError({ path: '/api/account/save' })), relogin: !!state.auth?.cloudNeedsRelogin };
   }
   function startFreshForAccount(accountId, user, token) {
     cancelTimers();
@@ -835,7 +986,7 @@ window.Store = (() => {
   }
   function exportJSON() { return JSON.stringify(cloudPayload(), null, 2); }
   function importJSON(txt) { const keepAuth = state.auth; state = syncMirrors(deepMerge(defaults(), JSON.parse(txt))); state.auth = keepAuth; saveNow(); }
-  return { load, save, saveLocal, saveNow, cloudPayload, pushCloud, flushCloudOnHide, pullCloud, syncCloudNow, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, exportJSON, importJSON, get s() { return state; }, defaults };
+  return { load, save, saveLocal, saveNow, cloudPayload, pushCloud, flushCloudOnHide, pullCloud, syncCloudNow, getLastCloudError, mergeFromCloud, hydrateFromCloud, markDeleted, startFreshForAccount, listAccounts, switchAccount, removeAccount, reset, exportJSON, importJSON, get s() { return state; }, defaults };
 })();
 
 /* --------------------------- FISD GPA engine --------------------------- */
@@ -1728,7 +1879,7 @@ window.UI = (() => {
     document.querySelectorAll('#modal, #modal-closing').forEach(x => x.remove());
     modalLocked = !!locked;
     const wrap = document.createElement('div'); wrap.className = 'modal-wrap'; wrap.id = 'modal';
-    wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close" ${modalLocked ? 'hidden' : ''}>✕</button>${html}</div>`;
+    wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close" ${modalLocked ? 'hidden' : ''}>${Ico.x()}</button>${html}</div>`;
     let downOnBackdrop = false;
     wrap.addEventListener('pointerdown', e => { downOnBackdrop = (e.target === wrap); });
     wrap.addEventListener('click', e => {
@@ -1812,7 +1963,7 @@ window.UI = (() => {
       return `<circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.bg}" stroke-width="${sw}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.c}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" data-full="${C.toFixed(2)}" data-target="${off.toFixed(2)}" data-ring-i="${idx}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>`;
     }).join('')}</svg>`;
   }
-  const heroStars = () => '<span class="hero-stars" aria-hidden="true"><i class="st-lg">✦</i><i class="st-sm">✧</i><i class="st-md">✦</i><i class="st-xs">✧</i><i class="st-sm">✦</i></span>';
+  const heroStars = () => '';
   const appIcon = (icoKey, tone = 'blue', size = '') => `<span class="ios-ico ios-${tone}${size ? ` ${size}` : ''}" aria-hidden="true">${Ico[icoKey] ? Ico[icoKey]() : ''}</span>`;
   const bar = (pct, color = 'var(--blue)') => `<div class="bar"><div class="bar-fill" style="width:${U.clamp(pct || 0, 0, 100)}%;background:${color}"></div></div>`;
   const empty = (icon, title, sub, btn = '') => `<div class="empty"><div class="empty-icon">${icon}</div><h3>${title}</h3><p>${sub}</p>${btn}</div>`;
@@ -2086,7 +2237,9 @@ window.LiquidGlass = (() => {
     const s = scrub;
     const dx = s.targetX - s.curX;
     s.curX = Math.abs(dx) < 0.25 ? s.targetX : s.curX + dx * 0.42;
-    s.lens.style.transform = `translate3d(${s.curX.toFixed(1)}px, ${s.curY}px, 0) scale(1.05)`;
+    const stretch = s.overEdge ? Math.min(0.08, Math.abs(s.overEdge) * 0.006) : 0;
+    const sx = (1.05 + stretch).toFixed(3), sy = (1.05 - stretch * 0.6).toFixed(3);
+    s.lens.style.transform = `translate3d(${s.curX.toFixed(1)}px, ${s.curY}px, 0) scale(${sx}, ${sy})`;
     s.lens.dataset.x = String(s.curX);
     s.lens.dataset.scrubbed = '1';
     if (Math.abs(s.targetX - s.curX) >= 0.25) {
@@ -2110,7 +2263,22 @@ window.LiquidGlass = (() => {
       s.curY = box.y;
     }
     const maxX = Math.max(geo.minX, geo.maxRight - box.w);
-    s.targetX = U.clamp(localX - box.w / 2, geo.minX, maxX);
+    const rawX = localX - box.w / 2;
+    // Apple damped rubber-band overscroll past the first or last tab/segment
+    if (rawX < geo.minX) {
+      const over = rawX - geo.minX;
+      const damp = -((Math.abs(over) * 0.45 * 14) / (14 + Math.abs(over) * 0.45));
+      s.overEdge = damp;
+      s.targetX = geo.minX + damp;
+    } else if (rawX > maxX) {
+      const over = rawX - maxX;
+      const damp = (over * 0.45 * 14) / (14 + over * 0.45);
+      s.overEdge = damp;
+      s.targetX = maxX + damp;
+    } else {
+      s.overEdge = 0;
+      s.targetX = rawX;
+    }
     if (!s.raf) s.raf = requestAnimationFrame(scrubFrame);
   }
 
@@ -2202,7 +2370,6 @@ window.LiquidGlass = (() => {
         try { scrub.container.setPointerCapture?.(e.pointerId); } catch { }
       }
       updateScrub(e.clientX);
-      castDust(e.clientX, e.clientY);
     }, { passive: true });
 
     document.addEventListener('pointerup', e => {
@@ -2226,11 +2393,10 @@ window.LiquidGlass = (() => {
     document.addEventListener('pointerdown', () => SFX.unlock(), { once: true, capture: true, passive: true });
     document.addEventListener('keydown', () => SFX.unlock(), { once: true, capture: true, passive: true });
 
-    // App-wide tactile sound effects + Zero-reflow Magic Wand Tap Sparkles (capture phase)
+    // App-wide tactile sound effects (capture phase — clean, zero floating emoji confetti spam)
     const NAV_SFX_SEL = '#nav a, #tabbar a, .quick-tile, .brand';
     const CLOSE_SFX_SEL = '[data-close], .modal-x';
     const TAP_SFX_SEL = '.btn, .icon-btn, .pill-btn, .avatar-btn, .acct-pill, .spotlight-bar, .segmented button, .demo-chip, .grade-row, .sem-row, .folder-card, a.list-row, .list-row[data-a], summary, .c-day:not(.empty), .check-circle, .flipper, .tile, .app-legal-btn, .text-link, [data-a], [data-route], [data-open], [data-go]';
-    const SPARK_SEL = '.btn-primary, .btn-secondary, .demo-chip, .segmented button, .tabbar a, .nav a, .grade-row, .list-row, .folder-card, .metric, .quick-tile, .icon-btn, .pill-btn, .avatar-btn, summary, .c-day:not(.empty), .check-circle, .mc-opt, [data-magic]';
     document.addEventListener('click', e => {
       const target = e.target;
       const navHit = target?.closest?.(NAV_SFX_SEL);
@@ -2242,12 +2408,6 @@ window.LiquidGlass = (() => {
         const tapHit = target?.closest?.(TAP_SFX_SEL);
         if (tapHit && !tapHit.disabled) SFX.tap();
       }
-      if (e.clientX === 0 && e.clientY === 0) return;
-      const hit = target?.closest?.(SPARK_SEL);
-      if (hit && !hit.disabled) {
-        const big = hit.classList.contains('btn-primary') || hit.classList.contains('quick-tile');
-        castSparkle(e.clientX, e.clientY, big ? 9 : 6);
-      }
     }, { capture: true, passive: true });
     document.addEventListener('change', e => {
       const t = e.target;
@@ -2255,51 +2415,21 @@ window.LiquidGlass = (() => {
       if (t.matches?.('input[type="checkbox"], input[type="radio"]')) SFX.toggle(!!t.checked);
       else if (t.matches?.('select')) SFX.tap();
     }, { capture: true, passive: true });
+
+    window.RubberBand?.init();
+    window.Parallax?.init();
   }
 
-  let lastDustAt = -999;
-  function castDust(cx, cy) {
-    if (typeof document === 'undefined' || !document.body || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const now = performance.now();
-    if (now - lastDustAt < 55) return;
-    lastDustAt = now;
-    const el = document.createElement('i');
-    el.className = 'wand-dust';
-    el.setAttribute('aria-hidden', 'true');
-    const cols = ['#0a84ff', '#9e8cff', '#64d2ff', '#eaf4ff'];
-    el.style.left = `${cx}px`;
-    el.style.top = `${cy}px`;
-    el.style.color = cols[Math.floor(Math.random() * cols.length)];
-    el.textContent = Math.random() > 0.4 ? '✦' : '✧';
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 440);
+  function castDust() {
+    // Intentionally a clean no-op in v14 for crisp, tactile Apple-grade scrubbing
   }
 
-  function castSparkle(cx, cy, count = 7) {
-    if (typeof document === 'undefined' || !document.body || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (matchMedia('(pointer: coarse)').matches) count = Math.min(count, 5);
-    const host = document.createElement('div');
-    host.className = 'wand-burst';
-    host.setAttribute('aria-hidden', 'true');
-    host.style.left = `${cx}px`;
-    host.style.top = `${cy}px`;
-    const cols = ['#0a84ff', '#9e8cff', '#64d2ff', '#eaf4ff', '#c4b5fd', '#30d158', '#f6c453'];
-    const glyphs = ['✦', '✧', '✦', '⋆', '✦', '✧', '✦', '⋆', '✦'];
-    let html = '';
-    for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.42;
-      const dist = 22 + Math.random() * 24;
-      const dx = (Math.cos(ang) * dist).toFixed(1);
-      const dy = (Math.sin(ang) * dist - 7).toFixed(1);
-      html += `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 15}ms">${glyphs[i % glyphs.length]}</i>`;
-    }
-    host.innerHTML = html;
-    document.body.appendChild(host);
-    setTimeout(() => host.remove(), 620);
+  function castSparkle() {
+    // Intentionally toned down to a clean no-op in v14 (no per-click emoji confetti)
   }
 
   function sparkle(target) {
-    if (typeof document === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (typeof document === 'undefined' || !document.body || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let cx = innerWidth / 2, cy = innerHeight / 3;
     if (target && typeof target.getBoundingClientRect === 'function') {
       const r = target.getBoundingClientRect();
@@ -2310,14 +2440,14 @@ window.LiquidGlass = (() => {
     host.setAttribute('aria-hidden', 'true');
     host.style.left = `${cx}px`;
     host.style.top = `${cy}px`;
-    const cols = ['#0a84ff', '#8b78ff', '#64d2ff', '#f5f9ff', '#30d158', '#c4b5fd'];
-    const dirs = [[-30, -24], [28, -26], [-36, 6], [34, 8], [-18, 28], [22, 26], [0, -36], [-24, -32]];
-    host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 18}ms">✦</i>`).join('');
+    const cols = ['#0a84ff', '#30d158', '#64d2ff', '#f5f9ff'];
+    const dirs = [[-24, -18], [24, -18], [-26, 12], [26, 12]];
+    host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 18}ms">•</i>`).join('');
     document.body.appendChild(host);
-    setTimeout(() => host.remove(), 700);
+    setTimeout(() => host.remove(), 520);
   }
 
-  /** Authentic Apple Fitness SVG ring draw-in & smooth numeric roll on view navigation */
+  /** Authentic Apple Fitness SVG ring draw-in & GPA chart stroke draw-in (zero layout shift or counter flicker) */
   function animateEntry(root) {
     if (!root || typeof document === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const rings = [...root.querySelectorAll('.ring-fg[data-full]')];
@@ -2328,13 +2458,12 @@ window.LiquidGlass = (() => {
       });
       requestAnimationFrame(() => requestAnimationFrame(() => {
         rings.forEach((el, idx) => {
-          const delay = Number(el.dataset.ringI ?? idx) * 75;
-          el.style.transition = `stroke-dashoffset 0.82s cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms`;
+          const delay = Number(el.dataset.ringI ?? idx) * 65;
+          el.style.transition = `stroke-dashoffset 0.72s cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms`;
           el.style.strokeDashoffset = el.dataset.target;
         });
       }));
     }
-    // Animate SVG GPA trajectory lines drawing cleanly on view load
     root.querySelectorAll('.gpa-draw-path').forEach((pathEl, idx) => {
       if (typeof pathEl.getTotalLength !== 'function') return;
       try {
@@ -2344,7 +2473,7 @@ window.LiquidGlass = (() => {
         if (isDashed) {
           pathEl.style.opacity = '0';
           requestAnimationFrame(() => requestAnimationFrame(() => {
-            pathEl.style.transition = 'opacity 0.55s ease 0.28s';
+            pathEl.style.transition = 'opacity 0.45s ease 0.22s';
             pathEl.style.opacity = '1';
           }));
         } else {
@@ -2352,39 +2481,225 @@ window.LiquidGlass = (() => {
           pathEl.style.strokeDasharray = `${len}`;
           pathEl.style.strokeDashoffset = `${len}`;
           requestAnimationFrame(() => requestAnimationFrame(() => {
-            pathEl.style.transition = `stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 120}ms`;
+            pathEl.style.transition = `stroke-dashoffset 0.78s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 100}ms`;
             pathEl.style.strokeDashoffset = '0';
           }));
         }
       } catch { }
     });
-    const counters = [];
-    root.querySelectorAll('[data-count]').forEach(el => {
-      const target = Number(el.dataset.count);
-      const dec = Number(el.dataset.dec || 0);
-      const suffix = el.dataset.suffix || '';
-      if (isNaN(target) || target === 0) return;
-      counters.push({ el, start: target * 0.72, target, dec, suffix });
-    });
-    if (counters.length) {
-      const dur = 380, t0 = performance.now();
-      const step = now => {
-        const p = Math.min(1, (now - t0) / dur);
-        const eased = 1 - Math.pow(1 - p, 3);
-        let anyAlive = false;
-        for (const c of counters) {
-          if (!c.el.isConnected) continue;
-          anyAlive = true;
-          const val = p < 1 ? c.start + (c.target - c.start) * eased : c.target;
-          c.el.textContent = (c.dec > 0 ? val.toFixed(c.dec) : String(Math.round(val))) + c.suffix;
-        }
-        if (p < 1 && anyAlive) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    }
   }
 
   return { init, snapshotLenses, syncLenses, positionLens, castDust, castSparkle, sparkle, animateEntry };
+})();
+
+/* ------------------- Smooth 120fps GPU Scroll Parallax Engine ------------------- */
+window.Parallax = (() => {
+  let initialized = false, raf = 0;
+  const MAX_OFFSET = 18;
+  const isReduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function computeOffset(scrollTop, speed) {
+    const sp = Number(speed);
+    if (!Number.isFinite(sp) || sp === 0) return 0;
+    const y = Number(scrollTop) || 0;
+    return U.clamp(y * sp, -MAX_OFFSET, MAX_OFFSET);
+  }
+
+  function queryLayers() {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return [];
+    return [...document.querySelectorAll('[data-parallax]')];
+  }
+
+  function reset() {
+    for (const el of queryLayers()) {
+      if (!el?.style) continue;
+      if (el._plxLast !== '0px') {
+        el.style.setProperty('--plx-y', '0px');
+        el._plxLast = '0px';
+      }
+    }
+  }
+
+  function update() {
+    raf = 0;
+    if (typeof document === 'undefined') return;
+    if (isReduced()) { reset(); return; }
+    const y = typeof window !== 'undefined'
+      ? (Number(window.scrollY) || Number(document.documentElement?.scrollTop) || 0)
+      : 0;
+    for (const el of queryLayers()) {
+      if (!el?.style || el.isConnected === false) continue;
+      const offset = computeOffset(y, el.dataset?.parallax);
+      const val = `${offset.toFixed(2)}px`;
+      if (el._plxLast !== val) {
+        el.style.setProperty('--plx-y', val);
+        el._plxLast = val;
+      }
+    }
+  }
+
+  function schedule() {
+    if (raf) return;
+    if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(update);
+    else update();
+  }
+
+  function refresh() {
+    if (typeof document === 'undefined') return;
+    if (isReduced()) { reset(); return; }
+    update();
+  }
+
+  function init() {
+    if (initialized || typeof document === 'undefined') return;
+    initialized = true;
+    if (typeof addEventListener === 'function') {
+      addEventListener('scroll', schedule, { passive: true });
+      addEventListener('resize', schedule, { passive: true });
+    }
+    if (typeof matchMedia === 'function') {
+      try {
+        const mql = matchMedia('(prefers-reduced-motion: reduce)');
+        const onChange = () => { if (isReduced()) reset(); else schedule(); };
+        if (typeof mql.addEventListener === 'function') mql.addEventListener('change', onChange);
+        else if (typeof mql.addListener === 'function') mql.addListener(onChange);
+      } catch { }
+    }
+    refresh();
+  }
+
+  return { init, refresh, reset, update, computeOffset, MAX_OFFSET };
+})();
+
+/* ------------------- Authentic iOS Rubber-Banding Elastic Overscroll Engine ------------------- */
+window.RubberBand = (() => {
+  let initialized = false;
+  const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const damp = (raw, maxPull = 72, factor = 0.55) => {
+    const a = Math.abs(raw) * factor;
+    return Math.sign(raw) * ((a * maxPull) / (maxPull + a));
+  };
+
+  function releaseEl(el) {
+    if (!el || !el.isConnected) return;
+    el.classList.add('rb-rebound');
+    el.style.transform = 'translate3d(0, 0, 0)';
+    const clear = () => {
+      el.classList.remove('rb-rebound', 'rb-active');
+      el.style.transform = '';
+      el.removeEventListener('transitionend', clear);
+    };
+    el.addEventListener('transitionend', clear, { once: true });
+    setTimeout(clear, 460);
+  }
+
+  function init() {
+    if (initialized || typeof document === 'undefined') return;
+    initialized = true;
+
+    let active = null; // { el, axis: 'y'|'x', startX, startY, offset, maxPull, locked }
+    let wheelTimer = 0, wheelAccum = 0, wheelEl = null;
+
+    const atTop = el => (el === document.getElementById('view') ? scrollY <= 0 : el.scrollTop <= 0);
+    const atBottom = el => (el === document.getElementById('view')
+      ? scrollY + innerHeight >= document.documentElement.scrollHeight - 2
+      : el.scrollTop + el.clientHeight >= el.scrollHeight - 2);
+
+    // 1. Touch Elastic Overscroll on #view, scrollable .modal sheets & horizontal strips (100% passive!)
+    document.addEventListener('touchstart', e => {
+      if (reduced() || e.touches.length !== 1) { active = null; return; }
+      const t = e.target;
+      if (t?.closest?.('input, textarea, select, [contenteditable], .segmented, #tabbar, .traj-svg-box, .flipper')) {
+        active = null; return;
+      }
+      const modal = t?.closest?.('.modal');
+      const hStrip = !modal && t?.closest?.('.strip, .cbe-chips');
+      const view = document.getElementById('view');
+      const targetEl = modal || (hStrip && hStrip.scrollWidth > hStrip.clientWidth + 2 ? hStrip : view);
+      if (!targetEl || (targetEl === view && document.body.classList.contains('modal-open'))) { active = null; return; }
+      active = {
+        el: targetEl,
+        axis: targetEl === hStrip ? 'x' : 'y',
+        startX: e.touches[0].clientX,
+        startY: e.touches[0].clientY,
+        offset: 0,
+        maxPull: targetEl === hStrip ? 38 : (modal ? 56 : 68),
+        locked: false,
+      };
+    }, { passive: true });
+
+    document.addEventListener('touchmove', e => {
+      if (!active || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - active.startX;
+      const dy = e.touches[0].clientY - active.startY;
+      const el = active.el;
+      if (active.axis === 'x') {
+        if (!active.locked && Math.abs(dy) > Math.abs(dx) * 1.2) { active = null; return; }
+        const atStart = el.scrollLeft <= 0 && dx > 0;
+        const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 && dx < 0;
+        if (!atStart && !atEnd) {
+          if (active.offset) { active.offset = 0; el.style.transform = ''; el.classList.remove('rb-active'); }
+          return;
+        }
+        active.locked = true;
+        active.offset = damp(dx, active.maxPull, 0.45);
+        el.classList.remove('rb-rebound');
+        el.classList.add('rb-active');
+        el.style.transform = `translate3d(${active.offset.toFixed(1)}px, 0, 0)`;
+      } else {
+        if (!active.locked && Math.abs(dx) > Math.abs(dy) * 1.2) { active = null; return; }
+        const pullingTop = atTop(el) && dy > 0;
+        const pullingBot = atBottom(el) && dy < 0;
+        if (!pullingTop && !pullingBot) {
+          if (active.offset) { active.offset = 0; el.style.transform = ''; el.classList.remove('rb-active'); }
+          return;
+        }
+        active.locked = true;
+        active.offset = damp(dy, active.maxPull, 0.52);
+        el.classList.remove('rb-rebound');
+        el.classList.add('rb-active');
+        el.style.transform = `translate3d(0, ${active.offset.toFixed(1)}px, 0)`;
+      }
+    }, { passive: true });
+
+    const finishTouch = () => {
+      if (!active) return;
+      const { el, offset } = active;
+      active = null;
+      if (Math.abs(offset) > 0.5) releaseEl(el);
+      else { el.classList.remove('rb-active'); if (el.style.transform) el.style.transform = ''; }
+    };
+    document.addEventListener('touchend', finishTouch, { passive: true });
+    document.addEventListener('touchcancel', finishTouch, { passive: true });
+
+    // 2. Subtle Desktop Wheel / Trackpad Edge Rubber-Band Bounce on #view & .modal
+    document.addEventListener('wheel', e => {
+      if (reduced() || Math.abs(e.deltaY) < 4 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (e.target?.closest?.('textarea, select, .table-wrap.tall')) return;
+      const modal = e.target?.closest?.('.modal');
+      const view = document.getElementById('view');
+      const el = modal || (!document.body.classList.contains('modal-open') ? view : null);
+      if (!el) return;
+      const hitTop = e.deltaY < 0 && atTop(el);
+      const hitBot = e.deltaY > 0 && atBottom(el);
+      if (!hitTop && !hitBot) return;
+      if (wheelEl && wheelEl !== el) { releaseEl(wheelEl); wheelAccum = 0; }
+      wheelEl = el;
+      wheelAccum = U.clamp(wheelAccum - e.deltaY * 0.24, -46, 46);
+      const d = damp(wheelAccum, 22, 0.65);
+      el.classList.remove('rb-rebound');
+      el.classList.add('rb-active');
+      el.style.transform = `translate3d(0, ${d.toFixed(1)}px, 0)`;
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => {
+        if (wheelEl) releaseEl(wheelEl);
+        wheelEl = null;
+        wheelAccum = 0;
+      }, 95);
+    }, { passive: true });
+  }
+
+  return { init, damp };
 })();
 
 /* ------------------- Dynamic Seasonal / Holiday Theme Engine ------------------- */
@@ -2835,14 +3150,16 @@ window.BgStudy = (() => {
       }
 
       if (d.status === 'error' || d.status === 'cancelled') {
-        const errMsg = d.error || 'Generation cancelled.';
         const ev = d.status;
+        const errMsg = ev === 'error'
+          ? U.friendlyError({ status: httpStatus >= 400 ? httpStatus : 500, payload: d, path: '/api/study/job/status', fallback: 'Study pack generation stopped unexpectedly. Try again or paste your notes directly.' })
+          : 'Generation cancelled.';
         stopPoll();
         if (Store.s) Store.s.activeStudyJob = null;
         saveMirror(null);
         if (Store.s) Store.save();
         emit({ job: { ...latest, status: ev, error: errMsg }, event: ev, error: errMsg });
-        if (ev === 'error') UI.toast(U.esc(errMsg), 'error', 4200);
+        if (ev === 'error') UI.toast(U.esc(errMsg), 'error', 4800);
         return null;
       }
 
@@ -2866,7 +3183,7 @@ window.BgStudy = (() => {
     };
     const res = window.App?.api
       ? await window.App.api('/api/study/jobs', payload)
-      : await fetch('/api/study/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(r => r.json());
+      : await window.api('/api/study/jobs', payload);
     lastCompleted = null;
     const job = setJob({
       jobId: res.jobId || res.id,
