@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.3';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.4';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -869,7 +869,7 @@ window.App = (() => {
             <span><b>DeetWiz</b><small>For Frisco ISD</small></span>
           </a>
           <div class="lp-nav-cta">
-            ${showMobInstall ? `<button type="button" class="btn btn-sm btn-secondary lp-install-pill" id="lpInstallBtn">${Ico.phone()} Install App</button>` : ''}
+            ${showMobInstall ? `<button type="button" class="btn btn-sm btn-primary lp-install-pill" id="lpInstallBtn">Install App</button>` : ''}
             <button type="button" class="text-link lp-nav-link" id="lpNavPriv">Privacy</button>
           </div>
         </header>
@@ -920,11 +920,12 @@ window.App = (() => {
               <div class="lp-prev-row"><span class="period-dot g-a">2</span><div class="grow"><b>Algebra II Advanced</b><small class="muted block">Tier II</small></div><span class="stock-pill g-a">95.4</span></div>
               <div class="lp-prev-row"><span class="period-dot g-b">3</span><div class="grow"><b>English II Advanced</b><small class="muted block">Tier II</small></div><span class="stock-pill g-b">88.6</span></div>
             </div>
-            <div class="lp-peek-tags" aria-hidden="true">
-              <span>6.0 FISD GPA</span>
-              <span>Absence Notes</span>
-              <span>Smart Study</span>
-              <span>Xello Service</span>
+            <div class="lp-peek-boxes" aria-label="Included features">
+              <div class="lp-fbox"><span class="lp-fbox-ico c-green">${Ico.grades()}</span><b>Grades</b></div>
+              <div class="lp-fbox"><span class="lp-fbox-ico c-blue">${Ico.gpa()}</span><b>6.0 GPA</b></div>
+              <div class="lp-fbox"><span class="lp-fbox-ico c-violet">${Ico.study()}</span><b>Study</b></div>
+              <div class="lp-fbox"><span class="lp-fbox-ico c-red">${Ico.calendar()}</span><b>Absences</b></div>
+              <div class="lp-fbox"><span class="lp-fbox-ico c-teal">${Ico.service()}</span><b>Service</b></div>
             </div>
           </div>
         </section>

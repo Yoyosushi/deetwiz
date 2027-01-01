@@ -949,22 +949,46 @@ body.gate .view { max-width: 960px; padding: 14px 20px 36px; align-items: stretc
 .lp-prev-row { display: flex; align-items: center; gap: 10px; }
 .lp-prev-row b { font-size: 14px; display: block; }
 .lp-prev-row small { font-size: 11.5px; }
-.lp-peek-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 10px;
+.lp-peek-boxes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 12px;
   border-top: 1px solid var(--sep);
 }
-.lp-peek-tags span {
-  padding: 4px 10px;
-  border-radius: 99px;
+.lp-fbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 6px;
+  border-radius: 12px;
   background: var(--surface-2);
   border: 1px solid var(--sep);
+  text-align: center;
+}
+.lp-fbox b {
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text);
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  white-space: nowrap;
 }
+.lp-fbox-ico {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+}
+.lp-fbox-ico .ico { width: 14px; height: 14px; }
+.lp-fbox-ico.c-green { background: var(--green-soft); color: var(--green-text); }
+.lp-fbox-ico.c-blue { background: var(--blue-soft); color: var(--blue); }
+.lp-fbox-ico.c-violet { background: var(--violet-soft); color: var(--violet); }
+.lp-fbox-ico.c-red { background: var(--red-soft); color: var(--red-text); }
+.lp-fbox-ico.c-teal { background: var(--cyan-soft); color: var(--cyan-text); }
 
 .sec-flow {
   display: flex;
@@ -1005,8 +1029,9 @@ body.gate .view { max-width: 960px; padding: 14px 20px 36px; align-items: stretc
   .lp-foot { flex-direction: column; align-items: center; text-align: center; gap: 8px; }
 }
 @media (max-width: 480px) {
-  .lp-peek-tags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lp-peek-tags span { text-align: center; }
+  .lp-peek-boxes { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
+  .lp-fbox { grid-column: span 2; flex-direction: row; padding: 9px 8px; gap: 6px; }
+  .lp-fbox:nth-child(4), .lp-fbox:nth-child(5) { grid-column: span 3; }
 }
 
 .gate-wrap { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 22px; }
