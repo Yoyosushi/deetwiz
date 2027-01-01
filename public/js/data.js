@@ -658,20 +658,44 @@ window.FISD = (() => {
   /* Seasonal / Holiday Dynamic Theme Engine (America/Chicago local date — Harmonized with OG DeetWiz Blue Flare!) */
   const SEASONAL_THEMES_RAW = [
     {
+      id: 'birthday', name: 'Happy Birthday!', shortName: 'Birthday', badge: 'Birthday', icon: '🎂',
+      range: 'Your Birthday',
+      flareA: '#0A84FF', flareB: '#FF5C8D', flareC: '#FFD60A',
+      glow1: 'rgba(255, 92, 141, 0.24)', glow2: 'rgba(255, 214, 10, 0.18)',
+      glowLight1: 'rgba(244, 63, 120, 0.16)', glowLight2: 'rgba(245, 158, 11, 0.14)',
+      particleKind: 'birthday', particleCount: 14,
+      confettiColors: ['#0A84FF', '#FF5C8D', '#FFD60A', '#30D158', '#BF5AF2', '#38BDF8'],
+      confettiShape: 'birthday',
+    },
+    {
       id: 'newyears', name: "New Year's Celebration", shortName: "New Year's", badge: "New Year's", icon: '✨',
       range: 'Dec 30 – Jan 3',
       flareA: '#0A84FF', flareB: '#5E5CE6', flareC: '#F5F9FF',
       glow1: 'rgba(10, 132, 255, 0.24)', glow2: 'rgba(94, 92, 230, 0.17)',
       glowLight1: 'rgba(10, 132, 255, 0.18)', glowLight2: 'rgba(94, 92, 230, 0.13)',
       particleKind: 'spark', particleCount: 12,
+      confettiColors: ['#0A84FF', '#F5C451', '#F5F9FF', '#64D2FF', '#7C6CF0'],
+      confettiShape: 'star',
+    },
+    {
+      id: 'christmas', name: 'Holiday Cheer', shortName: 'Christmas', badge: 'Holidays', icon: '🎄',
+      range: 'Dec 18 – Dec 26',
+      flareA: '#FF453A', flareB: '#30D158', flareC: '#FFD60A',
+      glow1: 'rgba(255, 69, 58, 0.20)', glow2: 'rgba(48, 209, 88, 0.18)',
+      glowLight1: 'rgba(220, 38, 38, 0.14)', glowLight2: 'rgba(22, 163, 74, 0.13)',
+      particleKind: 'christmas', particleCount: 13,
+      confettiColors: ['#FF453A', '#30D158', '#FFD60A', '#F5F9FF', '#64D2FF'],
+      confettiShape: 'snowflake',
     },
     {
       id: 'winter', name: 'Crisp Frost', shortName: 'Winter', badge: 'Crisp Frost', icon: '❄️',
-      range: 'Dec 1 – Dec 29 · Jan 4 – Jan 31',
+      range: 'Dec 1 – Dec 17 · Dec 27 – Dec 29 · Jan 4 – Jan 31',
       flareA: '#0A84FF', flareB: '#64D2FF', flareC: '#F0F8FF',
       glow1: 'rgba(10, 132, 255, 0.22)', glow2: 'rgba(100, 210, 255, 0.18)',
       glowLight1: 'rgba(10, 132, 255, 0.16)', glowLight2: 'rgba(56, 189, 248, 0.15)',
       particleKind: 'snow', particleCount: 12,
+      confettiColors: ['#FFFFFF', '#BAE6FD', '#64D2FF', '#0A84FF', '#E0F2FE'],
+      confettiShape: 'snowflake',
     },
     {
       id: 'valentines', name: "Valentine's Glow", shortName: "Valentine's", badge: "Valentine's", icon: '💖',
@@ -680,6 +704,8 @@ window.FISD = (() => {
       glow1: 'rgba(255, 92, 141, 0.20)', glow2: 'rgba(10, 132, 255, 0.17)',
       glowLight1: 'rgba(244, 63, 120, 0.15)', glowLight2: 'rgba(10, 132, 255, 0.13)',
       particleKind: 'heart', particleCount: 10,
+      confettiColors: ['#FF5C8D', '#FF85B3', '#FFE4EE', '#F43F5E', '#38BDF8'],
+      confettiShape: 'heart',
     },
     {
       id: 'spring', name: 'Spring Bloom', shortName: 'Spring', badge: 'Spring Bloom', icon: '🌸',
@@ -688,22 +714,38 @@ window.FISD = (() => {
       glow1: 'rgba(56, 189, 248, 0.20)', glow2: 'rgba(255, 133, 179, 0.16)',
       glowLight1: 'rgba(14, 165, 233, 0.15)', glowLight2: 'rgba(244, 114, 182, 0.13)',
       particleKind: 'petal', particleCount: 11,
+      confettiColors: ['#FF9EC7', '#FBCFE8', '#38BDF8', '#34D399', '#FDE68A'],
+      confettiShape: 'petal',
     },
     {
       id: 'finals', name: 'Exams Lock-In', shortName: 'Exams', badge: 'Exams Lock-In', icon: '⚡',
-      range: 'May 11 – May 28',
+      range: 'May 11 – May 21',
       flareA: '#0A84FF', flareB: '#30D158', flareC: '#E2F5FF',
       glow1: 'rgba(10, 132, 255, 0.22)', glow2: 'rgba(48, 209, 88, 0.16)',
       glowLight1: 'rgba(10, 132, 255, 0.16)', glowLight2: 'rgba(40, 199, 80, 0.13)',
       particleKind: 'spark', particleCount: 10,
+      confettiColors: ['#0A84FF', '#30D158', '#64D2FF', '#F5C451', '#7C6CF0'],
+      confettiShape: 'star',
+    },
+    {
+      id: 'endofschool', name: 'End of School & Grad', shortName: 'End of School', badge: 'End of School', icon: '🎓',
+      range: 'Last Day & Graduation Week',
+      flareA: '#0A84FF', flareB: '#FFD60A', flareC: '#F5F9FF',
+      glow1: 'rgba(255, 214, 10, 0.22)', glow2: 'rgba(10, 132, 255, 0.18)',
+      glowLight1: 'rgba(245, 158, 11, 0.16)', glowLight2: 'rgba(10, 132, 255, 0.14)',
+      particleKind: 'grad', particleCount: 13,
+      confettiColors: ['#FFD60A', '#0A84FF', '#F5F9FF', '#38BDF8', '#30D158'],
+      confettiShape: 'star',
     },
     {
       id: 'summer', name: 'Summer Break', shortName: 'Summer', badge: 'Summer Break', icon: '☀️',
-      range: 'May 29 – Aug 9',
+      range: 'Jun 1 – Aug 9',
       flareA: '#0A84FF', flareB: '#38BDF8', flareC: '#FDE68A',
       glow1: 'rgba(56, 189, 248, 0.22)', glow2: 'rgba(251, 191, 36, 0.16)',
       glowLight1: 'rgba(14, 165, 233, 0.16)', glowLight2: 'rgba(245, 158, 11, 0.13)',
       particleKind: 'sunbeam', particleCount: 10,
+      confettiColors: ['#FDE68A', '#38BDF8', '#FB923C', '#0A84FF', '#34D399'],
+      confettiShape: 'sun',
     },
     {
       id: 'backtoschool', name: 'Back to School', shortName: 'Back to School', badge: 'Back to School', icon: '🎒',
@@ -712,6 +754,8 @@ window.FISD = (() => {
       glow1: 'rgba(10, 132, 255, 0.24)', glow2: 'rgba(94, 92, 230, 0.16)',
       glowLight1: 'rgba(10, 132, 255, 0.17)', glowLight2: 'rgba(94, 92, 230, 0.13)',
       particleKind: 'prism', particleCount: 10,
+      confettiColors: ['#0A84FF', '#5E5CE6', '#38BDF8', '#30D158', '#FFD60A'],
+      confettiShape: 'classic',
     },
     {
       id: 'autumn', name: 'Autumn Harvest', shortName: 'Autumn', badge: 'Autumn Harvest', icon: '🍁',
@@ -720,6 +764,8 @@ window.FISD = (() => {
       glow1: 'rgba(245, 158, 11, 0.18)', glow2: 'rgba(10, 132, 255, 0.17)',
       glowLight1: 'rgba(217, 119, 6, 0.14)', glowLight2: 'rgba(10, 132, 255, 0.13)',
       particleKind: 'leaf', particleCount: 11,
+      confettiColors: ['#F59E0B', '#EA580C', '#DC2626', '#FDE68A', '#D97706'],
+      confettiShape: 'leaf',
     },
     {
       id: 'halloween', name: 'Spooky Season', shortName: 'Halloween', badge: 'Spooky Season', icon: '🎃',
@@ -728,6 +774,8 @@ window.FISD = (() => {
       glow1: 'rgba(255, 122, 24, 0.20)', glow2: 'rgba(10, 132, 255, 0.17)',
       glowLight1: 'rgba(249, 115, 22, 0.15)', glowLight2: 'rgba(10, 132, 255, 0.13)',
       particleKind: 'ember', particleCount: 12,
+      confettiColors: ['#FF7A18', '#A855F7', '#FDE047', '#0A84FF', '#FB923C'],
+      confettiShape: 'star',
     },
     {
       id: 'thanksgiving', name: 'Thanksgiving Warmth', shortName: 'Thanksgiving', badge: 'Thanksgiving', icon: '🍂',
@@ -736,6 +784,8 @@ window.FISD = (() => {
       glow1: 'rgba(245, 158, 11, 0.18)', glow2: 'rgba(10, 132, 255, 0.16)',
       glowLight1: 'rgba(217, 119, 6, 0.14)', glowLight2: 'rgba(10, 132, 255, 0.12)',
       particleKind: 'leaf', particleCount: 10,
+      confettiColors: ['#F59E0B', '#EA580C', '#FEF3C7', '#D97706', '#B45309'],
+      confettiShape: 'leaf',
     },
     {
       id: 'classic', name: 'DeetWiz Signature', shortName: 'Signature', badge: 'Signature', icon: '✦',
@@ -744,6 +794,8 @@ window.FISD = (() => {
       glow1: 'rgba(10, 132, 255, 0.22)', glow2: 'rgba(94, 92, 230, 0.16)',
       glowLight1: 'rgba(10, 132, 255, 0.16)', glowLight2: 'rgba(94, 92, 230, 0.12)',
       particleKind: 'none', particleCount: 0,
+      confettiColors: ['#0A84FF', '#38BDF8', '#30D158', '#5E5CE6', '#FF9F0A', '#FF5C8D'],
+      confettiShape: 'classic',
     },
   ];
   const SEASONAL_THEMES = SEASONAL_THEMES_RAW.map(t => ({ ...t }));
@@ -765,16 +817,24 @@ window.FISD = (() => {
     return { month: dt.getMonth() + 1, day: dt.getDate(), year: dt.getFullYear() };
   }
 
-  function getActiveSeason(date = new Date(), overrideId = 'auto') {
+  function getActiveSeason(date = new Date(), overrideId = 'auto', birthdayMmDd = '') {
     const ov = String(overrideId || 'auto').trim().toLowerCase();
     if (ov && ov !== 'auto' && SEASONAL_MAP[ov]) return SEASONAL_MAP[ov];
-    const { month: m, day: d } = chicagoMonthDay(date);
+    const { month: m, day: d, year: y } = chicagoMonthDay(date);
+    const bday = String(birthdayMmDd || '').trim();
+    if (/^\d{2}-\d{2}$/.test(bday)) {
+      const todayMmDd = `${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      if (bday === todayMmDd) return SEASONAL_MAP.birthday;
+    }
     if ((m === 12 && d >= 30) || (m === 1 && d <= 3)) return SEASONAL_MAP.newyears;
+    if (m === 12 && d >= 18 && d <= 26) return SEASONAL_MAP.christmas;
     if ((m === 12 && d <= 29) || (m === 1 && d >= 4)) return SEASONAL_MAP.winter;
     if (m === 2 && d >= 10 && d <= 15) return SEASONAL_MAP.valentines;
     if (m === 3 || m === 4 || (m === 5 && d <= 10)) return SEASONAL_MAP.spring;
-    if (m === 5 && d >= 11 && d <= 28) return SEASONAL_MAP.finals;
-    if ((m === 5 && d >= 29) || m === 6 || m === 7 || (m === 8 && d <= 9)) return SEASONAL_MAP.summer;
+    // 2026-27 FISD last day is May 14, 2027; generically May 22-31 is End of School & Graduation
+    if ((y === 2027 && m === 5 && d >= 14 && d <= 26) || (m === 5 && d >= 22 && d <= 31)) return SEASONAL_MAP.endofschool;
+    if (m === 5 && d >= 11 && d <= 21) return SEASONAL_MAP.finals;
+    if (m === 6 || m === 7 || (m === 8 && d <= 9)) return SEASONAL_MAP.summer;
     if ((m === 8 && d >= 10) || (m === 9 && d <= 15)) return SEASONAL_MAP.backtoschool;
     if (m === 10 && d >= 20 && d <= 31) return SEASONAL_MAP.halloween;
     if (m === 11 && d >= 21 && d <= 30) return SEASONAL_MAP.thanksgiving;

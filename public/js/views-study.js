@@ -1300,6 +1300,20 @@ Views.study = {
     if (mode === 'match') return Match.start(sess, id);
     if (mode === 'pack') return this.bindPack(root, id);
     Creator.bind(root);
+    const searchIn = root.querySelector('#folderPackSearch');
+    if (searchIn) {
+      searchIn.oninput = () => {
+        const q = searchIn.value.trim().toLowerCase();
+        let shown = 0;
+        root.querySelectorAll('.pack-row-wrap').forEach(row => {
+          const hit = !q || (row.dataset.title || '').includes(q);
+          row.hidden = !hit;
+          if (hit) shown++;
+        });
+        const empty = root.querySelector('#folderSearchEmpty');
+        if (empty) empty.hidden = shown > 0;
+      };
+    }
     UI.delegate(root, { click: {
       newFolder: async () => {
         const name = await UI.prompt({ title: 'New Subject Folder', placeholder: 'e.g. AP Biology, Band, Debate', confirmText: 'Create Folder' });
@@ -1322,6 +1336,68 @@ Views.study = {
           Store.s.packs = Store.s.packs.filter(x => x.folderId !== f.id); Store.s.folders = Store.s.folders.filter(x => x.id !== f.id);
           SFX.tap(); Store.saveNow(); location.hash = '#/study';
         }
+      },
+      renamePack: async t => {
+        const pk = packById(t.dataset.id); if (!pk) return;
+        const name = await UI.prompt({ title: 'Rename Study Pack', value: pk.title, confirmText: 'Save Name' });
+        if (name) {
+          pk.title = name;
+          pk.updatedAt = Date.now();
+          SFX.good();
+          Store.saveNow();
+          UI.toast(`Renamed to “${U.esc(name)}”.`, 'success', 2200);
+          App.refresh();
+        }
+      },
+      movePack: t => {
+        const pk = packById(t.dataset.id); if (!pk) return;
+        const folders = Store.s.folders || [];
+        const m = UI.modal(`<h2>Move Study Pack</h2>
+          <p class="muted small">Choose a folder for <b>${U.esc(pk.title)}</b></p>
+          <div class="inset-list" style="margin:12px 0">
+            ${folders.map(fl => `<button type="button" class="list-row" data-mv-folder="${fl.id}" style="width:100%;text-align:left;cursor:pointer">
+              <span class="folder-badge" style="color:${fl.color}">${Ico.folder()}</span>
+              <div class="grow"><b class="block ellipsis">${U.esc(fl.name)}</b><small class="muted">${packsIn(fl.id).length} pack${packsIn(fl.id).length === 1 ? '' : 's'}</small></div>
+              ${fl.id === pk.folderId ? '<span class="tag tag-blue">Current</span>' : Ico.chev()}
+            </button>`).join('')}
+          </div>
+          <button type="button" class="btn btn-secondary btn-block" data-close>Cancel</button>`);
+        m.querySelectorAll('[data-mv-folder]').forEach(btn => {
+          btn.onclick = () => {
+            const destId = btn.dataset.mvFolder;
+            if (destId === pk.folderId) { UI.close(); return; }
+            const dest = folderById(destId);
+            pk.folderId = destId;
+            pk.updatedAt = Date.now();
+            SFX.good();
+            Store.saveNow();
+            UI.close();
+            UI.toast(`Moved to ${U.esc(dest?.name || 'folder')}.`, 'success', 2400);
+            App.refresh();
+          };
+        });
+      },
+      delPackRow: async t => {
+        const pk = packById(t.dataset.id); if (!pk) return;
+        const ok = await UI.confirm({
+          title: `Delete “${pk.title}”?`,
+          message: `This removes the study pack and all ${(pk.cards || []).length} flashcards from your account.`,
+          confirmText: 'Delete Pack',
+          danger: true,
+        });
+        if (ok) {
+          Store.markDeleted('packs', pk.id);
+          Store.s.packs = Store.s.packs.filter(x => x.id !== pk.id);
+          SFX.tap();
+          Store.saveNow();
+          UI.toast(`Deleted “${U.esc(pk.title)}”.`, 'success', 2400);
+          App.refresh();
+        }
+      },
+      scrollCreator: () => {
+        SFX.tap();
+        root.querySelector('.creator')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        root.querySelector('.creator textarea, .creator input')?.focus?.();
       },
     } });
   },
@@ -1369,12 +1445,31 @@ Views.study = {
   folderView(id) {
     const f = folderById(id); if (!f) return UI.empty('', 'Folder not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
     const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards || [])), cls = App.folderClasses(f).map(U.cleanClassName);
+    const metaLine = `${cls.length ? U.esc(cls.join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards${st.total ? ` · ${st.pct}% mastered` : ''}`;
     return `<a class="back-link" href="#/study">${Ico.back()} Study</a>
-    <div class="card folder-banner hero-living">
-      <div class="grow"><h2>${U.esc(f.name)}</h2><p class="muted small">${cls.length ? U.esc(cls.join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards${st.total ? ` · ${st.pct}% mastered` : ''}</p></div>
-      <div class="btn-row">${st.total ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">Smart Study</a>` : ''}<button class="btn btn-secondary btn-sm" data-a="renameFolder" data-id="${f.id}">Rename</button><button class="btn btn-danger btn-sm" data-a="delFolder" data-id="${f.id}">Delete</button></div>
+    <div class="card folder-banner hero-living hero-flare">${UI.heroStars()}
+      <div class="folder-hero-top">
+        <div class="folder-hero-title">
+          <span class="folder-badge" style="color:${f.color}">${Ico.folder()}</span>
+          <h2>${U.esc(f.name)}</h2>
+        </div>
+        <p class="folder-hero-meta muted small">${metaLine}</p>
+        ${st.total ? `<div class="folder-hero-bar">${UI.bar(st.pct, f.color)}</div>` : ''}
+      </div>
+      <div class="folder-hero-actions btn-row">
+        ${st.total ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">${Ico.wand()} Smart Study</a>` : `<button type="button" class="btn btn-primary btn-sm" data-a="scrollCreator">${Ico.plus()} Add Pack</button>`}
+        <button type="button" class="btn btn-secondary btn-sm" data-a="renameFolder" data-id="${f.id}">Rename</button>
+        <button type="button" class="btn btn-danger btn-sm" data-a="delFolder" data-id="${f.id}">Delete</button>
+      </div>
     </div>
-    ${ps.length ? `<div class="card"><div class="inset-list">${ps.map(packRow).join('')}</div></div>` : `<div class="card">${UI.empty('', `No ${U.esc(f.name)} packs yet`, 'Drop notes, a file, or a YouTube video below — it saves straight into this folder!')}</div>`}
+    ${ps.length ? `<div class="card">
+      <div class="card-head folder-packs-head">
+        <h3>Study Packs <span class="muted small" style="font-weight:500">(${ps.length})</span></h3>
+        ${ps.length >= 2 ? `<input id="folderPackSearch" class="folder-pack-search" type="search" placeholder="Filter packs…" aria-label="Filter packs in ${U.esc(f.name)}"/>` : ''}
+      </div>
+      <div class="inset-list">${ps.map(p => packRow(p, { manage: true, hideFolderName: true })).join('')}</div>
+      <p id="folderSearchEmpty" class="muted small center" style="padding:14px 0 4px" hidden>No packs match that filter.</p>
+    </div>` : `<div class="card">${UI.empty('', `No ${U.esc(f.name)} packs yet`, 'Drop notes, a file, or a YouTube video below — it saves straight into this folder!')}</div>`}
     ${Creator.html(f.id)}`;
   },
   packView(id) {
@@ -1489,10 +1584,30 @@ Views.study = {
     });
   },
 };
-function packRow(p) {
+function packRow(p, opts = {}) {
   const st = SRS.stats(p.cards || []), f = folderById(p.folderId);
   const qLen = (p.questions || []).length;
-  return `<a class="list-row" href="#/study/pack/${p.id}"><span class="dot" style="background:${f?.color || 'var(--accent)'}"></span><div class="grow"><b class="ellipsis block">${U.esc(p.title)}</b><small class="muted">${f ? `${U.esc(f.name)} · ` : ''}${st.total} cards${qLen ? ` · ${qLen} Qs` : ''} · ${st.pct}% mastered</small></div>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : '<span class="tag tag-good">Mastered</span>'}${Ico.chev()}</a>`;
+  const statusTag = st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : '<span class="tag tag-good">Mastered</span>';
+  const sub = `${!opts.hideFolderName && f ? `${U.esc(f.name)} · ` : ''}${st.total} cards${qLen ? ` · ${qLen} Qs` : ''} · ${st.pct}% mastered`;
+  if (!opts.manage) {
+    return `<a class="list-row" href="#/study/pack/${p.id}"><span class="dot" style="background:${f?.color || 'var(--accent)'}"></span><div class="grow"><b class="ellipsis block">${U.esc(p.title)}</b><small class="muted">${sub}</small></div>${statusTag}${Ico.chev()}</a>`;
+  }
+  const canMove = (Store.s.folders || []).length > 1;
+  return `<div class="list-row pack-row-wrap" data-title="${U.esc(String(p.title || '').toLowerCase())}">
+    <a class="pack-row-head" href="#/study/pack/${p.id}">
+      <span class="dot" style="background:${f?.color || 'var(--accent)'}"></span>
+      <b class="pack-row-title grow">${U.esc(p.title)}</b>
+      ${statusTag}
+    </a>
+    <div class="pack-row-foot">
+      <a class="pack-row-sub muted small grow ellipsis" href="#/study/pack/${p.id}">${sub}</a>
+      <div class="pack-row-actions">
+        <button type="button" class="icon-btn sm" data-a="renamePack" data-id="${p.id}" title="Rename pack" aria-label="Rename ${U.esc(p.title)}">${Ico.pen ? Ico.pen() : Ico.note()}</button>
+        ${canMove ? `<button type="button" class="icon-btn sm" data-a="movePack" data-id="${p.id}" title="Move to another folder" aria-label="Move ${U.esc(p.title)} to another folder">${Ico.folder()}</button>` : ''}
+        <button type="button" class="icon-btn sm pack-del-btn" data-a="delPackRow" data-id="${p.id}" title="Delete pack" aria-label="Delete ${U.esc(p.title)}">${Ico.trash()}</button>
+      </div>
+    </div>
+  </div>`;
 }
 
 /* ---------- Keyboard Helper & Smart Hint Generator ---------- */
@@ -2330,13 +2445,38 @@ Views.calendar = {
     const daysToBreak = nextBreak ? U.daysBetween(new Date(), U.parseDate(nextBreak.date)) : null;
 
     return `
-    <div class="card att-strip hero-living hero-flare">${UI.heroStars()}
-      <div class="att-stat"><b>${totalAbs}</b><small>Absences</small></div>
-      <div class="att-stat"><b class="${unrep.length ? 'danger' : 'good'}">${unrep.length}</b><small>Unreported</small></div>
-      <div class="att-stat"><b>${att.tardies || 0}</b><small>Tardies</small></div>
-      ${unrep.length
-        ? `<button class="btn btn-sm btn-danger att-cta" data-a="report" data-date="${U.esc(unrep[0].date || sel)}">Report Absence</button>`
-        : `<div class="att-cta row" style="gap:8px;flex-wrap:wrap"><span class="tag tag-good">All Clear ✓</span>${daysToBreak != null && daysToBreak > 0 ? `<span class="tag tag-blue">${daysToBreak}d to ${U.esc(nextBreak.title.split('—')[0].trim())}</span>` : ''}</div>`}
+    <div class="att-sculpt" id="attSculpt">
+      <svg class="att-sculpt-svg" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="attFlareGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="transparent"/>
+            <stop offset="28%" stop-color="var(--accent)"/>
+            <stop offset="68%" stop-color="var(--violet, #7C6CF0)"/>
+            <stop offset="100%" stop-color="transparent"/>
+          </linearGradient>
+          <radialGradient id="attGlowTR" cx="92%" cy="0%" r="72%">
+            <stop offset="0%" stop-color="var(--season-glow-1)"/>
+            <stop offset="100%" stop-color="transparent"/>
+          </radialGradient>
+        </defs>
+        <path class="att-sculpt-shape" d=""/>
+        <path class="att-sculpt-glow" d="" fill="url(#attGlowTR)"/>
+        <path class="att-sculpt-rim" d=""/>
+        <line class="att-sculpt-flare" x1="16" y1="1.2" x2="300" y2="1.2" stroke="url(#attFlareGrad)" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      ${UI.heroStars()}
+      <div class="att-sculpt-top">
+        <div class="att-stat"><b>${totalAbs}</b><small>Absences</small></div>
+        <div class="att-stat"><b class="${unrep.length ? 'danger' : 'good'}">${unrep.length}</b><small>Unreported</small></div>
+        <div class="att-stat"><b>${att.tardies || 0}</b><small>Tardies</small></div>
+      </div>
+      <div class="att-sculpt-tail-row">
+        <div class="att-sculpt-tail">
+          ${unrep.length
+            ? `<button class="btn btn-sm btn-danger att-cta" data-a="report" data-date="${U.esc(unrep[0].date || sel)}">Report Absence</button>`
+            : `<div class="att-cta row" style="gap:8px;flex-wrap:wrap"><span class="tag tag-good">All Clear ✓</span>${daysToBreak != null && daysToBreak > 0 ? `<span class="tag tag-blue">${daysToBreak}d to ${U.esc(nextBreak.title.split('—')[0].trim())}</span>` : ''}</div>`}
+        </div>
+      </div>
     </div>
 
     <div class="cal-split">
@@ -2470,8 +2610,91 @@ Views.calendar = {
       SFX.good(); Store.saveNow(); UI.close(); App.refresh();
     };
   },
+  syncSculpt(root) {
+    const wrap = root?.querySelector?.('#attSculpt');
+    if (!wrap) return;
+    const svg = wrap.querySelector('.att-sculpt-svg');
+    const shape = wrap.querySelector('.att-sculpt-shape');
+    const glow = wrap.querySelector('.att-sculpt-glow');
+    const rim = wrap.querySelector('.att-sculpt-rim');
+    const flare = wrap.querySelector('.att-sculpt-flare');
+    const topEl = wrap.querySelector('.att-sculpt-top');
+    const tailEl = wrap.querySelector('.att-sculpt-tail');
+    if (!svg || !shape || !topEl || !tailEl) return;
+
+    const draw = () => {
+      if (!wrap.isConnected) return;
+      const W = Math.round(wrap.clientWidth);
+      const H = Math.round(wrap.clientHeight);
+      if (W < 120 || H < 60) return;
+      const topH = Math.round(topEl.offsetHeight);
+      const tailW = Math.round(tailEl.offsetWidth);
+      const p = 0.75;
+      const x0 = p, y0 = p, x1 = W - p, y1 = H - p;
+      const nx = Math.round(W - tailW);
+      const ny = topH;
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.setAttribute('width', String(W));
+      svg.setAttribute('height', String(H));
+
+      const r = Math.max(10, Math.min(20, (ny - y0) / 2 - 2, (y1 - ny) / 2 - 1, (x1 - nx) / 2 - 2));
+      const canNotch = nx >= x0 + r + 24 && (y1 - ny) >= r + 14;
+      let d;
+      if (canNotch) {
+        const f = Math.max(10, Math.min(20, (nx - x0 - r) - 2, (y1 - ny - r) - 1));
+        d = [
+          `M ${(x0 + r).toFixed(2)} ${y0.toFixed(2)}`,
+          `L ${(x1 - r).toFixed(2)} ${y0.toFixed(2)}`,
+          `Q ${x1.toFixed(2)} ${y0.toFixed(2)} ${x1.toFixed(2)} ${(y0 + r).toFixed(2)}`,
+          `L ${x1.toFixed(2)} ${(y1 - r).toFixed(2)}`,
+          `Q ${x1.toFixed(2)} ${y1.toFixed(2)} ${(x1 - r).toFixed(2)} ${y1.toFixed(2)}`,
+          `L ${(nx + r).toFixed(2)} ${y1.toFixed(2)}`,
+          `Q ${nx.toFixed(2)} ${y1.toFixed(2)} ${nx.toFixed(2)} ${(y1 - r).toFixed(2)}`,
+          `L ${nx.toFixed(2)} ${(ny + f).toFixed(2)}`,
+          `Q ${nx.toFixed(2)} ${ny.toFixed(2)} ${(nx - f).toFixed(2)} ${ny.toFixed(2)}`,
+          `L ${(x0 + r).toFixed(2)} ${ny.toFixed(2)}`,
+          `Q ${x0.toFixed(2)} ${ny.toFixed(2)} ${x0.toFixed(2)} ${(ny - r).toFixed(2)}`,
+          `L ${x0.toFixed(2)} ${(y0 + r).toFixed(2)}`,
+          `Q ${x0.toFixed(2)} ${y0.toFixed(2)} ${(x0 + r).toFixed(2)} ${y0.toFixed(2)}`,
+          'Z',
+        ].join(' ');
+      } else {
+        d = [
+          `M ${(x0 + r).toFixed(2)} ${y0.toFixed(2)}`,
+          `L ${(x1 - r).toFixed(2)} ${y0.toFixed(2)}`,
+          `Q ${x1.toFixed(2)} ${y0.toFixed(2)} ${x1.toFixed(2)} ${(y0 + r).toFixed(2)}`,
+          `L ${x1.toFixed(2)} ${(y1 - r).toFixed(2)}`,
+          `Q ${x1.toFixed(2)} ${y1.toFixed(2)} ${(x1 - r).toFixed(2)} ${y1.toFixed(2)}`,
+          `L ${(x0 + r).toFixed(2)} ${y1.toFixed(2)}`,
+          `Q ${x0.toFixed(2)} ${y1.toFixed(2)} ${x0.toFixed(2)} ${(y1 - r).toFixed(2)}`,
+          `L ${x0.toFixed(2)} ${(y0 + r).toFixed(2)}`,
+          `Q ${x0.toFixed(2)} ${y0.toFixed(2)} ${(x0 + r).toFixed(2)} ${y0.toFixed(2)}`,
+          'Z',
+        ].join(' ');
+      }
+      shape.setAttribute('d', d);
+      if (glow) glow.setAttribute('d', d);
+      if (rim) rim.setAttribute('d', `M ${(x0 + r).toFixed(2)} ${(y0 + 1).toFixed(2)} L ${(x1 - r).toFixed(2)} ${(y0 + 1).toFixed(2)}`);
+      if (flare) {
+        flare.setAttribute('x1', String(Math.round(W * 0.03)));
+        flare.setAttribute('x2', String(Math.round(W * 0.97)));
+      }
+      wrap.classList.add('is-sculpted');
+    };
+
+    draw();
+    requestAnimationFrame(draw);
+    if (typeof ResizeObserver !== 'undefined') {
+      if (this._sculptRo) { try { this._sculptRo.disconnect(); } catch { } }
+      this._sculptRo = new ResizeObserver(draw);
+      this._sculptRo.observe(wrap);
+      this._sculptRo.observe(topEl);
+      this._sculptRo.observe(tailEl);
+    }
+  },
   bind(root, params) {
     const s = Store.s;
+    this.syncSculpt(root);
     if (params?.[0] === 'absence' && params?.[1] && this._lastAbsenceParam !== params[1]) {
       this._lastAbsenceParam = params[1];
       setTimeout(() => this.reportAbsenceModal(params[1]), 50);

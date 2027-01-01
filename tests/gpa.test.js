@@ -579,23 +579,23 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.3 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.3');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.3');
+t('v14.4 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.4');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.4');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.3.0');
+  assert.equal(pkg.version, '14.4.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™'), 'Signed-in app must show visible copyright & privacy bar');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.4'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.4');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.3'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.3 and cache fisd-catalog.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.4'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.4 and cache fisd-catalog.js, intro.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -779,7 +779,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.3') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.3, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.4') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.4, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1529,6 +1529,44 @@ t('v14.3 Perfected Hypothetical Rank (senior 12th S2, includeCurrent=false zero-
   // 5. Server /api/admin/diagnostics uses cursor-based SCAN + account archive recovery
   const srvSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.ok(srvSrc.includes("['SCAN', cursor, 'MATCH', 'deetwiz:*'") && srvSrc.includes('recoveredAccts'), 'Admin diagnostics must use cursor SCAN and archive account recovery');
+});
+t('v14.4 5s silent post-sign-in intro (with Rank & Replay), Study Folder UX, Occasion/Birthday Ring & Sculpted Inverted-L Calendar Card', () => {
+  // 1. 5-second Intro module: exact 5000ms total, includes Hypothetical Rank, silent (no Audio/speechSynthesis)
+  const introSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'intro.js'), 'utf8');
+  assert.ok(!/speechSynthesis|new Audio\(/i.test(introSrc), 'Intro must stay completely silent');
+  const introCtx = { window: {}, localStorage: { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); } }, Store: { s: { auth: { accountId: 'new-stu' }, settings: {} }, save() {} } };
+  introCtx.window = introCtx;
+  vm.createContext(introCtx);
+  vm.runInContext(introSrc, introCtx);
+  assert.equal(introCtx.Intro.TOTAL_MS, 5000, 'Intro total duration must be exact 5000ms (5 seconds)');
+  assert.equal(introCtx.Intro.SCENES.length, 5, 'Intro must have 5 concise 1-second beats');
+  assert.ok(introCtx.Intro.SCENES.some(s => s.id === 'rank' && /Hypothetical Rank/i.test(s.title)), 'Intro must showcase Hypothetical Rank');
+  assert.equal(introCtx.Intro.shouldPlay('new-stu'), true, 'Intro must play for brand-new user');
+  introCtx.Intro.markSeen('new-stu');
+  assert.equal(introCtx.Intro.shouldPlay('new-stu'), false, 'Intro must NOT replay automatically after seen');
+
+  // 2. Occasion / Birthday / Christmas / End of School engine
+  const { getActiveSeason, SEASONAL_THEMES } = ctx.window;
+  assert.equal(getActiveSeason(new Date('2026-12-24T18:00:00Z')).id, 'christmas', 'Dec 24 must trigger Christmas occasion');
+  assert.equal(getActiveSeason(new Date('2027-05-14T18:00:00Z')).id, 'endofschool', 'FISD Last Day (May 14, 2027) must trigger End of School occasion');
+  assert.equal(getActiveSeason(new Date('2026-05-24T18:00:00Z')).id, 'endofschool', 'Late May graduation week must trigger End of School occasion');
+  assert.equal(getActiveSeason(new Date('2026-10-12T18:00:00Z'), 'auto', '10-12').id, 'birthday', 'Matching MM-DD birthday must override regular season automatically');
+  assert.equal(getActiveSeason(new Date('2026-10-12T18:00:00Z'), 'classic', '10-12').id, 'classic', 'Explicit user override still takes precedence');
+  assert.ok(SEASONAL_THEMES.christmas.confettiShape === 'snowflake' && SEASONAL_THEMES.birthday.confettiShape === 'birthday' && SEASONAL_THEMES.valentines.confettiShape === 'heart', 'Occasion confetti shapes must adapt per holiday/occasion');
+
+  // 3. Study Folder full-width layout + 1-tap Rename/Move/Delete pack controls + Search
+  const vsSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-study.js'), 'utf8');
+  assert.ok(vsSrc.includes('folder-hero-top') && vsSrc.includes('folder-hero-actions') && vsSrc.includes('folderPackSearch'), 'Study folder hero must stack cleanly and support live pack filtering');
+  assert.ok(vsSrc.includes('data-a="renamePack"') && vsSrc.includes('data-a="movePack"') && vsSrc.includes('data-a="delPackRow"'), 'Study folder packs must expose 1-tap Rename, Move, and Delete controls');
+
+  // 4. Calendar Sculpted Inverted-L (┐) Attendance Card
+  assert.ok(vsSrc.includes('class="att-sculpt"') && vsSrc.includes('att-sculpt-svg') && vsSrc.includes('att-sculpt-tail') && vsSrc.includes('syncSculpt('), 'Calendar attendance hero must use sculpted inverted-L vector container');
+
+  // 5. Account Settings Replay Intro + Birthday Picker & Today interactive occasion ring
+  const vmSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-more.js'), 'utf8');
+  assert.ok(vmSrc.includes('data-a="replayIntro"') && vmSrc.includes('id="bdayMonth"') && vmSrc.includes('id="bdayDay"'), 'Account Settings must expose Replay Intro and Birthday Celebration picker');
+  const vgSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-grades.js'), 'utf8');
+  assert.ok(vgSrc.includes('data-a="ringTap"') && vgSrc.includes('Happy Birthday') && vgSrc.includes('Merry Christmas'), 'Today hero must have interactive occasion-aware Daily Summary Ring & holiday greetings');
 });
 (async () => {
   try {

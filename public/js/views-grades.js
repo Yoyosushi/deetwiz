@@ -474,7 +474,24 @@ Views.home = {
     const s = Store.s, h = new Date().getHours(), cq = Book.currentQuarter();
     const level = getSchoolLevel(s);
     const nowD = new Date(), md = `${nowD.getMonth() + 1}-${nowD.getDate()}`, dow = nowD.getDay();
-    const greet = md === '12-31' ? 'Happy New Year’s Eve' : md === '1-1' ? 'Happy New Year' : (dow === 5 && h >= 12) ? 'Happy Friday' : h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    const activeSea = getActiveSeasonInfo(s);
+    const occId = activeSea?.id || 'classic';
+    const greet = occId === 'birthday' ? 'Happy Birthday'
+      : (md === '12-24' || md === '12-25') ? 'Merry Christmas'
+      : occId === 'christmas' ? 'Happy Holidays'
+      : md === '12-31' ? 'Happy New Year’s Eve'
+      : md === '1-1' ? 'Happy New Year'
+      : md === '2-14' ? 'Happy Valentine’s Day'
+      : md === '10-31' ? 'Happy Halloween'
+      : (occId === 'endofschool' && md === '5-14') ? 'Happy Last Day'
+      : occId === 'endofschool' ? 'Congrats'
+      : (dow === 5 && h >= 12) ? 'Happy Friday'
+      : h < 5 ? 'Up late'
+      : h < 12 ? 'Good morning'
+      : h < 17 ? 'Good afternoon'
+      : 'Good evening';
+    const isFestiveGreet = occId === 'birthday' || occId === 'christmas' || occId === 'endofschool' || ['12-24', '12-25', '12-31', '1-1', '2-14', '10-31'].includes(md) || (dow === 5 && h >= 12);
+    const greetPunct = isFestiveGreet ? '!' : '.';
     const simActive = App.hasAnyWhatIf();
     const gpa = App.gpaNow({ useWhatIf: simActive }), creds = App.creditSummary(), due = SRS.dueCount(), fresh = SRS.newCount();
     const hrs = U.sum((s.service || []).map(x => Number(x.hours) || 0));
@@ -611,7 +628,7 @@ Views.home = {
       hero: () => `<div class="card hero-apple hero-living hero-flare">${seasonEdge}${UI.heroStars()}
         <div class="hero-copy">
           <p class="subhead" style="margin:0">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}</p>
-          <h2>${level === 'elementary' ? `Hi ${U.esc(s.profile.firstName || 'there')}!` : `${greet}, ${U.esc(s.profile.firstName || 'there')}.`}</h2>
+          <h2>${level === 'elementary' ? `Hi ${U.esc(s.profile.firstName || 'there')}!` : `${greet}, ${U.esc(s.profile.firstName || 'there')}${greetPunct}`}</h2>
           <a class="hero-metric" href="${heroHref}">
             <b class="big-num" ${heroCountAttr}>${U.esc(heroVal)}</b>
             <span class="hero-metric-meta">${heroDelta}<span>${U.esc(heroSub)}</span></span>
@@ -622,7 +639,7 @@ Views.home = {
             ${level === 'high' ? `<a class="btn btn-secondary" href="#/gpa/rank">${Ico.wizard()} Rank</a>` : `<a class="btn btn-secondary" href="#/service">${U.esc(serviceCta)}</a>`}
           </div>
         </div>
-        <div class="hero-rings">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 128)}</div>
+        <button type="button" class="hero-rings hero-rings-btn occ-${U.esc(occId)}" data-a="ringTap" aria-label="Daily progress rings — tap to celebrate" title="Tap for today’s ring summary">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 128)}</button>
       </div>`,
 
       absences: () => `<div class="card alert-card">
@@ -774,6 +791,18 @@ Views.home = {
   bind(root) {
     UI.delegate(root, {
       click: {
+        ringTap: t => {
+          SFX.tap();
+          const rect = t.getBoundingClientRect ? t.getBoundingClientRect() : null;
+          const ox = rect && innerWidth ? (rect.left + rect.width / 2) / innerWidth : 0.5;
+          const oy = rect && innerHeight ? (rect.top + rect.height / 2) / innerHeight : 0.3;
+          window.FX?.pop?.(t);
+          window.FX?.confetti?.({ count: 40, originX: ox, originY: oy, spread: 72 });
+          const r = Game.rings();
+          const sea = getActiveSeasonInfo(Store.s);
+          const occNote = sea && sea.id !== 'classic' ? ` · ${sea.icon || '✨'} ${sea.shortName || sea.name}` : '';
+          UI.toast(`Rings: Study ${r.study.pct}% · Grades ${r.standing.pct}% · Daily ${r.move.pct}%${occNote}`, 'info', 2800);
+        },
         checkEv: t => {
           const e = Store.s.events.find(x => x.id === t.dataset.id);
           if (e) {

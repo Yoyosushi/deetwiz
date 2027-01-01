@@ -27,7 +27,7 @@ const zlib = require('zlib');
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved.
  * Proprietary software. Unauthorized copying, cloning, or redistribution is prohibited.
  * See LICENSE for full terms. */
-const APP_VERSION = 'v14.3';
+const APP_VERSION = 'v14.4';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -2289,6 +2289,21 @@ async function hacSync(username, password) {
   const parsedReport = parseReportCard(report);
   const parsedTranscript = parseTranscript(transcript);
   const parsedGrade = extractHacGrade({ reg, sched, report, transcriptHtml: transcript, asg });
+  const rawDob = cleanRegVal(byId(reg, 'lblBirthDate') || byId(reg, 'BirthDate') || byId(reg, 'lblDOB'), /^(birth\s*date|dob)\s*:?\s*/i);
+  const parseBirthMmDd = raw => {
+    const sRaw = String(raw || '').trim();
+    const m1 = sRaw.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-]\d{2,4})?$/);
+    if (m1) {
+      const mo = Number(m1[1]), da = Number(m1[2]);
+      if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) return `${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+    }
+    const m2 = sRaw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m2) {
+      const mo = Number(m2[2]), da = Number(m2[3]);
+      if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) return `${m2[2]}-${m2[3]}`;
+    }
+    return '';
+  };
   const student = {
     name: byId(reg, 'lblRegStudentName') || byId(reg, 'StudentName') || text(asg.match(/class="sg-banner-chooser"[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ''),
     grade: parsedGrade,
@@ -2296,6 +2311,7 @@ async function hacSync(username, password) {
     homeroom: cleanRegVal(byId(reg, 'lblHomeroom'), /^homeroom\s*:?\s*/i),
     locker: cleanRegVal(byId(reg, 'lblLocker'), /^locker\s*:?\s*/i),
     language: cleanRegVal(byId(reg, 'lblLanguage'), /^language\s*:?\s*/i),
+    birthday: parseBirthMmDd(rawDob),
   };
 
   const runs = selectOptions(asg, /ReportCardRuns/i);

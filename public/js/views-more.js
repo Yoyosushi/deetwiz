@@ -44,7 +44,7 @@ function moreSeasonList() {
 
 function moreActiveSeason(override = Store.s?.settings?.seasonOverride || 'auto') {
   if (window.Theme?.getSeason && override === (Store.s?.settings?.seasonOverride || 'auto')) return window.Theme.getSeason();
-  if (typeof window.getActiveSeason === 'function') return window.getActiveSeason(new Date(), override);
+  if (typeof window.getActiveSeason === 'function') return window.getActiveSeason(new Date(), override, Store.s?.profile?.birthday || '');
   return moreSeasonList().find(x => x.id === override) || { id: 'classic', name: 'Classic DeetWiz', emoji: '💎' };
 }
 
@@ -498,6 +498,7 @@ Views.account = {
           <div class="list-row">${UI.appIcon('bell', 'red')}<div class="grow"><b>Alerts</b><small class="muted block">${nPerm === 'granted' ? 'On' : 'Off'}</small></div>${nPerm === 'granted' ? '<button class="btn btn-sm btn-secondary" data-a="testNotif">Test</button>' : `<button class="btn btn-sm btn-primary" data-a="reqNotif" ${nPerm === 'unsupported' ? 'disabled' : ''}>Enable</button>`}</div>
           <label class="list-row">${UI.appIcon('spark', 'pink')}<span class="grow">Sound</span><span class="switch"><input type="checkbox" data-a="sound" ${s.settings.sound ? 'checked' : ''}/><span></span></span></label>
           <div class="list-row">${UI.appIcon('phone', 'blue')}<div class="grow"><b>Install App</b><small class="muted block">Home Screen</small></div><button class="btn btn-sm btn-secondary" data-a="install">Steps</button></div>
+          <div class="list-row">${UI.appIcon('wand', 'purple')}<div class="grow"><b>App Intro</b><small class="muted block">5-second tour</small></div><button class="btn btn-sm btn-secondary" data-a="replayIntro">Replay</button></div>
           <div class="list-row">${UI.appIcon('lock', 'green')}<div class="grow"><b>Privacy Policy</b><small class="muted block">How your data is protected</small></div><button class="btn btn-sm btn-secondary" data-a="privacy">Read</button></div>
         </div>
         <div class="segmented full sm">
@@ -533,6 +534,25 @@ Views.account = {
             ${seasons.map(th => `<option value="${U.esc(th.id)}" ${seasonOverride === th.id ? 'selected' : ''}>${U.esc(th.icon || th.emoji || '✨')} ${U.esc(th.name)}</option>`).join('')}
           </select>
         </div>
+
+        ${(() => {
+          const bParts = String(s.profile.birthday || '').match(/^(\d{2})-(\d{2})$/);
+          const bM = bParts ? bParts[1] : '', bD = bParts ? bParts[2] : '';
+          const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+          return `<div>
+            <div class="row-between" style="margin-bottom:6px"><span style="font-weight:600;font-size:13px">Birthday Celebration</span><small class="tiny muted">${bM && bD ? `🎂 ${months[Number(bM) - 1]} ${Number(bD)}` : 'Optional · Auto confetti'}</small></div>
+            <div class="grid2" style="gap:8px">
+              <select id="bdayMonth" data-a="bday" aria-label="Birthday month">
+                <option value="">Off / Month</option>
+                ${months.map((mn, i) => { const v = U.pad(i + 1); return `<option value="${v}" ${bM === v ? 'selected' : ''}>${mn}</option>`; }).join('')}
+              </select>
+              <select id="bdayDay" data-a="bday" aria-label="Birthday day">
+                <option value="">Day</option>
+                ${Array.from({ length: 31 }, (_, i) => { const v = U.pad(i + 1); return `<option value="${v}" ${bD === v ? 'selected' : ''}>${i + 1}</option>`; }).join('')}
+              </select>
+            </div>
+          </div>`;
+        })()}
 
         <label class="row-between" style="padding:4px 0"><span style="font-size:13.5px;font-weight:600">In-App Alerts</span><span class="switch"><input type="checkbox" data-a="notifOn" ${s.settings.notifications ? 'checked' : ''}/><span></span></span></label>
         ${level === 'high' ? `<label>FISD School Email (Xello)<input type="email" data-a="pStr" data-k="schoolEmail" value="${U.esc(s.profile.schoolEmail || '')}" placeholder="name@k12.friscoisd.org"/></label>` : ''}
@@ -638,6 +658,7 @@ Views.account = {
           UI.toast(ok ? 'Test notification sent.' : 'Enable notification permission in settings first.', ok ? 'success' : 'error');
         },
         install: () => App.installGuide({ manual: true }),
+        replayIntro: () => { SFX.tap(); App.replayIntro(); },
         faq: () => this.faqModal(),
         privacy: () => App.privacyModal(),
         terms: () => App.termsModal?.(),
@@ -691,6 +712,30 @@ Views.account = {
           const sea = moreActiveSeason(v);
           UI.toast(`Theme set to ${U.esc(sea.icon || sea.emoji || '✨')} ${U.esc(sea.name || 'Classic DeetWiz')}.`, 'success', 2600);
           App.refresh();
+        },
+        bday: t => {
+          const mSel = root.querySelector('#bdayMonth');
+          const dSel = root.querySelector('#bdayDay');
+          const mVal = mSel?.value || '';
+          const dVal = dSel?.value || '';
+          if (t === mSel && !mVal) {
+            if (dSel) dSel.value = '';
+            delete s.profile.birthday;
+            SFX.tap();
+            Store.saveNow();
+            window.Theme?.applySeason?.(s.settings?.seasonOverride || 'auto');
+            UI.toast('Birthday celebration turned off.', 'info', 2200);
+            App.refresh();
+            return;
+          }
+          if (mVal && dVal) {
+            s.profile.birthday = `${mVal}-${dVal}`;
+            SFX.good();
+            Store.saveNow();
+            window.Theme?.applySeason?.(s.settings?.seasonOverride || 'auto');
+            UI.toast('Birthday celebration saved!', 'success', 2400);
+            App.refresh();
+          }
         },
         p: t => { s.profile[t.dataset.k] = Number(t.value); Store.saveNow(); App.refresh(); },
         pStr: t => { s.profile[t.dataset.k] = t.value.trim(); Store.saveNow(); },

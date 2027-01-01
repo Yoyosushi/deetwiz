@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.3';
+window.DEETWIZ_VERSION = 'v14.4';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -2430,7 +2430,8 @@ window.Theme = (() => {
 
   function getSeason(date = new Date(), overrideId) {
     const ov = overrideId !== undefined ? overrideId : (Store.s?.settings?.seasonOverride || 'auto');
-    if (typeof window.getActiveSeason === 'function') return window.getActiveSeason(date, ov);
+    const bday = Store.s?.profile?.birthday || '';
+    if (typeof window.getActiveSeason === 'function') return window.getActiveSeason(date, ov, bday);
     return {
       id: 'classic', name: 'DeetWiz Signature', shortName: 'Signature', badge: 'Signature', icon: '✦',
       flareA: '#0A84FF', flareB: '#5E5CE6', flareC: '#F5F9FF',
@@ -2515,8 +2516,10 @@ window.Theme = (() => {
   function edgeHtml(season = getSeason()) {
     if (!season || season.id === 'classic' || season.particleKind === 'none') return '';
     const kind = season.particleKind || 'spark';
-    const bits = Array.from({ length: 9 }, (_, i) => `<i style="--i:${i};--x:${(5 + i * 11 + (i % 3) * 2).toFixed(1)}%"></i>`).join('');
-    return `<span class="season-edge se-${season.id} se-k-${kind}" aria-hidden="true">${kind === 'snow' ? '<span class="se-cap"></span>' : ''}${bits}</span>`;
+    const hasSnowCap = kind === 'snow' || kind === 'christmas';
+    const count = (kind === 'birthday' || kind === 'christmas' || kind === 'grad') ? 11 : 9;
+    const bits = Array.from({ length: count }, (_, i) => `<i style="--i:${i};--x:${(4 + i * (92 / count) + (i % 3) * 1.8).toFixed(1)}%"></i>`).join('');
+    return `<span class="season-edge se-${season.id} se-k-${kind}" aria-hidden="true">${hasSnowCap ? '<span class="se-cap"></span>' : ''}${bits}</span>`;
   }
 
   function applyAll() {
@@ -2533,10 +2536,53 @@ window.FX = (() => {
     return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
+  function drawStar(ctx2d, r) {
+    ctx2d.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      if (i === 0) ctx2d.moveTo(x, y); else ctx2d.lineTo(x, y);
+    }
+    ctx2d.closePath();
+    ctx2d.fill();
+  }
+
+  function drawSnowflake(ctx2d, r, color) {
+    ctx2d.strokeStyle = color;
+    ctx2d.lineWidth = 1.4;
+    ctx2d.lineCap = 'round';
+    ctx2d.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI) / 3;
+      ctx2d.moveTo(-Math.cos(a) * r, -Math.sin(a) * r);
+      ctx2d.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx2d.stroke();
+  }
+
+  function drawHeart(ctx2d, s) {
+    ctx2d.beginPath();
+    ctx2d.moveTo(0, s * 0.35);
+    ctx2d.bezierCurveTo(-s * 0.65, -s * 0.35, -s * 0.32, -s * 0.85, 0, -s * 0.28);
+    ctx2d.bezierCurveTo(s * 0.32, -s * 0.85, s * 0.65, -s * 0.35, 0, s * 0.35);
+    ctx2d.closePath();
+    ctx2d.fill();
+  }
+
+  function drawLeaf(ctx2d, w, h) {
+    ctx2d.beginPath();
+    ctx2d.moveTo(0, -h * 0.7);
+    ctx2d.quadraticCurveTo(w * 0.75, 0, 0, h * 0.7);
+    ctx2d.quadraticCurveTo(-w * 0.75, 0, 0, -h * 0.7);
+    ctx2d.closePath();
+    ctx2d.fill();
+  }
+
   function confetti(opts = {}) {
     if (typeof document === 'undefined' || !document.body || reducedMotion()) return;
-    const season = window.Theme?.getSeason?.();
-    const palette = opts.colors || [
+    const season = opts.season || window.Theme?.getSeason?.();
+    const themeShape = opts.shape || season?.confettiShape || 'classic';
+    const palette = opts.colors || season?.confettiColors || [
       season?.flareA || '#0A84FF',
       '#38BDF8',
       '#30D158',
@@ -2544,7 +2590,7 @@ window.FX = (() => {
       '#FF9F0A',
       '#FF5C8D',
     ];
-    const count = U.clamp(Number(opts.count) || 44, 12, 90);
+    const count = U.clamp(Number(opts.count || opts.particleCount) || 44, 12, 90);
     const duration = U.clamp(Number(opts.duration) || 1350, 500, 2600);
     const ox = (opts.originX != null ? Number(opts.originX) : 0.5) * innerWidth;
     const oy = (opts.originY != null ? Number(opts.originY) : 0.34) * innerHeight;
@@ -2563,19 +2609,19 @@ window.FX = (() => {
 
     const pieces = Array.from({ length: count }, (_, i) => {
       const angle = -Math.PI / 2 + (Math.random() - 0.5) * spreadRad * 2.1;
-      const speed = 4.6 + Math.random() * 6.4;
+      const speed = (themeShape === 'snowflake' ? 3.2 : 4.6) + Math.random() * 6.0;
       return {
         x: ox + (Math.random() - 0.5) * 28,
         y: oy + (Math.random() - 0.5) * 14,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 1.5,
-        g: 0.24 + Math.random() * 0.12,
-        drag: 0.985,
-        w: 5 + Math.random() * 5,
-        h: 4 + Math.random() * 6,
+        g: themeShape === 'snowflake' ? (0.11 + Math.random() * 0.08) : (0.23 + Math.random() * 0.12),
+        drag: themeShape === 'snowflake' ? 0.978 : 0.985,
+        w: 5.5 + Math.random() * 5,
+        h: 4.5 + Math.random() * 6,
         rot: Math.random() * Math.PI * 2,
         vr: (Math.random() - 0.5) * 0.24,
-        shape: i % 3, // 0: rect, 1: circle, 2: diamond
+        shape: i % 3,
         color: palette[i % palette.length],
       };
     });
@@ -2598,7 +2644,19 @@ window.FX = (() => {
         ctx2d.translate(q.x, q.y);
         ctx2d.rotate(q.rot);
         ctx2d.fillStyle = q.color;
-        if (q.shape === 1) {
+        if (themeShape === 'snowflake' && q.shape !== 2) {
+          drawSnowflake(ctx2d, q.w * 0.62, q.color);
+        } else if (themeShape === 'heart' && q.shape !== 2) {
+          drawHeart(ctx2d, q.w * 1.05);
+        } else if ((themeShape === 'leaf' || themeShape === 'petal') && q.shape !== 2) {
+          drawLeaf(ctx2d, q.w * 0.95, q.h * 1.15);
+        } else if ((themeShape === 'star' || themeShape === 'birthday') && q.shape === 0) {
+          drawStar(ctx2d, q.w * 0.62);
+        } else if (themeShape === 'sun' && q.shape === 0) {
+          ctx2d.beginPath();
+          ctx2d.arc(0, 0, q.w * 0.52, 0, Math.PI * 2);
+          ctx2d.fill();
+        } else if (q.shape === 1) {
           ctx2d.beginPath();
           ctx2d.arc(0, 0, q.w * 0.45, 0, Math.PI * 2);
           ctx2d.fill();

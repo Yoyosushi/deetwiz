@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.3';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.4';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -283,6 +283,9 @@ window.App = (() => {
       }
       if (hac.student?.homeroom) s.profile.homeroom = hac.student.homeroom;
       if (hac.student?.locker) s.profile.locker = hac.student.locker;
+      if (hac.student?.birthday && /^\d{2}-\d{2}$/.test(hac.student.birthday) && !s.profile.birthday) {
+        s.profile.birthday = hac.student.birthday;
+      }
       s.student = {
         ...(s.student || {}),
         name: s.profile.name,
@@ -690,10 +693,13 @@ window.App = (() => {
       e.preventDefault(); const f = new FormData(e.target), b = m.querySelector('#aaGo'), msg = m.querySelector('#aaMsg');
       b.disabled = true; b.textContent = 'Connecting HAC & Canvas…'; msg.textContent = '';
       try {
-        await signIn(f.get('u').trim(), f.get('p'));
+        const res = await signIn(f.get('u').trim(), f.get('p'));
         Game.markActive(); SFX.ring(); UI.close();
         UI.toast(`Signed in as ${U.esc(Store.s.profile.firstName)}.`, 'success');
         location.hash = '#/home'; route();
+        if (res.isNew && window.Intro?.shouldPlay?.(Store.s.auth.accountId)) {
+          setTimeout(() => window.Intro.play(), 360);
+        }
       } catch (err) { SFX.bad(); msg.textContent = err.message; b.disabled = false; b.textContent = 'Sign In & Switch'; }
     };
   }
@@ -981,8 +987,17 @@ window.App = (() => {
         const res = await signIn(f.get('u').trim(), f.get('p'));
         Game.markActive(); SFX.good();
         UI.toast(`Welcome${res.restored ? ' back' : ''}, ${U.esc(Store.s.profile.firstName)}.`, 'success');
+        const shouldShowIntro = (res.isNew || !res.restored) && !!window.Intro?.shouldPlay?.(Store.s.auth.accountId);
         location.hash = '#/home'; route();
-        if (shouldAutoInstallGuide()) setTimeout(() => installGuide({ manual: false, enforceWait: false }), 550);
+        if (shouldAutoInstallGuide()) {
+          setTimeout(() => installGuide({
+            manual: false,
+            enforceWait: false,
+            onDone: () => { if (shouldShowIntro && window.Intro) setTimeout(() => window.Intro.play(), 240); },
+          }), 500);
+        } else if (shouldShowIntro && window.Intro) {
+          setTimeout(() => window.Intro.play(), 360);
+        }
       } catch (err) { SFX.bad(); msg.textContent = err.message; msg.hidden = false; btn.disabled = false; if (txt) txt.textContent = 'Continue with HAC'; }
     };
   }
@@ -1670,7 +1685,9 @@ window.App = (() => {
     }
   }
 
-  return { init, render, refresh, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  function replayIntro() { return window.Intro?.play?.({ force: true }) || false; }
+
+  return { init, render, refresh, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, replayIntro, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);
