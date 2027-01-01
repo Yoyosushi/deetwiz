@@ -1198,11 +1198,9 @@ const Creator = {
       <button type="button" class="card creator-launch hero-living hero-flare" id="openCreator" ${isOpen ? 'hidden' : ''} aria-expanded="${isOpen}">
         ${UI.heroStars()}
         <span class="creator-launch-ico" aria-hidden="true">${Ico.wand()}</span>
-        <span class="grow" style="text-align:left;min-width:0">
-          <b class="block">Create Study Pack</b>
-          <small class="muted block ellipsis">YouTube, File Drop, or Notes</small>
-        </span>
-        <span class="btn btn-primary btn-sm creator-launch-btn" aria-hidden="true">${Ico.plus()} Create</span>
+        <b class="creator-launch-title">Create Study Pack</b>
+        <small class="creator-launch-sub muted">YouTube, File Drop, or Notes → instant flashcards &amp; quiz</small>
+        <span class="btn btn-primary creator-launch-btn" aria-hidden="true">${Ico.plus()} Create Pack</span>
       </button>
 
       <div class="card creator hero-living hero-flare" id="creatorPanel" ${isOpen ? '' : 'hidden'}>${UI.heroStars()}
@@ -1502,41 +1500,23 @@ Views.study = {
     } });
   },
   hub() {
-    const s = Store.s, due = SRS.dueCount(), fresh = SRS.newCount();
-    const stats = getStudyStats();
-    const lvl = getSchoolLevel();
-    const ringGoal = 15;
-    const ringLeft = Math.max(0, ringGoal - stats.cardsToday);
-    const ringNudge = ringLeft === 0
-      ? 'Today’s Study ring is closed ✓'
-      : `${ringLeft} more card${ringLeft === 1 ? '' : 's'} to close today’s Study ring`;
+    const s = Store.s;
     const recent = [...s.packs].sort((a, b) => (b.lastStudied || b.created) - (a.lastStudied || a.created)).slice(0, 5);
-    const ctaTitle = due
-      ? `${due} card${due > 1 ? 's' : ''} ready to study`
-      : fresh
-        ? `${fresh} fresh card${fresh > 1 ? 's' : ''} waiting`
-        : 'Start Smart Study';
 
     return `
-    ${(due || fresh || s.packs.length) ? `<a class="card review-bar hero-living hero-flare" href="#/study/smart/all">
-      ${UI.appIcon('study', 'blue')}
-      <div class="grow">
-        <b class="block">${U.esc(ctaTitle)}</b>
-        <small class="muted block">${U.esc(ringNudge)}</small>
-      </div>
-      <span class="btn btn-primary btn-sm">${Ico.wand()} Study</span>
-    </a>` : ''}
-
     ${Creator.html()}
 
     <div class="section-hdr"><h3>Subjects</h3><button class="text-link" data-a="newFolder">+ Folder</button></div>
     <div class="folder-grid">${s.folders.map(f => {
       const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards || [])), cls = App.folderClasses(f).map(U.cleanClassName);
+      const badge = st.due ? `<span class="tag tag-warn">${st.due}</span>` : st.new ? `<span class="tag tag-blue">${st.new}</span>` : ps.length ? '<span class="tag tag-good">✓</span>' : '';
       return `<a class="folder-card card" href="#/study/folder/${f.id}">
-        <div class="row-between"><span class="folder-badge" style="color:${f.color}">${Ico.folder()}</span>${st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : ps.length ? '<span class="tag tag-good">Mastered</span>' : ''}</div>
-        <h3 class="ellipsis">${U.esc(f.name)}</h3>
-        <small class="muted ellipsis block">${cls.length ? U.esc(cls.join(', ')) : 'Custom folder'}</small>
-        <small class="muted">${ps.length} pack${ps.length === 1 ? '' : 's'}${st.total ? ` · ${st.pct}% mastered` : ''}</small>
+        <div class="folder-card-top">
+          <span class="folder-badge" style="color:${f.color}">${Ico.folder()}</span>
+          <h3 class="ellipsis grow">${U.esc(f.name)}</h3>
+          ${badge}
+        </div>
+        <small class="muted ellipsis block">${ps.length ? `${ps.length} pack${ps.length === 1 ? '' : 's'}${st.total ? ` · ${st.pct}%` : ''}` : (cls.length ? U.esc(cls[0]) : 'Empty')}</small>
         ${st.total ? UI.bar(st.pct, f.color) : ''}
       </a>`;
     }).join('')}</div>
@@ -2616,12 +2596,12 @@ Views.calendar = {
         <div class="att-stat"><b>${att.tardies || 0}</b><small>Tardies</small></div>
       </div>
       <div class="att-sculpt-tail-row">
-        <div class="att-wiz-alcove" aria-hidden="true">
-          <svg class="att-wiz-svg" viewBox="0 0 184 48" fill="none" focusable="false">
+        <button type="button" class="att-wiz-alcove" data-a="castCalSpell" aria-label="Tap the wizard wand for sparkles" title="Tap the wand!">
+          <svg class="att-wiz-svg" viewBox="0 0 184 48" fill="none" focusable="false" aria-hidden="true">
             <g class="att-wiz-wand">
               <line x1="18" y1="39" x2="46" y2="15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity="0.88"/>
               <line x1="40" y1="20" x2="46" y2="15" stroke="var(--accent)" stroke-width="3.2" stroke-linecap="round"/>
-              <path d="M51 7 L52.7 11.3 L57 13 L52.7 14.7 L51 19 L49.3 14.7 L45 13 L49.3 11.3 Z" fill="var(--accent)"/>
+              <path class="att-wiz-tip" d="M51 7 L52.7 11.3 L57 13 L52.7 14.7 L51 19 L49.3 14.7 L45 13 L49.3 11.3 Z" fill="var(--accent)"/>
             </g>
             <path class="att-wiz-arc" d="M58 14 C78 6, 98 30, 122 22 C136 17, 148 11, 162 17" stroke="var(--accent)" stroke-width="1.35" stroke-dasharray="3 4.5" stroke-linecap="round" opacity="0.58"/>
             <path class="att-wiz-star s1" d="M84 11 L85.3 14.2 L88.5 15.5 L85.3 16.8 L84 20 L82.7 16.8 L79.5 15.5 L82.7 14.2 Z" fill="var(--violet, #7C6CF0)"/>
@@ -2632,7 +2612,8 @@ Views.calendar = {
             <circle class="att-wiz-dot d2" cx="101" cy="18" r="1.5" fill="var(--violet, #7C6CF0)"/>
             <circle class="att-wiz-dot d3" cx="136" cy="24" r="1.6" fill="var(--accent)"/>
           </svg>
-        </div>
+          <span class="att-wiz-spell" id="attWizSpell" aria-live="polite"></span>
+        </button>
         <div class="att-sculpt-tail">
           ${unrep.length
             ? `<button class="btn btn-sm btn-danger att-cta" data-a="report" data-date="${U.esc(unrep[0].date || sel)}">Report Absence</button>`
@@ -2871,6 +2852,40 @@ Views.calendar = {
     }
     UI.delegate(root, {
       click: {
+        castCalSpell: t => {
+          this._spellIdx = ((this._spellIdx || 0) + 1);
+          const spells = ['✦ Lumos!', '✦ Accio Weekend!', '✦ +10 Quiz Luck!', '✦ Time Turner!', '✦ Wingardium GPA!', '✦ Pure Magic!'];
+          const msg = spells[(this._spellIdx - 1) % spells.length];
+          if (this._spellIdx % 5 === 0) SFX.ring(); else SFX.good();
+          t.classList.remove('is-casting');
+          void t.offsetWidth;
+          t.classList.add('is-casting');
+          clearTimeout(this._spellT);
+          const lbl = t.querySelector('#attWizSpell');
+          if (lbl) {
+            lbl.textContent = msg;
+            lbl.classList.remove('show');
+            void lbl.offsetWidth;
+            lbl.classList.add('show');
+          }
+          const r = t.getBoundingClientRect ? t.getBoundingClientRect() : null;
+          const ox = r && innerWidth ? (r.left + Math.min(r.width * 0.32, 54)) / innerWidth : 0.22;
+          const oy = r && innerHeight ? (r.top + r.height * 0.34) / innerHeight : 0.24;
+          window.FX?.confetti?.({
+            count: this._spellIdx % 5 === 0 ? 48 : 26,
+            originX: ox,
+            originY: oy,
+            spread: 68,
+            duration: 1100,
+            shape: 'star',
+            colors: ['#0A84FF', '#7C6CF0', '#38BDF8', '#FFD60A', '#F5F9FF'],
+          });
+          window.LiquidGlass?.sparkle?.(t);
+          this._spellT = setTimeout(() => {
+            if (t.isConnected) t.classList.remove('is-casting');
+            if (lbl?.isConnected) lbl.classList.remove('show');
+          }, 1450);
+        },
         pick: t => {
           SFX.tap();
           const k = t.dataset.k;

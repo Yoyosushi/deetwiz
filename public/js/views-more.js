@@ -60,26 +60,37 @@ function moreCelebrate(el = null, big = true) {
 
 /* =========================== COMMUNITY SERVICE / NJHS / ELEMENTARY BADGES =========================== */
 Views.service = {
+  isUnderMaintenance() {
+    return U.dateKey() <= '2027-01-06';
+  },
   maintenanceSticky() {
-    if (U.dateKey() > '2027-01-06') return '';
-    return `<aside class="svc-sticky" role="note" aria-label="Service maintenance notice">
-      <span class="svc-sticky-tape" aria-hidden="true"></span>
+    if (!this.isUnderMaintenance()) return '';
+    return `<aside class="svc-sticky svc-sticky-big" role="note" aria-label="Service maintenance notice">
+      <span class="svc-sticky-tape tape-l" aria-hidden="true"></span>
+      <span class="svc-sticky-tape tape-r" aria-hidden="true"></span>
       <div class="svc-sticky-head">
         <span class="svc-sticky-pin" aria-hidden="true">📌</span>
-        <b>Heads up!</b>
+        <b>Pardon the Wizardry!</b>
       </div>
-      <p class="svc-sticky-body">Service is <b>under maintenance till January 6th</b> while we polish Xello sync &amp; logging. Your saved hours are safe — see you back at 100% on Jan 6!</p>
+      <h3 class="svc-sticky-title">Under maintenance till January 6th</h3>
+      <p class="svc-sticky-body">We’re tuning up Community Service logging &amp; Xello sync behind the scenes so every Frisco ISD detail works like magic. Your saved hours are safe — see you back at 100% on <b>Jan 6</b>!</p>
+      <div class="svc-sticky-foot">
+        <span class="svc-sticky-stamp">✨ Back Jan 6</span>
+      </div>
     </aside>`;
   },
   render() {
     const s = Store.s, level = moreSchoolLevel(s);
-    const sticky = this.maintenanceSticky();
+    const maint = this.isUnderMaintenance();
     const syncBanner = s.auth?.cloudNeedsRelogin
       ? `<div class="card alert-card" style="padding:12px 16px"><div class="row-between gap"><div><b>Cloud Sync paused on this device</b><small class="muted block">Sign in once so service hours sync between phone &amp; computer.</small></div><button class="btn btn-sm btn-primary" data-a="relogin">Reconnect</button></div></div>`
       : '';
-    if (level === 'elementary') return sticky + syncBanner + this.renderElementary(s);
-    if (level === 'middle') return sticky + syncBanner + this.renderMiddle(s);
-    return sticky + syncBanner + this.renderHigh(s);
+    const inner = level === 'elementary' ? this.renderElementary(s) : level === 'middle' ? this.renderMiddle(s) : this.renderHigh(s);
+    if (!maint) return syncBanner + inner;
+    return `${syncBanner}<div class="svc-maint-stage">
+      ${this.maintenanceSticky()}
+      <div class="svc-maint-under">${inner}</div>
+    </div>`;
   },
 
   renderElementary(s) {
