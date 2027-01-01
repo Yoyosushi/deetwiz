@@ -7,7 +7,7 @@ window.FISD = (() => {
   const TIERS = {
     1: { short: 'I', name: 'Tier I', desc: 'On-level and all other courses', max: 5.0 },
     2: { short: 'II', name: 'Tier II', desc: 'Advanced, Dual Credit*, PLTW (DE/AE/CEA/EDD), Academic Decathlon, Independent Study & Mentorship', max: 5.5 },
-    3: { short: 'III', name: 'Tier III', desc: 'AP, IB, DC MATH 2415 Calc III / MATH 2320 Diff Eq, Computer Science III Advanced', max: 6.0 },
+    3: { short: 'III', name: 'Tier III', desc: 'AP, IB, Multivariable Calculus, DC MATH 2415 Calc III / MATH 2320 Diff Eq, Computer Science III Advanced', max: 6.0 },
   };
 
   const SUBJECTS = {
@@ -57,7 +57,7 @@ window.FISD = (() => {
     ['Algebra I', 1, 'math'], ['Algebra I Advanced', 2, 'math'], ['Geometry', 1, 'math'], ['Geometry Advanced', 2, 'math'],
     ['Algebra II', 1, 'math'], ['Algebra II Advanced', 2, 'math'], ['Precalculus', 1, 'math'], ['AP Precalculus', 3, 'math'],
     ['AP Calculus AB', 3, 'math'], ['AP Calculus BC', 3, 'math'], ['AP Statistics', 3, 'math'], ['Statistics', 1, 'math'],
-    ['Multivariable Calculus', 2, 'math'], ['College Readiness Math', 1, 'math'], ['IB Math', 3, 'math'],
+    ['Multivariable Calculus', 3, 'math'], ['College Readiness Math', 1, 'math'], ['IB Math', 3, 'math'],
     ['DC College Algebra (MATH 1314)', 2, 'math', 'd'], ['DC Elementary Statistics (MATH 1342)', 2, 'math', 'd'],
     ['DC Pre-Calculus (MATH 2412)', 2, 'math', 'd'], ['DC Calculus I (MATH 2413)', 2, 'math', 'd'],
     ['DC Calculus III (MATH 2415)', 3, 'math'], ['DC Differential Equations (MATH 2320)', 3, 'math'],
@@ -81,6 +81,8 @@ window.FISD = (() => {
     ['DC Federal Government (GOVT 2305)', 2, 'social', 'd'], ['DC Texas Government (GOVT 2306)', 2, 'elective', 'd'],
     ['Economics', 1, 'social'], ['AP Macroeconomics', 3, 'social'], ['DC Microeconomics (ECON 2302)', 2, 'social', 'd'],
     ['Psychology', 1, 'elective'], ['AP Psychology', 3, 'elective'], ['Sociology', 1, 'elective'], ['AP European History', 3, 'elective'],
+    ['AP African American Studies', 3, 'social'], ['African American Studies', 1, 'elective'], ['Mexican American Studies', 1, 'elective'],
+    ['Personal Financial Literacy and Economics', 1, 'social'], ['Personal Financial Literacy', 1, 'elective'],
     ['IB History', 3, 'social'], ['IB Psychology', 3, 'elective'], ['DC Intro to Sociology (SOCI 1301)', 2, 'elective', 'd'],
     // AP Capstone / speech
     ['AP Seminar', 3, 'speech'], ['AP Research', 3, 'elective'], ['Professional Communications', 1, 'speech'],
@@ -92,8 +94,8 @@ window.FISD = (() => {
     ['Chinese I', 1, 'lote'], ['Chinese II', 1, 'lote'], ['Chinese III Advanced', 2, 'lote'], ['AP Chinese Language and Culture', 3, 'lote'],
     ['American Sign Language I', 1, 'lote'], ['American Sign Language II', 1, 'lote'],
     // Computer science
-    ['Computer Science I', 1, 'tech'], ['Computer Science I Advanced', 2, 'tech'], ['AP Computer Science Principles', 3, 'lote'],
-    ['AP Computer Science A', 3, 'math'], ['Computer Science III Advanced', 3, 'elective'],
+    ['Computer Science I', 1, 'tech'], ['Computer Science I Advanced', 2, 'tech'], ['AP Computer Science Principles', 3, 'tech'],
+    ['AP Computer Science A', 3, 'math'], ['Computer Science III Advanced', 3, 'tech'],
     // Fine arts
     ['Art I', 1, 'finearts'], ['Art I Advanced', 2, 'finearts'], ['Art II', 1, 'finearts'], ['Art II Advanced', 2, 'finearts'],
     ['Art II Ceramics', 1, 'finearts'], ['Art III', 1, 'finearts'], ['Art IV', 1, 'finearts'], ['AP Art History', 3, 'finearts'],
@@ -122,7 +124,7 @@ window.FISD = (() => {
     ['Accounting I', 1, 'elective'], ['Accounting II', 1, 'elective'], ['Entrepreneurship', 1, 'elective'], ['Business Law', 1, 'elective'],
     ['Money Matters', 1, 'elective'], ['Survey of Business, Marketing & Finance', 1, 'elective'], ['Sports & Entertainment Marketing', 1, 'elective'],
     ['Child Development', 1, 'elective'], ['Introduction to Culinary Arts', 1, 'elective'], ['Culinary Arts I', 1, 'elective', '2'],
-    ['Fashion Design I', 1, 'elective'], ['Interior Design I', 1, 'elective'], ['Introduction to Esports', 1, 'elective'],
+    ['Fashion Design I', 1, 'elective'], ['Interior Design I', 1, 'elective'], ['Introduction to Esports', 1, 'tech'],
     ['Practicum in Health Science', 2, 'elective', 'd2'], ['Health Science Clinical', 2, 'elective', 'd2'],
     ['Practicum in Marketing I', 1, 'elective', '2'], ['Practicum in Law', 1, 'elective', '2'], ['Practicum in Government', 1, 'elective', '2'],
     ['Graphic Design & Illustration I', 1, 'elective', '2'], ['Animation I', 1, 'elective', '2'],
@@ -440,139 +442,184 @@ window.FISD = (() => {
   }
 
   const SCHOOLS = [
-    { code: 'CHS', name: 'Centennial High School', level: 'high', mascot: 'Titans', ceeb: '442-633', slug: 'centennial-high-school', url: 'https://www.friscoisd.org/o/centennial-high-school', email: 'CHS_Attendance@friscoisd.org' },
-    { code: 'EHS', name: 'Emerson High School', level: 'high', mascot: 'Mavericks', ceeb: '440-629', slug: 'emerson-high-school', url: 'https://www.friscoisd.org/o/emerson-high-school', email: 'EHS_Attendance@friscoisd.org' },
-    { code: 'FHS', name: 'Frisco High School', level: 'high', mascot: 'Raccoons', ceeb: '442-635', slug: 'frisco-high-school', url: 'https://www.friscoisd.org/o/frisco-high-school', email: 'FHS_Attendance@friscoisd.org' },
-    { code: 'HHS', name: 'Heritage High School', level: 'high', mascot: 'Coyotes', ceeb: '442-488', slug: 'heritage-high-school', url: 'https://www.friscoisd.org/o/heritage-high-school', email: 'HHS_Attendance@friscoisd.org' },
-    { code: 'IHS', name: 'Independence High School', level: 'high', mascot: 'Knights', ceeb: '442-626', slug: 'independence-high-school', url: 'https://www.friscoisd.org/o/independence-high-school', email: 'IHS_Attendance@friscoisd.org' },
-    { code: 'LTHS', name: 'Lebanon Trail High School', level: 'high', mascot: 'Trail Blazers', ceeb: '440-001', slug: 'lebanon-trail-high-school', url: 'https://www.friscoisd.org/o/lebanon-trail-high-school', email: 'LTHS_Attendance@friscoisd.org' },
-    { code: 'LHS', name: 'Liberty High School', level: 'high', mascot: 'Redhawks', ceeb: '445-579', slug: 'liberty-high-school', url: 'https://www.friscoisd.org/o/liberty-high-school', email: 'LHS_Attendance@friscoisd.org' },
-    { code: 'LSHS', name: 'Lone Star High School', level: 'high', mascot: 'Rangers', ceeb: '442-638', slug: 'lone-star-high-school', url: 'https://www.friscoisd.org/o/lone-star-high-school', email: 'LSHS_Attendance@friscoisd.org' },
-    { code: 'MHS', name: 'Memorial High School', level: 'high', mascot: 'Warriors', ceeb: '440-416', slug: 'memorial-high-school', url: 'https://www.friscoisd.org/o/memorial-high-school', email: 'MHS_Attendance@friscoisd.org' },
-    { code: 'PCHS', name: 'Panther Creek High School', level: 'high', mascot: 'Panthers', ceeb: '440-696', slug: 'panther-creek-high-school', url: 'https://www.friscoisd.org/o/panther-creek-high-school', email: 'PCHS_Attendance@friscoisd.org' },
-    { code: 'RHS', name: 'Reedy High School', level: 'high', mascot: 'Lions', ceeb: '442-627', slug: 'reedy-high-school', url: 'https://www.friscoisd.org/o/reedy-high-school', email: 'RHS_Attendance@friscoisd.org' },
-    { code: 'WHS', name: 'Wakeland High School', level: 'high', mascot: 'Wolverines', ceeb: '442-602', slug: 'wakeland-high-school', url: 'https://www.friscoisd.org/o/wakeland-high-school', email: 'WHS_Attendance@friscoisd.org' },
-  ];
+    ['CHS', 'Centennial High School', 'Titans', '442-633', 'centennial', 'CHSAttendance@friscoisd.org'],
+    ['EHS', 'Emerson High School', 'Mavericks', '440-629', 'emerson', 'EHSAttendance@friscoisd.org'],
+    ['FHS', 'Frisco High School', 'Raccoons', '442-635', 'frisco', 'FHS_Attendance@friscoisd.org'],
+    ['HHS', 'Heritage High School', 'Coyotes', '442-488', 'heritage', 'HHSAttendance@friscoisd.org'],
+    ['IHS', 'Independence High School', 'Knights', '442-626', 'independence', 'IHSAttendance@friscoisd.org'],
+    ['LTHS', 'Lebanon Trail High School', 'Trail Blazers', '440-001', 'lebanon-trail', 'LTHSAttendance@friscoisd.org'],
+    ['LHS', 'Liberty High School', 'Redhawks', '445-579', 'liberty', 'LHSAttendance@friscoisd.org'],
+    ['LSHS', 'Lone Star High School', 'Rangers', '442-638', 'lone-star', 'LSHSAttendance@friscoisd.org'],
+    ['MHS', 'Memorial High School', 'Warriors', '440-416', 'memorial', 'MHSAttendance@friscoisd.org'],
+    ['PCHS', 'Panther Creek High School', 'Panthers', '440-696', 'panther-creek', 'PCHSAttendance@friscoisd.org'],
+    ['RHS', 'Reedy High School', 'Lions', '442-627', 'reedy', 'RHSAttendance@friscoisd.org'],
+    ['WHS', 'Wakeland High School', 'Wolverines', '442-602', 'wakeland', 'WHSAttendance@friscoisd.org'],
+  ].map(([code, name, mascot, ceeb, slug, email]) => ({
+    code, name, level: 'high', mascot, ceeb, slug,
+    url: `https://www.friscoisd.org/o/${slug}`,
+    attendanceUrl: `https://www.friscoisd.org/o/${slug}/page/report-an-absence`,
+    email,
+  }));
 
   const MIDDLE_SCHOOLS = [
-    ['CLMS', 'Clark Middle School', 'Cougars', 'clark-middle-school'],
-    ['CMS', 'Cobb Middle School', 'Cyclones', 'cobb-middle-school'],
-    ['FMS', 'Fowler Middle School', 'Falcons', 'fowler-middle-school'],
-    ['GMS', 'Griffin Middle School', 'Gators', 'griffin-middle-school'],
-    ['HMS', 'Hunt Middle School', 'Huskies', 'hunt-middle-school'],
-    ['LMS', 'Lawler Middle School', 'Lions', 'lawler-middle-school'],
-    ['MMS', 'Maus Middle School', 'Mustangs', 'maus-middle-school'],
-    ['NMS', 'Nelson Middle School', 'Nighthawks', 'nelson-middle-school'],
-    ['PMS', 'Pearson Middle School', 'Patriots', 'pearson-middle-school'],
-    ['PHMS', 'Pioneer Heritage Middle School', 'Pioneers', 'pioneer-heritage-middle-school'],
-    ['RMS', 'Roach Middle School', 'Raptors', 'roach-middle-school'],
-    ['SMS', 'Scoggins Middle School', 'Seahawks', 'scoggins-middle-school'],
-    ['STMS', 'Stafford Middle School', 'Spartans', 'stafford-middle-school'],
-    ['SLMS', 'Staley Middle School', 'Stars', 'staley-middle-school'],
-    ['TMS', 'Trent Middle School', 'Timberwolves', 'trent-middle-school'],
-    ['VMS', 'Vandeventer Middle School', 'Vikings', 'vandeventer-middle-school'],
-    ['WMS', 'Wester Middle School', 'Wildcats', 'wester-middle-school'],
-    ['WKMS', 'Wilkinson Middle School', 'Wolves', 'wilkinson-middle-school'],
-    ['WRMS', 'Wortham Middle School', 'Wranglers', 'wortham-middle-school'],
-  ].map(([code, name, mascot, slug]) => ({
+    ['CLMS', 'Clark Middle School', 'Cougars', 'clark', 'ClarkAttendance@friscoisd.org'],
+    ['CMS', 'Cobb Middle School', 'Cyclones', 'cobb', 'CobbAttendance@friscoisd.org'],
+    ['FMS', 'Fowler Middle School', 'Falcons', 'fowler', 'FowlerAttendance@friscoisd.org'],
+    ['GMS', 'Griffin Middle School', 'Gators', 'griffin', 'gmsattendance@friscoisd.org'],
+    ['HMS', 'Hunt Middle School', 'Huskies', 'hunt', 'HuntAttendance@friscoisd.org'],
+    ['LMS', 'Lawler Middle School', 'Lions', 'lawler', 'LawlerAttendance@friscoisd.org'],
+    ['MMS', 'Maus Middle School', 'Mustangs', 'maus', 'MausAttendance@friscoisd.org'],
+    ['NMS', 'Nelson Middle School', 'Nighthawks', 'nelson', 'NelsonAttendance@friscoisd.org'],
+    ['PMS', 'Pearson Middle School', 'Patriots', 'pearson', 'PearsonAttendance@friscoisd.org'],
+    ['PHMS', 'Pioneer Heritage Middle School', 'Pioneers', 'pioneer-heritage', 'PioneerAttendance@friscoisd.org'],
+    ['RMS', 'Roach Middle School', 'Raptors', 'roach', 'RoachAttendance@friscoisd.org'],
+    ['SMS', 'Scoggins Middle School', 'Seahawks', 'scoggins', 'ScogginsAttendance@friscoisd.org'],
+    ['STMS', 'Stafford Middle School', 'Spartans', 'stafford', 'StaffordAttendance@friscoisd.org'],
+    ['TMS', 'Trent Middle School', 'Timberwolves', 'trent', 'TrentAttendance@friscoisd.org'],
+    ['VMS', 'Vandeventer Middle School', 'Vikings', 'vandeventer', 'VMSAttendance@friscoisd.org'],
+    ['WMS', 'Wester Middle School', 'Wildcats', 'wester', 'WesterAttendance@friscoisd.org'],
+    ['WKMS', 'Wilkinson Middle School', 'Wolves', 'wilkinson', 'WilkinsonAttendance@friscoisd.org'],
+    ['WRMS', 'Wortham Intermediate School', 'Wranglers', 'wortham', 'WorthamAttendance@friscoisd.org'],
+  ].map(([code, name, mascot, slug, email]) => ({
     code, name, level: 'middle', mascot, slug,
     url: `https://www.friscoisd.org/o/${slug}`,
-    attendanceUrl: `https://www.friscoisd.org/o/${slug}`,
-    email: `${code}_Attendance@friscoisd.org`,
+    attendanceUrl: `https://www.friscoisd.org/o/${slug}/page/report-an-absence`,
+    email,
   }));
 
   const ELEMENTARY_SCHOOLS = [
-    ['BLE', 'Bledsoe Elementary', 'Bears', 'bledsoe-elementary'],
-    ['ALE', 'Allen Elementary', 'Alligators', 'allen-elementary'],
-    ['ANE', 'Anderson Elementary', 'All-Stars', 'anderson-elementary'],
-    ['ASE', 'Ashley Elementary', 'Astronauts', 'ashley-elementary'],
-    ['BOE', 'Boals Elementary', 'Bulldogs', 'boals-elementary'],
-    ['BRE', 'Borchardt Elementary', 'Bears', 'borchardt-elementary'],
-    ['BTE', 'Bright Elementary', 'Stars', 'bright-elementary'],
-    ['CAE', 'Carroll Elementary', 'Cardinals', 'carroll-elementary'],
-    ['CHE', 'Christie Elementary', 'Cougars', 'christie-elementary'],
-    ['CME', 'Comstock Elementary', 'Comets', 'comstock-elementary'],
-    ['CBE', 'Corbell Elementary', 'Cougars', 'corbell-elementary'],
-    ['CUE', 'Curtsinger Elementary', 'Colts', 'curtsinger-elementary'],
-    ['ELE', 'Elliott Elementary', 'Eagles', 'elliott-elementary'],
-    ['FIE', 'Fisher Elementary', 'Falcons', 'fisher-elementary'],
-    ['GUE', 'Gunstream Elementary', 'Gators', 'gunstream-elementary'],
-    ['HOE', 'Hosp Elementary', 'Hawks', 'hosp-elementary'],
-    ['ISE', 'Isbell Elementary', 'Eagles', 'isbell-elementary'],
-    ['LIE', 'Liscano Elementary', 'Lions', 'liscano-elementary'],
-    ['MCE', 'McSpedden Elementary', 'Mavericks', 'mcspedden-elementary'],
-    ['MIE', 'Miller Elementary', 'Mustangs', 'miller-elementary'],
-    ['MNE', 'Minish Elementary', 'Mariners', 'minish-elementary'],
-    ['MOE', 'Mooneyham Elementary', 'Mustangs', 'mooneyham-elementary'],
-    ['NEE', 'Newman Elementary', 'Navigators', 'newman-elementary'],
-    ['NIE', 'Nichols Elementary', 'Knights', 'nichols-elementary'],
-    ['NOE', 'Norris Elementary', 'Navigators', 'norris-elementary'],
-    ['OGE', 'Ogle Elementary', 'Owls', 'ogle-elementary'],
-    ['PHE', 'Phillips Elementary', 'Panthers', 'phillips-elementary'],
-    ['PIE', 'Pink Elementary', 'Panthers', 'pink-elementary'],
-    ['PUE', 'Purefoy Elementary', 'Pioneers', 'purefoy-elementary'],
-    ['RIE', 'Riddle Elementary', 'Rangers', 'riddle-elementary'],
-    ['ROE', 'Robertson Elementary', 'Rockets', 'robertson-elementary'],
-    ['RGE', 'Rogers Elementary', 'Roadrunners', 'rogers-elementary'],
-    ['SEE', 'Sem Elementary', 'Stallions', 'sem-elementary'],
-    ['STE', 'Shawnee Trail Elementary', 'Trailblazers', 'shawnee-trail-elementary'],
-    ['SME', 'Smith Elementary', 'Stars', 'smith-elementary'],
-    ['SOE', 'Sonntag Elementary', 'Stallions', 'sonntag-elementary'],
-    ['SPE', 'Sparks Elementary', 'Sparks', 'sparks-elementary'],
-    ['SRE', 'Spears Elementary', 'Stars', 'spears-elementary'],
-    ['TDE', 'Tadlock Elementary', 'Tigers', 'tadlock-elementary'],
-    ['TAE', 'Talley Elementary', 'Trailblazers', 'talley-elementary'],
-    ['TYE', 'Taylor Elementary', 'Tigers', 'taylor-elementary'],
-    ['VAE', 'Vaughn Elementary', 'Vikings', 'vaughn-elementary'],
-  ].map(([code, name, mascot, slug]) => ({
+    ['ALE', 'Allen Elementary', 'Alligators', 'allen', 'AllenAttendance@friscoisd.org'],
+    ['ANE', 'Anderson Elementary', 'All-Stars', 'anderson', 'AndersonAttendance@friscoisd.org'],
+    ['ASE', 'Ashley Elementary', 'Astronauts', 'ashley', 'AshleyAttendance@friscoisd.org'],
+    ['BLE', 'Bledsoe Elementary', 'Bears', 'bledsoe', 'BledsoeAttendance@friscoisd.org'],
+    ['BOE', 'Boals Elementary', 'Bulldogs', 'boals', 'BoalsAttendance@friscoisd.org'],
+    ['BRE', 'Borchardt Elementary', 'Bears', 'borchardt', 'BorchardtAttendance@friscoisd.org'],
+    ['BTE', 'Bright Academy', 'Stars', 'bright', 'BrightAttendance@friscoisd.org'],
+    ['CAE', 'Carroll Elementary', 'Cardinals', 'carroll', 'CarrollAttendance@friscoisd.org'],
+    ['CHE', 'Christie Elementary', 'Cougars', 'christie', 'ChristieAttendance@friscoisd.org'],
+    ['CME', 'Comstock Elementary', 'Comets', 'comstock', 'ComstockAttendance@friscoisd.org'],
+    ['CBE', 'Corbell Elementary', 'Cougars', 'corbell', 'CorbellAttendance@friscoisd.org'],
+    ['CUE', 'Curtsinger Elementary', 'Colts', 'curtsinger', 'CurtsingerAttendance@friscoisd.org'],
+    ['ELE', 'Elliott Elementary', 'Eagles', 'elliott', 'ElliottAttendance@friscoisd.org'],
+    ['FIE', 'Fisher Elementary', 'Falcons', 'fisher', 'FisherAttendance@friscoisd.org'],
+    ['GUE', 'Gunstream Elementary', 'Gators', 'gunstream', 'GunstreamAttendance@friscoisd.org'],
+    ['HOE', 'Hosp Elementary', 'Hawks', 'hosp', 'HospAttendance@friscoisd.org'],
+    ['ISE', 'Isbell Elementary', 'Eagles', 'isbell', 'IsbellAttendance@friscoisd.org'],
+    ['LIE', 'Liscano Elementary', 'Lions', 'liscano', 'LiscanoAttendance@friscoisd.org'],
+    ['MCE', 'McSpedden Elementary', 'Mavericks', 'mcspedden', 'McSpeddenAttendance@friscoisd.org'],
+    ['MIE', 'Miller Elementary', 'Mustangs', 'miller', 'MillerAttendance@friscoisd.org'],
+    ['MNE', 'Minett Elementary', 'Mariners', 'minett', 'MinettAttendance@friscoisd.org'],
+    ['MOE', 'Mooneyham Elementary', 'Mustangs', 'mooneyham', 'MooneyhamAttendance@friscoisd.org'],
+    ['NEE', 'Newman Elementary', 'Navigators', 'newman', 'NewmanAttendance@friscoisd.org'],
+    ['NIE', 'Nichols Elementary', 'Knights', 'nichols', 'NicholsAttendance@friscoisd.org'],
+    ['NOE', 'Norris Elementary', 'Navigators', 'norris', 'NorrisAttendance@friscoisd.org'],
+    ['OGE', 'Ogle Elementary', 'Owls', 'ogle', 'OgleAttendance@friscoisd.org'],
+    ['PHE', 'Phillips Elementary', 'Panthers', 'phillips', 'PhillipsAttendance@friscoisd.org'],
+    ['PIE', 'Pink Elementary', 'Panthers', 'pink', 'PinkAttendance@friscoisd.org'],
+    ['PUE', 'Purefoy Elementary', 'Pioneers', 'purefoy', 'PurefoyAttendance@friscoisd.org'],
+    ['RIE', 'Riddle Elementary', 'Rangers', 'riddle', 'riddleattendance@friscoisd.org'],
+    ['ROE', 'Robertson Elementary', 'Rockets', 'robertson', 'RobertsonAttendance@friscoisd.org'],
+    ['RGE', 'Rogers Elementary', 'Roadrunners', 'rogers', 'RogersAttendance@friscoisd.org'],
+    ['SCE', 'Scott Elementary', '', 'scott', 'ScottAttendance@friscoisd.org'],
+    ['SEE', 'Sem Elementary', 'Stallions', 'sem', 'SemAttendance@friscoisd.org'],
+    ['STE', 'Shawnee Trail Elementary', 'Trailblazers', 'shawnee-trail', 'ShawneeAttendance@friscoisd.org'],
+    ['SME', 'Smith Elementary', 'Stars', 'smith', 'SmithAttendance@friscoisd.org'],
+    ['SOE', 'Sonntag Elementary', 'Stallions', 'sonntag', 'SonntagAttendance@friscoisd.org'],
+    ['SPE', 'Sparks Elementary', 'Sparks', 'sparks', 'SparksAttendance@friscoisd.org'],
+    ['SRE', 'Spears Elementary', 'Stars', 'spears', 'SpearsAttendance@friscoisd.org'],
+    ['TDE', 'Tadlock Elementary', 'Tigers', 'tadlock', 'TadlockAttendance@friscoisd.org'],
+    ['TAE', 'Talley Elementary', 'Trailblazers', 'talley', 'TalleyAttendance@friscoisd.org'],
+    ['TYE', 'Taylor Elementary', 'Tigers', 'taylor', 'TaylorAttendance@friscoisd.org'],
+    ['VAE', 'Vaughn Elementary', 'Vikings', 'vaughn', 'VaughnAttendance@friscoisd.org'],
+  ].map(([code, name, mascot, slug, email]) => ({
     code, name, level: 'elementary', mascot, slug,
     url: `https://www.friscoisd.org/o/${slug}`,
-    attendanceUrl: `https://www.friscoisd.org/o/${slug}`,
-    email: `${code}_Attendance@friscoisd.org`,
+    attendanceUrl: `https://www.friscoisd.org/o/${slug}/page/report-an-absence`,
+    email,
   }));
+
+  const PROGRAM_CENTERS = [
+    {
+      code: 'FLEX', name: 'Frisco Flex', level: 'high', mascot: '', slug: 'flex',
+      url: 'https://www.friscoisd.org/o/flex',
+      attendanceUrl: 'https://www.friscoisd.org/o/flex/page/report-an-absence',
+      email: '',
+      aliases: ['frisco flex', 'flex'],
+    },
+    {
+      code: 'CTEC', name: 'Career and Technical Education Center', level: 'high', mascot: '', slug: 'cte',
+      url: 'https://www.friscoisd.org/o/cte',
+      attendanceUrl: 'https://www.friscoisd.org/o/cte',
+      email: '',
+      aliases: ['career and technical education', 'career & technical education', 'ctec', 'cte'],
+    },
+    {
+      code: 'ECS', name: 'Early Childhood School', level: 'elementary', mascot: '', slug: 'ecs',
+      url: 'https://www.friscoisd.org/o/ecs',
+      attendanceUrl: 'https://www.friscoisd.org/o/ecs',
+      email: '',
+      aliases: ['early childhood school', 'early childhood', 'ecs'],
+    },
+    {
+      code: 'SOC', name: 'Student Opportunity Center', level: 'high', mascot: '', slug: 'soc',
+      url: 'https://www.friscoisd.org/o/soc',
+      attendanceUrl: 'https://www.friscoisd.org/o/soc',
+      email: '',
+      aliases: ['student opportunity center', 'student opportunity', 'soc'],
+    },
+  ];
 
   const PORTAL_URL = 'https://portal.friscoisd.org/ui/dashboard';
   const CANVAS_URL = 'https://fisd.instructure.com';
 
+  function matchCampus(list, raw) {
+    const low = String(raw || '').trim().toLowerCase();
+    if (!low) return null;
+    const hit = list.find(s => {
+      if (low === s.code.toLowerCase()) return true;
+      const short = s.name.replace(/\s+(high school|middle school|intermediate school|elementary|academy)$/i, '').toLowerCase();
+      if (short && low.includes(short)) return true;
+      if (s.code === 'WRMS' && low.includes('wortham middle')) return true;
+      if (s.code === 'BTE' && low.includes('bright elementary')) return true;
+      if (Array.isArray(s.aliases) && s.aliases.some(a => low === a || (a.length >= 4 && low.includes(a)))) return true;
+      return false;
+    });
+    return hit ? { ...hit } : null;
+  }
+
   function getCampusInfo(campusName) {
     const raw = String(campusName || '').trim();
     const low = raw.toLowerCase();
-    if (!raw) {
+    if (!raw || low === 'frisco isd' || low === 'fisd') {
       return {
         code: 'FISD', name: 'Frisco ISD', level: 'high', mascot: '', slug: 'fisd',
         url: 'https://www.friscoisd.org', attendanceUrl: 'https://www.friscoisd.org',
         email: 'attendance@friscoisd.org',
       };
     }
-    const hs = SCHOOLS.find(s => low.includes(s.name.replace(' High School', '').toLowerCase()) || low === s.code.toLowerCase());
-    if (hs) return { ...hs, attendanceUrl: hs.url };
-    const ms = MIDDLE_SCHOOLS.find(s => low.includes(s.name.replace(' Middle School', '').toLowerCase()) || low === s.code.toLowerCase());
-    if (ms) return { ...ms };
-    const es = ELEMENTARY_SCHOOLS.find(s => low.includes(s.name.replace(' Elementary', '').toLowerCase()) || low === s.code.toLowerCase());
-    if (es) return { ...es };
+    const pc = matchCampus(PROGRAM_CENTERS, raw);
+    if (pc) return pc;
+    const hs = matchCampus(SCHOOLS, raw);
+    if (hs) return hs;
+    const ms = matchCampus(MIDDLE_SCHOOLS, raw);
+    if (ms) return ms;
+    const es = matchCampus(ELEMENTARY_SCHOOLS, raw);
+    if (es) return es;
 
-    // Smart Frisco ISD fallback for any FISD Elementary, Middle, or High campus
     const level = /\belementary\b|\belem\b|\becc\b|early\s*childhood/i.test(raw)
       ? 'elementary'
-      : /\bmiddle\b|\bms\b|\bjr\.?\s*high\b/i.test(raw)
+      : /\bmiddle\b|\bintermediate\b|\bms\b|\bjr\.?\s*high\b/i.test(raw)
         ? 'middle'
         : 'high';
-    const baseClean = raw.replace(/\s+(elementary|middle|high)\s*(school)?$/i, '').trim() || raw;
-    const slugBase = baseClean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const suffix = level === 'elementary' ? 'elementary' : level === 'middle' ? 'middle-school' : 'high-school';
-    const slug = slugBase ? `${slugBase}-${suffix}` : 'fisd';
-    const codeLetters = baseClean.split(/\s+/).map(w => w[0] || '').join('').toUpperCase().slice(0, 3) || 'FISD';
-    const code = level === 'elementary' ? `${codeLetters}E` : level === 'middle' ? `${codeLetters}MS` : `${codeLetters}HS`;
-    const url = slug === 'fisd' ? 'https://www.friscoisd.org' : `https://www.friscoisd.org/o/${slug}`;
     return {
-      code,
+      code: 'FISD',
       name: raw,
       level,
       mascot: '',
-      slug,
-      url,
-      attendanceUrl: url,
-      email: `${code}_Attendance@friscoisd.org`,
+      slug: 'fisd',
+      url: 'https://www.friscoisd.org',
+      attendanceUrl: 'https://www.friscoisd.org',
+      email: 'attendance@friscoisd.org',
     };
   }
 
@@ -580,13 +627,16 @@ window.FISD = (() => {
     const raw = String(name || '').trim();
     if (!raw) return null;
     const low = raw.toLowerCase();
-    const hs = SCHOOLS.find(s => low.includes(s.name.replace(' High School', '').toLowerCase()) || low === s.code.toLowerCase());
-    if (hs) return { ...hs, attendanceUrl: hs.url };
-    const ms = MIDDLE_SCHOOLS.find(s => low.includes(s.name.replace(' Middle School', '').toLowerCase()) || low === s.code.toLowerCase());
-    if (ms) return { ...ms };
-    const es = ELEMENTARY_SCHOOLS.find(s => low.includes(s.name.replace(' Elementary', '').toLowerCase()) || low === s.code.toLowerCase());
-    if (es) return { ...es };
-    if (/\b(elementary|elem|middle|high|school|ecc)\b/i.test(raw)) return getCampusInfo(raw);
+    if (low === 'frisco isd' || low === 'fisd') return null;
+    const pc = matchCampus(PROGRAM_CENTERS, raw);
+    if (pc) return pc;
+    const hs = matchCampus(SCHOOLS, raw);
+    if (hs) return hs;
+    const ms = matchCampus(MIDDLE_SCHOOLS, raw);
+    if (ms) return ms;
+    const es = matchCampus(ELEMENTARY_SCHOOLS, raw);
+    if (es) return es;
+    if (/\b(elementary|elem|middle|intermediate|high|academy|school|ecc|ctec)\b/i.test(raw)) return getCampusInfo(raw);
     return null;
   };
 
@@ -607,7 +657,7 @@ window.FISD = (() => {
     const camp = String(campus || '').trim();
     if (camp) {
       if (/\belementary\b|\belem\b|\becc\b|early\s*childhood/i.test(camp)) return 'elementary';
-      if (/\bmiddle\b|\bms\b|\bjr\.?\s*high\b/i.test(camp)) return 'middle';
+      if (/\bmiddle\b|\bintermediate\b|\bms\b|\bjr\.?\s*high\b/i.test(camp)) return 'middle';
       if (/\bhigh\b|\bhs\b|\bctec\b/i.test(camp)) return 'high';
       const matched = schoolByName(camp);
       if (matched?.level) return matched.level;
@@ -615,7 +665,7 @@ window.FISD = (() => {
     return 'high';
   }
 
-  function formatGradeMark(val) {
+  function formatGradeMark(val, schoolLevel = 'high') {
     if (val == null || val === '') return { display: '—', tone: 'neutral', numeric: null, gradeClass: 'g-none' };
     const str = String(val).trim();
     if (!str || /^[-—]+$|^n\/?a$|^ng$|^x$/i.test(str)) {
@@ -626,7 +676,7 @@ window.FISD = (() => {
       const n = Number(stripped);
       if (!isNaN(n)) {
         // FISD Elementary 4-point standards rubric (exact integer 1-4)
-        if (Number.isInteger(n) && n >= 1 && n <= 4 && !str.includes('%') && !str.includes('.')) {
+        if (schoolLevel === 'elementary' && Number.isInteger(n) && n >= 1 && n <= 4 && !str.includes('%') && !str.includes('.')) {
           if (n === 4) return { display: '4', tone: 'great', numeric: null, gradeClass: 'g-a' };
           if (n === 3) return { display: '3', tone: 'good', numeric: null, gradeClass: 'g-b' };
           if (n === 2) return { display: '2', tone: 'warn', numeric: null, gradeClass: 'g-c' };
@@ -831,8 +881,12 @@ window.FISD = (() => {
     if ((m === 12 && d <= 29) || (m === 1 && d >= 4)) return SEASONAL_MAP.winter;
     if (m === 2 && d >= 10 && d <= 15) return SEASONAL_MAP.valentines;
     if (m === 3 || m === 4 || (m === 5 && d <= 10)) return SEASONAL_MAP.spring;
-    // 2026-27 FISD last day is May 14, 2027; generically May 22-31 is End of School & Graduation
-    if ((y === 2027 && m === 5 && d >= 14 && d <= 26) || (m === 5 && d >= 22 && d <= 31)) return SEASONAL_MAP.endofschool;
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    // 2026-27 FISD last day is May 14, 2027 (summer break through Aug 10, 2027); 2027-28 last day is May 19, 2028
+    if (y === 2027 && m === 5 && d >= 14 && d <= 26) return SEASONAL_MAP.endofschool;
+    if (iso >= '2027-05-27' && iso <= '2027-08-10') return SEASONAL_MAP.summer;
+    if (y === 2028 && m === 5 && d >= 19 && d <= 31) return SEASONAL_MAP.endofschool;
+    if (y !== 2027 && y !== 2028 && m === 5 && d >= 22 && d <= 31) return SEASONAL_MAP.endofschool;
     if (m === 5 && d >= 11 && d <= 21) return SEASONAL_MAP.finals;
     if (m === 6 || m === 7 || (m === 8 && d <= 9)) return SEASONAL_MAP.summer;
     if ((m === 8 && d >= 10) || (m === 9 && d <= 15)) return SEASONAL_MAP.backtoschool;
@@ -877,7 +931,7 @@ window.FISD = (() => {
     { date: '2026-10-09', end: '2026-10-13', title: 'October Break — no school', type: 'holiday' },
     { date: '2026-11-23', end: '2026-11-27', title: 'Thanksgiving Break', type: 'holiday' },
     { date: '2026-12-18', title: 'Last day before Winter Break (end of fall semester)', type: 'school' },
-    { date: '2026-12-21', end: '2027-01-04', title: 'Winter Break', type: 'holiday' },
+    { date: '2026-12-21', end: '2027-01-04', title: 'Winter Break (Jan 4: Staff Development / Student Holiday)', type: 'holiday' },
     { date: '2027-01-05', title: 'Classes resume — spring semester begins', type: 'school' },
     { date: '2027-01-18', title: 'MLK Jr. Day — no school', type: 'holiday' },
     { date: '2027-02-12', title: 'Last day to change 2027-28 course requests', type: 'deadline' },
@@ -886,9 +940,22 @@ window.FISD = (() => {
     { date: '2027-03-26', title: 'Bad-weather make-up day (school only if needed)', type: 'info' },
     { date: '2027-04-01', title: 'Seniors: community service hours due in Xello', type: 'deadline' },
     { date: '2027-04-16', title: 'Bad-weather make-up day (school only if needed)', type: 'info' },
+    { date: '2027-04-30', title: 'Staff Development / Student Holiday — no school', type: 'holiday' },
     { date: '2027-05-01', title: 'College Decision Day', type: 'deadline' },
     { date: '2027-05-03', end: '2027-05-14', title: 'AP Exams', type: 'exam' },
     { date: '2027-05-14', title: 'Last day of school 🎉', type: 'school' },
+    // Approved 2027-28 FISD Instructional Calendar key dates
+    { date: '2027-08-11', title: 'First day of school (2027–28)', type: 'school' },
+    { date: '2027-09-06', end: '2027-09-07', title: 'Labor Day / Student Holiday — no school', type: 'holiday' },
+    { date: '2027-10-08', end: '2027-10-12', title: 'Fall Break — no school', type: 'holiday' },
+    { date: '2027-11-22', end: '2027-11-26', title: 'Thanksgiving Break', type: 'holiday' },
+    { date: '2027-12-20', end: '2028-01-04', title: 'Winter Break & Staff Development (classes resume Jan 5, 2028)', type: 'holiday' },
+    { date: '2028-01-17', title: 'MLK Jr. Day — no school', type: 'holiday' },
+    { date: '2028-02-18', end: '2028-02-21', title: "Presidents' Day / Student Holiday — no school", type: 'holiday' },
+    { date: '2028-03-13', end: '2028-03-17', title: 'Spring Break', type: 'holiday' },
+    { date: '2028-04-14', title: 'Student Holiday — no school', type: 'holiday' },
+    { date: '2028-04-17', end: '2028-04-18', title: 'Bad-weather make-up days (school only if needed)', type: 'info' },
+    { date: '2028-05-19', title: 'Last day of school / Graduation (2027–28) 🎉', type: 'school' },
   ];
 
   const AP_EXAMS = [
@@ -930,7 +997,7 @@ window.FISD = (() => {
     { q: 'Can I drop an Advanced or AP class?', a: 'Advanced, AP, IB and GT classes may only be dropped at the 6-week mark or at the end of the semester, depending on availability. Course requests can be changed through February 12; after that no level changes are allowed.' },
     { q: 'What are the graduation requirements?', a: '26 credits on the Foundation High School Program + Endorsement with Distinguished Level of Achievement, the 5 EOCs (English I, English II, Algebra I, Biology, US History), and submitting the FAFSA/TASFA/opt-out form.' },
     { q: 'How does grade classification work?', a: '10th grade = 6+ credits, 11th = 12+ credits, 12th = 18+ credits, determined at the start of each school year.' },
-    { q: 'What scores exempt me from the TSI?', a: 'SAT: 530+ Math (math exemption) and 480+ EBRW (reading/writing exemption). ACT: 23 composite with at least 19 on both Math and English.' },
+    { q: 'What scores exempt me from the TSI?', a: 'SAT: 530+ Math (math exemption) and 480+ EBRW (reading/writing exemption). ACT (on/after Feb 15, 2023): 22+ Math and 40+ combined English + Reading (no composite score required); pre-Feb 15, 2023: 23 composite with 19+ Math and 19+ English.' },
     { q: 'How do community service cords work?', a: 'Complete 100 hours of volunteer service in grades 9–12 (including summers), outside the school day, for a non-profit or community organization. Log hours in Xello by April 1 of your senior year.' },
     { q: 'How are transfer letter grades converted?', a: 'A+ = 98, A = 95, A- = 91, B+ = 88, B = 85, B- = 81, C+ = 78, C = 75, C- = 71. A "D" with credit becomes a "P".' },
   ];
@@ -948,7 +1015,7 @@ window.FISD = (() => {
     { group: 'Testing', name: 'Khan Academy SAT', url: 'https://www.khanacademy.org/test-prep/digital-sat', desc: 'Free official SAT practice' },
     { group: 'Testing', name: 'Bluebook', url: 'https://bluebook.collegeboard.org', desc: 'Digital SAT/AP practice tests' },
     { group: 'Testing', name: 'ACT', url: 'https://www.act.org', desc: 'ACT registration & prep' },
-    { group: 'Testing', name: 'Texas STAAR / EOC', url: 'https://tea.texas.gov/student-assessment', desc: 'EOC info & released tests' },
+    { group: 'Testing', name: 'Texas STAAR / EOC', url: 'https://tea.texas.gov/assessment-and-accountability/student-assessment-overview', desc: 'EOC info & released tests' },
     { group: 'College', name: 'ApplyTexas', url: 'https://www.applytexas.org', desc: 'Texas public university applications' },
     { group: 'College', name: 'Common App', url: 'https://www.commonapp.org', desc: '1,000+ colleges' },
     { group: 'College', name: 'FAFSA', url: 'https://studentaid.gov/h/apply-for-aid/fafsa', desc: 'Required to graduate (or TASFA/opt-out)' },
@@ -962,7 +1029,7 @@ window.FISD = (() => {
   const api = {
     TIERS, SUBJECTS, GRAD_REQS, ENDORSEMENTS, CATALOG, COURSE_CODES, OFFICIAL_LIST, guessCourse,
     GRADING_PERIODS, calendarPeriod,
-    SCHOOLS, MIDDLE_SCHOOLS, ELEMENTARY_SCHOOLS, schoolByName, getCampusInfo,
+    SCHOOLS, MIDDLE_SCHOOLS, ELEMENTARY_SCHOOLS, PROGRAM_CENTERS, schoolByName, getCampusInfo,
     getSchoolLevel, formatGradeMark,
     SEASONAL_THEMES, getActiveSeason,
     PORTAL_URL, CANVAS_URL, CALENDAR, AP_EXAMS, EOCS, GRADE_CHECKLIST, FAQ, LETTER_TO_NUM, LINKS,

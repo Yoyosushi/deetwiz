@@ -1,29 +1,51 @@
-/* DeetWiz v12.10 PWA Service Worker — static shell caching, background study sync & notification routing */
-const CACHE = 'deetwiz-v14.4';
-const ASSETS = [
+/* DeetWiz v14.5 PWA Service Worker — static shell caching, background study sync & notification routing */
+const CACHE = 'deetwiz-v14.5';
+const CORE_ASSETS = [
   '/',
   '/index.html',
   '/privacy.html',
-  '/css/styles.css',
-  '/js/fisd-catalog.js',
-  '/js/data.js',
-  '/js/core.js',
-  '/js/intro.js',
-  '/js/app.js',
-  '/js/views-grades.js',
-  '/js/views-study.js',
-  '/js/views-more.js',
-  '/manifest.webmanifest',
+  '/css/styles.css?v=14.5',
+  '/js/fisd-catalog.js?v=14.5',
+  '/js/data.js?v=14.5',
+  '/js/core.js?v=14.5',
+  '/js/intro.js?v=14.5',
+  '/js/app.js?v=14.5',
+  '/js/views-grades.js?v=14.5',
+  '/js/views-study.js?v=14.5',
+  '/js/views-more.js?v=14.5',
+  '/manifest.webmanifest?v=14.5',
+];
+const OPTIONAL_ASSETS = [
   '/logo.jpg',
   '/apple-touch-icon.png',
   '/icon-192.png',
   '/icon-512.png',
 ];
 
+function cacheKeyFor(urlOrReq) {
+  const u = new URL(typeof urlOrReq === 'string' ? urlOrReq : urlOrReq.url, self.location.origin);
+  return u.pathname;
+}
+
+async function cacheAsset(cache, assetUrl) {
+  const res = await fetch(assetUrl);
+  if (!res || !res.ok) throw new Error(`Asset fetch failed: ${assetUrl}`);
+  await cache.put(cacheKeyFor(assetUrl), res);
+}
+
+function fetchWithTimeout(req, timeoutMs = 4000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  return fetch(req, { signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE)
-      .then(cache => Promise.allSettled(ASSETS.map(url => cache.add(url))))
+      .then(cache =>
+        Promise.all(CORE_ASSETS.map(url => cacheAsset(cache, url)))
+          .then(() => Promise.allSettled(OPTIONAL_ASSETS.map(url => cacheAsset(cache, url))))
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -44,19 +66,23 @@ self.addEventListener('fetch', event => {
   if (url.pathname.startsWith('/api/')) return;
   if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return;
 
+  const key = cacheKeyFor(url.href);
   event.respondWith(
-    fetch(req)
+    fetchWithTimeout(req, 4000)
       .then(res => {
         if (res && res.ok && res.type === 'basic') {
           const copy = res.clone();
-          caches.open(CACHE).then(cache => cache.put(req, copy)).catch(() => {});
+          caches.open(CACHE).then(cache => cache.put(key, copy)).catch(() => {});
         }
         return res;
       })
       .catch(async () => {
-        const cached = await caches.match(req, { ignoreSearch: true });
+        const cached = (await caches.match(key)) || (await caches.match(req, { ignoreSearch: true }));
         if (cached) return cached;
         if (req.mode === 'navigate') {
+          if (url.pathname === '/privacy' || url.pathname === '/privacy.html') {
+            return (await caches.match('/privacy.html')) || (await caches.match('/index.html')) || (await caches.match('/'));
+          }
           return (await caches.match('/index.html')) || (await caches.match('/'));
         }
         return new Response('', { status: 504, statusText: 'Offline' });
@@ -85,9 +111,8 @@ self.addEventListener('notificationclick', event => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
       for (const client of list) {
         if ('focus' in client) {
-          client.focus();
           client.postMessage({ type: 'deetwiz-open', url: target });
-          return;
+          return client.focus();
         }
       }
       return self.clients.openWindow(target);

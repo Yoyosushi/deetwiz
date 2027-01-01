@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v12.1 — Adaptive K-12 Service / NJHS / Kindness & Badges Hub
+   DeetWiz v14.5 — Adaptive K-12 Service / NJHS / Kindness & Badges Hub
    & Account Settings (Seasonal Theme Selector, School Level Selector,
    Multi-User Switcher, Notifications, Canvas & Cloud Sync)
    ========================================================================= */
@@ -386,8 +386,8 @@ Views.service = {
         </div>
       </div>`, { wide: true });
 
-    m.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard?.writeText(b.dataset.copy); SFX.tap(); b.textContent = 'Copied ✓'; setTimeout(() => b.innerHTML = `${Ico.copy()} Copy`, 1200); });
-    m.querySelector('#copyAll').onclick = () => { navigator.clipboard?.writeText(summary); SFX.tap(); UI.toast('All fields copied.', 'success'); };
+    m.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard?.writeText(b.dataset.copy)?.catch(() => {}); SFX.tap(); b.textContent = 'Copied ✓'; setTimeout(() => b.innerHTML = `${Ico.copy()} Copy`, 1200); });
+    m.querySelector('#copyAll').onclick = () => { navigator.clipboard?.writeText(summary)?.catch(() => {}); SFX.tap(); UI.toast('All fields copied.', 'success'); };
     m.querySelector('#markDone').onclick = () => {
       const target = Store.s.service.find(e => e.id === x.id);
       if (target) { target.xello = true; target.xelloAt = Date.now(); target.updatedAt = Date.now(); SFX.ring(); moreCelebrate(null, true); Store.saveNow(); UI.close(); UI.toast('Marked as submitted in Xello! 🎉', 'success'); App.refresh(); }
@@ -410,7 +410,7 @@ Views.service = {
       </div>
     </div>`, { wide: true });
     m.querySelector('#sheetPrint').onclick = () => { SFX.tap(); window.print(); };
-    m.querySelector('#sheetCopy').onclick = () => { navigator.clipboard?.writeText(plain); SFX.good(); UI.toast('Service log copied.', 'success'); };
+    m.querySelector('#sheetCopy').onclick = () => { navigator.clipboard?.writeText(plain)?.catch(() => {}); SFX.good(); UI.toast('Service log copied.', 'success'); };
   },
 
   bind(root) {
@@ -426,7 +426,7 @@ Views.service = {
         },
         toggleVerify: t => {
           const x = Store.s.service.find(e => e.id === t.dataset.id);
-          if (x) { x.xello = !x.xello; x.updatedAt = Date.now(); SFX.good(); if (x.xello) moreCelebrate(t, false); Store.saveNow(); App.refresh(); }
+          if (x) { x.xello = !x.xello; x.updatedAt = Date.now(); if (!x.xello) delete x.xelloAt; SFX.good(); if (x.xello) moreCelebrate(t, false); Store.saveNow(); App.refresh(); }
         },
         xello: t => { const x = Store.s.service.find(e => e.id === t.dataset.id); if (x) this.xelloSheet(x); },
         relogin: () => App.reloginModal('Reconnect your DeetWiz account to sync service hours across devices.'),
@@ -475,7 +475,7 @@ Views.account = {
       <div class="card-head"><h3>Switch Student</h3></div>
       <div class="inset-list">${accts.map(a => `<div class="list-row">
         <span class="avatar-sm">${U.esc(U.initials(a.name || a.firstName || 'DW'))}</span>
-        <div class="grow"><b class="block ellipsis">${U.esc(a.name)}</b><small class="muted block">${U.esc(a.schoolName || 'Frisco ISD')}${a.grade ? ` · Grade ${a.grade}` : ''}</small></div>
+        <div class="grow"><b class="block ellipsis">${U.esc(a.name)}</b><small class="muted block">${U.esc(a.schoolName || 'Frisco ISD')}${a.grade ? ` · Grade ${U.esc(a.grade)}` : ''}</small></div>
         ${a.accountId === activeId
           ? '<span class="tag tag-blue">Active</span>'
           : `<button class="btn btn-sm btn-secondary" data-a="swAcct" data-id="${a.accountId}">Switch</button><button class="icon-btn sm" data-a="rmAcct" data-id="${a.accountId}" aria-label="Remove">${Ico.trash()}</button>`}
@@ -564,11 +564,11 @@ Views.account = {
           <button class="btn btn-sm btn-secondary" data-a="privacy">Privacy Policy</button>
           <button class="btn btn-sm btn-secondary" data-a="terms">Copyright &amp; Terms</button>
           <button class="btn btn-sm btn-secondary" data-a="export">Export</button>
-          <label class="btn btn-sm btn-secondary">Import<input type="file" accept=".json" data-a="import" hidden/></label>
+          <label class="btn btn-sm btn-secondary">Import<input type="file" accept=".json" data-a="import" class="sr-only"/></label>
           <button class="btn btn-sm btn-danger" data-a="delCloud">Delete Cloud Data</button>
         </div>
 
-        <div class="link-pills">${FISD.LINKS.slice(0, 6).map(l => `<a class="btn btn-sm btn-secondary" href="${l.url}" target="_blank" rel="noopener">${U.esc(l.name)} ${Ico.ext()}</a>`).join('')}</div>
+        <div class="link-pills">${FISD.LINKS.slice(0, 6).map(l => `<a class="btn btn-sm btn-secondary" href="${U.esc(U.safeHref(l.url))}" target="_blank" rel="noopener">${U.esc(l.name)} ${Ico.ext()}</a>`).join('')}</div>
         <p class="tiny muted" style="margin-top:8px">© 2026 Tejas · <b>DeetWiz™</b> · All Rights Reserved. Unauthorized copying, cloning, or redistribution is prohibited.</p>
       </div>
     </details>`;
@@ -695,9 +695,16 @@ Views.account = {
           SFX.good();
           Store.saveNow();
           App.refresh();
-          UI.toast(`Grade set to ${v === 'auto' ? `Auto (${s.profile.grade || 9}th)` : `${v}th Grade`}.`, 'success', 2400);
+          UI.toast(`Grade set to ${v === 'auto' ? `Auto (${U.esc(s.profile.grade || 9)}th)` : `${U.esc(v)}th Grade`}.`, 'success', 2400);
         },
-        export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `deetwiz-account-${U.dateKey()}.json`; a.click(); },
+        export: () => {
+          const url = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' }));
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `deetwiz-account-${U.dateKey()}.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        },
       },
       change: {
         season: t => {
@@ -718,8 +725,8 @@ Views.account = {
           const dSel = root.querySelector('#bdayDay');
           const mVal = mSel?.value || '';
           const dVal = dSel?.value || '';
-          if (t === mSel && !mVal) {
-            if (dSel) dSel.value = '';
+          if (!mVal || (t === dSel && !dVal)) {
+            if (t === mSel && !mVal && dSel) dSel.value = '';
             delete s.profile.birthday;
             SFX.tap();
             Store.saveNow();

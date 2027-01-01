@@ -923,15 +923,22 @@ window.StudyJobs = (() => {
     return 'retry';
   }
 
+  function studyAuthHeaders(json = false) {
+    const h = json ? { 'Content-Type': 'application/json' } : {};
+    const tok = Store.s?.auth?.token;
+    if (tok) h.Authorization = `Bearer ${tok}`;
+    return h;
+  }
+
   async function fetchJobStatus(jobId) {
     // Primary: GET /api/study/job/status?id=... (v12.1 contract), with seamless POST fallback
     try {
-      const r = await fetch(`/api/study/job/status?id=${encodeURIComponent(jobId)}`, { method: 'GET', cache: 'no-store' });
+      const r = await fetch(`/api/study/job/status?id=${encodeURIComponent(jobId)}`, { method: 'GET', cache: 'no-store', headers: studyAuthHeaders(false) });
       if (r.status !== 405) return r;
     } catch { }
     return fetch('/api/study/job/status', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: studyAuthHeaders(true),
       body: JSON.stringify({ jobId }),
     });
   }
@@ -1069,7 +1076,19 @@ window.StudyJobs = (() => {
       return active;
     }
     const payload = { ...body, token: Store.s?.auth?.token || null, folderId: meta.folderId || '', folderName: meta.folderName || '', sourceMeta: meta.sourceMeta, label: meta.label };
-    const res = await App.api('/api/study/jobs', payload);
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const to = setTimeout(() => { timedOut = true; ctrl.abort(); }, 35000);
+    let r;
+    try {
+      r = await fetch('/api/study/jobs', { method: 'POST', headers: studyAuthHeaders(true), body: JSON.stringify(payload), signal: ctrl.signal });
+    } catch (err) {
+      if (timedOut) throw new Error('Request timed out — the server took too long. Please try again.');
+      if (err?.name === 'AbortError') throw err;
+      throw new Error('Unable to connect to DeetWiz. Check your connection.');
+    } finally { clearTimeout(to); }
+    const res = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(res.error || `Error ${r.status}`), { relogin: res.relogin, status: r.status });
     active = {
       jobId: res.jobId || res.id,
       packId: res.packId,
@@ -1102,7 +1121,7 @@ window.StudyJobs = (() => {
       await window.BgStudy.cancel?.().catch(() => {});
     } else {
       saveStored(null);
-      fetch('/api/study/job/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: jid }) }).catch(() => {});
+      fetch('/api/study/job/cancel', { method: 'POST', headers: studyAuthHeaders(true), body: JSON.stringify({ jobId: jid }) }).catch(() => {});
     }
     renderPill();
     const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
@@ -1364,11 +1383,12 @@ Views.study = {
           <button type="button" class="btn btn-secondary btn-block" data-close>Cancel</button>`);
         m.querySelectorAll('[data-mv-folder]').forEach(btn => {
           btn.onclick = () => {
+            const curPk = packById(t.dataset.id); if (!curPk) { UI.close(); return; }
             const destId = btn.dataset.mvFolder;
-            if (destId === pk.folderId) { UI.close(); return; }
+            if (destId === curPk.folderId) { UI.close(); return; }
             const dest = folderById(destId);
-            pk.folderId = destId;
-            pk.updatedAt = Date.now();
+            curPk.folderId = destId;
+            curPk.updatedAt = Date.now();
             SFX.good();
             Store.saveNow();
             UI.close();
@@ -1478,12 +1498,13 @@ Views.study = {
     const cCounts = tierCounts(p.cards || []);
     const qCounts = tierCounts(p.questions || []);
     const visCount = (p.cards || []).filter(c => c.visual).length + (p.questions || []).filter(q => q.visual).length;
+    const safeSrcUrl = p.source?.url ? U.safeHref(p.source.url) : '';
     return `<a class="back-link" href="#/study/folder/${p.folderId}">${Ico.back()} ${f ? U.esc(f.name) : 'Study'}</a>
     <div class="card pack-banner hero-living hero-flare">${UI.heroStars()}
       ${UI.ring(st.pct, 92, 8, 'var(--accent)', `<b>${st.pct}%</b><small>Mastery</small>`)}
       <div class="grow">
         <input class="title-in" value="${U.esc(p.title)}" data-a="rename" aria-label="Pack name"/>
-        <p class="muted small">${st.total} cards · ${qCounts.all} quiz${p.source?.url ? ` · <a class="text-link" href="${U.esc(p.source.url)}" target="_blank" rel="noopener">Source ${Ico.ext()}</a>` : ''}</p>
+        <p class="muted small">${st.total} cards · ${qCounts.all} quiz${safeSrcUrl ? ` · <a class="text-link" href="${U.esc(safeSrcUrl)}" target="_blank" rel="noopener">Source ${Ico.ext()}</a>` : ''}</p>
         <div class="mode-row">
           <a class="btn btn-primary" href="#/study/smart/${p.id}">${Ico.wand()} Smart Study</a>
           <a class="btn btn-secondary" href="#/study/cards/${p.id}">Cards</a>
@@ -1502,9 +1523,9 @@ Views.study = {
           <button type="button" class="btn btn-sm btn-secondary" data-ptier="medium">Med (${cCounts.medium})</button>
           <button type="button" class="btn btn-sm btn-secondary" data-ptier="hard">Hard (${cCounts.hard})</button>
         </div>
-        <input id="packCardSearch" placeholder="Search cards…" style="max-width:210px;padding:6px 10px;font-size:13px" aria-label="Search cards"/>
+        <input id="packCardSearch" placeholder="Search cards…" style="max-width:210px;padding:6px 10px" aria-label="Search cards"/>
       </div>
-      <form class="add-card" data-a="addCard"><textarea name="front" placeholder="Term or question" rows="2" required></textarea><textarea name="back" placeholder="Answer or definition" rows="2" required></textarea><button class="btn btn-primary">Add</button></form>
+      <form class="add-card" data-a="addCard"><textarea name="front" placeholder="Term or question" aria-label="Term or question" rows="2" required></textarea><textarea name="back" placeholder="Answer or definition" aria-label="Answer or definition" rows="2" required></textarea><button class="btn btn-primary">Add</button></form>
       <div class="card-list" id="packCardList"></div>
       <div id="packCardMore" class="center" style="margin-top:10px"></div>
     </details>
@@ -1517,14 +1538,16 @@ Views.study = {
     </details>`;
   },
   bindPack(root, id) {
-    const p = packById(id); if (!p) return;
-    const save = () => { p.updatedAt = Date.now(); Store.saveNow(); App.refresh(); };
+    const getP = () => packById(id);
+    if (!getP()) return;
+    const save = () => { const p = getP(); if (!p) return; p.updatedAt = Date.now(); Store.saveNow(); App.refresh(); };
     let tierFilter = 'all', searchQ = '', limit = 12;
     const listHost = root.querySelector('#packCardList');
     const moreHost = root.querySelector('#packCardMore');
 
     const renderCardsList = () => {
-      if (!listHost) return;
+      const p = getP();
+      if (!listHost || !p) return;
       const total = p.cards.length;
       const annotated = p.cards.map((c, idx) => ({ c, tier: resolveItemTier(c, idx, total) }));
       const q = searchQ.trim().toLowerCase();
@@ -1537,9 +1560,9 @@ Views.study = {
       listHost.innerHTML = shown.length ? shown.map(({ c, tier }) => `<div class="card-ed" style="align-items:start">
         <div style="display:flex;flex-direction:column;gap:4px">
           <div class="row" style="gap:6px">${tierBadge(tier, true)}${c.visual ? '<span class="tag tag-blue">◇ Visual</span>' : ''}</div>
-          <textarea data-a="edit" data-k="front" data-id="${c.id}" rows="1">${U.esc(c.front)}</textarea>
+          <textarea data-a="edit" data-k="front" data-id="${c.id}" aria-label="Card front" rows="1">${U.esc(c.front)}</textarea>
         </div>
-        <textarea data-a="edit" data-k="back" data-id="${c.id}" rows="2">${U.esc(c.back)}</textarea>
+        <textarea data-a="edit" data-k="back" data-id="${c.id}" aria-label="Card back" rows="2">${U.esc(c.back)}</textarea>
         <button class="icon-btn sm" data-a="delCard" data-id="${c.id}" aria-label="Delete card">${Ico.trash()}</button>
       </div>`).join('') : '<p class="muted small center" style="padding:14px">No cards match that filter.</p>';
       if (moreHost) {
@@ -1564,23 +1587,43 @@ Views.study = {
 
     UI.delegate(root, {
       click: {
-        delCard: t => { p.cards = p.cards.filter(c => c.id !== t.dataset.id); save(); },
+        delCard: t => {
+          const p = getP(); if (!p) return;
+          const cardId = t.dataset.id;
+          p.cards = p.cards.filter(c => c.id !== cardId);
+          if (cardId) {
+            p.deletedCardIds = p.deletedCardIds && typeof p.deletedCardIds === 'object' ? p.deletedCardIds : {};
+            p.deletedCardIds[cardId] = Date.now();
+          }
+          save();
+        },
         delPack: async () => {
+          const p = getP(); if (!p) return;
           const ok = await UI.confirm({ title: `Delete “${p.title}”?`, message: 'This study pack and its flashcards will be removed.', confirmText: 'Delete Pack', danger: true });
           if (ok) { Store.markDeleted('packs', p.id); Store.s.packs = Store.s.packs.filter(x => x.id !== p.id); SFX.tap(); Store.saveNow(); location.hash = `#/study/folder/${p.folderId}`; }
         },
         resetP: async () => {
+          const p = getP(); if (!p) return;
           const ok = await UI.confirm({ title: 'Reset Study Progress?', message: 'All card intervals in this pack will restart from scratch.', confirmText: 'Reset Progress', danger: true });
-          if (ok) { p.cards.forEach(c => delete c.srs); SFX.tap(); save(); }
+          if (ok) {
+            const cur = getP(); if (!cur) return;
+            const now = Date.now();
+            cur.cards.forEach(c => { delete c.srs; c.updatedAt = now; });
+            cur.srsResetAt = now;
+            cur.updatedAt = now;
+            SFX.tap();
+            Store.saveNow();
+            App.refresh();
+          }
         },
       },
       change: {
-        rename: t => { p.title = t.value.trim() || p.title; p.updatedAt = Date.now(); Store.saveNow(); },
-        move: t => { p.folderId = t.value; UI.toast('Moved.', 'success'); save(); },
-        reverse: t => { p.reverse = t.checked; p.updatedAt = Date.now(); Store.saveNow(); },
-        edit: t => { const c = p.cards.find(x => x.id === t.dataset.id); if (c) { c[t.dataset.k] = t.value; p.updatedAt = Date.now(); Store.save(); } },
+        rename: t => { const p = getP(); if (!p) return; p.title = t.value.trim() || p.title; p.updatedAt = Date.now(); Store.saveNow(); },
+        move: t => { const p = getP(); if (!p) return; p.folderId = t.value; UI.toast('Moved.', 'success'); save(); },
+        reverse: t => { const p = getP(); if (!p) return; p.reverse = t.checked; p.updatedAt = Date.now(); Store.saveNow(); },
+        edit: t => { const p = getP(); if (!p) return; const c = p.cards.find(x => x.id === t.dataset.id); if (c) { const now = Date.now(); c[t.dataset.k] = t.value; c.updatedAt = now; p.updatedAt = now; Store.save(); } },
       },
-      submit: { addCard: f => { const v = Object.fromEntries(new FormData(f)); p.cards.push({ id: U.uid(), front: v.front.trim(), back: v.back.trim(), tier: tierFilter !== 'all' ? tierFilter : 'medium', visual: null }); save(); } },
+      submit: { addCard: f => { const p = getP(); if (!p) return; const v = Object.fromEntries(new FormData(f)); const now = Date.now(); p.cards.push({ id: U.uid(), front: v.front.trim(), back: v.back.trim(), tier: tierFilter !== 'all' ? tierFilter : 'medium', visual: null, updatedAt: now }); p.updatedAt = now; Store.saveNow(); App.refresh(); } },
     });
   },
 };
@@ -2133,7 +2176,7 @@ const Flash = {
           ${tierBadge(entry.tier)}
           <small class="muted">${visHtml ? '◇ Includes visual diagram on back' : 'Tap card to flip'}</small>
         </div>
-        <div class="flipper big" tabindex="0" ${visHtml ? 'style="min-height:330px"' : ''}>
+        <div class="flipper big" tabindex="0" role="button" aria-pressed="false" aria-label="Flip flashcard — press Enter or Space to flip" ${visHtml ? 'style="min-height:330px"' : ''}>
           <div class="flip-inner">
             <div class="face front">${fmt(ask(c))}</div>
             <div class="face back" ${backStyle}><div style="font-size:18px;font-weight:600;line-height:1.4">${fmt(ans(c))}</div>${visHtml}</div>
@@ -2144,7 +2187,8 @@ const Flash = {
       </div>`;
       bindFilters();
       const fl = el.querySelector('.flipper');
-      fl.onclick = () => { SFX.tap(); fl.classList.toggle('flipped'); };
+      const flipCard = () => { SFX.tap(); const on = fl.classList.toggle('flipped'); fl.setAttribute('aria-pressed', String(on)); };
+      fl.onclick = flipCard;
       fl.addEventListener('touchstart', e => sx = e.touches[0].clientX, { passive: true });
       fl.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 60) mark(dx > 0); });
       const mark = k => {
@@ -2159,7 +2203,7 @@ const Flash = {
       el.querySelector('.sl').onclick = () => mark(false);
       el.querySelector('#shuf').onclick = () => { cards = U.shuffle(cards); i = 0; draw(); };
       keys(e => {
-        if (e.key === ' ') { e.preventDefault(); fl.classList.toggle('flipped'); }
+        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flipCard(); }
         if (e.key === 'ArrowRight') mark(true);
         if (e.key === 'ArrowLeft') mark(false);
       });
@@ -2366,7 +2410,14 @@ const Match = {
 
 /* ================================ UNIFIED APPLE CALENDAR + ABSENCE REPORTING ================================ */
 Views.calendar = {
-  month: null, selected: null,
+  month: null, selected: null, _sculptRo: null, _pendingTimers: [],
+  cleanup() {
+    if (this._sculptRo) { try { this._sculptRo.disconnect(); } catch { } this._sculptRo = null; }
+    if (Array.isArray(this._pendingTimers)) {
+      this._pendingTimers.forEach(id => clearTimeout(id));
+      this._pendingTimers = [];
+    }
+  },
   shiftMonth(delta) {
     let y = this.month.y, m = this.month.m + delta;
     if (m < 0) { m = 11; y--; }
@@ -2423,7 +2474,15 @@ Views.calendar = {
     for (let d = 1; d <= days; d++) {
       const k = `${m.y}-${U.pad(m.m + 1)}-${U.pad(d)}`, ev = this.eventsFor(k);
       const abs = this.absenceOn(k), absCls = abs ? (this.isReported(abs) ? 'abs-exc' : 'abs-unrep') : '';
-      cells.push(`<button type="button" class="c-day ${k === today ? 'today' : ''} ${k === sel ? 'sel' : ''} ${ev.some(e => e.kind === 'holiday') ? 'hol' : ''} ${absCls}" data-a="pick" data-k="${k}">
+      const fullDate = new Date(m.y, m.m, d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+      const labelParts = [fullDate];
+      if (k === today) labelParts.push('Today');
+      if (abs) labelParts.push(abs.excused ? 'Excused absence' : this.isReported(abs) ? 'Reported absence' : 'Unreported absence');
+      if (ev.some(e => e.kind === 'holiday')) labelParts.push('Holiday');
+      const otherEv = ev.filter(e => e.kind !== 'absence' && e.kind !== 'holiday');
+      if (otherEv.length) labelParts.push(`${otherEv.length} event${otherEv.length === 1 ? '' : 's'}: ${otherEv.slice(0, 3).map(e => e.title).join(', ')}`);
+      const dayLabel = labelParts.join(', ');
+      cells.push(`<button type="button" class="c-day ${k === today ? 'today' : ''} ${k === sel ? 'sel' : ''} ${ev.some(e => e.kind === 'holiday') ? 'hol' : ''} ${absCls}" data-a="pick" data-k="${k}" aria-label="${U.esc(dayLabel)}" aria-pressed="${k === sel}">
         <span class="c-num">${d}</span>
         <span class="c-dots">${ev.slice(0, 4).map(e => `<i style="background:${e.dot}"></i>`).join('')}</span>
       </button>`);
@@ -2502,10 +2561,11 @@ Views.calendar = {
               <div class="grow"><b class="block">${U.esc(e.title)}</b><small class="${e.reported ? 'good' : 'danger'}">${U.esc(e.sub)}</small></div>
               <button type="button" class="btn btn-sm ${e.reported ? 'btn-secondary' : 'btn-danger'}" data-a="report" data-date="${U.esc(e.rec.date || sel)}">${e.reported ? 'Details' : 'Report'}</button>
             </div>`;
+            const safeEvUrl = e.url ? U.safeHref(e.url) : '';
             return `<div class="list-row ${e.done ? 'is-done' : ''}">
               ${e.kind === 'personal' ? `<button class="check-circle ${e.done ? 'checked' : ''}" data-a="toggle" data-id="${e.id}" aria-label="Toggle ${U.esc(e.title)}">${e.done ? Ico.check() : ''}</button>` : `<span class="dot" style="background:${e.dot}"></span>`}
               <div class="grow"><b class="block">${U.esc(e.title)}</b><small class="muted">${U.esc(e.sub)}</small></div>
-              ${e.url ? `<a class="icon-btn sm" href="${U.esc(e.url)}" target="_blank" rel="noopener" aria-label="Open">${Ico.ext()}</a>` : e.href ? `<a class="icon-btn sm" href="${e.href}" aria-label="View class">${Ico.chev()}</a>` : ''}
+              ${safeEvUrl ? `<a class="icon-btn sm" href="${U.esc(safeEvUrl)}" target="_blank" rel="noopener" aria-label="Open">${Ico.ext()}</a>` : e.href ? `<a class="icon-btn sm" href="${e.href}" aria-label="View class">${Ico.chev()}</a>` : ''}
               ${e.kind === 'personal' ? `<button class="icon-btn sm" data-a="del" data-id="${e.id}" aria-label="Delete ${U.esc(e.title)}">${Ico.trash()}</button>` : ''}
             </div>`;
           }).join('')}</div>` : '<p class="muted small">Nothing scheduled for this day.</p>'}
@@ -2531,7 +2591,7 @@ Views.calendar = {
     const reported = Store.s.reportedAbsences?.[dateStr];
     const campusInfo = window.FISD_DATA?.getCampusInfo?.(s.profile.schoolName) || FISD.schoolByName(s.profile.schoolName);
     const school = campusInfo || null;
-    const schoolUrl = school?.url || 'https://www.friscoisd.org/schools';
+    const schoolUrl = U.safeHref(school?.attendanceUrl || school?.url) || 'https://www.friscoisd.org';
     const schoolEmail = school?.email || '';
     const schoolName = school?.name || s.profile.schoolName || 'your Frisco ISD school';
     const daysAgo = U.schoolDaysSince(dateStr), daysLeft = Math.max(0, 3 - daysAgo);
@@ -2561,11 +2621,11 @@ Views.calendar = {
         <ol class="bullet-list small muted" style="margin-top:4px">
           <li>Open <b>${U.esc(schoolName)}</b>’s website below and tap the <b>Report an Absence</b> tile on the homepage.</li>
           <li>Parent/guardian completes the form (or emails <b>${U.esc(schoolEmail || 'the campus attendance office')}</b> from the parent email on file).</li>
-          <li>Attach any doctor’s note as <b>PDF, JPG, or PNG</b> (avoid HEIC). Up to 4 parent notes/semester without a doctor’s note.</li>
+          <li>Attach any doctor’s note as <b>PDF, JPG, or PNG</b> (avoid HEIC). Up to 4 parent notes/semester (8/year); &gt;3 consecutive illness days require a doctor's note.</li>
         </ol>
       </div>
       <div class="sheet-actions" style="margin-top:14px">
-        <a class="btn btn-primary btn-lg btn-block" id="absPortal" href="${U.esc(schoolUrl)}" target="_blank" rel="noopener">Open ${U.esc(school?.code || 'School')} Website ${Ico.ext()}</a>
+        <a class="btn btn-primary btn-lg btn-block" id="absPortal" href="${U.esc(schoolUrl)}" target="_blank" rel="noopener">Open ${U.esc(school?.code || 'School')} Absence Form ${Ico.ext()}</a>
         <div class="sheet-actions-2">
           ${schoolEmail ? `<a class="btn btn-secondary btn-block" id="absMail" href="#">${Ico.mail()} Email Draft</a>` : ''}
           <button type="button" class="btn btn-secondary btn-block" id="absCopy">${Ico.copy()} Copy Note</button>
@@ -2584,8 +2644,8 @@ Views.calendar = {
       ml.href = `mailto:${encodeURIComponent(schoolEmail)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(buildNote())}`;
     };
     m.querySelector('#absF').addEventListener('input', updateMail); updateMail();
-    m.querySelector('#absPortal').onclick = () => { navigator.clipboard?.writeText(buildNote()); UI.toast('Absence details copied — tap “Report an Absence” on your school’s site.', 'info', 4000); };
-    m.querySelector('#absCopy').onclick = () => { navigator.clipboard?.writeText(buildNote()); SFX.tap(); UI.toast('Absence note copied.', 'success'); };
+    m.querySelector('#absPortal').onclick = () => { navigator.clipboard?.writeText(buildNote())?.catch(() => {}); UI.toast('Absence details copied — tap “Report an Absence” on your school’s site.', 'info', 4000); };
+    m.querySelector('#absCopy').onclick = () => { navigator.clipboard?.writeText(buildNote())?.catch(() => {}); SFX.tap(); UI.toast('Absence note copied.', 'success'); };
     m.querySelector('#absMark')?.addEventListener('click', () => {
       const f = new FormData(m.querySelector('#absF'));
       Store.s.reportedAbsences ||= {};
@@ -2676,8 +2736,8 @@ Views.calendar = {
       if (glow) glow.setAttribute('d', d);
       if (rim) rim.setAttribute('d', `M ${(x0 + r).toFixed(2)} ${(y0 + 1).toFixed(2)} L ${(x1 - r).toFixed(2)} ${(y0 + 1).toFixed(2)}`);
       if (flare) {
-        flare.setAttribute('x1', String(Math.round(W * 0.03)));
-        flare.setAttribute('x2', String(Math.round(W * 0.97)));
+        flare.setAttribute('x1', r.toFixed(2));
+        flare.setAttribute('x2', (W - r).toFixed(2));
       }
       wrap.classList.add('is-sculpted');
     };
@@ -2697,7 +2757,11 @@ Views.calendar = {
     this.syncSculpt(root);
     if (params?.[0] === 'absence' && params?.[1] && this._lastAbsenceParam !== params[1]) {
       this._lastAbsenceParam = params[1];
-      setTimeout(() => this.reportAbsenceModal(params[1]), 50);
+      const tid = setTimeout(() => {
+        this._pendingTimers = (this._pendingTimers || []).filter(x => x !== tid);
+        this.reportAbsenceModal(params[1]);
+      }, 50);
+      (this._pendingTimers ||= []).push(tid);
     }
     UI.delegate(root, {
       click: {
@@ -2708,7 +2772,13 @@ Views.calendar = {
           const d = U.parseDate(k); this.month = { y: d.getFullYear(), m: d.getMonth() };
           App.refresh();
           const abs = this.absenceOn(k);
-          if (abs) setTimeout(() => this.reportAbsenceModal(k), 40);
+          if (abs) {
+            const tid = setTimeout(() => {
+              this._pendingTimers = (this._pendingTimers || []).filter(x => x !== tid);
+              this.reportAbsenceModal(k);
+            }, 40);
+            (this._pendingTimers ||= []).push(tid);
+          }
         },
         report: t => { SFX.tap(); this.reportAbsenceModal(t.dataset.date || this.selected || U.dateKey()); },
         today: () => { SFX.tap(); this.selected = U.dateKey(); this.month = null; App.refresh(); },

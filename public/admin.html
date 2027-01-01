@@ -316,7 +316,7 @@
     if (adminToken && !localStorage.getItem(TOK_KEY)) { try { localStorage.setItem(TOK_KEY, adminToken); } catch {} }
     let db = null, q = '', schoolFilter = '', gradeFilter = '', statusFilter = '', sortBy = 'active';
     let chartMetric = 'signups', chartRange = 'all', mobTab = 'live';
-    let liveAuto = true, pollTimer = null, lastLoadedAt = 0, deferredInstall = null;
+    let liveAuto = true, pollTimer = null, qDebounce = null, lastLoadedAt = 0, deferredInstall = null;
 
     addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
 
@@ -524,15 +524,21 @@
     }
 
     function download(name, content, mime) {
+      const url = URL.createObjectURL(new Blob([content], { type: mime }));
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+      a.href = url;
       a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function exportCSV() {
       const rows = filteredUsers();
       const hdr = ['Name', 'StudentID', 'School', 'Grade', 'GradYear', 'OnlineNow', 'InstalledApp', 'Platform', 'Source', 'Classes', 'StudyPacks', 'Cards', 'ServiceHours', 'CanvasConnected', 'Streak', 'SignedUpAt', 'LastActive'];
-      const escCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const escCsv = v => {
+        let s = String(v ?? '');
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+        return `"${s.replace(/"/g, '""')}"`;
+      };
       const lines = [hdr.join(','), ...rows.map(u => [u.name, u.username, u.schoolName, u.grade || '', u.gradYear || '', u.isOnline ? 'Yes' : 'No', u.installedApp ? 'Yes' : 'No', u.platform || '', u.source || 'direct', u.classCount, u.packCount, u.cardCount, u.serviceHours, u.canvasConnected ? 'Yes' : 'No', u.streak, u.createdAt ? new Date(u.createdAt).toISOString() : '', u.updatedAt ? new Date(u.updatedAt).toISOString() : ''].map(escCsv).join(','))];
       download(`deetwiz-users-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\n'), 'text/csv');
       toast(`Exported ${rows.length} users as CSV.`, 'success');
@@ -796,16 +802,16 @@
           </div>
           <div class="adm-filters" style="margin-bottom:14px">
             <input id="admQ" placeholder="Search name, student ID, campus, or source…" value="${esc(q)}" />
-            <select id="admStatus">
+            <select id="admStatus" aria-label="Filter by status">
               <option value="">All Status</option>
               <option value="online" ${statusFilter === 'online' ? 'selected' : ''}>Online Now</option>
               <option value="installed" ${statusFilter === 'installed' ? 'selected' : ''}>Downloaded App</option>
               <option value="today" ${statusFilter === 'today' ? 'selected' : ''}>Signed Up (24h)</option>
               <option value="canvas" ${statusFilter === 'canvas' ? 'selected' : ''}>Canvas Connected</option>
             </select>
-            <select id="admSchool"><option value="">All Schools</option>${schools.map(([n]) => `<option value="${esc(n)}" ${schoolFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
-            <select id="admGrade"><option value="">All Grades</option>${[9, 10, 11, 12].map(g => `<option value="${g}" ${gradeFilter === String(g) ? 'selected' : ''}>${g}th Grade</option>`).join('')}</select>
-            <select id="admSort">
+            <select id="admSchool" aria-label="Filter by school"><option value="">All Schools</option>${schools.map(([n]) => `<option value="${esc(n)}" ${schoolFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+            <select id="admGrade" aria-label="Filter by grade"><option value="">All Grades</option>${[9, 10, 11, 12].map(g => `<option value="${g}" ${gradeFilter === String(g) ? 'selected' : ''}>${g}th Grade</option>`).join('')}</select>
+            <select id="admSort" aria-label="Sort users">
               <option value="active" ${sortBy === 'active' ? 'selected' : ''}>Sort: Last Active</option>
               <option value="newest" ${sortBy === 'newest' ? 'selected' : ''}>Sort: Newest Signups</option>
               <option value="packs" ${sortBy === 'packs' ? 'selected' : ''}>Sort: Study Packs</option>
@@ -861,7 +867,17 @@
       $('#admTools')?.addEventListener('click', openToolsSheet);
       $('#admOut')?.addEventListener('click', lockOut);
       $('#admOutMob')?.addEventListener('click', lockOut);
-      $('#admQ').oninput = e => { q = e.target.value; renderDashboard(); const i = $('#admQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
+      $('#admQ').oninput = e => {
+        q = e.target.value;
+        clearTimeout(qDebounce);
+        qDebounce = setTimeout(() => {
+          const active = document.getElementById('admQ');
+          const pos = active?.selectionStart ?? q.length;
+          renderDashboard();
+          const i = $('#admQ');
+          if (i) { i.focus(); i.setSelectionRange(pos, pos); }
+        }, 120);
+      };
       $('#admStatus').onchange = e => { statusFilter = e.target.value; renderDashboard(); };
       $('#admSchool').onchange = e => { schoolFilter = e.target.value; renderDashboard(); };
       $('#admGrade').onchange = e => { gradeFilter = e.target.value; renderDashboard(); };

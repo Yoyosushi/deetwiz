@@ -1,6 +1,9 @@
 /* =========================================================================
    Official Frisco ISD High School Course Catalog Database (2024-25 -> 2027-28)
    Source: https://resources.friscoisd.org/api/v2/CourseCatalog (576 HS courses)
+   Retention note: 2026-27 active & historical courses (including 24 UNT Now!
+   Dual Credit courses phasing out after Class of 2027) are intentionally
+   retained alongside 2027-28 catalog alignment so current HAC transcripts resolve.
    GPA Tiers: 2026-27 FISD High School Academic Guide pp. 35-37
    Tuple: [code, officialName, hacDescription, tier, primarySubject, totalCredits, flags]
    Flags: d=dualCredit, p=local/passfail, o=optOutEligible, t=techSub/Waiver,

@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v12.1 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
+   DeetWiz v14.5 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
    Account Switcher, Global Background Study Pill (#bgJobPill), STAAR/EOC
    Sync, Spotlight (⌘K), Pull-to-Sync & Auto-Connect HAC/Canvas
    ========================================================================= */
@@ -45,7 +45,7 @@ window.App = (() => {
   const ALIAS = { planner: 'calendar', grad: 'gpa', college: 'gpa', resources: 'gpa', roadmap: 'gpa', progress: 'gpa', classes: 'grades', badges: 'service', activities: 'service', me: 'account', focus: 'study' };
 
   const SUBJECT_META = {
-    science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#f5f5f7' },
+    science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#0a84ff' },
     english: { name: 'English', color: '#ff9f0a' }, social: { name: 'Social Studies', color: '#fa243c' },
     lote: { name: 'World Language', color: '#bf5af2' }, tech: { name: 'Tech & Engineering', color: '#a1a1aa' },
     finearts: { name: 'Fine Arts', color: '#ff375f' }, other: { name: 'Other', color: '#8e8e93' },
@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.4';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.5';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -98,7 +98,7 @@ window.App = (() => {
     if (ALIAS[id]) id = ALIAS[id];
     const allRoutes = getAllRoutes();
     current = allRoutes.find(r => r.id === id) ? id : 'home';
-    params = rest.map(decodeURIComponent);
+    params = rest.map(p => { try { return decodeURIComponent(p); } catch { return p; } });
     const key = `${current}/${params.join('/')}`;
     render(key !== lastKey);
     if (key !== lastKey) scrollTo({ top: 0, behavior: 'instant' });
@@ -140,14 +140,48 @@ window.App = (() => {
     syncBgJobPill();
     // Auto-pull cross-device cloud updates (service hours, packs, CBE courses) smoothly on navigation
     if (animate && ['home', 'service', 'study', 'gpa', 'account'].includes(current)) {
-      Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); applyTheme(); refresh(); } });
+      Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refreshWhenIdle(); } });
     }
+  }
+  let deferredRefresh = false, deferredBlurEl = null;
+  function isEditingInView() {
+    const el = document.activeElement;
+    const view = document.getElementById('view');
+    if (!el || !view || !view.contains(el)) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') return !el.readOnly && !el.disabled;
+    if (tag === 'INPUT') {
+      const type = String(el.type || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'hidden'].includes(type) && !el.readOnly && !el.disabled;
+    }
+    return false;
+  }
+  function refreshWhenIdle() {
+    if (!isEditingInView()) { refresh(); return; }
+    const el = document.activeElement;
+    if (deferredRefresh && deferredBlurEl === el) return;
+    deferredRefresh = true;
+    deferredBlurEl = el;
+    el.addEventListener('blur', () => {
+      if (!deferredRefresh) return;
+      deferredRefresh = false;
+      deferredBlurEl = null;
+      setTimeout(() => { if (!isEditingInView()) refresh(); else refreshWhenIdle(); }, 40);
+    }, { once: true });
   }
   function refresh() {
     const view = document.getElementById('view');
     const y = scrollY, prevH = view ? view.offsetHeight : 0;
+    const openDetails = view ? [...view.querySelectorAll('details')].map((d, i) => d.open ? (d.id || `__idx:${i}`) : null).filter(Boolean) : [];
     if (view && prevH) view.style.minHeight = prevH + 'px';
     render(false);
+    if (view && openDetails.length) {
+      const keySet = new Set(openDetails);
+      [...view.querySelectorAll('details')].forEach((d, i) => {
+        if (keySet.has(d.id || `__idx:${i}`)) d.open = true;
+      });
+    }
     if (scrollY !== y) scrollTo({ top: y, behavior: 'instant' });
     requestAnimationFrame(() => {
       if (view) view.style.minHeight = '';
@@ -240,26 +274,41 @@ window.App = (() => {
     if (isRunning) {
       const pct = Math.max(5, Math.min(99, Math.round(Number(job.progress) || 12)));
       const stage = job.stage || 'Building flashcards & quizzes…';
+      const titleTxt = `✨ Generating Study Pack · ${pct}%`;
+      const etaTxt = job.etaSec ? `~${Math.max(1, Math.round(job.etaSec))}s` : 'Live';
       host.classList.remove('is-done');
-      host.innerHTML = `<a href="#/study" class="bg-job-link" style="display:flex;flex-direction:column;gap:4px;width:100%;color:inherit">
-        <div class="row-between" style="gap:10px">
-          <b class="ellipsis" style="font-size:13px">✨ Generating Study Pack · ${pct}%</b>
-          <small class="muted nowrap">${job.etaSec ? `~${Math.max(1, Math.round(job.etaSec))}s` : 'Live'}</small>
-        </div>
-        <div class="gen-bar"><div class="gen-bar-fill" style="width:${pct}%"></div></div>
-        <small class="tiny muted ellipsis">${U.esc(stage)}</small>
-      </a>`;
+      if (host.dataset.mode !== 'running') {
+        host.dataset.mode = 'running';
+        delete host.dataset.packId;
+        host.innerHTML = `<a href="#/study" class="bg-job-link" style="display:flex;flex-direction:column;gap:4px;width:100%;color:inherit">
+          <div class="row-between" style="gap:10px">
+            <b class="ellipsis" data-role="title" style="font-size:13px">${titleTxt}</b>
+            <small class="muted nowrap" data-role="eta">${etaTxt}</small>
+          </div>
+          <div class="gen-bar"><div class="gen-bar-fill" data-role="fill" style="width:${pct}%"></div></div>
+          <small class="tiny muted ellipsis" data-role="stage">${U.esc(stage)}</small>
+        </a>`;
+      } else {
+        const tEl = host.querySelector('[data-role="title"]'); if (tEl && tEl.textContent !== titleTxt) tEl.textContent = titleTxt;
+        const eEl = host.querySelector('[data-role="eta"]'); if (eEl && eEl.textContent !== etaTxt) eEl.textContent = etaTxt;
+        const fEl = host.querySelector('[data-role="fill"]'); if (fEl) fEl.style.width = `${pct}%`;
+        const sEl = host.querySelector('[data-role="stage"]'); if (sEl && sEl.textContent !== stage) sEl.textContent = stage;
+      }
     } else if (lastDone && lastDone.packId) {
       host.classList.add('is-done');
-      host.innerHTML = `<div class="row gap" style="width:100%;align-items:center">
-        <a href="#/study/pack/${U.esc(lastDone.packId)}" id="bgJobOpen" class="grow" style="min-width:0;color:inherit">
-          <b class="block ellipsis" style="font-size:13px">🎉 Study Pack Ready</b>
-          <small class="tiny muted block ellipsis">${U.esc(lastDone.title || 'Tap to start studying')}</small>
-        </a>
-        <button type="button" class="icon-btn sm" id="bgJobDismiss" aria-label="Dismiss study pack notice">✕</button>
-      </div>`;
-      host.querySelector('#bgJobOpen')?.addEventListener('click', () => { window.BgStudy?.clearLastCompleted?.(); syncBgJobPill(); });
-      host.querySelector('#bgJobDismiss')?.addEventListener('click', e => { e.stopPropagation(); window.BgStudy?.clearLastCompleted?.(); syncBgJobPill(); });
+      if (host.dataset.mode !== 'done' || host.dataset.packId !== String(lastDone.packId)) {
+        host.dataset.mode = 'done';
+        host.dataset.packId = String(lastDone.packId);
+        host.innerHTML = `<div class="row gap" style="width:100%;align-items:center">
+          <a href="#/study/pack/${U.esc(lastDone.packId)}" id="bgJobOpen" class="grow" style="min-width:0;color:inherit">
+            <b class="block ellipsis" style="font-size:13px">🎉 Study Pack Ready</b>
+            <small class="tiny muted block ellipsis">${U.esc(lastDone.title || 'Tap to start studying')}</small>
+          </a>
+          <button type="button" class="icon-btn sm" id="bgJobDismiss" aria-label="Dismiss study pack notice">✕</button>
+        </div>`;
+        host.querySelector('#bgJobOpen')?.addEventListener('click', () => { window.BgStudy?.clearLastCompleted?.(); syncBgJobPill(); });
+        host.querySelector('#bgJobDismiss')?.addEventListener('click', e => { e.stopPropagation(); window.BgStudy?.clearLastCompleted?.(); syncBgJobPill(); });
+      }
     }
   }
 
@@ -381,11 +430,22 @@ window.App = (() => {
         }
       }
       if (seen.size) s.classes = s.classes.filter(c => seen.has(c.key));
-      for (const sc of hac.schedule || []) { const c = byKey.get(codeOf(sc.code)); if (c) { c.period = sc.period ?? c.period; c.teacher = sc.teacher ? U.fullName(sc.teacher) : c.teacher; if (sc.teacherEmail) c.teacherEmail = sc.teacherEmail; c.room = sc.room; } }
-      for (const ip of hac.ipr || []) { const c = byKey.get(codeOf(ip.code)) || s.classes.find(x => U.similarity(x.name, ip.title) >= 0.7); if (c) { c.ipr = { mark: ip.mark, comment: ip.comment }; } }
+      const findByRef = (code, title) => {
+        const ck = code ? codeOf(code) : '';
+        if (ck && byKey.has(ck)) return byKey.get(ck);
+        const nk = title ? U.normalize(title).toUpperCase() : '';
+        if (nk && byKey.has(nk)) return byKey.get(nk);
+        if (nk) {
+          const exactNorm = s.classes.find(x => U.normalize(x.rawTitle || x.name).toUpperCase() === nk || U.normalize(x.name).toUpperCase() === nk);
+          if (exactNorm) return exactNorm;
+        }
+        return title ? s.classes.find(x => U.similarity(x.name, title) >= 0.72) : null;
+      };
+      for (const sc of hac.schedule || []) { const c = findByRef(sc.code, sc.title || sc.course); if (c) { c.period = sc.period ?? c.period; c.teacher = sc.teacher ? U.fullName(sc.teacher) : c.teacher; if (sc.teacherEmail) c.teacherEmail = sc.teacherEmail; c.room = sc.room; } }
+      for (const ip of hac.ipr || []) { const c = findByRef(ip.code, ip.title); if (c) { c.ipr = { mark: ip.mark, comment: ip.comment }; } }
       const isHighSchool = schoolLevel(s) === 'high';
       for (const r of hac.reportCard || []) {
-        const c = byKey.get(codeOf(r.code));
+        const c = findByRef(r.code, r.title || r.course);
         if (!c) continue;
         c.rc = {};
         c.rcRaw = r.rawMarks || r.raw || {};
@@ -402,13 +462,13 @@ window.App = (() => {
       }
       s.classes.sort((a, b) => (a.period ?? 99) - (b.period ?? 99));
 
-      const cq = hac.currentQuarter || Book.currentQuarter(), soon = U.dateKey(new Date(Date.now() - 14 * 864e5));
+      const cq = hac.currentQuarter || Book.currentQuarter(), soon = U.dateKey(new Date(Date.now() - 14 * 864e5)), todayIso = U.dateKey();
       for (const c of s.classes) {
         c.upcoming ||= [];
         for (const a of (c.q[cq]?.assignments || []).filter(a => a.score == null && !a.status && (!a.date || a.date >= soon))) {
           if (!c.upcoming.some(u => U.similarity(u.name, a.name) >= 0.8)) c.upcoming.push({ id: U.uid(), name: a.name, category: a.category, total: a.total || 100, date: a.date, source: 'hac' });
         }
-        c.upcoming = c.upcoming.filter(u => !u.done);
+        c.upcoming = c.upcoming.filter(u => !u.done && (!u.date || (u.source === 'canvas' ? u.date >= todayIso : u.date >= soon)));
       }
 
       if (hac.transcript?.years?.length) {
@@ -443,19 +503,25 @@ window.App = (() => {
     }
 
     if (canvas) {
-      s.canvas = {
-        connected: !!canvas.connected, method: canvas.method || null, message: canvas.message || '',
-        courses: canvas.courses || [], items: canvas.items || [], announcements: canvas.announcements || [], missing: canvas.missing || [],
-        fetchedAt: canvas.fetchedAt || null,
-      };
-      for (const c of s.classes) {
-        const match = (s.canvas.courses || []).find(cv => (c.code && cv.code && codeOf(cv.code) === codeOf(c.code)) || U.similarity(c.name, cv.name) >= 0.65);
-        if (match) {
-          c.canvasUrl = match.url; c.canvasId = match.id;
-          const today = U.dateKey();
-          for (const it of (s.canvas.items || []).filter(i => i.courseId === match.id && !i.submitted && i.due && i.due >= today)) {
-            if (!c.upcoming.some(u => U.similarity(u.name, it.title) >= 0.78)) {
-              c.upcoming.push({ id: U.uid(), name: it.title, category: 'Canvas', total: it.points || 100, date: it.due, source: 'canvas', url: it.url });
+      if (canvas.connected || !s.canvas?.connected) {
+        s.canvas = {
+          connected: !!canvas.connected, method: canvas.method || null, message: canvas.message || '',
+          courses: canvas.courses || [], items: canvas.items || [], announcements: canvas.announcements || [], missing: canvas.missing || [],
+          fetchedAt: canvas.fetchedAt || null,
+          ...(canvas.connected ? { updatedAt: Date.now(), lastSync: Date.now() } : {}),
+        };
+      }
+      if (canvas.connected) {
+        const today = U.dateKey();
+        for (const c of s.classes) {
+          c.upcoming = (c.upcoming || []).filter(u => !u.done && !(u.source === 'canvas' && u.date && u.date < today));
+          const match = (s.canvas.courses || []).find(cv => (c.code && cv.code && codeOf(cv.code) === codeOf(c.code)) || U.similarity(c.name, cv.name) >= 0.65);
+          if (match) {
+            c.canvasUrl = match.url; c.canvasId = match.id;
+            for (const it of (s.canvas.items || []).filter(i => i.courseId === match.id && !i.submitted && i.due && i.due >= today)) {
+              if (!c.upcoming.some(u => U.similarity(u.name, it.title) >= 0.78)) {
+                c.upcoming.push({ id: U.uid(), name: it.title, category: 'Canvas', total: it.points || 100, date: it.due, source: 'canvas', url: it.url });
+              }
             }
           }
         }
@@ -489,6 +555,8 @@ window.App = (() => {
       if (!!g.peWaiverEligible !== !!c.peWaiverEligible) { c.peWaiverEligible = !!g.peWaiverEligible; changed = true; }
       if (!!g.loteSubEligible !== !!c.loteSubEligible) { c.loteSubEligible = !!g.loteSubEligible; changed = true; }
       if (!!g.socialDual !== !!c.socialDual) { c.socialDual = !!g.socialDual; changed = true; }
+      if (!!g.fineArtsDual !== !!c.fineArtsDual) { c.fineArtsDual = !!g.fineArtsDual; changed = true; }
+      if (!!g.mathDual !== !!c.mathDual) { c.mathDual = !!g.mathDual; changed = true; }
       if (!!g.optOutEligible !== !!c.optOutEligible) { c.optOutEligible = !!g.optOutEligible; changed = true; }
       if (g.ruleSource && c.ruleSource !== g.ruleSource) { c.ruleSource = g.ruleSource; changed = true; }
       if (!c.tierSet && !c.isWaiver) {
@@ -519,6 +587,8 @@ window.App = (() => {
       if (!!g.techWaiverEligible !== !!t.techWaiverEligible) { t.techWaiverEligible = !!g.techWaiverEligible; changed = true; }
       if (!!g.peWaiverEligible !== !!t.peWaiverEligible) { t.peWaiverEligible = !!g.peWaiverEligible; changed = true; }
       if (!!g.socialDual !== !!t.socialDual) { t.socialDual = !!g.socialDual; changed = true; }
+      if (!!g.fineArtsDual !== !!t.fineArtsDual) { t.fineArtsDual = !!g.fineArtsDual; changed = true; }
+      if (!!g.mathDual !== !!t.mathDual) { t.mathDual = !!g.mathDual; changed = true; }
       if (!t.tierSet && !t.cbe && !t.isWaiver) {
         if (t.tier !== g.tier) { t.tier = g.tier; t.defaultTier = g.tier; changed = true; }
         if (!!t.dual !== !!g.dual) { t.dual = !!g.dual; changed = true; }
@@ -580,7 +650,12 @@ window.App = (() => {
       signal.addEventListener('abort', onCallerAbort, { once: true });
     }
     let res;
-    try { res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal }); }
+    const headers = { 'Content-Type': 'application/json' };
+    if (path.includes('/api/study/')) {
+      const tok = body?.token || Store.s?.auth?.token;
+      if (tok) headers.Authorization = `Bearer ${tok}`;
+    }
+    try { res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal }); }
     catch (err) {
       if (timedOut) throw new Error('Request timed out — HAC or the server took too long. Please try again.');
       if (err?.name === 'AbortError') throw err;
@@ -710,7 +785,7 @@ window.App = (() => {
       <div class="inset-list" style="margin:10px 0 14px">${accts.map(a => `
         <div class="list-row ${a.accountId === activeId ? 'acct-active' : ''}" data-sw="${a.accountId}" style="cursor:pointer">
           <span class="avatar-sm">${U.esc(U.initials(a.name || a.firstName || 'DW'))}</span>
-          <div class="grow"><b class="block ellipsis">${U.esc(a.name)}</b><small class="muted block">${U.esc(a.schoolName || 'Frisco ISD')}${a.grade ? ` · Grade ${a.grade}` : ''}</small></div>
+          <div class="grow"><b class="block ellipsis">${U.esc(a.name)}</b><small class="muted block">${U.esc(a.schoolName || 'Frisco ISD')}${a.grade ? ` · Grade ${U.esc(a.grade)}` : ''}</small></div>
           ${a.accountId === activeId ? '<span class="tag tag-blue">Active</span>' : '<span class="text-link small">Switch</span>'}
         </div>`).join('')}</div>
       <div class="segmented full sm" style="margin-bottom:14px">
@@ -781,7 +856,7 @@ window.App = (() => {
       for (const c of s.classes) if (!term || c.name.toLowerCase().includes(term) || (c.teacher || '').toLowerCase().includes(term)) {
         const cq = Book.currentQuarter();
         const rawG = Book.quarterGrade(c, cq) ?? c.rc?.[cq] ?? c.q?.[cq]?.rawAvg ?? c.q?.[cq]?.avg;
-        const disp = F.formatGradeMark ? F.formatGradeMark(rawG).display : U.fix(rawG, 1);
+        const disp = F.formatGradeMark ? F.formatGradeMark(rawG, s.profile?.schoolLevel || s.student?.schoolLevel).display : U.fix(rawG, 1);
         rows.push({ title: c.name, sub: `Class · ${disp}`, href: `#/grades/${c.id}`, tag: 'Class' });
       }
       for (const p of s.packs) if (!term || p.title.toLowerCase().includes(term))
@@ -792,7 +867,7 @@ window.App = (() => {
         for (const f of FISD.FAQ) if ((f.q + f.a).toLowerCase().includes(term))
           rows.push({ title: f.q, sub: f.a.slice(0, 90) + '…', href: '#/account', tag: 'FISD' });
       }
-      m.querySelector('#spRes').innerHTML = rows.slice(0, 8).map(r => `<a class="list-row" href="${r.href}" data-sp-go><div class="grow"><b class="block ellipsis">${U.esc(r.title)}</b><small class="muted block ellipsis">${U.esc(r.sub)}</small></div><span class="tag">${r.tag}</span>${Ico.chev()}</a>`).join('') || '<p class="muted small center" style="padding:16px">No matching items.</p>';
+      m.querySelector('#spRes').innerHTML = rows.slice(0, 8).map(r => `<a class="list-row" href="${U.esc(U.safeHref(r.href))}" data-sp-go><div class="grow"><b class="block ellipsis">${U.esc(r.title)}</b><small class="muted block ellipsis">${U.esc(r.sub)}</small></div><span class="tag">${r.tag}</span>${Ico.chev()}</a>`).join('') || '<p class="muted small center" style="padding:16px">No matching items.</p>';
       m.querySelectorAll('[data-sp-go]').forEach(a => a.onclick = () => UI.close());
     };
     renderRes('');
@@ -1021,7 +1096,22 @@ window.App = (() => {
   function gpaNow(opts = {}) {
     const incl = opts.includeCurrent ?? Store.s.settings.includeCurrent;
     const useWhatIf = opts.useWhatIf ?? hasAnyWhatIf();
-    return GPA.calc(incl ? [...completedCourses(), ...currentAsCourses({ useWhatIf })] : completedCourses(), Store.s.profile.gradYear);
+    const done = completedCourses();
+    if (!incl) return GPA.calc(done, Store.s.profile.gradYear);
+    const cur = currentAsCourses({ useWhatIf });
+    const yr = U.schoolYear();
+    const simCourses = cur.filter(c => c.b1?.simulated || c.b2?.simulated);
+    const filteredDone = simCourses.length ? done.map(t => {
+      if (t.source !== 'hac' || t.year !== yr) return t;
+      const match = simCourses.find(c => (t.code && c.code && codeOf(t.code) === codeOf(c.code)) || U.normalize(t.name) === U.normalize(c.name));
+      if (!match) return t;
+      const copy = { ...t };
+      if (match.b1?.simulated && match.s1 != null) copy.s1 = null;
+      if (match.b2?.simulated && match.s2 != null) copy.s2 = null;
+      if (copy.s1 == null && copy.s2 == null && (t.s1 != null || t.s2 != null)) return null;
+      return copy;
+    }).filter(Boolean) : done;
+    return GPA.calc([...filteredDone, ...cur], Store.s.profile.gradYear);
   }
   function creditSummary() {
     const s = Store.s, bySub = {};
@@ -1031,6 +1121,21 @@ window.App = (() => {
       const bucket = bySub[subKey] || bySub.elective;
       bucket[kind] = U.round(bucket[kind] + amt, 2);
       bucket.items.push({ id: c.id || '', srcKind, subject: subKey, name: U.cleanClassName(c.name), code: c.code || '', credits: U.round(amt, 2), status: kind, note });
+    };
+    const addCredit = (c, kind, amt, note, srcKind) => {
+      if (!amt || amt <= 0) return;
+      if (c.socialDual && amt >= 1) {
+        addTo('english', c, kind, amt / 2, note, srcKind);
+        addTo('social', c, kind, amt / 2, note, srcKind);
+      } else if (c.mathDual && amt >= 1) {
+        addTo('social', c, kind, amt / 2, note, srcKind);
+        addTo('math', c, kind, amt / 2, note, srcKind);
+      } else if (c.fineArtsDual && amt >= 1) {
+        addTo('speech', c, kind, amt / 2, note, srcKind);
+        addTo('finearts', c, kind, amt / 2, note, srcKind);
+      } else {
+        addTo(c.subject, c, kind, amt, note, srcKind);
+      }
     };
     const addWaivers = c => {
       const cname = U.cleanClassName(c.name);
@@ -1042,24 +1147,26 @@ window.App = (() => {
         bySub.pe.waivedBy.push(isBand ? `${cname} (0.5 cr fall PE waiver)` : `${cname} (satisfies PE substitution)`);
       }
     };
+    const yr = U.schoolYear();
+    const earnedThisYear = [];
     for (const c of completedCourses()) {
       if (c.isWaiver || Number(c.credits) === 0) {
         if (c.waiverSatisfies && bySub[c.waiverSatisfies]) bySub[c.waiverSatisfies].waivedBy.push(U.cleanClassName(c.name));
         continue;
       }
       const per = Number(c.credits) || 0.5, ap = GPA.averagePass(c.s1, c.s2);
-      let amt = 0;
-      for (const sem of ['s1', 's2']) { const g = c[sem]; if (g == null || g === '' || isNaN(Number(g))) continue; if (Number(g) >= 70 || ap) amt += per; }
-      if (amt === 0 && (c.cbe || c.passfail)) {
-        amt = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : (Number(c.totalCredits) > 0 ? Number(c.totalCredits) : (per * (c.fullYear === false ? 1 : 2)));
+      let amt = 0, hasNumGrade = false;
+      for (const sem of ['s1', 's2']) { const g = c[sem]; if (g == null || g === '' || isNaN(Number(g))) continue; hasNumGrade = true; if (Number(g) >= 70 || ap) amt += per; }
+      if (amt === 0 && !hasNumGrade && (c.cbe || c.passfail)) {
+        const hasS1 = (c.s1 != null && c.s1 !== '') || (c.rawS1 != null && String(c.rawS1).trim() !== '');
+        const hasS2 = (c.s2 != null && c.s2 !== '') || (c.rawS2 != null && String(c.rawS2).trim() !== '');
+        const onlyOneSem = hasS1 !== hasS2;
+        const mult = (c.fullYear === false || onlyOneSem) ? 1 : 2;
+        amt = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : (Number(c.totalCredits) > 0 ? Number(c.totalCredits) : (per * mult));
       }
       if (amt > 0) {
-        if (c.socialDual && amt >= 1) {
-          addTo('english', c, 'earned', amt / 2, c.year || '', 'transcript');
-          addTo('social', c, 'earned', amt / 2, c.year || '', 'transcript');
-        } else {
-          addTo(c.subject, c, 'earned', amt, c.cbe ? 'CBE' : (c.year || ''), 'transcript');
-        }
+        if (c.year === yr) earnedThisYear.push({ code: c.code ? codeOf(c.code) : '', norm: U.normalize(c.name), amt });
+        addCredit(c, 'earned', amt, c.cbe ? 'CBE' : (c.year || ''), 'transcript');
         addWaivers(c);
       }
     }
@@ -1069,12 +1176,10 @@ window.App = (() => {
         continue;
       }
       const yrCr = Number(c.totalCredits) > 0 ? Number(c.totalCredits) : ((Number(c.credits) || 0.5) * 2);
-      if (c.socialDual && yrCr >= 2) {
-        addTo('english', c, 'prog', 1, 'In progress', 'class');
-        addTo('social', c, 'prog', 1, 'In progress', 'class');
-      } else {
-        addTo(c.subject, c, 'prog', yrCr, 'In progress', 'class');
-      }
+      const ck = c.code ? codeOf(c.code) : '', cn = U.normalize(c.name);
+      const alreadyEarned = U.sum(earnedThisYear.filter(e => (ck && e.code && e.code === ck) || e.norm === cn).map(e => e.amt));
+      const remCr = U.round(Math.max(0, yrCr - alreadyEarned), 2);
+      if (remCr > 0) addCredit(c, 'prog', remCr, 'In progress', 'class');
       addWaivers(c);
     }
     const out = {}, spill = { earned: 0, prog: 0, items: [] };
@@ -1180,7 +1285,7 @@ window.App = (() => {
           ${mockAddToHomeRow}
         </div>
         <div class="install-step">
-          <div class="step-meta"><span class="step-num">3</span><div class="step-meta-txt"><b>Tap Add (top right)</b><span class="step-desc">DeetWiz now lives right on your iPhone Home Screen!</span></div></div>
+          <div class="step-meta"><span class="step-num">3</span><div class="step-meta-txt"><b>Tap Add (top right)</b><span class="step-desc">DeetWiz now lives right on your Home Screen!</span></div></div>
           ${mockTapAddCard}
         </div>
       </div>`;
@@ -1239,7 +1344,12 @@ window.App = (() => {
       UI.close(true);
       onDone?.();
     };
-    const m = UI.modal(renderBody(), { wide: true, locked: waitSec > 0, onClose: done });
+    const m = UI.modal(renderBody(), {
+      wide: true,
+      locked: waitSec > 0,
+      onClose: done,
+      onCleanup: () => { if (countdownIv) { clearInterval(countdownIv); countdownIv = null; } },
+    });
     const okBtn = m.querySelector('#instOk');
 
     if (waitSec > 0) {
@@ -1324,7 +1434,12 @@ window.App = (() => {
       }
     }
 
-    document.getElementById('iab-gate')?.remove();
+    const prevIab = document.getElementById('iab-gate');
+    if (prevIab?._cleanup) prevIab._cleanup();
+    prevIab?.remove();
+    const prevFocus = document.activeElement;
+    const bgEls = [document.querySelector('.app'), document.querySelector('.tabbar')].filter(Boolean);
+    bgEls.forEach(el => el.setAttribute('inert', ''));
     const wrap = document.createElement('div');
     wrap.id = 'iab-gate';
     wrap.className = 'iab-overlay';
@@ -1374,11 +1489,35 @@ window.App = (() => {
 
     document.body.appendChild(wrap);
     document.body.classList.add('modal-open');
-    requestAnimationFrame(() => wrap.classList.add('show'));
+    requestAnimationFrame(() => {
+      wrap.classList.add('show');
+      (wrap.querySelector('#iabCopyBtn') || wrap.querySelector('#iabAndroidBtn') || wrap.querySelector('#iabSkipBtn'))?.focus({ preventScroll: true });
+    });
+
+    let closed = false;
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); dismiss(); }
+    };
+    const cleanup = () => {
+      removeEventListener('keydown', onKey);
+      bgEls.forEach(el => { if (!document.getElementById('modal') && !document.getElementById('deetwiz-intro')) el.removeAttribute('inert'); });
+    };
+    wrap._cleanup = cleanup;
+    addEventListener('keydown', onKey);
 
     const dismiss = () => {
+      if (closed) return;
+      closed = true;
+      cleanup();
       wrap.classList.remove('show');
-      setTimeout(() => { wrap.remove(); document.body.classList.remove('modal-open'); onContinue?.(); }, 220);
+      setTimeout(() => {
+        wrap.remove();
+        if (!document.getElementById('modal') && !document.getElementById('deetwiz-intro')) document.body.classList.remove('modal-open');
+        if (prevFocus && document.contains(prevFocus) && typeof prevFocus.focus === 'function') {
+          try { prevFocus.focus({ preventScroll: true }); } catch { }
+        }
+        onContinue?.();
+      }, 220);
     };
 
     wrap.querySelector('#iabCopyBtn')?.addEventListener('click', async () => {
@@ -1648,7 +1787,7 @@ window.App = (() => {
         window.StudyJobs?.resume?.();
         syncBgJobPill();
         const changed = await Store.pullCloud();
-        if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refresh(); }
+        if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refreshWhenIdle(); }
         if (Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true });
       }
     });
@@ -1673,12 +1812,12 @@ window.App = (() => {
       Notif.evaluate(); updateChrome();
       autoEnableStandaloneNotifications();
       // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
-      Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refresh(); } });
+      Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refreshWhenIdle(); } });
       // Keep phone & computer in sync automatically every 90s while active
       setInterval(async () => {
         if (document.visibilityState === 'visible' && Store.s.auth.token) {
           const changed = await Store.pullCloud();
-          if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refresh(); }
+          if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refreshWhenIdle(); }
         }
       }, 90000);
       if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);

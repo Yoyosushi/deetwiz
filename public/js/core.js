@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v12.1 — core: SF-style icons, utilities, Multi-Account Cloud Store
+   DeetWiz v14.5 — core: SF-style icons, utilities, Multi-Account Cloud Store
    (K-12 Elementary/Middle/High + STAAR/EOC + Study Stats), Seasonal Theme
    Engine, FX Micro-Celebrations, Background PWA Study Sync (BgStudy),
    FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications,
@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.4';
+window.DEETWIZ_VERSION = 'v14.5';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -93,14 +93,15 @@ window.U = (() => {
   const fix = (v, d = 2) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d);
   const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const sum = a => a.reduce((x, y) => x + y, 0);
+  const _lvl = () => window.Store?.s?.profile?.schoolLevel || window.Store?.s?.student?.schoolLevel;
   const letter = g => {
     if (g == null || g === '') return '—';
-    if (typeof g === 'string' && isNaN(Number(g))) return window.FISD?.formatGradeMark ? FISD.formatGradeMark(g).display : g;
+    if (typeof g === 'string' && isNaN(Number(g))) return window.FISD?.formatGradeMark ? FISD.formatGradeMark(g, _lvl()).display : g;
     return g >= 90 ? 'A' : g >= 80 ? 'B' : g >= 70 ? 'C' : 'F';
   };
   const gradeClass = g => {
     if (g == null || g === '') return 'g-none';
-    if (typeof g === 'string' && isNaN(Number(g)) && window.FISD?.formatGradeMark) return FISD.formatGradeMark(g).gradeClass;
+    if (typeof g === 'string' && isNaN(Number(g)) && window.FISD?.formatGradeMark) return FISD.formatGradeMark(g, _lvl()).gradeClass;
     const n = Number(g);
     if (isNaN(n)) return 'g-none';
     return n >= 90 ? 'g-a' : n >= 80 ? 'g-b' : n >= 70 ? 'g-c' : 'g-f';
@@ -108,7 +109,7 @@ window.U = (() => {
   const gradeColor = g => {
     if (g == null || g === '') return 'var(--sep-strong)';
     if (typeof g === 'string' && isNaN(Number(g)) && window.FISD?.formatGradeMark) {
-      const tone = FISD.formatGradeMark(g).tone;
+      const tone = FISD.formatGradeMark(g, _lvl()).tone;
       return tone === 'great' ? 'var(--green)' : tone === 'good' ? 'var(--blue)' : tone === 'warn' ? 'var(--orange)' : tone === 'bad' ? 'var(--red)' : 'var(--sep-strong)';
     }
     const n = Number(g);
@@ -150,13 +151,31 @@ window.U = (() => {
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   };
   const schoolYear = (d = new Date()) => { const y = d.getFullYear(); return d.getMonth() >= 6 ? `${y}-${y + 1}` : `${y - 1}-${y}`; };
-  /** Count weekdays (Mon-Fri) elapsed between past ISO date and today */
+  /** Allow only safe navigation hrefs: https:, http:, relative / (not //), or #/ */
+  function safeHref(u) {
+    const s = String(u ?? '').trim();
+    if (!s) return '';
+    if (s.startsWith('#/')) return s;
+    if (s.startsWith('/') && !s.startsWith('//')) return s;
+    try {
+      const parsed = new URL(s);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+    } catch { }
+    return '';
+  }
+  /** Count school days (Mon-Fri, skipping FISD holidays) elapsed between past ISO date and today */
   function schoolDaysSince(iso) {
     if (!iso) return 0;
     const start = parseDate(iso), today = parseDate(dateKey());
     if (start >= today) return 0;
+    const cal = window.FISD?.CALENDAR || [];
+    const isHoliday = key => cal.some(ev => ev.type === 'holiday' && key >= ev.date && key <= (ev.end || ev.date));
     let n = 0; const cur = new Date(start);
-    while (cur < today) { cur.setDate(cur.getDate() + 1); const d = cur.getDay(); if (d !== 0 && d !== 6) n++; }
+    while (cur < today) {
+      cur.setDate(cur.getDate() + 1);
+      const d = cur.getDay();
+      if (d !== 0 && d !== 6 && !isHoliday(dateKey(cur))) n++;
+    }
     return n;
   }
   /** Detect social in-app browsers (Snapchat, Instagram, TikTok, etc.) that block PWA installation */
@@ -201,7 +220,7 @@ window.U = (() => {
       return `${u.protocol === 'http:' ? 'googlechrome' : 'googlechromes'}://${noProto}`;
     } catch { return String(href || ''); }
   }
-  return { uid, esc, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince, detectInAppBrowser, externalBrowserUrl, chromeIOSUrl };
+  return { uid, esc, safeHref, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince, detectInAppBrowser, externalBrowserUrl, chromeIOSUrl };
 })();
 
 window.SESSION_ID = U.uid();
@@ -291,7 +310,10 @@ window.Store = (() => {
     return s;
   }
   function deepMerge(base, over) {
+    if (!over || typeof over !== 'object') return base;
     for (const k in over) {
+      if (!Object.prototype.hasOwnProperty.call(over, k)) continue;
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
       if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) deepMerge(base[k], over[k]);
       else base[k] = over[k];
     }
@@ -401,11 +423,11 @@ window.Store = (() => {
   }
   let localT, cloudT, cloudDirty = false, cloudInFlight = false, lastPullAt = 0;
   function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); cloudDirty = false; }
-  function save() {
+  function save({ bumpMeta = true } = {}) {
     syncMirrors(state);
-    state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
+    if (bumpMeta) state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
     clearTimeout(localT); localT = setTimeout(saveLocal, 100);
-    if (state.auth?.token && state.profile?.onboarded) {
+    if (bumpMeta && state.auth?.token && state.profile?.onboarded) {
       cloudDirty = true;
       clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 900);
     }
@@ -459,15 +481,32 @@ window.Store = (() => {
       pushCloud({ keepalive: true });
     }
   }
-  function mergeCardSrs(localCards = [], cloudCards = []) {
+  function mergeCardSrs(localCards = [], cloudCards = [], deletedCardIds = {}, srsResetAt = 0) {
     const byId = new Map();
-    for (const c of localCards) if (c?.id) byId.set(c.id, structuredClone(c));
-    for (const cc of cloudCards) {
-      if (!cc?.id) continue;
+    const isDeleted = c => {
+      const dTs = Number(deletedCardIds?.[c.id] || 0);
+      return dTs > 0 && dTs >= Number(c.updatedAt || 0);
+    };
+    const applyReset = c => {
+      if (srsResetAt > 0 && Number(c.srs?.last || 0) < srsResetAt) delete c.srs;
+      return c;
+    };
+    for (const c of localCards || []) {
+      if (!c?.id || isDeleted(c)) continue;
+      byId.set(c.id, applyReset(structuredClone(c)));
+    }
+    for (const cc of cloudCards || []) {
+      if (!cc?.id || isDeleted(cc)) continue;
       const lc = byId.get(cc.id);
-      if (!lc) { byId.set(cc.id, structuredClone(cc)); continue; }
-      const lLast = lc.srs?.last || 0, cLast = cc.srs?.last || 0;
-      if (cLast > lLast) lc.srs = structuredClone(cc.srs);
+      if (!lc) { byId.set(cc.id, applyReset(structuredClone(cc))); continue; }
+      const lUp = Number(lc.updatedAt || 0), cUp = Number(cc.updatedAt || 0);
+      const lSrs = lc.srs ? structuredClone(lc.srs) : null;
+      const cSrs = cc.srs ? structuredClone(cc.srs) : null;
+      const lLast = Number(lSrs?.last || 0), cLast = Number(cSrs?.last || 0);
+      const merged = cUp > lUp ? structuredClone(cc) : lc;
+      const bestSrs = cLast > lLast ? cSrs : (lSrs || cSrs);
+      if (bestSrs) merged.srs = bestSrs; else delete merged.srs;
+      byId.set(cc.id, applyReset(merged));
     }
     return [...byId.values()];
   }
@@ -475,15 +514,21 @@ window.Store = (() => {
     if (!cloudState || typeof cloudState !== 'object') return false;
     syncMirrors(state);
     const sigOf = st => JSON.stringify({
-      packs: (st.packs || []).map(p => [p.id, p.title, p.folderId, p.cards?.length, p.lastStudied, p.updatedAt]),
+      packs: (st.packs || []).map(p => [
+        p.id, p.title, p.folderId, p.lastStudied, p.updatedAt, p.srsResetAt || 0,
+        Object.entries(p.deletedCardIds || {}).sort(([a], [b]) => a.localeCompare(b)),
+        (p.cards || []).map(c => [c.id, c.front, c.back, c.updatedAt || 0, c.srs?.last || 0]),
+      ]),
       folders: (st.folders || []).map(f => [f.id, f.key, f.name]),
-      service: (st.service || []).map(x => [x.id, x.hours, x.xello, x.kind]),
-      events: (st.events || []).map(e => [e.id, e.done, e.title]),
-      manualTx: (st.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2, t.tier]),
+      service: (st.service || []).map(x => [x.id, x.hours, x.xello, x.kind, x.updatedAt || 0]),
+      events: (st.events || []).map(e => [e.id, e.done, e.title, e.updatedAt || 0]),
+      manualTx: (st.transcript || []).filter(t => t.source === 'manual').map(t => [t.id, t.s1, t.s2, t.tier, !!t.cbe, !!t.optOut, t.updatedAt || 0]),
+      hacTxOv: (st.transcript || []).filter(t => t.source !== 'manual').map(t => [t.code || '', t.year || '', t.name || '', t.tier, !!t.tierSet, !!t.cbe, !!t.optOut, t.updatedAt || 0]),
+      deletedIds: Object.fromEntries(Object.entries(st.deletedIds || {}).map(([k, v]) => [k, Object.keys(v || {}).sort()])),
       reportedAbs: Object.keys(st.reportedAbsences || {}).sort(),
       dismissed: Object.keys(st.dismissedNotifs || {}).sort(),
       notifs: (st.notifications || []).map(n => [n.key, n.read]),
-      canvas: !!st.canvas?.connected + ':' + (st.canvas?.fetchedAt || ''),
+      canvas: !!st.canvas?.connected + ':' + (st.canvas?.fetchedAt || '') + ':' + (st.canvas?.disconnectedAt || 0),
       profile: [st.profile?.name, st.profile?.schoolName, st.profile?.schoolEmail, st.profile?.grade, st.profile?.gradeOverride, st.profile?.gradYear, st.profile?.appearance],
       homeLayout: st.settings?.homeLayout || null,
       seasonOverride: st.settings?.seasonOverride || 'auto',
@@ -548,22 +593,45 @@ window.Store = (() => {
     for (const f of cloudState.folders || []) addFolder(f, true);
     state.folders = mergedFolders;
 
-    // 3. Merge Study Packs (union by id + card SRS merge + folder remap!)
+    // 3. Merge Study Packs (union by id + card edit/tombstone/SRS-reset merge + folder remap!)
+    const mergeDeletedCards = (a = {}, b = {}) => {
+      const out = {};
+      for (const src of [a, b]) {
+        for (const [k, ts] of Object.entries(src || {})) {
+          const n = Number(ts || 0);
+          if (n > Number(out[k] || 0)) out[k] = n;
+        }
+      }
+      return out;
+    };
     const packById = new Map();
-    for (const p of state.packs || []) if (p?.id && !del.packs[p.id]) packById.set(p.id, structuredClone(p));
+    for (const p of state.packs || []) {
+      if (!p?.id || del.packs[p.id]) continue;
+      const copy = structuredClone(p);
+      copy.cards = mergeCardSrs(copy.cards, [], copy.deletedCardIds || {}, Number(copy.srsResetAt || 0));
+      packById.set(p.id, copy);
+    }
     for (const cp of cloudState.packs || []) {
       if (!cp?.id || del.packs[cp.id]) continue;
       const mappedFolder = folderIdMap.get(cp.folderId) || cp.folderId;
       const lp = packById.get(cp.id);
       if (!lp) {
-        packById.set(cp.id, { ...structuredClone(cp), folderId: mappedFolder });
+        const copy = { ...structuredClone(cp), folderId: mappedFolder };
+        copy.cards = mergeCardSrs(copy.cards, [], copy.deletedCardIds || {}, Number(copy.srsResetAt || 0));
+        packById.set(cp.id, copy);
       } else {
         const lTime = lp.updatedAt || lp.lastStudied || lp.created || 0;
         const cTime = cp.updatedAt || cp.lastStudied || cp.created || 0;
         const winner = cTime > lTime ? structuredClone(cp) : lp;
         const other = cTime > lTime ? lp : cp;
+        const mergedDelCards = mergeDeletedCards(lp.deletedCardIds, cp.deletedCardIds);
+        const mergedSrsResetAt = Math.max(Number(lp.srsResetAt || 0), Number(cp.srsResetAt || 0));
         winner.folderId = folderIdMap.get(winner.folderId) || winner.folderId;
-        winner.cards = mergeCardSrs(winner.cards, other.cards);
+        if (Object.keys(mergedDelCards).length) winner.deletedCardIds = mergedDelCards;
+        else delete winner.deletedCardIds;
+        if (mergedSrsResetAt > 0) winner.srsResetAt = mergedSrsResetAt;
+        else delete winner.srsResetAt;
+        winner.cards = mergeCardSrs(winner.cards, other.cards, mergedDelCards, mergedSrsResetAt);
         winner.lastStudied = Math.max(lp.lastStudied || 0, cp.lastStudied || 0) || undefined;
         winner.matchBest = (lp.matchBest && cp.matchBest) ? Math.min(lp.matchBest, cp.matchBest) : (lp.matchBest || cp.matchBest);
         packById.set(cp.id, winner);
@@ -571,7 +639,7 @@ window.Store = (() => {
     }
     state.packs = [...packById.values()];
 
-    // 4. Merge Service Hours, Calendar Reminders, Manual Courses, Reported Absences
+    // 4. Merge Service Hours, Calendar Reminders, HAC & Manual Courses, Reported Absences
     const mergeById = (loc = [], cld = [], delMap = {}) => {
       const m = new Map();
       for (const x of loc) if (x?.id && !delMap[x.id]) m.set(x.id, structuredClone(x));
@@ -579,16 +647,30 @@ window.Store = (() => {
         if (!x?.id || delMap[x.id]) continue;
         const cur = m.get(x.id);
         if (!cur) m.set(x.id, structuredClone(x));
-        else if ((x.updatedAt || x.xelloAt || 0) > (cur.updatedAt || cur.xelloAt || 0) || (x.xello && !cur.xello)) m.set(x.id, structuredClone(x));
+        else if (Number(x.updatedAt || x.xelloAt || 0) > Number(cur.updatedAt || cur.xelloAt || 0)) m.set(x.id, structuredClone(x));
       }
       return [...m.values()];
     };
     state.service = mergeById(state.service, cloudState.service, del.service);
     state.events = mergeById(state.events, cloudState.events, del.events);
-    const localHacTx = (state.transcript || []).filter(t => t.source !== 'manual');
-    const cloudHacTx = (cloudState.transcript || []).filter(t => t.source !== 'manual');
-    const mergedManual = mergeById((state.transcript || []).filter(t => t.source === 'manual'), (cloudState.transcript || []).filter(t => t.source === 'manual'), del.transcript);
-    state.transcript = [...(localHacTx.length ? localHacTx : cloudHacTx), ...mergedManual];
+    const localHacTx = (state.transcript || []).filter(t => t && t.source !== 'manual');
+    const cloudHacTx = (cloudState.transcript || []).filter(t => t && t.source !== 'manual');
+    const hacTx = localHacTx.length ? localHacTx : cloudHacTx;
+    if (localHacTx.length && cloudHacTx.length) {
+      const cldByKey = new Map(cloudHacTx.map(t => [`${t.code || ''}|${t.year || ''}|${t.name || ''}`, t]));
+      for (const t of hacTx) {
+        const e = cldByKey.get(`${t.code || ''}|${t.year || ''}|${t.name || ''}`);
+        if (e && Number(e.updatedAt || 0) > Number(t.updatedAt || 0)) {
+          if (e.tierSet) { t.tier = e.tier; t.tierSet = true; t.dual = !!e.dual; }
+          if (e.cbe !== undefined) { t.cbe = !!e.cbe; if (e.cbe) t.passfail = true; else if (e.passfail !== undefined) t.passfail = !!e.passfail; }
+          if (e.optOut !== undefined) t.optOut = !!e.optOut;
+          if (e.subjectSet) { t.subject = e.subject; t.subjectSet = true; }
+          t.updatedAt = e.updatedAt;
+        }
+      }
+    }
+    const mergedManual = mergeById((state.transcript || []).filter(t => t?.source === 'manual'), (cloudState.transcript || []).filter(t => t?.source === 'manual'), del.transcript);
+    state.transcript = [...hacTx, ...mergedManual];
 
     state.reportedAbsences = { ...(cloudState.reportedAbsences || {}), ...(state.reportedAbsences || {}) };
     for (const [k, v] of Object.entries(cloudState.reportedAbsences || {})) {
@@ -676,7 +758,6 @@ window.Store = (() => {
         const cc = cByKey.get(lc.key);
         if (!cc) continue;
         if (!lc.teacherEmail && cc.teacherEmail) lc.teacherEmail = cc.teacherEmail;
-        if (cc.hsCredit && !lc.hsCredit) lc.hsCredit = true;
         if ((cc.updatedAt || 0) > (lc.updatedAt || 0)) {
           if (cc.tierSet) { lc.tier = cc.tier; lc.tierSet = true; lc.dual = cc.dual; lc.credits = cc.credits; lc.isWaiver = !!cc.isWaiver; }
           if (cc.subjectSet) { lc.subject = cc.subject; lc.subjectSet = true; }
@@ -687,8 +768,19 @@ window.Store = (() => {
         }
       }
     }
-    if (cloudState.canvas?.connected && (!state.canvas?.connected || String(cloudState.canvas.fetchedAt || '') > String(state.canvas.fetchedAt || ''))) {
-      state.canvas = structuredClone(cloudState.canvas);
+    if (cloudState.canvas && typeof cloudState.canvas === 'object') {
+      const locCv = state.canvas || {}, cldCv = cloudState.canvas;
+      const locDisc = Number(locCv.disconnectedAt || 0);
+      const cldDisc = Number(cldCv.disconnectedAt || 0);
+      const locConn = Math.max(Number(locCv.updatedAt || 0), Number(locCv.lastSync || 0), locCv.fetchedAt ? (Date.parse(locCv.fetchedAt) || 0) : 0);
+      const cldConn = Math.max(Number(cldCv.updatedAt || 0), Number(cldCv.lastSync || 0), cldCv.fetchedAt ? (Date.parse(cldCv.fetchedAt) || 0) : 0);
+      if (cldCv.connected) {
+        if (cldConn > locDisc && (!locCv.connected || cldConn > locConn)) {
+          state.canvas = structuredClone(cldCv);
+        }
+      } else if (cldDisc > 0 && cldDisc >= locConn && cldDisc > locDisc) {
+        state.canvas = { ...defaults().canvas, ...structuredClone(cldCv), connected: false, disconnectedAt: cldDisc };
+      }
     }
     const localUp = state.meta?.updatedAt || 0, cloudUp = cloudState.meta?.updatedAt || 0;
     if (cloudState.profile && typeof cloudState.profile === 'object') {
@@ -777,7 +869,18 @@ window.Store = (() => {
       const cloudRepCount = Object.keys(d.account.reportedAbsences || {}).length, cloudFldCount = (d.account.folders || []).length;
       const cloudManualTx = (d.account.transcript || []).filter(t => t?.source === 'manual').length;
       const localManualTx = (state.transcript || []).filter(t => t?.source === 'manual').length;
-      if ((state.packs?.length || 0) > cloudPackCount || (state.service?.length || 0) > cloudSvcCount
+      const hasNewerDel = ['packs', 'folders', 'service', 'events', 'transcript'].some(b => {
+        const l = state.deletedIds?.[b] || {}, c = d.account.deletedIds?.[b] || {};
+        return Object.keys(l).some(k => !(k in c));
+      }) || (state.packs || []).some(lp => {
+        const cp = (d.account.packs || []).find(x => x?.id === lp?.id);
+        if (!cp) return false;
+        if (Number(lp.srsResetAt || 0) > Number(cp.srsResetAt || 0)) return true;
+        const ld = lp.deletedCardIds || {}, cd = cp.deletedCardIds || {};
+        return Object.keys(ld).some(k => Number(ld[k] || 0) > Number(cd[k] || 0));
+      });
+      if (hasNewerDel
+        || (state.packs?.length || 0) > cloudPackCount || (state.service?.length || 0) > cloudSvcCount
         || (state.events?.length || 0) > cloudEvCount || localManualTx > cloudManualTx
         || Object.keys(state.dismissedNotifs || {}).length > cloudDisCount
         || Object.keys(state.reportedAbsences || {}).length > cloudRepCount || (state.folders?.length || 0) > cloudFldCount
@@ -889,7 +992,11 @@ window.GPA = (() => {
     for (const c of courses || []) {
       if (!c || c.isWaiver || Number(c.credits) === 0 || countedNonNum.has(c)) continue;
       if (c.cbe || c.passfail) {
-        const cr = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : ((Number(c.credits) || 0.5) * (c.fullYear === false ? 1 : 2));
+        const hasS1 = (c.s1 != null && c.s1 !== '') || (c.rawS1 != null && String(c.rawS1).trim() !== '');
+        const hasS2 = (c.s2 != null && c.s2 !== '') || (c.rawS2 != null && String(c.rawS2).trim() !== '');
+        const onlyOneSem = hasS1 !== hasS2;
+        const mult = (c.fullYear === false || onlyOneSem) ? 1 : 2;
+        const cr = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : ((Number(c.credits) || 0.5) * mult);
         if (cr > 0) credits += cr;
       }
     }
@@ -1396,9 +1503,12 @@ window.Book = (() => {
     const by = {};
     for (const a of data.assignments || []) {
       if (a.dropped || a.score == null || a.score === '' || isNaN(a.score)) continue;
-      const w = Number(a.weight) || 1, k = a.category || 'Other';
+      const wRaw = a.weight === '' ? null : a.weight;
+      const tRaw = a.total === '' ? null : a.total;
+      const w = Number(wRaw ?? 1), tot = Number(tRaw ?? 100), k = a.category || 'Other';
+      if (isNaN(w) || isNaN(tot)) continue;
       (by[k] ||= { earned: 0, total: 0, n: 0 });
-      by[k].earned += Number(a.score) * w; by[k].total += Number(a.total || 100) * w; by[k].n++;
+      by[k].earned += Number(a.score) * w; by[k].total += tot * w; by[k].n++;
     }
     if (!cats.length) {
       const e = U.sum(Object.values(by).map(x => x.earned)), t = U.sum(Object.values(by).map(x => x.total));
@@ -1412,11 +1522,21 @@ window.Book = (() => {
     }
     return { avg: den ? num / den : null, breakdown };
   }
+  const asgKey = a => a ? `${a.date || ''}|${String(a.name || a.title || '').trim()}` : '';
   function withOverlay(data, ov) {
     if (!data) data = { assignments: [], categories: [] };
     if (!ov) return data;
     const d = structuredClone(data);
-    d.assignments = d.assignments.map((a, i) => ({ ...a, score: ov.edits?.[i] !== undefined ? ov.edits[i] : a.score, dropped: !!ov.dropped?.[i], edited: ov.edits?.[i] !== undefined }));
+    d.assignments = d.assignments.map((a, i) => {
+      const k = asgKey(a);
+      const hasKEdit = !!(k && ov.edits && Object.prototype.hasOwnProperty.call(ov.edits, k));
+      const hasIEdit = !hasKEdit && !!(ov.edits && Object.prototype.hasOwnProperty.call(ov.edits, i));
+      const editVal = hasKEdit ? ov.edits[k] : (hasIEdit ? ov.edits[i] : undefined);
+      const hasKDrop = !!(k && ov.dropped && Object.prototype.hasOwnProperty.call(ov.dropped, k));
+      const hasIDrop = !hasKDrop && !!(ov.dropped && Object.prototype.hasOwnProperty.call(ov.dropped, i));
+      const isDropped = hasKDrop ? !!ov.dropped[k] : (hasIDrop ? !!ov.dropped[i] : false);
+      return { ...a, score: editVal !== undefined ? editVal : a.score, dropped: isDropped, edited: editVal !== undefined };
+    });
     d.assignments.push(...(ov.added || []).map(a => ({ ...a, hypo: true })));
     return d;
   }
@@ -1460,7 +1580,7 @@ window.Book = (() => {
     if (!u.seen) {
       u.seen = true;
       u.sessionId = window.SESSION_ID;
-      Store.save();
+      Store.save({ bumpMeta: false });
     }
     return { delta: U.round(u.delta, 1), label: u.label || 'New grade' };
   }
@@ -1487,7 +1607,7 @@ window.Book = (() => {
     };
   }
   const semesterGrade = (cls, sem, ovMap = null) => semesterBreakdown(cls, sem, ovMap).grade;
-  return { QUARTERS, qIndex, currentQuarter, semOf, average, withOverlay, hasOverlay, qData, quarterGrade, assignmentImpact, latestImpact, visibleDelta, semesterGrade, semesterBreakdown };
+  return { QUARTERS, qIndex, currentQuarter, semOf, average, asgKey, withOverlay, hasOverlay, qData, quarterGrade, assignmentImpact, latestImpact, visibleDelta, semesterGrade, semesterBreakdown };
 })();
 
 /* ------------------- Notifications (In-App + Mobile OS Bar) ------------------- */
@@ -1741,17 +1861,40 @@ window.SFX = (() => {
 
 /* ------------------------------ UI primitives ------------------------------ */
 window.UI = (() => {
+  const decodeToastText = s => String(s ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/gi, "'").replace(/&amp;/g, '&');
   function toast(msg, type = 'info', ms = 3000) {
     const host = document.getElementById('toasts'); if (!host) return;
-    const t = document.createElement('div'); t.className = `toast toast-${type}`; t.innerHTML = msg; t.setAttribute('role', 'status');
+    const t = document.createElement('div'); t.className = `toast toast-${type}`; t.textContent = decodeToastText(msg); t.setAttribute('role', 'status');
     host.appendChild(t); requestAnimationFrame(() => t.classList.add('show'));
     while (host.children.length > 2) host.firstChild.remove();
     setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 280); }, ms);
   }
-  let modalLocked = false;
-  function modal(html, { wide = false, locked = false, onClose } = {}) {
+  const FOCUSABLE_SEL = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  let modalLocked = false, activeCleanup = null, prevFocusEl = null, activeTrap = null, inertEls = [];
+  function runCleanup() {
+    const fn = activeCleanup;
+    activeCleanup = null;
+    if (fn) { try { fn(); } catch { } }
+  }
+  function setBgInert(on) {
+    if (on) {
+      if (!inertEls.length) inertEls = [document.querySelector('.app'), document.querySelector('.tabbar')].filter(Boolean);
+      inertEls.forEach(el => el.setAttribute('inert', ''));
+    } else if (!document.getElementById('deetwiz-intro') && !document.getElementById('iab-gate')) {
+      inertEls.forEach(el => el.removeAttribute('inert'));
+      inertEls = [];
+    }
+  }
+  function modal(html, { wide = false, locked = false, onClose, onCleanup } = {}) {
+    const hadModal = !!document.getElementById('modal');
+    if (!hadModal && document.activeElement && document.activeElement !== document.body && typeof document.activeElement.focus === 'function') {
+      prevFocusEl = document.activeElement;
+    }
+    if (activeTrap) { document.removeEventListener('keydown', activeTrap, true); activeTrap = null; }
+    runCleanup();
     document.querySelectorAll('#modal, #modal-closing').forEach(x => x.remove());
     modalLocked = !!locked;
+    if (typeof onCleanup === 'function') activeCleanup = onCleanup;
     const wrap = document.createElement('div'); wrap.className = 'modal-wrap'; wrap.id = 'modal';
     wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close" ${modalLocked ? 'hidden' : ''}>✕</button>${html}</div>`;
     let downOnBackdrop = false;
@@ -1761,21 +1904,40 @@ window.UI = (() => {
       if ((e.target === wrap && downOnBackdrop) || e.target.closest('[data-close]')) { close(false); onClose?.(); }
       downOnBackdrop = false;
     });
-    document.body.appendChild(wrap); document.body.classList.add('modal-open');
-    requestAnimationFrame(() => wrap.classList.add('show'));
-    setTimeout(() => { if (wrap.isConnected) wrap.querySelector('input:not([type=checkbox]),select,textarea')?.focus(); }, 60);
     const el = wrap.querySelector('.modal');
+    activeTrap = e => {
+      if (e.key !== 'Tab' || !wrap.isConnected) return;
+      const items = [...el.querySelectorAll(FOCUSABLE_SEL)].filter(n => n.offsetParent !== null && !n.hidden);
+      if (!items.length) { e.preventDefault(); return; }
+      const first = items[0], last = items[items.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || !el.contains(document.activeElement)) { e.preventDefault(); last.focus(); }
+      } else if (document.activeElement === last || !el.contains(document.activeElement)) {
+        e.preventDefault(); first.focus();
+      }
+    };
+    document.addEventListener('keydown', activeTrap, true);
+    document.body.appendChild(wrap); document.body.classList.add('modal-open');
+    setBgInert(true);
+    requestAnimationFrame(() => wrap.classList.add('show'));
+    const isCoarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (!isCoarse) {
+      setTimeout(() => { if (wrap.isConnected) wrap.querySelector('input:not([type=checkbox]):not([type=hidden]),select,textarea')?.focus(); }, 60);
+    }
     el._unlock = () => {
       modalLocked = false;
       const x = el.querySelector('.modal-x');
       if (x) x.hidden = false;
     };
+    el._onCleanup = fn => { activeCleanup = typeof fn === 'function' ? fn : null; };
     return el;
   }
   function isLocked() { return modalLocked; }
   function close(force = false) {
     if (modalLocked && !force) return false;
     modalLocked = false;
+    if (activeTrap) { document.removeEventListener('keydown', activeTrap, true); activeTrap = null; }
+    runCleanup();
     const wrap = document.getElementById('modal');
     if (wrap) {
       wrap.style.pointerEvents = 'none';
@@ -1788,6 +1950,12 @@ window.UI = (() => {
     }
     if (force) document.querySelectorAll('#modal-closing').forEach(x => x.remove());
     document.body.classList.remove('modal-open');
+    setBgInert(false);
+    const restore = prevFocusEl;
+    prevFocusEl = null;
+    if (restore && document.contains(restore) && typeof restore.focus === 'function') {
+      setTimeout(() => { try { restore.focus({ preventScroll: true }); } catch { } }, 0);
+    }
     return true;
   }
   function confirmSheet({ title = 'Confirm', message = '', confirmText = 'Confirm', cancelText = 'Cancel', danger = false } = {}) {
@@ -1816,7 +1984,8 @@ window.UI = (() => {
           </div>
         </form>`, { onClose: () => done(null) });
       const inp = m.querySelector('#pfIn');
-      setTimeout(() => { inp?.focus(); inp?.select(); }, 70);
+      const isCoarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+      if (!isCoarse) setTimeout(() => { inp?.focus(); inp?.select(); }, 70);
       m.querySelector('#pfNo').onclick = () => done(null);
       m.querySelector('#pf').onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (v) done(v); };
     });
@@ -1895,7 +2064,7 @@ window.Game = (() => {
     const rawGrades = s.classes.map(c => Book.quarterGrade(c, cq)).filter(v => v != null && v !== '');
     let strong = 0, totalScore = 0, scoredCount = 0;
     for (const v of rawGrades) {
-      const m = window.FISD?.formatGradeMark ? FISD.formatGradeMark(v) : { numeric: Number(v), tone: Number(v) >= 90 ? 'great' : 'good' };
+      const m = window.FISD?.formatGradeMark ? FISD.formatGradeMark(v, s.profile?.schoolLevel || s.student?.schoolLevel) : { numeric: Number(v), tone: Number(v) >= 90 ? 'great' : 'good' };
       if (m.tone === 'great') strong++;
       if (m.numeric != null && !isNaN(m.numeric)) { totalScore += m.numeric; scoredCount++; }
       else if (m.tone !== 'neutral') {
@@ -1917,6 +2086,7 @@ window.Game = (() => {
     g.activity[today] = (g.activity[today] || 0) + 1;
     if (g.lastActive === today) { syncStats(); return; }
     const gap = g.lastActive ? U.daysBetween(U.parseDate(g.lastActive), new Date()) : null;
+    if (gap != null && gap < 0) { syncStats(); return; }
     if (gap === 1 || (gap > 1 && allSkippedWereBreak(g.lastActive, today))) g.streak++;
     else if (gap === 2 && g.freezes > 0) { g.freezes--; g.streak++; UI.toast('Streak Freeze kept your streak alive.', 'info'); }
     else g.streak = 1;
@@ -2849,14 +3019,19 @@ window.BgStudy = (() => {
     return existing;
   }
 
+  const authHeaders = (extra = {}) => {
+    const tok = Store.s?.auth?.token;
+    return tok ? { ...extra, Authorization: `Bearer ${tok}` } : { ...extra };
+  };
+
   async function fetchJobStatus(jobId) {
     if (typeof fetch !== 'function') return { status: 0, data: {} };
     try {
-      const r = await fetch(`/api/study/job/status?id=${encodeURIComponent(jobId)}`, { method: 'GET', cache: 'no-store' });
+      const r = await fetch(`/api/study/job/status?id=${encodeURIComponent(jobId)}`, { method: 'GET', cache: 'no-store', headers: authHeaders() });
       if (r.status === 405 || r.status === 400) {
         const pr = await fetch('/api/study/job/status', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ jobId }),
         });
         return { status: pr.status, data: await pr.json().catch(() => ({})) };
@@ -2865,7 +3040,7 @@ window.BgStudy = (() => {
     } catch {
       const pr = await fetch('/api/study/job/status', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ jobId }),
       });
       return { status: pr.status, data: await pr.json().catch(() => ({})) };
@@ -2956,7 +3131,7 @@ window.BgStudy = (() => {
     };
     const res = window.App?.api
       ? await window.App.api('/api/study/jobs', payload)
-      : await fetch('/api/study/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(r => r.json());
+      : await fetch('/api/study/jobs', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(payload) }).then(r => r.json());
     lastCompleted = null;
     const job = setJob({
       jobId: res.jobId || res.id,
@@ -2987,7 +3162,7 @@ window.BgStudy = (() => {
     if (typeof fetch === 'function') {
       fetch('/api/study/job/cancel', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ jobId: jid }),
       }).catch(() => {});
     }

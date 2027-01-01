@@ -27,7 +27,7 @@ const zlib = require('zlib');
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved.
  * Proprietary software. Unauthorized copying, cloning, or redistribution is prohibited.
  * See LICENSE for full terms. */
-const APP_VERSION = 'v14.4';
+const APP_VERSION = 'v14.5';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -39,6 +39,29 @@ const GEMINI_MODEL = cleanEnv(process.env.GEMINI_MODEL) || 'gemini-3.5-flash-lit
 const AI_MOCK = cleanEnv(process.env.AI_MOCK) === '1';
 const ADMIN_KEY = cleanEnv(process.env.ADMIN_KEY);
 const CONTACT_EMAIL = cleanEnv(process.env.CONTACT_EMAIL);
+const PUBLIC_ORIGIN = cleanEnv(process.env.PUBLIC_ORIGIN).replace(/\/$/, '');
+const HAC_ORIGIN = (() => { try { return new URL(HAC).origin.toLowerCase(); } catch { return ''; } })();
+const CANVAS_ORIGIN = (() => { try { return new URL(CANVAS).origin.toLowerCase(); } catch { return ''; } })();
+const AUTH_HOST_ALLOWLIST = ['friscoisd.org', 'instructure.com', 'microsoftonline.com', 'classlink.com'];
+const SESSION_MAX_AGE_MS = 60 * 864e5;
+const xmlEsc = s => String(s ?? '').replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+function safeHref(raw, base = CANVAS) {
+  if (!raw) return '';
+  try {
+    const u = new URL(String(raw), base);
+    return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+  } catch { return ''; }
+}
+function isAllowedAuthUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  let u;
+  try { u = new URL(rawUrl); } catch { return false; }
+  const orig = u.origin.toLowerCase();
+  if ((HAC_ORIGIN && orig === HAC_ORIGIN) || (CANVAS_ORIGIN && orig === CANVAS_ORIGIN)) return true;
+  if (u.protocol !== 'https:') return false;
+  const host = u.hostname.toLowerCase();
+  return AUTH_HOST_ALLOWLIST.some(dom => host === dom || host.endsWith(`.${dom}`));
+}
 const UPSTASH_URL = cleanEnv(process.env.UPSTASH_REDIS_REST_URL).replace(/\/$/, '');
 const UPSTASH_TOKEN = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
 const SUPABASE_URL = cleanEnv(process.env.SUPABASE_URL).replace(/\/$/, '');
@@ -95,6 +118,39 @@ function unseal(tok) {
   }
   return null;
 }
+function extractAuthToken(req, body) {
+  if (body?.token) return String(body.token).trim();
+  const auth = String(req?.headers?.authorization || '');
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  if (m) return m[1].trim();
+  const hdr = req?.headers?.['x-deetwiz-token'];
+  if (hdr) return String(hdr).trim();
+  return '';
+}
+function unsealSession(tok) {
+  if (!tok) return null;
+  const c = unseal(tok);
+  if (!c || typeof c !== 'object' || c.admin || !c.u) return null;
+  const t = Number(c.t);
+  if (!Number.isFinite(t) || t <= 0 || Date.now() - t > SESSION_MAX_AGE_MS) return null;
+  return c;
+}
+const accountLocks = new Map();
+async function withAccountLock(id, fn) {
+  if (!id) return fn();
+  const prev = accountLocks.get(id) || Promise.resolve();
+  let release;
+  const next = new Promise(r => { release = r; });
+  const chained = prev.then(() => next, () => next);
+  accountLocks.set(id, chained);
+  await prev.catch(() => {});
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (accountLocks.get(id) === chained) accountLocks.delete(id);
+  }
+}
 const acctId = username => crypto.createHmac('sha256', SECRET).update(String(username).trim().toLowerCase()).digest('hex').slice(0, 32);
 function accountPath(id) { fs.mkdirSync(DATA_DIR, { recursive: true }); return path.join(DATA_DIR, `${id}.enc`); }
 
@@ -121,8 +177,10 @@ let telState = null;
 let telLoaded = false;
 let telLoadPromise = null;
 let telCloudReadFailed = false;
+const TEL_MIN_CLOUD_MS = 3 * 60 * 1000;
 let telSaveTimer = null;
 let telFlushing = false;
+let telLastCloudFlushAt = 0;
 
 function freshTelemetry() {
   return {
@@ -296,7 +354,7 @@ async function ensureTelemetryLoaded() {
   try { return await telLoadPromise; }
   finally { telLoadPromise = null; }
 }
-async function flushTelemetry() {
+async function flushTelemetry(urgent = false) {
   clearTimeout(telSaveTimer); telSaveTimer = null;
   if (!telState || telFlushing) return;
   telFlushing = true;
@@ -308,6 +366,17 @@ async function flushTelemetry() {
     if (devKeys.length > 10000) {
       devKeys.sort((a, b) => (telState.devices[a].lastSeen || 0) - (telState.devices[b].lastSeen || 0));
       for (const k of devKeys.slice(0, devKeys.length - 10000)) delete telState.devices[k];
+    }
+
+    // Throttle non-urgent cloud writes (minimum 3 min between flushes) to preserve Upstash free-tier quota
+    const now = Date.now();
+    const throttled = STORAGE_MODE !== 'local' && !urgent && telLastCloudFlushAt > 0 && (now - telLastCloudFlushAt < TEL_MIN_CLOUD_MS);
+    if (throttled) {
+      telState.updatedAt = now;
+      saveTelemetryLocal(seal(telState));
+      const waitMs = Math.max(4500, TEL_MIN_CLOUD_MS - (now - telLastCloudFlushAt));
+      if (!telSaveTimer) telSaveTimer = setTimeout(() => { flushTelemetry(false).catch(() => {}); }, waitMs);
+      return;
     }
 
     // Before writing to cloud, ALWAYS merge with latest remote snapshot so deploys/races can NEVER wipe history!
@@ -331,13 +400,14 @@ async function flushTelemetry() {
     if (STORAGE_MODE === 'upstash') {
       try {
         await upstashCmd(['SET', UPSTASH_TEL_KEY, sealed]);
-        await upstashCmd(['SET', UPSTASH_TEL_BACKUP, sealed]).catch(() => {});
+        if (urgent) await upstashCmd(['SET', UPSTASH_TEL_BACKUP, sealed]).catch(() => {});
         const snapDay = dayKeyCT();
         if (lastSnapshotDay !== snapDay) {
           lastSnapshotDay = snapDay;
           // Save an immutable daily snapshot (30-day TTL) so point-in-time recovery always exists in Upstash!
           await upstashCmd(['SET', `${UPSTASH_SNAP_PREFIX}${snapDay}`, sealed, 'EX', String(30 * 86400)]).catch(() => {});
         }
+        telLastCloudFlushAt = Date.now();
       } catch (e) { console.error('Upstash telemetry save failed:', e.message); }
     } else if (STORAGE_MODE === 'supabase') {
       try {
@@ -346,6 +416,7 @@ async function flushTelemetry() {
           headers: { Prefer: 'resolution=merge-duplicates' },
           body: JSON.stringify({ id: '__telemetry__', payload: sealed, updated_at: new Date().toISOString() }),
         });
+        telLastCloudFlushAt = Date.now();
       } catch (e) { console.error('Supabase telemetry save failed:', e.message); }
     }
   } finally {
@@ -353,8 +424,11 @@ async function flushTelemetry() {
   }
 }
 function scheduleTelemetrySave(immediate = false) {
-  if (immediate) { flushTelemetry().catch(() => {}); return; }
-  if (!telSaveTimer) telSaveTimer = setTimeout(() => { flushTelemetry().catch(() => {}); }, 4500);
+  if (immediate) { flushTelemetry(true).catch(() => {}); return; }
+  const delay = (STORAGE_MODE !== 'local' && telLastCloudFlushAt > 0)
+    ? Math.max(4500, TEL_MIN_CLOUD_MS - (Date.now() - telLastCloudFlushAt))
+    : 4500;
+  if (!telSaveTimer) telSaveTimer = setTimeout(() => { flushTelemetry(false).catch(() => {}); }, delay);
 }
 function pruneLive(now = Date.now()) {
   for (const [sid, s] of liveSessions) if (now - s.lastSeen > LIVE_TTL_MS) liveSessions.delete(sid);
@@ -385,7 +459,7 @@ async function recordTelemetryPing(body = {}) {
   const standalone = !!body.standalone;
   const notif = !!body.notif;
   const route = String(body.route || 'home').replace(/[^a-z0-9/_-]/gi, '').slice(0, 32) || 'home';
-  const tok = body.token ? unseal(body.token) : null;
+  const tok = body.token ? unsealSession(body.token) : null;
   const accountId = tok ? (tok.id || acctId(tok.u)) : null;
 
   pruneLive(now);
@@ -451,6 +525,7 @@ function resetTelemetryForTests() {
   telLoadPromise = null;
   telCloudReadFailed = false;
   telFlushing = false;
+  telLastCloudFlushAt = 0;
   clearTimeout(telSaveTimer); telSaveTimer = null;
 }
 async function upstashCmd(args, retries = 1) {
@@ -541,6 +616,7 @@ async function saveAccount(id, payload) {
   const obj = { ...payload, updatedAt: Date.now() };
   const sealed = seal(obj);
   saveAccountLocal(id, sealed);
+  invalidateCohortCacheForAccount(id, obj);
   if (STORAGE_MODE === 'upstash') {
     try {
       await upstashCmd(['HSET', UPSTASH_HASH, id, sealed]);
@@ -583,24 +659,25 @@ async function deleteAccount(id) {
     const p = accountPath(id);
     if (fs.existsSync(p)) { fs.unlinkSync(p); removed = true; }
   } catch { }
+  if (removed) cohortGpaCache.clear();
   return removed;
 }
 /* ---------------- Privacy-Preserving Same-School, Same-Grade Hypothetical Rank ---------------- */
-// 2025-26 Frisco ISD High School campus profiles (UIL enrollments / 4 for per-grade cohort size,
+// 2026-28 UIL Realignment Frisco ISD High School campus profiles (enrollments / 4 for per-grade cohort size,
 // plus campus-calibrated 12th-grade FISD 6.0 GPA median, upper/lower spread, and Top 10% dynamics).
 const FISD_CAMPUS_PROFILES = {
-  wakeland: { name: 'Wakeland High School', size: 560, med12: 4.55, sdUp: 0.62, sdLo: 0.78, tier: 'very-high' },
-  reedy: { name: 'Reedy High School', size: 540, med12: 4.54, sdUp: 0.61, sdLo: 0.78, tier: 'very-high' },
-  'lebanon trail': { name: 'Lebanon Trail High School', size: 525, med12: 4.56, sdUp: 0.62, sdLo: 0.77, tier: 'very-high' },
-  independence: { name: 'Independence High School', size: 525, med12: 4.57, sdUp: 0.62, sdLo: 0.77, tier: 'very-high' },
-  centennial: { name: 'Centennial High School', size: 510, med12: 4.55, sdUp: 0.62, sdLo: 0.78, tier: 'very-high' },
-  liberty: { name: 'Liberty High School', size: 505, med12: 4.52, sdUp: 0.61, sdLo: 0.79, tier: 'high' },
-  heritage: { name: 'Heritage High School', size: 500, med12: 4.47, sdUp: 0.61, sdLo: 0.80, tier: 'strong' },
-  'lone star': { name: 'Lone Star High School', size: 480, med12: 4.41, sdUp: 0.61, sdLo: 0.82, tier: 'strong' },
-  frisco: { name: 'Frisco High School', size: 475, med12: 4.43, sdUp: 0.61, sdLo: 0.81, tier: 'strong' },
-  memorial: { name: 'Memorial High School', size: 470, med12: 4.44, sdUp: 0.61, sdLo: 0.81, tier: 'strong' },
-  emerson: { name: 'Emerson High School', size: 460, med12: 4.48, sdUp: 0.61, sdLo: 0.80, tier: 'strong' },
-  'panther creek': { name: 'Panther Creek High School', size: 340, med12: 4.39, sdUp: 0.60, sdLo: 0.82, tier: 'rising' },
+  wakeland: { name: 'Wakeland High School', size: 561, med12: 4.55, sdUp: 0.62, sdLo: 0.78, tier: 'very-high' },
+  reedy: { name: 'Reedy High School', size: 538, med12: 4.54, sdUp: 0.61, sdLo: 0.78, tier: 'very-high' },
+  'lebanon trail': { name: 'Lebanon Trail High School', size: 524, med12: 4.56, sdUp: 0.62, sdLo: 0.77, tier: 'very-high' },
+  independence: { name: 'Independence High School', size: 430, med12: 4.57, sdUp: 0.62, sdLo: 0.77, tier: 'very-high' },
+  centennial: { name: 'Centennial High School', size: 484, med12: 4.55, sdUp: 0.62, sdLo: 0.78, tier: 'very-high' },
+  liberty: { name: 'Liberty High School', size: 469, med12: 4.52, sdUp: 0.61, sdLo: 0.79, tier: 'high' },
+  heritage: { name: 'Heritage High School', size: 503, med12: 4.47, sdUp: 0.61, sdLo: 0.80, tier: 'strong' },
+  'lone star': { name: 'Lone Star High School', size: 482, med12: 4.41, sdUp: 0.61, sdLo: 0.82, tier: 'strong' },
+  frisco: { name: 'Frisco High School', size: 446, med12: 4.43, sdUp: 0.61, sdLo: 0.81, tier: 'strong' },
+  memorial: { name: 'Memorial High School', size: 380, med12: 4.44, sdUp: 0.61, sdLo: 0.81, tier: 'strong' },
+  emerson: { name: 'Emerson High School', size: 463, med12: 4.48, sdUp: 0.61, sdLo: 0.80, tier: 'strong' },
+  'panther creek': { name: 'Panther Creek High School', size: 338, med12: 4.39, sdUp: 0.60, sdLo: 0.82, tier: 'rising' },
 };
 // FISD 6.0 GPA grade-level offset (9th graders can typically take only 0-1 AP + Adv + required Tier I
 // electives, whereas 11th-12th graders stack 3-6 AP/Dual Credit Tier III courses).
@@ -786,10 +863,31 @@ function normCdf(z) {
   const erf = 1 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * Math.exp(-x * x);
   return 0.5 * (1 + sign * erf);
 }
+const COHORT_CACHE_TTL_MS = 15 * 60 * 1000;
+const cohortGpaCache = new Map();
+function invalidateCohortCacheForAccount(id, payload) {
+  const school = normalizeCampusKey(payload?.state?.profile?.schoolName || payload?.meta?.schoolName || '');
+  const g = detectHsGrade(
+    payload?.state?.profile?.grade ?? payload?.meta?.grade,
+    payload?.state?.profile?.gradYear ?? payload?.meta?.gradYear,
+    { classes: payload?.state?.classes, transcript: payload?.state?.transcript }
+  );
+  const targetKey = school && g ? `${school}|${g}` : '';
+  for (const [k, v] of cohortGpaCache) {
+    if ((targetKey && k === targetKey) || v.entries?.some(e => e.id === id)) {
+      cohortGpaCache.delete(k);
+    }
+  }
+}
 async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAccountId = '') {
   const targetSchool = normalizeCampusKey(schoolName);
   const targetGrade = detectHsGrade(grade, gradYear);
   if (!targetSchool || !targetGrade) return [];
+  const cacheKey = `${targetSchool}|${targetGrade}`;
+  const cached = cohortGpaCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < COHORT_CACHE_TTL_MS) {
+    return cached.entries.filter(e => e.id !== excludeAccountId).map(e => e.gpa);
+  }
   const rawRecords = new Map();
   if (STORAGE_MODE === 'upstash') {
     try {
@@ -797,13 +895,13 @@ async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAcco
       if (Array.isArray(all)) {
         for (let i = 0; i < all.length; i += 2) {
           const id = all[i], sealed = all[i + 1];
-          if (id === excludeAccountId || rawRecords.has(id)) continue;
+          if (rawRecords.has(id)) continue;
           const dec = unseal(sealed);
           if (dec) rawRecords.set(id, dec);
         }
       } else if (all && typeof all === 'object') {
         for (const [id, sealed] of Object.entries(all)) {
-          if (id === excludeAccountId || rawRecords.has(id)) continue;
+          if (rawRecords.has(id)) continue;
           const dec = unseal(sealed);
           if (dec) rawRecords.set(id, dec);
         }
@@ -813,7 +911,7 @@ async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAcco
     try {
       const rows = await supaReq('deetwiz_accounts?select=id,payload');
       for (const r of Array.isArray(rows) ? rows : []) {
-        if (!r?.id || r.id === excludeAccountId || rawRecords.has(r.id)) continue;
+        if (!r?.id || rawRecords.has(r.id)) continue;
         const dec = unseal(r.payload);
         if (dec) rawRecords.set(r.id, dec);
       }
@@ -823,14 +921,14 @@ async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAcco
     fs.mkdirSync(DATA_DIR, { recursive: true });
     for (const f of fs.readdirSync(DATA_DIR).filter(x => x.endsWith('.enc'))) {
       const id = f.slice(0, -4);
-      if (id === excludeAccountId || rawRecords.has(id)) continue;
+      if (rawRecords.has(id)) continue;
       const dec = loadAccountLocal(id);
       if (dec) rawRecords.set(id, dec);
     }
   } catch { }
 
-  const peerGpas = [];
-  for (const raw of rawRecords.values()) {
+  const entries = [];
+  for (const [id, raw] of rawRecords.entries()) {
     const pSchool = normalizeCampusKey(raw?.state?.profile?.schoolName || raw?.meta?.schoolName || '');
     const pGrade = detectHsGrade(
       raw?.state?.profile?.grade ?? raw?.meta?.grade,
@@ -839,9 +937,11 @@ async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAcco
     );
     if (!pSchool || pSchool !== targetSchool || pGrade !== targetGrade) continue;
     const g = extractAccountWeightedGpa(raw);
-    if (g != null && g >= 1.0 && g <= 6.0) peerGpas.push(g);
+    if (g != null && g >= 1.0 && g <= 6.0) entries.push({ id, gpa: g });
   }
-  return peerGpas.sort((a, b) => b - a);
+  entries.sort((a, b) => b.gpa - a.gpa);
+  cohortGpaCache.set(cacheKey, { at: Date.now(), entries });
+  return entries.filter(e => e.id !== excludeAccountId).map(e => e.gpa);
 }
 function computeCohortRankEstimate({ gpa, projectedGpa = null, schoolName = 'Frisco ISD High School', grade = null, gradYear = null, classes = null, transcript = null, peerGpas = [] }) {
   const numGpa = Number(gpa);
@@ -1221,12 +1321,45 @@ async function listAccounts() {
 }
 
 /* ---------------- HTML helpers ---------------- */
-const decode = s => String(s).replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n));
+const safeCodePoint = cp => (cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '');
+const decode = s => String(s)
+  .replace(/&nbsp;/gi, ' ')
+  .replace(/&lt;/gi, '<')
+  .replace(/&gt;/gi, '>')
+  .replace(/&quot;/gi, '"')
+  .replace(/&#39;|&#x27;/gi, "'")
+  .replace(/&#x([0-9a-f]+);/gi, (_, h) => safeCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (_, n) => safeCodePoint(parseInt(n, 10)))
+  .replace(/&amp;/gi, '&');
 const text = html => decode(String(html || '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 const num = s => { const m = String(s ?? '').replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : null; };
 const toISO = d => { const m = String(d).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : null; };
-const attr = (tag, a) => { const m = tag.match(new RegExp(`\\b${a}\\s*=\\s*"([^"]*)"`, 'i')) || tag.match(new RegExp(`\\b${a}\\s*=\\s*'([^']*)'`, 'i')); return m ? decode(m[1]) : null; };
+const attr = (tag, a) => {
+  const s = String(tag || '');
+  const m = s.match(new RegExp(`(?:^|\\s)${a}\\s*=\\s*"([^"]*)"`, 'i')) || s.match(new RegExp(`(?:^|\\s)${a}\\s*=\\s*'([^']*)'`, 'i'));
+  return m ? decode(m[1]) : null;
+};
+const hasBoolAttr = (tag, name) => new RegExp(`(?:^|\\s)${name}(?:\\s*=|\\s|\\/?>|$)`, 'i').test(String(tag || '').replace(/=\s*(?:"[^"]*"|'[^']*')/g, '='));
 const byId = (html, idPart) => { const m = String(html).match(new RegExp(`<(span|div|td|label)\\b[^>]*id="[^"]*${idPart}[^"]*"[^>]*>([\\s\\S]*?)</\\1>`, 'i')); return m ? text(m[2]) : ''; };
+
+function stripNestedTables(s) {
+  let out = '', depth = 0, last = 0;
+  const re = /<\/?table\b[^>]*>/gi;
+  let m;
+  while ((m = re.exec(s))) {
+    if (m[0][1] === '/') {
+      if (depth > 0) {
+        depth--;
+        if (depth === 0) last = re.lastIndex;
+      }
+    } else {
+      if (depth === 0) out += s.slice(last, m.index);
+      depth++;
+    }
+  }
+  if (depth === 0) out += s.slice(last);
+  return out;
+}
 
 function tables(html, idRe) {
   const out = []; const re = /<table\b[^>]*>/gi; let m;
@@ -1236,7 +1369,7 @@ function tables(html, idRe) {
     while ((e = t.exec(html))) { depth += e[0][1] === '/' ? -1 : 1; if (!depth) break; }
     const end = e ? e.index : html.length;
     if (idRe && !idRe.test(id)) continue;
-    const inner = html.slice(start, end).replace(/<table\b[\s\S]*?<\/table>/gi, '');
+    const inner = stripNestedTables(html.slice(start, end));
     let headers = null; const rows = [];
     for (const tr of inner.matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/gi)) {
       const cls = attr(`<tr${tr[1]}>`, 'class') || '';
@@ -1256,13 +1389,17 @@ function serializeForm(html) {
   for (const m of html.matchAll(/<input\b[^>]*>/gi)) {
     const type = (attr(m[0], 'type') || 'text').toLowerCase(), name = attr(m[0], 'name');
     if (!name || ['submit', 'button', 'image', 'reset', 'file'].includes(type)) continue;
-    if ((type === 'checkbox' || type === 'radio') && !/\bchecked\b/i.test(m[0])) continue;
+    if ((type === 'checkbox' || type === 'radio') && !hasBoolAttr(m[0], 'checked')) continue;
     f.set(name, attr(m[0], 'value') ?? '');
+  }
+  for (const m of html.matchAll(/<textarea\b([^>]*)>([\s\S]*?)<\/textarea>/gi)) {
+    const name = attr(`<textarea${m[1]}>`, 'name'); if (!name) continue;
+    f.set(name, decode(m[2]));
   }
   for (const m of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) {
     const name = attr(`<select${m[1]}>`, 'name'); if (!name) continue;
     const opts = [...m[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)];
-    const sel = opts.find(o => /\bselected\b/i.test(o[1])) || opts[0];
+    const sel = opts.find(o => hasBoolAttr(`<option${o[1]}>`, 'selected')) || opts[0];
     if (sel) f.set(name, attr(`<option${sel[1]}>`, 'value') ?? text(sel[2]));
   }
   return f;
@@ -1271,7 +1408,7 @@ function selectOptions(html, nameRe) {
   for (const m of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) {
     const tag = `<select${m[1]}>`, name = attr(tag, 'name') || attr(tag, 'id') || '';
     if (!nameRe.test(name)) continue;
-    return { name, options: [...m[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)].map(o => ({ value: attr(`<option${o[1]}>`, 'value') ?? text(o[2]), text: text(o[2]), selected: /\bselected\b/i.test(o[1]) })) };
+    return { name, options: [...m[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)].map(o => ({ value: attr(`<option${o[1]}>`, 'value') ?? text(o[2]), text: text(o[2]), selected: hasBoolAttr(`<option${o[1]}>`, 'selected') })) };
   }
   return null;
 }
@@ -1279,16 +1416,50 @@ function selectOptions(html, nameRe) {
 /* ---------------- Cookie-aware HTTP session ---------------- */
 function session() {
   const jar = new Map();
-  const store = res => { for (const c of res.headers.getSetCookie?.() || []) { const [kv] = c.split(';'); const i = kv.indexOf('='); if (i > 0) jar.set(kv.slice(0, i).trim(), kv.slice(i + 1)); } };
-  const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
-  async function go(url, opts = {}, hops = 0) {
+  const jarByOrigin = new Map();
+  const originOf = u => { try { return new URL(u).origin.toLowerCase(); } catch { return ''; } };
+  const store = (res, reqOrigin) => {
+    let origJar = jarByOrigin.get(reqOrigin);
+    if (!origJar && reqOrigin) { origJar = new Map(); jarByOrigin.set(reqOrigin, origJar); }
+    for (const c of res.headers.getSetCookie?.() || []) {
+      const [kv] = c.split(';'); const i = kv.indexOf('=');
+      if (i > 0) {
+        const k = kv.slice(0, i).trim(), v = kv.slice(i + 1);
+        jar.set(k, v);
+        if (origJar) origJar.set(k, v);
+      }
+    }
+  };
+  const cookieFor = (reqOrigin, skipCookie) => {
+    if (skipCookie) return '';
+    const origJar = jarByOrigin.get(reqOrigin);
+    if (!origJar || !origJar.size) return '';
+    return [...origJar].map(([k, v]) => `${k}=${v}`).join('; ');
+  };
+  async function go(url, opts = {}, hops = 0, stripCookie = false) {
+    if (!isAllowedAuthUrl(url)) throw httpErr(400, 'Disallowed redirect target.');
+    const reqOrigin = originOf(url);
     const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 22000);
     try {
-      const res = await fetch(url, { ...opts, signal: ctrl.signal, redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 DeetWiz/3.0', Accept: 'text/html,application/json,*/*', Cookie: cookie(), ...(opts.headers || {}) } });
-      store(res);
+      const ck = cookieFor(reqOrigin, stripCookie);
+      const reqHeaders = {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 DeetWiz/3.0',
+        Accept: 'text/html,application/json,*/*',
+        ...(ck ? { Cookie: ck } : {}),
+        ...(opts.headers || {}),
+      };
+      if (stripCookie) delete reqHeaders.Cookie;
+      const res = await fetch(url, { ...opts, signal: ctrl.signal, redirect: 'manual', headers: reqHeaders });
+      store(res, reqOrigin);
       const loc = res.headers.get('location');
-      if (res.status >= 300 && res.status < 400 && loc && hops < 8) return go(new URL(loc, url).href, { method: 'GET' }, hops + 1);
-      return { status: res.status, html: await res.text(), url };
+      if (res.status >= 300 && res.status < 400 && loc && hops < 8) {
+        let nextUrl;
+        try { nextUrl = new URL(loc, url).href; } catch { throw httpErr(502, 'Invalid redirect URL.'); }
+        if (!isAllowedAuthUrl(nextUrl)) throw httpErr(400, 'Disallowed redirect target.');
+        const crossOrigin = originOf(nextUrl) !== reqOrigin;
+        return go(nextUrl, { method: 'GET' }, hops + 1, crossOrigin);
+      }
+      return { status: res.status, html: await res.text(), url, link: res.headers.get('link') || '' };
     } finally { clearTimeout(to); }
   }
   const post = (url, form, referer) => go(url, { method: 'POST', body: form.toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: referer || url } });
@@ -1338,10 +1509,12 @@ function parseGradeMark(raw) {
 }
 
 function parseAssignments(html) {
-  const chunks = String(html).split(/<div[^>]*class="AssignmentClass"[^>]*>/i).slice(1);
+  const chunks = String(html).split(/<div[^>]*class=["'][^"']*\bAssignmentClass\b[^"']*["'][^>]*>/i).slice(1);
   return chunks.map(ch => {
-    const rawName = text(ch.match(/<a[^>]*class="sg-header-heading"[^>]*>([\s\S]*?)<\/a>/i)?.[1] || '');
-    const avgTxt = text(ch.match(/<span[^>]*class="sg-header-heading sg-right"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || '');
+    const rawName = text(ch.match(/<a\b[^>]*class=["'][^"']*\bsg-header-heading\b[^"']*["'][^>]*>([\s\S]*?)<\/a>/i)?.[1] || '');
+    const avgMatch = [...ch.matchAll(/<span\b[^>]*class=["']([^"']*)["'][^>]*>([\s\S]*?)<\/span>/gi)]
+      .find(m => /\bsg-header-heading\b/i.test(m[1]) && /\bsg-right\b/i.test(m[1]));
+    const avgTxt = text(avgMatch?.[2] || '');
     const { average, rawAverage } = parseGradeMark(avgTxt);
     const ts = tables(ch);
     const at = ts.find(t => /CourseAssignments/i.test(t.id)) || ts.find(t => t.headers.some(h => /^assignment/i.test(h)));
@@ -1353,7 +1526,9 @@ function parseAssignments(html) {
       assignments = at.rows.filter(r => r.length > 3).map(r => {
         const raw = text(r[iScore]);
         const isNum = /^-?\d/.test(raw);
-        return { date: toISO(text(r[iDue])), name: text(r[iName]).replace(/^\*\s*/, ''), category: text(r[iCat]), score: isNum ? num(raw) : null, status: isNum ? '' : raw.toUpperCase(), rawScore: raw, total: num(text(r[iTot])) ?? 100, weight: iW >= 0 ? (num(text(r[iW])) || 1) : 1 };
+        const status = isNum ? (raw.match(/^-?\d+(?:\.\d+)?\s+([A-Za-z]+)\b/)?.[1] || '').toUpperCase() : raw.toUpperCase();
+        const parsedW = iW >= 0 ? num(text(r[iW])) : null;
+        return { date: toISO(text(r[iDue])), name: text(r[iName]).replace(/^\*\s*/, ''), category: text(r[iCat]), score: isNum ? num(raw) : null, status, rawScore: raw, total: num(text(r[iTot])) ?? 100, weight: parsedW ?? 1 };
       }).filter(a => a.name);
     }
     if (ct) {
@@ -1600,7 +1775,16 @@ function extractStaarEocRows(html, defaultYear = '') {
       const rawDate = iDate >= 0 ? cells[iDate] : (cells.find(c => /\d{1,2}\/\d{1,2}\/20\d{2}|20\d{2}-\d{2}-\d{2}/.test(c)) || '');
       const date = toISO(rawDate) || (/\b20\d{2}-\d{2}-\d{2}\b/.test(rawDate) ? rawDate.match(/\b20\d{2}-\d{2}-\d{2}\b/)[0] : rawDate);
       const year = normalizeSchoolYear(iYear >= 0 ? cells[iYear] : '', date) || headingYear || normalizeSchoolYear(line, date);
-      const scaleScore = iScore >= 0 ? num(cells[iScore]) : (cells.map(num).find(v => v != null && v >= 500 && v <= 9000) ?? null);
+      const yrNums = new Set((String(year || '').match(/20\d{2}/g) || []).map(Number));
+      const scaleScore = iScore >= 0
+        ? num(cells[iScore])
+        : cells.reduce((found, c, idx) => {
+            if (found != null || idx === iYear || idx === iDate) return found;
+            if (/^\s*20\d{2}(?:\s*[-–/]\s*(?:20)?\d{2})?\s*$/.test(c)) return found;
+            const v = num(c);
+            if (v != null && v >= 500 && v <= 9000 && !yrNums.has(v)) return v;
+            return found;
+          }, null);
       const rawLevel = iLevel >= 0 ? cells[iLevel] : (cells.find(c => /master|meet|approach|did\s*not|pass|fail/i.test(c)) || '');
       const performance = normalizeStaarPerf(rawLevel || line) || (scaleScore != null ? 'Approaches' : '');
       if (!performance && scaleScore == null) continue;
@@ -2148,9 +2332,15 @@ function parseAttendance(html) {
     // Ignore calendar navigation/header tooltips like "Go to the previous month" or weekend/other-month blank cells
     if (/go to the (previous|next) month/i.test(info)) continue;
     const innerTxt = text(inner);
-    const lines = info.split(/[\r\n]+/).map(x => x.trim()).filter(Boolean);
+    const lines = [outerTitle, innerTitle, legendLabel].flatMap(x => String(x || '').split(/[\r\n]+/)).map(x => x.trim()).filter(Boolean);
     const full = lines.join(' ');
-    const hasAbs = /(absent|absence|unexcused|excused|truant|medical|illness|parent\s*note|college\s*visit|not\s*present|out\s*of\s*class)/i.test(full) && !/^\s*present\s*$/i.test(full);
+    const absLines = lines.filter(l => {
+      const lineIsTardy = /\b(tardy|tardies|late\s*arrival)\b/i.test(l);
+      const lineHasExplicitAbs = /(absent|absence|truant|not\s*present|out\s*of\s*class)/i.test(l);
+      if (lineIsTardy && !lineHasExplicitAbs) return false;
+      return /(absent|absence|unexcused|excused|truant|medical|illness|parent\s*note|college\s*visit|not\s*present|out\s*of\s*class)/i.test(l) && !/^\s*present\s*$/i.test(l);
+    });
+    const hasAbs = absLines.length > 0;
     const hasTardy = /\b(tardy|tardies|late\s*arrival)\b/i.test(full);
     if (!hasAbs && !hasTardy) continue;
     foundAnyCell = true;
@@ -2159,14 +2349,15 @@ function parseAttendance(html) {
     if (!iso) {
       // Skip cells belonging to adjacent months or legend color swatches without a day number
       if (/other-?month|sg-asp-calendar-othermonth/i.test(openTag)) continue;
-      const dm = innerTxt.match(/^([1-9]|[12]\d|3[01])\b/) || innerTxt.match(/\b([1-9]|[12]\d|3[01])\b/);
+      const dm = innerTxt.match(/^(0?[1-9]|[12]\d|3[01])\b/) || innerTxt.match(/\b(0?[1-9]|[12]\d|3[01])\b/);
       if (dm) iso = `${viewYear}-${pad(viewMonth)}-${pad(Number(dm[1]))}`;
       else if (!outerTitle && !innerTitle) continue;
     }
 
     if (hasAbs) {
-      const hasUnexc = /\b(unexcused|unverified|truant|pending|absent\s*-\s*u)\b/i.test(full) || (!/\b(excused|medical|doctor|dr\.?\s*note|college|school\s*related|field\s*trip|parent\s*note|verified|approved|religious|testing)\b/i.test(full));
-      const absLine = lines.find(l => /(absent|absence|unexcused|excused|medical|illness|parent|college|truant)/i.test(l)) || full;
+      const absText = absLines.join(' ');
+      const hasUnexc = /\b(unexcused|unverified|truant|pending|absent\s*-\s*u)\b/i.test(absText) || (!/\b(excused|medical|doctor|dr\.?\s*note|college|school\s*related|field\s*trip|parent\s*note|verified|approved|religious|testing)\b/i.test(absText));
+      const absLine = absLines.find(l => /(absent|absence|unexcused|excused|medical|illness|parent|college|truant)/i.test(l)) || absText;
       addRec(iso, 'absence', !hasUnexc, absLine);
     }
     if (hasTardy) {
@@ -2179,11 +2370,13 @@ function parseAttendance(html) {
   if (!foundAnyCell) {
     for (const m of raw.matchAll(/title="([^"]+)"/gi)) {
       const t = decode(m[1]).trim();
-      if (/absent|absence|unexcused|excused/i.test(t) && !/\bpresent\b/i.test(t)) {
+      const isTardy = /\b(tardy|tardies|late\s*arrival)\b/i.test(t);
+      const isExplicitAbs = /(absent|absence|truant|not\s*present|out\s*of\s*class)/i.test(t);
+      if ((isExplicitAbs || (!isTardy && /(unexcused|excused)/i.test(t))) && !/\bpresent\b/i.test(t)) {
         const isExc = /\bexcused\b/i.test(t) && !/\bunexcused\b/i.test(t);
         addRec(toISO(t), 'absence', isExc, t);
       }
-      if (/\btardy\b/i.test(t)) addRec(toISO(t), 'tardy', false, t);
+      if (isTardy) addRec(toISO(t), 'tardy', false, t);
     }
   }
 
@@ -2228,10 +2421,10 @@ async function fetchAllAttendance(s) {
   absorb(curParsed);
 
   // Determine the August start of the current school year so we gather ALL absences this year
-  const now = new Date(), schoolStartYr = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  const now = new Date(), schoolStartYr = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
   const visitedMonths = new Set([`${curParsed.viewYear}-${curParsed.viewMonth}`]);
 
-  for (let hop = 0; hop < 9; hop++) {
+  for (let hop = 0; hop < 10; hop++) {
     if (curParsed.viewYear < schoolStartYr || (curParsed.viewYear === schoolStartYr && curParsed.viewMonth <= 8)) break;
     // Find ASP.NET Calendar previous-month __doPostBack link
     const prevLink = curHtml.match(/<a\b[^>]*title="Go to the previous month"[^>]*href="javascript:__doPostBack\('([^']+)','([^']+)'\)"/i)
@@ -2316,7 +2509,11 @@ async function hacSync(username, password) {
 
   const runs = selectOptions(asg, /ReportCardRuns/i);
   const quarters = {};
-  const qKey = o => { const n = num(o.text) ?? num(o.value); return n >= 1 && n <= 6 ? `q${n}` : null; };
+  const qKey = o => {
+    const m = String(o.text || '').match(/(?:run|q|quarter|mp|cycle|marking\s*period)\s*#?\s*([1-6])/i);
+    const n = m ? Number(m[1]) : (num(o.text) ?? num(o.value));
+    return n >= 1 && n <= 6 ? `q${n}` : null;
+  };
   const current = runs?.options.find(o => o.selected) || null;
   const curKey = (current && qKey(current)) || 'q1';
   quarters[curKey] = parseAssignments(asg);
@@ -2344,20 +2541,42 @@ async function hacSync(username, password) {
 }
 
 /* ---------------- Frisco ISD Canvas LMS Connector ---------------- */
+const toDayCT = dt => {
+  if (!dt) return '';
+  const ms = Date.parse(dt);
+  return Number.isFinite(ms) ? dayKeyCT(ms) : String(dt).slice(0, 10);
+};
+async function fetchCanvasPaginated(getJson, ep, maxPages = 4) {
+  const out = [];
+  let nextUrl = ep;
+  for (let page = 0; page < maxPages && nextUrl; page++) {
+    const res = typeof getJson.page === 'function' ? await getJson.page(nextUrl) : { data: await getJson(nextUrl), link: '' };
+    if (!Array.isArray(res?.data)) return page === 0 ? null : out;
+    out.push(...res.data);
+    const mNext = String(res?.link || '').match(/<([^>]+)>\s*;\s*rel="next"/i);
+    if (!mNext) break;
+    try {
+      const u = new URL(mNext[1], CANVAS);
+      if (CANVAS_ORIGIN && u.origin.toLowerCase() !== CANVAS_ORIGIN) break;
+      nextUrl = u.pathname + u.search;
+    } catch { break; }
+  }
+  return out;
+}
 async function canvasFetchWithSession(getJson) {
   const start = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const end = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10);
-  const coursesRaw = await getJson('/api/v1/courses?enrollment_state=active&per_page=50&include[]=term&include[]=total_scores');
+  const coursesRaw = await fetchCanvasPaginated(getJson, '/api/v1/courses?enrollment_state=active&per_page=50&include[]=term&include[]=total_scores', 4);
   if (!Array.isArray(coursesRaw)) return null;
   const courses = coursesRaw.filter(c => c && c.name && !c.access_restricted_by_date).map(c => ({
-    id: c.id, name: c.name, code: c.course_code || '', url: `${CANVAS}/courses/${c.id}`,
+    id: c.id, name: c.name, code: c.course_code || '', url: safeHref(`${CANVAS}/courses/${c.id}`),
   }));
   const ctxQuery = courses.slice(0, 15).map(c => `context_codes[]=course_${c.id}`).join('&');
   const [plannerRaw, todoRaw, annRaw, missRaw] = await Promise.all([
-    getJson(`/api/v1/planner/items?start_date=${start}&end_date=${end}&per_page=80`).catch(() => []),
-    getJson('/api/v1/users/self/todo?per_page=40').catch(() => []),
-    ctxQuery ? getJson(`/api/v1/announcements?${ctxQuery}&per_page=15`).catch(() => []) : Promise.resolve([]),
-    getJson('/api/v1/users/self/missing_submissions?per_page=30&include[]=course').catch(() => []),
+    fetchCanvasPaginated(getJson, `/api/v1/planner/items?start_date=${start}&end_date=${end}&per_page=80`, 4).catch(() => []),
+    fetchCanvasPaginated(getJson, '/api/v1/users/self/todo?per_page=40', 4).catch(() => []),
+    ctxQuery ? fetchCanvasPaginated(getJson, `/api/v1/announcements?${ctxQuery}&per_page=15`, 4).catch(() => []) : Promise.resolve([]),
+    fetchCanvasPaginated(getJson, '/api/v1/users/self/missing_submissions?per_page=30&include[]=course', 4).catch(() => []),
   ]);
   const courseById = new Map(courses.map(c => [c.id, c]));
   const items = [];
@@ -2366,30 +2585,32 @@ async function canvasFetchWithSession(getJson) {
     if (!p.title || !dt) continue;
     items.push({
       id: `cv-${it.plannable_type || 'item'}-${it.plannable_id || p.id}`,
-      title: p.title, due: String(dt).slice(0, 10), dueAt: dt,
+      title: p.title, due: toDayCT(dt), dueAt: dt,
       type: it.plannable_type === 'quiz' ? 'quiz' : it.plannable_type === 'calendar_event' ? 'event' : 'assignment',
       courseId: it.course_id, courseName: it.context_name || courseById.get(it.course_id)?.name || '',
-      points: p.points_possible ?? null, submitted: !!it.submissions?.submitted, missing: !!it.submissions?.missing,
-      url: it.html_url ? new URL(it.html_url, CANVAS).href : '',
+      points: p.points_possible ?? null,
+      submitted: !!it.submissions?.submitted,
+      missing: !!it.submissions?.missing && !(it.submissions?.submitted || it.submissions?.excused),
+      url: safeHref(it.html_url),
     });
   }
   for (const td of Array.isArray(todoRaw) ? todoRaw : []) {
     const a = td.assignment || {}; if (!a.name) continue;
     const id = `cv-assignment-${a.id}`;
     if (!items.some(x => x.id === id)) items.push({
-      id, title: a.name, due: a.due_at ? String(a.due_at).slice(0, 10) : null, dueAt: a.due_at,
+      id, title: a.name, due: a.due_at ? toDayCT(a.due_at) : null, dueAt: a.due_at,
       type: 'assignment', courseId: td.course_id, courseName: td.context_name || courseById.get(td.course_id)?.name || '',
-      points: a.points_possible ?? null, submitted: false, missing: false, url: td.html_url || a.html_url || '',
+      points: a.points_possible ?? null, submitted: false, missing: false, url: safeHref(td.html_url || a.html_url),
     });
   }
   const announcements = (Array.isArray(annRaw) ? annRaw : []).slice(0, 10).map(a => ({
     id: String(a.id), title: a.title || 'Announcement', message: text(a.message || '').slice(0, 220),
-    date: a.posted_at ? String(a.posted_at).slice(0, 10) : '', course: courseById.get(Number(String(a.context_code || '').replace('course_', '')))?.name || '',
-    url: a.html_url || '',
+    date: a.posted_at ? toDayCT(a.posted_at) : '', course: courseById.get(Number(String(a.context_code || '').replace('course_', '')))?.name || '',
+    url: safeHref(a.html_url),
   }));
   const missing = (Array.isArray(missRaw) ? missRaw : []).map(m => ({
-    id: String(m.id), title: m.name, due: m.due_at ? String(m.due_at).slice(0, 10) : '',
-    points: m.points_possible ?? null, course: m.course?.name || courseById.get(m.course_id)?.name || '', url: m.html_url || '',
+    id: String(m.id), title: m.name, due: m.due_at ? toDayCT(m.due_at) : '',
+    points: m.points_possible ?? null, course: m.course?.name || courseById.get(m.course_id)?.name || '', url: safeHref(m.html_url),
   }));
   return { connected: true, courses, items, announcements, missing, fetchedAt: new Date().toISOString() };
 }
@@ -2504,7 +2725,9 @@ async function followSamlPost(s, res) {
   for (let hop = 0; hop < 3; hop++) {
     const mAct = cur.html.match(/<form\b[^>]*action="([^"]+)"[^>]*>/i);
     if (!mAct || !/name="SAMLResponse"/i.test(cur.html)) break;
-    const actionUrl = new URL(decode(mAct[1]), cur.url).href;
+    let actionUrl;
+    try { actionUrl = new URL(decode(mAct[1]), cur.url).href; } catch { break; }
+    if (!isAllowedAuthUrl(actionUrl)) break;
     const form = serializeForm(cur.html);
     cur = await s.post(actionUrl, form, cur.url);
   }
@@ -2518,27 +2741,40 @@ async function canvasSync(username, password, canvasToken) {
     const icsUrl = canvasIcsUrl(cleanSecret);
     if (icsUrl) {
       try {
-        const r = await fetch(icsUrl, { headers: { Accept: 'text/calendar,text/plain,*/*' }, signal: AbortSignal.timeout(15000) });
+        const r = await fetch(icsUrl, { headers: { Accept: 'text/calendar,text/plain,*/*' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
         if (r.ok) {
           const parsed = parseCanvasIcs(await r.text(), CANVAS);
           if (parsed) return { ...parsed, method: 'ics' };
         }
       } catch { }
-    } else {
+    } else if (!/^https?:\/\//i.test(cleanSecret) && !/\.ics(?:$|\?)/i.test(cleanSecret)) {
       try {
         const getJson = async ep => {
-          const r = await fetch(`${CANVAS}${ep}`, { headers: { Authorization: `Bearer ${cleanSecret}`, Accept: 'application/json' } });
+          const r = await fetch(`${CANVAS}${ep}`, { headers: { Authorization: `Bearer ${cleanSecret}`, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
           if (!r.ok) return null; return r.json();
+        };
+        getJson.page = async ep => {
+          const r = await fetch(`${CANVAS}${ep}`, { headers: { Authorization: `Bearer ${cleanSecret}`, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+          if (!r.ok) return { data: null, link: '' };
+          return { data: await r.json(), link: r.headers.get('link') || '' };
         };
         const out = await canvasFetchWithSession(getJson);
         if (out) return { ...out, method: 'token' };
       } catch { }
     }
   }
-  const makeGetter = s => async ep => {
-    const r = await s.go(`${CANVAS}${ep}`, { headers: { Accept: 'application/json' } });
-    if (r.status !== 200) return null;
-    try { return JSON.parse(r.html.replace(/^while\(1\);/, '')); } catch { return null; }
+  const makeGetter = s => {
+    const fn = async ep => {
+      const r = await s.go(`${CANVAS}${ep}`, { headers: { Accept: 'application/json' } });
+      if (r.status !== 200) return null;
+      try { return JSON.parse(r.html.replace(/^while\(1\);/, '')); } catch { return null; }
+    };
+    fn.page = async ep => {
+      const r = await s.go(`${CANVAS}${ep}`, { headers: { Accept: 'application/json' } });
+      if (r.status !== 200) return { data: null, link: '' };
+      try { return { data: JSON.parse(r.html.replace(/^while\(1\);/, '')), link: r.link || '' }; } catch { return { data: null, link: '' }; }
+    };
+    return fn;
   };
   // 1) Try direct Canvas credential login (/login/ldap, /login/canvas)
   for (const pathTry of ['/login/ldap', '/login/canvas']) {
@@ -2568,14 +2804,17 @@ async function canvasSync(username, password, canvasToken) {
         const pwName = attr(pwInput[0], 'name');
         const act = attr(formTag[0], 'action');
         if (pwName) {
-          const postUrl = act ? new URL(act, page.url).href : page.url;
-          const form = serializeForm(page.html);
-          form.set(userInput[1], username);
-          form.set(pwName, password);
-          let res = await s.post(postUrl, form, page.url);
-          res = await followSamlPost(s, res);
-          const out = await canvasFetchWithSession(makeGetter(s));
-          if (out) return { ...out, method: 'sso-credentials' };
+          let postUrl = page.url;
+          if (act) { try { postUrl = new URL(act, page.url).href; } catch { postUrl = ''; } }
+          if (postUrl && isAllowedAuthUrl(postUrl)) {
+            const form = serializeForm(page.html);
+            form.set(userInput[1], username);
+            form.set(pwName, password);
+            let res = await s.post(postUrl, form, page.url);
+            res = await followSamlPost(s, res);
+            const out = await canvasFetchWithSession(makeGetter(s));
+            if (out) return { ...out, method: 'sso-credentials' };
+          }
         }
       }
     }
@@ -2589,20 +2828,35 @@ async function canvasSync(username, password, canvasToken) {
 }
 
 /* ---------------- Documents → text (docx / pptx) ---------------- */
+const MAX_ZIP_ENTRIES = 2000;
+const MAX_ZIP_ENTRY_BYTES = 10 * 1024 * 1024;
+const MAX_ZIP_TOTAL_BYTES = 25 * 1024 * 1024;
 function unzip(buf) {
   const files = {}; let eocd = buf.length - 22;
   while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
   if (eocd < 0) return files;
-  let p = buf.readUInt32LE(eocd + 16); const n = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  const n = Math.min(buf.readUInt16LE(eocd + 10), MAX_ZIP_ENTRIES);
+  let totalOut = 0;
   for (let i = 0; i < n && p + 46 <= buf.length; i++) {
     if (buf.readUInt32LE(p) !== 0x02014b50) break;
     const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nlen = buf.readUInt16LE(p + 28), elen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+    if (p + 46 + nlen > buf.length) break;
     const name = buf.toString('utf8', p + 46, p + 46 + nlen);
-    try {
-      const lnlen = buf.readUInt16LE(off + 26), lelen = buf.readUInt16LE(off + 28), data = buf.subarray(off + 30 + lnlen + lelen, off + 30 + lnlen + lelen + csize);
-      files[name] = method === 8 ? zlib.inflateRawSync(data) : data;
-    } catch { }
     p += 46 + nlen + elen + clen;
+    if (name !== 'word/document.xml' && !/^ppt\/slides\/slide\d+\.xml$/.test(name)) continue;
+    if (off + 30 > buf.length) continue;
+    try {
+      const lnlen = buf.readUInt16LE(off + 26), lelen = buf.readUInt16LE(off + 28);
+      const start = off + 30 + lnlen + lelen;
+      if (start + csize > buf.length) continue;
+      const data = buf.subarray(start, start + csize);
+      const out = method === 8 ? zlib.inflateRawSync(data, { maxOutputLength: MAX_ZIP_ENTRY_BYTES }) : data;
+      if (out.length > MAX_ZIP_ENTRY_BYTES) continue;
+      totalOut += out.length;
+      if (totalOut > MAX_ZIP_TOTAL_BYTES) break;
+      files[name] = out;
+    } catch { }
   }
   return files;
 }
@@ -3573,6 +3827,8 @@ function currentStudyEtaConfig() {
 }
 const UPSTASH_JOB_PREFIX = 'deetwiz:studyjob:';
 const STUDY_JOBS_FILE = path.join(path.dirname(DATA_DIR), 'study-jobs.json');
+const JOB_CLOUD_WRITE_INTERVAL_MS = 10000;
+const jobLastCloudWrite = new Map();
 let studyJobsLoadedLocal = false;
 let studyJobsSaveTimer = null;
 
@@ -3686,8 +3942,15 @@ function saveStudyJob(job, immediate = false) {
   if (immediate) flushStudyJobsLocal();
   else if (!studyJobsSaveTimer) studyJobsSaveTimer = setTimeout(flushStudyJobsLocal, 400);
   if (STORAGE_MODE === 'upstash') {
-    const sealed = seal(serializeJob(job));
-    upstashCmd(['SET', `${UPSTASH_JOB_PREFIX}${job.id}`, sealed, 'EX', '86400']).catch(() => {});
+    const now = Date.now();
+    const isTerminal = job.status !== 'running';
+    const lastAt = jobLastCloudWrite.get(job.id) || 0;
+    if (immediate || isTerminal || now - lastAt >= JOB_CLOUD_WRITE_INTERVAL_MS) {
+      jobLastCloudWrite.set(job.id, now);
+      const sealed = seal(serializeJob(job));
+      upstashCmd(['SET', `${UPSTASH_JOB_PREFIX}${job.id}`, sealed, 'EX', '86400']).catch(() => {});
+      if (isTerminal) jobLastCloudWrite.delete(job.id);
+    }
   }
 }
 async function getStudyJob(jobId) {
@@ -3711,11 +3974,14 @@ async function getStudyJob(jobId) {
 function pruneStudyJobs() {
   const now = Date.now();
   for (const [id, j] of studyJobs) {
-    if (now - (j.updatedAt || j.finishedAt || j.startedAt || 0) > JOB_TTL_MS) studyJobs.delete(id);
+    if (now - (j.updatedAt || j.finishedAt || j.startedAt || 0) > JOB_TTL_MS) {
+      studyJobs.delete(id);
+      jobLastCloudWrite.delete(id);
+    }
   }
   while (studyJobs.size > 200) {
     const oldest = studyJobs.keys().next().value;
-    if (oldest) studyJobs.delete(oldest); else break;
+    if (oldest) { studyJobs.delete(oldest); jobLastCloudWrite.delete(oldest); } else break;
   }
 }
 function studyCacheKey(body) {
@@ -3731,7 +3997,11 @@ function studyCacheKey(body) {
     return crypto.createHash('sha256').update(`txt:${t}:${locked}:${hint}:${subs}`).digest('hex');
   }
   if (body.kind === 'file' && body.data) {
-    return crypto.createHash('sha256').update(`file:${body.name || ''}:${String(body.data).slice(0, 16000)}:${String(body.data).length}:${locked}:${hint}:${subs}`).digest('hex');
+    const h = crypto.createHash('sha256');
+    h.update(`file:${body.name || ''}:`);
+    h.update(String(body.data));
+    h.update(`:${locked}:${hint}:${subs}`);
+    return h.digest('hex');
   }
   return '';
 }
@@ -4243,65 +4513,67 @@ const SERVER_SUBJECT_META = [
 async function persistJobPackToCloud(accountId, job, pack) {
   if (!accountId || !pack) return false;
   try {
-    const cur = await loadAccount(accountId);
-    if (!cur?.state) return false;
-    const st = cur.state;
-    st.folders ||= [];
-    st.packs ||= [];
-    if (st.packs.some(p => p.id === job.packId)) return true;
-    let folder = job.folderId ? st.folders.find(f => f.id === job.folderId) : null;
-    if (!folder && pack.subject) {
-      folder = st.folders.find(f => String(f.name || '').toLowerCase() === String(pack.subject).toLowerCase());
-      if (!folder) {
-        const std = SERVER_SUBJECT_META.find(m => m.name.toLowerCase() === String(pack.subject).toLowerCase());
-        if (std) {
-          folder = st.folders.find(f => f.key === std.key);
-          if (!folder) {
-            folder = { id: `fld_${std.key}`, key: std.key, name: std.name, color: std.color, updatedAt: Date.now() };
-            st.folders.push(folder);
+    return await withAccountLock(accountId, async () => {
+      const cur = await loadAccount(accountId);
+      if (!cur?.state) return false;
+      const st = cur.state;
+      st.folders ||= [];
+      st.packs ||= [];
+      if (st.packs.some(p => p.id === job.packId)) return true;
+      let folder = job.folderId ? st.folders.find(f => f.id === job.folderId) : null;
+      if (!folder && pack.subject) {
+        folder = st.folders.find(f => String(f.name || '').toLowerCase() === String(pack.subject).toLowerCase());
+        if (!folder) {
+          const std = SERVER_SUBJECT_META.find(m => m.name.toLowerCase() === String(pack.subject).toLowerCase());
+          if (std) {
+            folder = st.folders.find(f => f.key === std.key);
+            if (!folder) {
+              folder = { id: `fld_${std.key}`, key: std.key, name: std.name, color: std.color, updatedAt: Date.now() };
+              st.folders.push(folder);
+            }
           }
         }
       }
-    }
-    if (!folder) folder = st.folders.find(f => f.key === 'other') || st.folders[0];
-    const folderId = folder?.id || job.folderId || 'other';
-    const now = Date.now();
-    st.packs.push({
-      id: job.packId,
-      folderId,
-      title: pack.title || 'Study Pack',
-      summary: pack.summary || '',
-      keyPoints: pack.keyPoints || [],
-      conceptMap: pack.conceptMap || null,
-      source: job.sourceMeta || { type: job.kind || 'text', label: job.label || 'Notes' },
-      created: now,
-      updatedAt: now,
-      cards: (pack.cards || []).map((c, idx) => ({
-        id: `${job.packId}_c${idx}`,
-        front: c.front,
-        back: c.back,
-        tier: c.tier || normalizeTier('', idx, (pack.cards || []).length),
-        visual: c.visual || null,
-      })),
-      questions: pack.questions || [],
+      if (!folder) folder = st.folders.find(f => f.key === 'other') || st.folders[0];
+      const folderId = folder?.id || job.folderId || 'other';
+      const now = Date.now();
+      st.packs.push({
+        id: job.packId,
+        folderId,
+        title: pack.title || 'Study Pack',
+        summary: pack.summary || '',
+        keyPoints: pack.keyPoints || [],
+        conceptMap: pack.conceptMap || null,
+        source: job.sourceMeta || { type: job.kind || 'text', label: job.label || 'Notes' },
+        created: now,
+        updatedAt: now,
+        cards: (pack.cards || []).map((c, idx) => ({
+          id: `${job.packId}_c${idx}`,
+          front: c.front,
+          back: c.back,
+          tier: c.tier || normalizeTier('', idx, (pack.cards || []).length),
+          visual: c.visual || null,
+        })),
+        questions: pack.questions || [],
+      });
+      st.game ||= { stats: {} };
+      st.game.stats ||= {};
+      st.game.stats.packs = (st.game.stats.packs || 0) + 1;
+      st.meta = { ...(st.meta || {}), updatedAt: now };
+      await saveAccount(accountId, cur);
+      return true;
     });
-    st.game ||= { stats: {} };
-    st.game.stats ||= {};
-    st.game.stats.packs = (st.game.stats.packs || 0) + 1;
-    st.meta = { ...(st.meta || {}), updatedAt: now };
-    await saveAccount(accountId, cur);
-    return true;
   } catch (e) {
     console.error('Background study job cloud persist failed:', e.message);
     return false;
   }
 }
 
-function startStudyJob(body) {
+function startStudyJob(body, accountIdOverride = null) {
   loadStudyJobsLocal();
   pruneStudyJobs();
-  const tok = body.token ? unseal(body.token) : null;
-  const accountId = tok ? (tok.id || acctId(tok.u)) : null;
+  const tok = body?.token ? unsealSession(body.token) : null;
+  const accountId = accountIdOverride || (tok ? (tok.id || acctId(tok.u)) : null);
   const jobId = `job_${crypto.randomBytes(8).toString('hex')}`;
   const packId = `pk_${crypto.randomBytes(6).toString('hex')}`;
   const now = Date.now();
@@ -4386,9 +4658,10 @@ function limited(ip, key, max, windowMs) {
 }
 setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some(t => now - t < 3600000)) hits.delete(k); }, 600000).unref();
 function readBody(req, limit) {
+  const fmtLim = limit >= 1024 * 1024 ? `${Math.round((limit / (1024 * 1024)) * 10) / 10} MB` : `${limit} bytes`;
   return new Promise((resolve, reject) => {
     const chunks = []; let size = 0;
-    req.on('data', c => { size += c.length; if (size > limit) { reject(httpErr(413, 'File too large (max 15 MB).')); req.destroy(); } else chunks.push(c); });
+    req.on('data', c => { size += c.length; if (size > limit) { reject(httpErr(413, `Payload too large (max ${fmtLim}).`)); req.destroy(); } else chunks.push(c); });
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(httpErr(400, 'Bad request')); } });
     req.on('error', reject);
   });
@@ -4398,7 +4671,7 @@ const SEC_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "frame-ancestors 'none'",
+  'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
 
@@ -4406,11 +4679,22 @@ const SEC_HEADERS = {
 function mergeAccountStates(existing, incoming) {
   if (!existing || typeof existing !== 'object') return incoming && typeof incoming === 'object' ? structuredClone(incoming) : {};
   if (!incoming || typeof incoming !== 'object') return structuredClone(existing);
+  const mergeTsMaps = (m1, m2) => {
+    const res = {};
+    for (const src of [m1, m2]) {
+      if (!src || typeof src !== 'object') continue;
+      for (const [k, v] of Object.entries(src)) {
+        const ts = Number(v) || 0;
+        if (ts > (res[k] || 0)) res[k] = ts;
+      }
+    }
+    return res;
+  };
   const out = structuredClone(incoming);
   const buckets = ['packs', 'folders', 'service', 'events', 'transcript'];
   out.deletedIds = out.deletedIds && typeof out.deletedIds === 'object' ? out.deletedIds : {};
   for (const b of buckets) {
-    out.deletedIds[b] = { ...(existing.deletedIds?.[b] || {}), ...(out.deletedIds[b] || {}) };
+    out.deletedIds[b] = mergeTsMaps(existing.deletedIds?.[b], out.deletedIds[b]);
   }
   const del = out.deletedIds;
 
@@ -4444,33 +4728,74 @@ function mergeAccountStates(existing, incoming) {
   for (const f of existing.folders || []) addFolder(f);
   out.folders = mergedFolders;
 
-  // Packs + per-card SRS merge
-  const mergeCards = (a = [], b = []) => {
+  // Packs + per-card SRS & tombstone merge
+  const mergeCards = (a = [], b = [], delMap = {}, srsResetAt = 0) => {
     const m = new Map();
-    for (const c of a) if (c?.id) m.set(c.id, structuredClone(c));
+    const applyReset = c => {
+      if (srsResetAt > 0 && Number(c?.srs?.last || 0) < srsResetAt) delete c.srs;
+      return c;
+    };
+    const isDeleted = c => {
+      const dTs = Number(delMap?.[c.id] || 0);
+      return dTs > 0 && dTs >= Number(c.updatedAt || 0);
+    };
+    for (const c of a) {
+      if (!c?.id || isDeleted(c)) continue;
+      m.set(c.id, applyReset(structuredClone(c)));
+    }
     for (const c of b) {
-      if (!c?.id) continue;
+      if (!c?.id || isDeleted(c)) continue;
       const cur = m.get(c.id);
-      if (!cur) m.set(c.id, structuredClone(c));
-      else if ((c.srs?.last || 0) > (cur.srs?.last || 0)) cur.srs = structuredClone(c.srs);
+      if (!cur) {
+        m.set(c.id, applyReset(structuredClone(c)));
+      } else {
+        const bCopy = applyReset(structuredClone(c));
+        const curUp = Number(cur.updatedAt || 0), bUp = Number(bCopy.updatedAt || 0);
+        if (bUp > curUp) {
+          const newerSrs = Number(cur.srs?.last || 0) > Number(bCopy.srs?.last || 0) ? cur.srs : bCopy.srs;
+          m.set(c.id, bCopy);
+          if (newerSrs) m.get(c.id).srs = structuredClone(newerSrs);
+        } else if (Number(bCopy.srs?.last || 0) > Number(cur.srs?.last || 0)) {
+          cur.srs = structuredClone(bCopy.srs);
+        }
+      }
     }
     return [...m.values()];
   };
   const packMap = new Map();
-  for (const p of out.packs || []) if (p?.id && !del.packs[p.id]) packMap.set(p.id, structuredClone(p));
+  for (const p of out.packs || []) {
+    if (!p?.id || del.packs[p.id]) continue;
+    const copy = structuredClone(p);
+    const dCards = mergeTsMaps(copy.deletedCardIds, null);
+    const resetAt = Number(copy.srsResetAt || 0);
+    copy.cards = mergeCards(copy.cards, [], dCards, resetAt);
+    if (Object.keys(dCards).length) copy.deletedCardIds = dCards;
+    if (resetAt > 0) copy.srsResetAt = resetAt;
+    packMap.set(p.id, copy);
+  }
   for (const ep of existing.packs || []) {
     if (!ep?.id || del.packs[ep.id]) continue;
     const mappedFolder = folderIdMap.get(ep.folderId) || ep.folderId;
     const cur = packMap.get(ep.id);
     if (!cur) {
-      packMap.set(ep.id, { ...structuredClone(ep), folderId: mappedFolder });
+      const copy = { ...structuredClone(ep), folderId: mappedFolder };
+      const dCards = mergeTsMaps(copy.deletedCardIds, null);
+      const resetAt = Number(copy.srsResetAt || 0);
+      copy.cards = mergeCards(copy.cards, [], dCards, resetAt);
+      if (Object.keys(dCards).length) copy.deletedCardIds = dCards;
+      if (resetAt > 0) copy.srsResetAt = resetAt;
+      packMap.set(ep.id, copy);
     } else {
       const cT = cur.updatedAt || cur.lastStudied || cur.created || 0;
       const eT = ep.updatedAt || ep.lastStudied || ep.created || 0;
       const win = eT > cT ? structuredClone(ep) : cur;
       const oth = eT > cT ? cur : ep;
+      const mergedDelCards = mergeTsMaps(win.deletedCardIds, oth.deletedCardIds);
+      const mergedSrsResetAt = Math.max(Number(win.srsResetAt || 0), Number(oth.srsResetAt || 0));
       win.folderId = folderIdMap.get(win.folderId) || win.folderId;
-      win.cards = mergeCards(win.cards, oth.cards);
+      win.cards = mergeCards(win.cards, oth.cards, mergedDelCards, mergedSrsResetAt);
+      if (Object.keys(mergedDelCards).length) win.deletedCardIds = mergedDelCards;
+      if (mergedSrsResetAt > 0) win.srsResetAt = mergedSrsResetAt;
       win.lastStudied = Math.max(cur.lastStudied || 0, ep.lastStudied || 0) || undefined;
       win.matchBest = (cur.matchBest && ep.matchBest) ? Math.min(cur.matchBest, ep.matchBest) : (cur.matchBest || ep.matchBest);
       packMap.set(ep.id, win);
@@ -4486,7 +4811,7 @@ function mergeAccountStates(existing, incoming) {
       if (!x?.id || delMap[x.id]) continue;
       const cur = m.get(x.id);
       if (!cur) m.set(x.id, structuredClone(x));
-      else if ((x.updatedAt || x.xelloAt || 0) > (cur.updatedAt || cur.xelloAt || 0) || (x.xello && !cur.xello)) m.set(x.id, structuredClone(x));
+      else if (Number(x.updatedAt || x.xelloAt || 0) > Number(cur.updatedAt || cur.xelloAt || 0)) m.set(x.id, structuredClone(x));
     }
     return [...m.values()];
   };
@@ -4538,8 +4863,25 @@ function mergeAccountStates(existing, incoming) {
       out.game.stats[k] = Math.max(out.game.stats[k] || 0, existing.game.stats?.[k] || 0);
     }
   }
-  if (existing.canvas?.connected && (!out.canvas?.connected || String(existing.canvas.fetchedAt || '') > String(out.canvas?.fetchedAt || ''))) {
-    out.canvas = structuredClone(existing.canvas);
+  const canvasTs = cv => {
+    if (!cv || typeof cv !== 'object') return 0;
+    const raw = cv.lastSync || cv.updatedAt || cv.fetchedAt || 0;
+    if (typeof raw === 'number') return raw;
+    const parsed = Date.parse(String(raw));
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const extCv = existing.canvas;
+  const incCv = out.canvas;
+  const extDis = Number(extCv?.disconnectedAt || 0);
+  const incDis = Number(incCv?.disconnectedAt || 0);
+  const extSync = canvasTs(extCv);
+  const incSync = canvasTs(incCv);
+  if (incDis > 0 && incDis >= extSync && incDis >= extDis && !incCv?.connected) {
+    out.canvas = { connected: false, courses: [], items: [], disconnectedAt: incDis };
+  } else if (extDis > 0 && extDis >= incSync && extDis >= incDis && !extCv?.connected) {
+    out.canvas = { connected: false, courses: [], items: [], disconnectedAt: extDis };
+  } else if (extCv?.connected && (!incCv?.connected || extSync > incSync) && !(incDis > 0 && incDis >= extSync)) {
+    out.canvas = structuredClone(extCv);
   }
   if (!out.classes?.length && existing.classes?.length) {
     out.classes = structuredClone(existing.classes);
@@ -4549,7 +4891,6 @@ function mergeAccountStates(existing, incoming) {
       const e = extByKey.get(c.key);
       if (!e) continue;
       if (!c.teacherEmail && e.teacherEmail) c.teacherEmail = e.teacherEmail;
-      if (e.hsCredit && !c.hsCredit) c.hsCredit = true;
       if ((e.updatedAt || 0) > (c.updatedAt || 0)) {
         if (e.tierSet) { c.tier = e.tier; c.tierSet = true; c.dual = e.dual; c.credits = e.credits; c.isWaiver = !!e.isWaiver; }
         if (e.subjectSet) { c.subject = e.subject; c.subjectSet = true; }
@@ -4589,19 +4930,36 @@ function mergeAccountStates(existing, incoming) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-  const origin = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
   for (const [k, v] of Object.entries(SEC_HEADERS)) res.setHeader(k, v);
   try {
+    const rawHost = String(req.headers.host || '').trim();
+    if (!rawHost || !/^(\[[0-9a-fA-F:]+\]|[\w.-]+)(:\d{1,5})?$/.test(rawHost)) {
+      return json(res, 400, { error: 'Invalid Host header' });
+    }
+    let url;
+    try { url = new URL(req.url || '/', `http://${rawHost}`); }
+    catch { return json(res, 400, { error: 'Bad request URL' }); }
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+    const ip = xff.length ? xff[xff.length - 1] : String(req.socket?.remoteAddress || '');
+    const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+    const safeOriginHost = /^[\w.-]+(:\d+)?$/.test(rawHost) ? rawHost : `localhost:${PORT}`;
+    const origin = (PUBLIC_ORIGIN && /^https?:\/\/[\w.-]+(:\d+)?$/i.test(PUBLIC_ORIGIN)) ? PUBLIC_ORIGIN : `${proto}://${safeOriginHost}`;
+
     if (url.pathname.startsWith('/api/')) {
-      if (url.pathname === '/api/health') return json(res, 200, { ok: true, version: APP_VERSION, storage: STORAGE_MODE, verified: storageHealth.verified });
+      if (url.pathname === '/api/health') {
+        const healthy = STORAGE_MODE === 'local' || storageHealth.verified !== false;
+        return json(res, healthy ? 200 : 503, { ok: healthy, version: APP_VERSION, storage: STORAGE_MODE, verified: storageHealth.verified });
+      }
       if (url.pathname === '/api/config') return json(res, 200, { version: APP_VERSION, ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, contactEmail: CONTACT_EMAIL, studyEta: currentStudyEtaConfig() });
-      // Support GET /api/study/job/status?id=<jobId> (as well as POST below) so PWA background polling & reconnects always work
+      // Support GET /api/study/job/status?id=<jobId> (requires auth token in header)
       if (url.pathname === '/api/study/job/status' && req.method === 'GET') {
+        const c = unsealSession(extractAuthToken(req, null));
+        if (!c) return json(res, 401, { error: 'Sign in first.', relogin: true });
+        const callerId = c.id || acctId(c.u);
         const jid = url.searchParams.get('id') || url.searchParams.get('jobId') || '';
         const job = await getStudyJob(jid);
         if (!job) return json(res, 404, { error: 'Job expired or completed earlier.', expired: true });
+        if (job.accountId !== callerId) return json(res, 403, { error: 'Forbidden.' });
         return json(res, 200, jobStatusPayload(job));
       }
       if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
@@ -4614,7 +4972,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true });
       }
 
-      // Sign in with HAC -> auto-create/load DeetWiz Cloud Account + sync HAC & Canvas
+      // Sign in with HAC -> authenticate HAC first, then auto-create/load DeetWiz Cloud Account & sync Canvas
       if (url.pathname === '/api/hac/login' || url.pathname === '/api/auth/login') {
         if (limited(ip, 'login', 10, 600000)) return json(res, 429, { error: 'Too many sign-in attempts. Wait a few minutes.' });
         const { username, password } = await readBody(req, 4000);
@@ -4622,53 +4980,69 @@ const server = http.createServer(async (req, res) => {
         const u = String(username).trim(), p = String(password);
         const id = acctId(u);
         const existing = await loadAccount(id);
-        const [hac, canvas] = await Promise.all([hacSync(u, p), canvasSync(u, p, existing?.canvasToken)]);
-        const isNew = !existing;
-        const nextRec = existing || { createdAt: Date.now(), state: null };
-        nextRec.meta = {
-          username: u,
-          name: hac.student?.name || nextRec.meta?.name || '',
-          schoolName: hac.student?.building || nextRec.meta?.schoolName || '',
-          grade: hac.student?.grade || nextRec.meta?.grade || null,
-          lastLoginAt: Date.now(),
-        };
-        if (hac.testScores) {
-          nextRec.testScores = hac.testScores;
-          if (nextRec.state && typeof nextRec.state === 'object') {
-            nextRec.state.testScores = hac.testScores;
+        const hac = await hacSync(u, p);
+        const canvas = await canvasSync(u, p, existing?.canvasToken).catch(() => ({ connected: false, reason: 'error', canvasUrl: CANVAS }));
+        let isNew = false, savedState = null;
+        await withAccountLock(id, async () => {
+          const latest = await loadAccount(id);
+          isNew = !latest;
+          const nextRec = latest || { createdAt: Date.now(), state: null };
+          nextRec.meta = {
+            ...(nextRec.meta || {}),
+            username: u,
+            name: hac.student?.name || nextRec.meta?.name || '',
+            schoolName: hac.student?.building || nextRec.meta?.schoolName || '',
+            grade: hac.student?.grade || nextRec.meta?.grade || null,
+            lastLoginAt: Date.now(),
+          };
+          if (hac.testScores) {
+            nextRec.testScores = hac.testScores;
+            if (nextRec.state && typeof nextRec.state === 'object') {
+              nextRec.state.testScores = hac.testScores;
+            }
           }
-        }
-        await saveAccount(id, nextRec);
+          await saveAccount(id, nextRec);
+          savedState = nextRec.state || null;
+        });
         if (isNew) recordMetricEvent('signup').catch(() => {});
         const token = seal({ id, u, p, t: Date.now() });
-        return json(res, 200, { token, accountId: id, isNew, account: nextRec.state || null, data: hac, canvas });
+        return json(res, 200, { token, accountId: id, isNew, account: savedState, data: hac, canvas });
       }
 
       // Sync HAC + Canvas using saved token
       if (url.pathname === '/api/hac/sync' || url.pathname === '/api/sync') {
         if (limited(ip, 'sync', 35, 600000)) return json(res, 429, { error: 'Syncing too frequently — wait a moment.' });
-        const { token } = await readBody(req, 4000); const c = unseal(token);
+        const body = await readBody(req, 4000);
+        const c = unsealSession(extractAuthToken(req, body));
         if (!c) return json(res, 401, { error: 'Session expired. Please sign in again.', relogin: true });
         try {
           const id = c.id || acctId(c.u);
           const existing = await loadAccount(id);
           const [hac, canvas] = await Promise.all([hacSync(c.u, c.p), canvasSync(c.u, c.p, existing?.canvasToken)]);
+          let outState = existing?.state || null, outUpdatedAt = existing?.updatedAt || null;
           if (hac.testScores) {
-            const nextRec = existing || { createdAt: Date.now(), state: null };
-            nextRec.testScores = hac.testScores;
-            if (nextRec.state && typeof nextRec.state === 'object') nextRec.state.testScores = hac.testScores;
-            await saveAccount(id, nextRec).catch(() => {});
+            await withAccountLock(id, async () => {
+              const latest = (await loadAccount(id)) || { createdAt: Date.now(), state: null };
+              latest.testScores = hac.testScores;
+              if (latest.state && typeof latest.state === 'object') latest.state.testScores = hac.testScores;
+              await saveAccount(id, latest).catch(() => {});
+              outState = latest.state || null;
+              outUpdatedAt = Date.now();
+            });
+          } else {
+            const latest = await loadAccount(id);
+            if (latest) { outState = latest.state || null; outUpdatedAt = latest.updatedAt || null; }
           }
           recordMetricEvent('sync').catch(() => {});
-          return json(res, 200, { data: hac, canvas, account: existing?.state || null, updatedAt: existing?.updatedAt || null });
+          return json(res, 200, { data: hac, canvas, account: outState, updatedAt: outUpdatedAt });
         } catch (e) { if (e.status === 401) return json(res, 401, { error: e.message, relogin: true }); throw e; }
       }
 
       // Dedicated Frisco ISD HAC -> Texas Test Scores -> Texas Student Portal (STAAR & EOC) endpoint
       if (url.pathname === '/api/hac/test-scores') {
         if (limited(ip, 'test-scores', 25, 600000)) return json(res, 429, { error: 'Refreshing too frequently — wait a moment.' });
-        const { token } = await readBody(req, 4000);
-        const c = unseal(token);
+        const body = await readBody(req, 4000);
+        const c = unsealSession(extractAuthToken(req, body));
         if (!c) return json(res, 401, { error: 'Session expired. Please sign in again.', relogin: true });
         try {
           const id = c.id || acctId(c.u);
@@ -4681,21 +5055,23 @@ const server = http.createServer(async (req, res) => {
             const regInfo = extractPortalLinkAndCode(regRes.html, `${HAC}/HomeAccess/Content/Student/Registration.aspx`);
             if (regInfo.accessCode) testScores.accessCode = regInfo.accessCode;
           }
-          const cur = (await loadAccount(id)) || { createdAt: Date.now() };
-          cur.testScores = testScores;
-          if (cur.state && typeof cur.state === 'object') {
-            cur.state.testScores = testScores;
-            cur.state.hac = { ...(cur.state.hac || {}), eocs: { ...(cur.state.hac?.eocs || {}), ...(testScores.eocs || {}) } };
-          }
-          await saveAccount(id, cur);
+          await withAccountLock(id, async () => {
+            const cur = (await loadAccount(id)) || { createdAt: Date.now() };
+            cur.testScores = testScores;
+            if (cur.state && typeof cur.state === 'object') {
+              cur.state.testScores = testScores;
+              cur.state.hac = { ...(cur.state.hac || {}), eocs: { ...(cur.state.hac?.eocs || {}), ...(testScores.eocs || {}) } };
+            }
+            await saveAccount(id, cur);
+          });
           return json(res, 200, { ok: true, testScores });
         } catch (e) { if (e.status === 401) return json(res, 401, { error: e.message, relogin: true }); throw e; }
       }
 
       // Fast cross-device cloud pull (zero HAC roundtrip — syncs packs, folders, service, settings & connections across phone <-> computer!)
       if (url.pathname === '/api/account/pull') {
-        const { token } = await readBody(req, 4000);
-        const c = unseal(token); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
+        const body = await readBody(req, 4000);
+        const c = unsealSession(extractAuthToken(req, body)); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
         const id = c.id || acctId(c.u);
         const cur = await loadAccount(id);
         const account = cur?.state ? { ...cur.state, ...(cur.testScores && !cur.state.testScores ? { testScores: cur.testScores } : {}) } : null;
@@ -4704,35 +5080,39 @@ const server = http.createServer(async (req, res) => {
 
       // Save DeetWiz account data to server cloud storage (tombstone-aware merge across all devices!)
       if (url.pathname === '/api/account/save') {
-        const { token, state, canvasToken } = await readBody(req, 5 * 1024 * 1024);
-        const c = unseal(token); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
+        const body = await readBody(req, 5 * 1024 * 1024);
+        const { state, canvasToken } = body;
+        const c = unsealSession(extractAuthToken(req, body)); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
         const id = c.id || acctId(c.u);
-        const cur = (await loadAccount(id)) || { createdAt: Date.now() };
-        const mergedState = state ? mergeAccountStates(cur.state, state) : cur.state;
-        cur.meta = {
-          ...(cur.meta || {}),
-          username: c.u,
-          name: mergedState?.profile?.name || cur.meta?.name || '',
-          schoolName: mergedState?.profile?.schoolName || cur.meta?.schoolName || '',
-          grade: mergedState?.profile?.grade || cur.meta?.grade || null,
-          gradYear: mergedState?.profile?.gradYear || cur.meta?.gradYear || null,
-          lastSavedAt: Date.now(),
-        };
-        if (mergedState) {
-          cur.state = mergedState;
-          const wg = extractAccountWeightedGpa({ state: mergedState, meta: cur.meta });
-          if (wg != null) cur.meta.weightedGpa = wg;
-          if (mergedState.testScores) cur.testScores = mergedState.testScores;
-        }
-        if (canvasToken !== undefined) cur.canvasToken = canvasToken ? String(canvasToken).trim() : null;
-        await saveAccount(id, cur);
-        return json(res, 200, { ok: true, savedAt: Date.now(), account: cur.state || null });
+        const savedAccount = await withAccountLock(id, async () => {
+          const cur = (await loadAccount(id)) || { createdAt: Date.now() };
+          const mergedState = state ? mergeAccountStates(cur.state, state) : cur.state;
+          cur.meta = {
+            ...(cur.meta || {}),
+            username: c.u,
+            name: mergedState?.profile?.name || cur.meta?.name || '',
+            schoolName: mergedState?.profile?.schoolName || cur.meta?.schoolName || '',
+            grade: mergedState?.profile?.grade || cur.meta?.grade || null,
+            gradYear: mergedState?.profile?.gradYear || cur.meta?.gradYear || null,
+            lastSavedAt: Date.now(),
+          };
+          if (mergedState) {
+            cur.state = mergedState;
+            const wg = extractAccountWeightedGpa({ state: mergedState, meta: cur.meta });
+            if (wg != null) cur.meta.weightedGpa = wg;
+            if (mergedState.testScores) cur.testScores = mergedState.testScores;
+          }
+          if (canvasToken !== undefined) cur.canvasToken = canvasToken ? String(canvasToken).trim() : null;
+          await saveAccount(id, cur);
+          return cur.state || null;
+        });
+        return json(res, 200, { ok: true, savedAt: Date.now(), account: savedAccount });
       }
 
       // Self-serve permanent cloud account deletion (verifies student session token)
       if (url.pathname === '/api/account/delete') {
-        const { token } = await readBody(req, 4000);
-        const c = unseal(token); if (!c) return json(res, 401, { error: 'Sign in again to verify account deletion.', relogin: true });
+        const body = await readBody(req, 4000);
+        const c = unsealSession(extractAuthToken(req, body)); if (!c) return json(res, 401, { error: 'Sign in again to verify account deletion.', relogin: true });
         const id = c.id || acctId(c.u);
         const deleted = await deleteAccount(id);
         return json(res, 200, { ok: true, deleted });
@@ -4742,19 +5122,19 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/gpa/rank-estimate') {
         if (limited(ip, 'rank', 60, 60000)) return json(res, 429, { error: 'Too many requests.' });
         const body = await readBody(req, 16000);
-        const c = unseal(body.token);
-        if (!c) return json(res, 401, { error: 'Sign in required.' });
+        const c = unsealSession(extractAuthToken(req, body));
+        if (!c) return json(res, 401, { error: 'Sign in required.', relogin: true });
         const callerId = c.id || acctId(c.u);
         let schoolName = body.schoolName || '', grade = body.grade ?? null, gradYear = body.gradYear ?? null;
         let classes = Array.isArray(body.classes) ? body.classes : null;
         let transcript = Array.isArray(body.transcript) ? body.transcript : null;
         const cur = await loadAccount(callerId);
         if (cur) {
-          schoolName = schoolName || cur.state?.profile?.schoolName || cur.meta?.schoolName || '';
-          grade = grade ?? cur.state?.profile?.grade ?? cur.meta?.grade ?? null;
-          gradYear = gradYear ?? cur.state?.profile?.gradYear ?? cur.meta?.gradYear ?? null;
-          classes = classes || cur.state?.classes || null;
-          transcript = transcript || cur.state?.transcript || null;
+          schoolName = cur.state?.profile?.schoolName || cur.meta?.schoolName || schoolName;
+          grade = cur.state?.profile?.grade ?? cur.meta?.grade ?? grade;
+          gradYear = cur.state?.profile?.gradYear ?? cur.meta?.gradYear ?? gradYear;
+          classes = cur.state?.classes?.length ? cur.state.classes : classes;
+          transcript = cur.state?.transcript?.length ? cur.state.transcript : transcript;
         }
         const resolvedGrade = detectHsGrade(grade, gradYear, { classes, transcript }) || 10;
         const peerGpas = await loadAnonymizedCohortGpas(schoolName, resolvedGrade, gradYear, callerId);
@@ -4774,20 +5154,28 @@ const server = http.createServer(async (req, res) => {
 
       // Connect Canvas with an optional access token or .ics calendar feed URL (fallback if FISD Portal SSO blocks server password login)
       if (url.pathname === '/api/canvas/connect') {
-        const { token, canvasToken } = await readBody(req, 8000);
-        const c = unseal(token); if (!c) return json(res, 401, { error: 'Sign in first.', relogin: true });
+        const body = await readBody(req, 8000);
+        const { canvasToken } = body;
+        const c = unsealSession(extractAuthToken(req, body)); if (!c) return json(res, 401, { error: 'Sign in first.', relogin: true });
         const cleanInput = normalizeCanvasInput(canvasToken);
         const cv = await canvasSync(c.u, c.p, cleanInput);
         if (!cv.connected) return json(res, 401, { error: 'Canvas didn’t accept that token. Generate one in Canvas → Account → Settings → New Access Token.' });
-        const id = c.id || acctId(c.u), cur = (await loadAccount(id)) || { createdAt: Date.now() };
-        cur.meta = { ...(cur.meta || {}), username: c.u };
-        cur.canvasToken = cleanInput; await saveAccount(id, cur);
+        const id = c.id || acctId(c.u);
+        await withAccountLock(id, async () => {
+          const cur = (await loadAccount(id)) || { createdAt: Date.now() };
+          cur.meta = { ...(cur.meta || {}), username: c.u };
+          if (cv.method === 'token' || cv.method === 'ics') cur.canvasToken = cleanInput;
+          await saveAccount(id, cur);
+        });
         return json(res, 200, { canvas: cv });
       }
 
       if (url.pathname === '/api/study/generate') {
         if (limited(ip, 'ai', 25, 3600000)) return json(res, 429, { error: 'Hourly study pack limit reached — try again soon.' });
-        const pack = await generatePack(await readBody(req, 21 * 1024 * 1024));
+        const body = await readBody(req, 21 * 1024 * 1024);
+        const c = unsealSession(extractAuthToken(req, body));
+        if (!c) return json(res, 401, { error: 'Sign in first.', relogin: true });
+        const pack = await generatePack(body);
         recordMetricEvent('pack').catch(() => {});
         return json(res, 200, { pack });
       }
@@ -4795,9 +5183,13 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/study/jobs') {
         if (limited(ip, 'ai', 25, 3600000)) return json(res, 429, { error: 'Hourly study pack limit reached — try again soon.' });
         const body = await readBody(req, 21 * 1024 * 1024);
+        const tok = extractAuthToken(req, body);
+        const c = unsealSession(tok);
+        if (!c) return json(res, 401, { error: 'Sign in first.', relogin: true });
+        const callerId = c.id || acctId(c.u);
         if (body.kind === 'youtube' && !youtubeId(body.url)) return json(res, 400, { error: 'Please enter a valid YouTube link.' });
         if (body.kind === 'text' && String(body.text || '').trim().length < 20) return json(res, 400, { error: 'Paste at least a few sentences.' });
-        const job = startStudyJob(body);
+        const job = startStudyJob({ ...body, token: tok }, callerId);
         return json(res, 202, {
           jobId: job.id,
           id: job.id,
@@ -4815,15 +5207,23 @@ const server = http.createServer(async (req, res) => {
       }
       if (url.pathname === '/api/study/job/status') {
         const body = await readBody(req, 2000);
+        const c = unsealSession(extractAuthToken(req, body));
+        if (!c) return json(res, 401, { error: 'Sign in first.', relogin: true });
+        const callerId = c.id || acctId(c.u);
         const jid = body.jobId || body.id || '';
         const job = await getStudyJob(jid);
         if (!job) return json(res, 404, { error: 'Job expired or completed earlier.', expired: true });
+        if (job.accountId !== callerId) return json(res, 403, { error: 'Forbidden.' });
         return json(res, 200, jobStatusPayload(job));
       }
       if (url.pathname === '/api/study/job/cancel') {
         const body = await readBody(req, 2000);
+        const c = unsealSession(extractAuthToken(req, body));
+        if (!c) return json(res, 401, { error: 'Sign in first.', relogin: true });
+        const callerId = c.id || acctId(c.u);
         const jid = body.jobId || body.id || '';
         const job = await getStudyJob(jid);
+        if (job && job.accountId !== callerId) return json(res, 403, { error: 'Forbidden.' });
         if (job && job.status === 'running') {
           job.cancelled = true;
           job.status = 'cancelled';
@@ -4878,7 +5278,7 @@ const server = http.createServer(async (req, res) => {
           };
         }
         telState = mergeTelemetry(st, inc);
-        await flushTelemetry();
+        await flushTelemetry(true);
         return json(res, 200, { ok: true, mergedDays: Object.keys(inc.daily).length });
       }
       if (url.pathname === '/api/admin/diagnostics') {
@@ -4929,7 +5329,7 @@ const server = http.createServer(async (req, res) => {
               if (parsed) { st = mergeTelemetry(parsed, st); report.recoveredSnapshots++; }
             }
             // Also restore any archived accounts missing from primary hash & backfill signup totals
-            const recoveredAccts = await listAccounts().catch(() => []);
+            const { users: recoveredAccts = [] } = await listAccounts().catch(() => ({ users: [] }));
             if (recoveredAccts.length) {
               st.totals.signups = Math.max(st.totals.signups || 0, recoveredAccts.length);
               st.totals.uniqueVisitors = Math.max(st.totals.uniqueVisitors || 0, recoveredAccts.length);
@@ -4944,7 +5344,7 @@ const server = http.createServer(async (req, res) => {
               }
             }
             telState = st;
-            if (report.recoveredSnapshots > 0 || recoveredAccts.length > 0) await flushTelemetry();
+            if (report.recoveredSnapshots > 0 || recoveredAccts.length > 0) await flushTelemetry(true);
           } catch (e) { report.error = e.message; report.verified = false; }
         } else {
           try {
@@ -4972,12 +5372,20 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(path.join(PUBLIC, 'privacy.html')).pipe(res);
     }
     if (url.pathname === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(`User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`); }
-    if (url.pathname === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); return res.end(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc><changefreq>weekly</changefreq></url><url><loc>${origin}/privacy</loc><changefreq>monthly</changefreq></url></urlset>`); }
+    if (url.pathname === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); return res.end(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${xmlEsc(origin)}/</loc><changefreq>weekly</changefreq></url><url><loc>${xmlEsc(origin)}/privacy</loc><changefreq>monthly</changefreq></url></urlset>`); }
 
-    let file = path.normalize(path.join(PUBLIC, decodeURIComponent(url.pathname)));
-    if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+    let decodedPath;
+    try { decodedPath = decodeURIComponent(url.pathname); }
+    catch { return json(res, 400, { error: 'Malformed URL' }); }
+    if (decodedPath.includes('\0')) return json(res, 400, { error: 'Invalid path' });
+    let file = path.resolve(PUBLIC, '.' + (decodedPath.startsWith('/') ? decodedPath : '/' + decodedPath));
+    const rel = path.relative(PUBLIC, file);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) { res.writeHead(403); return res.end(); }
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
-    if (!fs.existsSync(file)) file = path.join(PUBLIC, 'index.html');
+    if (!fs.existsSync(file)) {
+      if (path.extname(decodedPath)) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+      file = path.join(PUBLIC, 'index.html');
+    }
     const ext = path.extname(file).toLowerCase();
     const isSw = path.basename(file) === 'sw.js';
     res.writeHead(200, {
@@ -4999,11 +5407,11 @@ if (require.main === module) {
     ensureTelemetryLoaded().catch(() => {});
   });
   const gracefulShutdown = async sig => {
-    try { flushStudyJobsLocal(); await flushTelemetry(); } catch { }
+    try { flushStudyJobsLocal(); await flushTelemetry(true); } catch { }
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();
   };
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
-module.exports = { APP_VERSION, server, mergeAccountStates, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, FISD_CAMPUS_PROFILES, getCampusProfile, normalizeCampusKey, parseGradeValue, extractHacGrade, inferGradeFromCourses, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };
+module.exports = { APP_VERSION, server, mergeAccountStates, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, isAllowedAuthUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, unsealSession, extractAuthToken, loadAccount, saveAccount, deleteAccount, listAccounts, FISD_CAMPUS_PROFILES, getCampusProfile, normalizeCampusKey, parseGradeValue, extractHacGrade, inferGradeFromCourses, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };

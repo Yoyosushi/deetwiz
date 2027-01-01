@@ -35,20 +35,29 @@ function getSchoolLevel(s = Store.s) {
   return 'high';
 }
 
-function fmtGradeMark(val) {
+function fmtGradeMark(val, schoolLevel = Store.s?.profile?.schoolLevel || getSchoolLevel(Store.s)) {
   const F = fisdRef();
-  if (typeof F.formatGradeMark === 'function') return F.formatGradeMark(val);
+  const lvl = schoolLevel || Store.s?.profile?.schoolLevel || getSchoolLevel(Store.s);
+  if (typeof F.formatGradeMark === 'function') return F.formatGradeMark(val, lvl);
   if (val == null || val === '' || val === '—') return { display: '—', tone: 'neutral', numeric: null, gradeClass: 'g-none' };
+  const isElem = lvl === 'elementary';
   const num = Number(val);
   if (!isNaN(num) && String(val).trim() !== '') {
+    const rawStr = String(val).trim();
+    if (isElem && Number.isInteger(num) && num >= 1 && num <= 4 && !rawStr.includes('%') && !rawStr.includes('.')) {
+      if (num === 4) return { display: '4', tone: 'great', numeric: null, gradeClass: 'g-a' };
+      if (num === 3) return { display: '3', tone: 'good', numeric: null, gradeClass: 'g-b' };
+      if (num === 2) return { display: '2', tone: 'warn', numeric: null, gradeClass: 'g-c' };
+      return { display: '1', tone: 'bad', numeric: null, gradeClass: 'g-f' };
+    }
     const tone = num >= 90 ? 'great' : num >= 80 ? 'good' : num >= 70 ? 'warn' : 'bad';
     return { display: U.fix(num, 1), tone, numeric: num, gradeClass: U.gradeClass(num) };
   }
   const s = String(val).trim().toUpperCase();
-  if (/^(E|M|4|A\+|A|A-|P)$/.test(s)) return { display: s, tone: 'great', numeric: null, gradeClass: 'g-a' };
-  if (/^(S|3|B\+|B|B-)$/.test(s)) return { display: s, tone: 'good', numeric: null, gradeClass: 'g-b' };
-  if (/^(N|D|2|C\+|C|C-)$/.test(s)) return { display: s, tone: 'warn', numeric: null, gradeClass: 'g-c' };
-  if (/^(U|1|F)$/.test(s)) return { display: s, tone: 'bad', numeric: null, gradeClass: 'g-f' };
+  if (/^(E|M|A\+|A|A-|P)$/.test(s) || (isElem && s === '4')) return { display: s, tone: 'great', numeric: null, gradeClass: 'g-a' };
+  if (/^(S|B\+|B|B-)$/.test(s) || (isElem && s === '3')) return { display: s, tone: 'good', numeric: null, gradeClass: 'g-b' };
+  if (/^(N|D|C\+|C|C-)$/.test(s) || (isElem && s === '2')) return { display: s, tone: 'warn', numeric: null, gradeClass: 'g-c' };
+  if (/^(U|F)$/.test(s) || (isElem && s === '1')) return { display: s, tone: 'bad', numeric: null, gradeClass: 'g-f' };
   return { display: s, tone: 'neutral', numeric: null, gradeClass: 'g-none' };
 }
 
@@ -87,7 +96,7 @@ function classQuarterRaw(c, q, ov = null) {
 }
 
 function classQuarterMark(c, q, ov = null) {
-  return fmtGradeMark(classQuarterRaw(c, q, ov));
+  return fmtGradeMark(classQuarterRaw(c, q, ov), Store.s?.profile?.schoolLevel || getSchoolLevel(Store.s));
 }
 
 function isHsCreditCourse(c) {
@@ -160,7 +169,7 @@ const tierTag = (t, dual, isWaiver = false) => isWaiver
   ? '<span class="tag">Waiver · 0 cr</span>'
   : `<span class="tag tag-t${t}">${FISD.TIERS[t].name}${dual ? ' · DC' : ''}</span>`;
 const gradePill = (g, lg = false) => {
-  const m = fmtGradeMark(g);
+  const m = fmtGradeMark(g, Store.s?.profile?.schoolLevel || getSchoolLevel(Store.s));
   return `<span class="stock-pill ${lg ? 'lg ' : ''}${m.gradeClass}">${U.esc(m.display)}</span>`;
 };
 function deltaPill(delta, title = '') {
@@ -212,12 +221,12 @@ function fmtAssignmentRef(a) {
 }
 
 function buildTeacherEmailLinks(to, subject, body) {
-  const cleanTo = String(to || '').trim();
+  const cleanTo = String(to || '').trim().replace(/[?&#\s\r\n]+/g, '');
   const su = encodeURIComponent(subject || '');
   const bo = encodeURIComponent(body || '');
   const toEnc = encodeURIComponent(cleanTo);
   return {
-    mailto: `mailto:${encodeURI(cleanTo)}?subject=${su}&body=${bo}`,
+    mailto: `mailto:${toEnc.replace(/%40/g, '@')}?subject=${su}&body=${bo}`,
     gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${toEnc}&su=${su}&body=${bo}`,
     outlook: `https://outlook.office.com/mail/deeplink/compose?to=${toEnc}&subject=${su}&body=${bo}`,
   };
@@ -678,14 +687,19 @@ Views.home = {
 
       missing: () => `<div class="card alert-card">
         <div class="card-head"><h3>${Ico.alert()} Missing in Canvas <span class="tag tag-bad">${missing.length}</span></h3></div>
-        <div class="inset-list">${missing.slice(0, 4).map(m => `<a class="list-row" href="${U.esc(m.url || '#')}" target="_blank" rel="noopener"><div class="grow"><b class="block ellipsis">${U.esc(m.title)}</b><small class="muted">${U.esc(m.course)}${m.due ? ` · Due ${U.fmtDate(m.due)}` : ''}</small></div>${Ico.ext()}</a>`).join('')}</div>
+        <div class="inset-list">${missing.slice(0, 4).map(m => {
+          const safeUrl = m.url ? U.safeHref(m.url) : '';
+          return safeUrl
+            ? `<a class="list-row" href="${U.esc(safeUrl)}" target="_blank" rel="noopener"><div class="grow"><b class="block ellipsis">${U.esc(m.title)}</b><small class="muted">${U.esc(m.course)}${m.due ? ` · Due ${U.fmtDate(m.due)}` : ''}</small></div>${Ico.ext()}</a>`
+            : `<div class="list-row"><div class="grow"><b class="block ellipsis">${U.esc(m.title)}</b><small class="muted">${U.esc(m.course)}${m.due ? ` · Due ${U.fmtDate(m.due)}` : ''}</small></div></div>`;
+        }).join('')}</div>
       </div>`,
 
       classes: () => `<div class="card">
         <div class="card-head"><h3>${level === 'elementary' ? 'My Classes' : 'Classes'} <span class="muted small">${cq.toUpperCase()}</span></h3><a href="#/grades" class="text-link">See All</a></div>
         ${s.classes.length ? `<div class="inset-list">${s.classes.map(c => {
           const ov = App.getWhatIf(`${c.id}:${cq}`), hasOv = Book.hasOverlay(ov);
-          const rawM = classQuarterRaw(c, cq, ov), mk = fmtGradeMark(rawM);
+          const rawM = classQuarterRaw(c, cq, ov), mk = fmtGradeMark(rawM, Store.s?.profile?.schoolLevel || level);
           const d = !hasOv ? Book.visibleDelta(c, cq) : null, cname = U.cleanClassName(c.name);
           const hsTag = level === 'middle' && isHsCreditCourse(c) ? ' <span class="tag tag-blue">HS Credit</span>' : '';
           return `<a class="list-row" href="#/grades/${c.id}">
@@ -701,9 +715,11 @@ Views.home = {
         <div class="card-head"><h3>Up Next${dueSoonCount ? ` <span class="tag tag-warn">${dueSoonCount} soon</span>` : ''}</h3><a href="#/calendar" class="text-link">Calendar</a></div>
         ${upcoming.length ? `<div class="inset-list">${upcoming.slice(0, 5).map(it => {
           const urgent = it.due === today ? '<span class="tag tag-bad">Today</span>' : it.due === tmrw ? '<span class="tag tag-warn">Tomorrow</span>' : `<span class="tag">${it.kind}</span>`;
+          const safeExt = it.url ? U.safeHref(it.url) : '';
+          const linkHref = safeExt || it.href || '#/calendar';
           return it.checkable
             ? `<div class="list-row"><button class="check-circle" data-a="checkEv" data-id="${it.id}" aria-label="Complete ${U.esc(it.title)}"></button><div class="grow"><b class="ellipsis block">${U.esc(it.title)}</b><small class="muted">${U.esc(it.sub)} · ${U.relDay(it.due)}</small></div>${urgent}</div>`
-            : `<a class="list-row" href="${U.esc(it.url || it.href || '#/calendar')}" ${it.url ? 'target="_blank" rel="noopener"' : ''}><div class="grow"><b class="ellipsis block">${U.esc(it.title)}</b><small class="muted">${U.esc(it.sub)} · ${U.relDay(it.due)}</small></div>${urgent}${it.url ? Ico.ext() : Ico.chev()}</a>`;
+            : `<a class="list-row" href="${U.esc(linkHref)}" ${safeExt ? 'target="_blank" rel="noopener"' : ''}><div class="grow"><b class="ellipsis block">${U.esc(it.title)}</b><small class="muted">${U.esc(it.sub)} · ${U.relDay(it.due)}</small></div>${urgent}${safeExt ? Ico.ext() : Ico.chev()}</a>`;
         }).join('')}</div>
           ${!s.canvas.connected ? '<p class="tiny muted" style="margin-top:10px"><a class="text-link tiny" href="#/account">Connect Canvas ›</a> to sync due dates.</p>' : ''}`
         : (!s.canvas.connected
@@ -712,7 +728,12 @@ Views.home = {
       </div>`,
 
       announcements: () => `<div class="card"><div class="card-head"><h3>Announcements</h3></div>
-        <div class="inset-list">${anns.slice(0, 3).map(a => `<a class="list-row" href="${U.esc(a.url || '#')}" target="_blank" rel="noopener"><div class="grow"><b class="ellipsis block">${U.esc(a.title)}</b><small class="muted block">${U.esc(a.course)}${a.date ? ` · ${U.fmtDate(a.date)}` : ''}</small>${a.message ? `<p class="ann-body">${U.esc(a.message)}</p>` : ''}</div>${Ico.ext()}</a>`).join('')}</div>
+        <div class="inset-list">${anns.slice(0, 3).map(a => {
+          const safeUrl = a.url ? U.safeHref(a.url) : '';
+          return safeUrl
+            ? `<a class="list-row" href="${U.esc(safeUrl)}" target="_blank" rel="noopener"><div class="grow"><b class="ellipsis block">${U.esc(a.title)}</b><small class="muted block">${U.esc(a.course)}${a.date ? ` · ${U.fmtDate(a.date)}` : ''}</small>${a.message ? `<p class="ann-body">${U.esc(a.message)}</p>` : ''}</div>${Ico.ext()}</a>`
+            : `<div class="list-row"><div class="grow"><b class="ellipsis block">${U.esc(a.title)}</b><small class="muted block">${U.esc(a.course)}${a.date ? ` · ${U.fmtDate(a.date)}` : ''}</small>${a.message ? `<p class="ann-body">${U.esc(a.message)}</p>` : ''}</div></div>`;
+        }).join('')}</div>
       </div>`,
     };
 
@@ -887,7 +908,7 @@ Views.grades = {
     </div>` : ''}
     ${s.classes.length ? `<div class="card grade-sheet"><div class="inset-list">${s.classes.map(c => {
       const ov = App.getWhatIf(this.key(c, q)), hasOv = Book.hasOverlay(ov);
-      const rawM = classQuarterRaw(c, q, ov), mk = fmtGradeMark(rawM);
+      const rawM = classQuarterRaw(c, q, ov), mk = fmtGradeMark(rawM, Store.s?.profile?.schoolLevel || level);
       const n = Book.qData(c, q)?.assignments?.length || 0;
       const d = !hasOv ? Book.visibleDelta(c, q) : null;
       const barCol = c.isWaiver ? 'var(--sep-strong)' : toneColor(mk.tone);
@@ -925,12 +946,12 @@ Views.grades = {
     const tab = ['asg', 'cfg'].includes(this.tab) ? this.tab : 'asg';
     const data = Book.withOverlay(Book.qData(c, q), ov), { breakdown } = Book.average(data);
     const shownRaw = classQuarterRaw(c, q, ov), realRaw = classQuarterRaw(c, q);
-    const shownMk = fmtGradeMark(shownRaw), realMk = fmtGradeMark(realRaw);
+    const shownMk = fmtGradeMark(shownRaw, Store.s?.profile?.schoolLevel || level), realMk = fmtGradeMark(realRaw, Store.s?.profile?.schoolLevel || level);
     const shown = shownMk.numeric, real = realMk.numeric;
     const tier = GPA.effectiveTier(c, s.profile.gradYear);
     const b1 = Book.semesterBreakdown(c, 's1', App.whatIfMap), b2 = Book.semesterBreakdown(c, 's2', App.whatIfMap);
     const anyClassSim = b1.simulated || b2.simulated;
-    const list = data.assignments.map((a, i) => ({ ...a, i })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const list = data.assignments.map((a, i) => ({ ...a, i, key: a.hypo ? '' : (Book.asgKey ? String(Book.asgKey(a)) : String(i)) })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     const clsDelta = !hasOv ? Book.visibleDelta(c, q) : null;
     const cname = U.cleanClassName(c.name);
     const optAllowed = isOptOutAllowed(c, s.profile.grade);
@@ -956,8 +977,9 @@ Views.grades = {
       else if (hasOv && (real == null || real < 90)) whatIfMilestone = `<span class="tag tag-good">🎉 A Average Unlocked!</span>`;
     }
 
+    const safeCanvasUrl = c.canvasUrl ? U.safeHref(c.canvasUrl) : '';
     return `
-    <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} ${backLbl}</a><div class="btn-row"><button type="button" class="text-link" data-a="mailTeacher" data-id="${c.id}" data-q="${q}">${Ico.mail()} Email Teacher</button>${c.canvasUrl ? `<a class="text-link" href="${U.esc(c.canvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}</div></div>
+    <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} ${backLbl}</a><div class="btn-row"><button type="button" class="text-link" data-a="mailTeacher" data-id="${c.id}" data-q="${q}">${Ico.mail()} Email Teacher</button>${safeCanvasUrl ? `<a class="text-link" href="${U.esc(safeCanvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}</div></div>
     <div class="card class-banner hero-living hero-flare">${UI.heroStars()}
       <div class="grow">
         <div class="row gap wrap-row">
@@ -1001,11 +1023,11 @@ Views.grades = {
           const imp = Book.assignmentImpact(data, a.i);
           return `<div class="list-row ${a.hypo ? 'hypo' : ''} ${a.dropped ? 'dropped' : ''}">
             <div class="grow"><b class="block asg-title">${U.esc(a.name)}</b><small class="muted">${a.date ? U.fmtDate(a.date) + ' · ' : ''}${U.esc(a.category)}${a.status ? ` · ${U.esc(a.status)}` : ''}</small></div>
-            <div class="asg-sc">${this.whatIf && !a.hypo ? `<input class="score-in" type="number" step="any" data-a="edit" data-i="${a.i}" value="${a.score ?? ''}" placeholder="—" aria-label="${U.esc(a.name)} score out of ${a.total}" inputmode="decimal"/>` : `<b>${a.score ?? '—'}</b>`}<small class="muted">/${a.total}</small></div>
+            <div class="asg-sc">${this.whatIf && !a.hypo ? `<input class="score-in" type="number" step="any" data-a="edit" data-i="${a.i}" data-key="${U.esc(a.key)}" value="${a.score ?? ''}" placeholder="—" aria-label="${U.esc(a.name)} score out of ${a.total}" inputmode="decimal"/>` : `<b>${a.score ?? '—'}</b>`}<small class="muted">/${a.total}</small></div>
             <span class="asg-pct ${U.gradeClass(pct)}">${pct == null ? '' : U.fix(pct, 0) + '%'}</span>
             ${deltaPill(imp, 'Impact on quarter average')}
             ${!a.hypo ? `<button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" data-asg="${a.i}" aria-label="Email teacher about ${U.esc(a.name)}" title="Email teacher about ${U.esc(a.name)}">${Ico.mail()}</button>` : ''}
-            ${this.whatIf ? (a.hypo ? `<button type="button" class="icon-btn sm" data-a="delHypo" data-i="${a.i}" aria-label="Delete ${U.esc(a.name)}">✕</button>` : `<button type="button" class="icon-btn sm" data-a="drop" data-i="${a.i}" aria-label="${a.dropped ? 'Restore' : 'Exclude'} ${U.esc(a.name)}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? '↩' : '⊘'}</button>`) : ''}
+            ${this.whatIf ? (a.hypo ? `<button type="button" class="icon-btn sm" data-a="delHypo" data-i="${a.i}" aria-label="Delete ${U.esc(a.name)}">✕</button>` : `<button type="button" class="icon-btn sm" data-a="drop" data-i="${a.i}" data-key="${U.esc(a.key)}" aria-label="${a.dropped ? 'Restore' : 'Exclude'} ${U.esc(a.name)}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? '↩' : '⊘'}</button>`) : ''}
           </div>`; }).join('') : `<p class="muted center small" style="padding:16px">${U.esc(emptyAsgMsg)}</p>`}</div>
       </div>
       <div class="card"><h3>Categories</h3>
@@ -1100,8 +1122,19 @@ Views.grades = {
         clearOv: () => { SFX.tap(); App.clearWhatIf(k); App.refresh(); },
         clearClassOv: () => { SFX.tap(); Book.QUARTERS.forEach(x => App.clearWhatIf(this.key(c, x.key))); App.refresh(); },
         resetTier: () => { const g = FISD.guessCourse(U.cleanClassName(c.name), c.code); c.tier = g.tier; c.dual = g.dual; c.credits = g.credits ?? 0.5; c.tierSet = false; c.updatedAt = Date.now(); SFX.tap(); save(); },
-        drop: t => { const prev = Book.quarterGrade(c, q, App.getWhatIf(k)); const o = ov(); o.dropped[t.dataset.i] = !o.dropped[t.dataset.i]; maybeCelebrateA(prev, t); App.refresh(); },
-        delHypo: t => { const o = ov(), base = (Book.qData(c, q)?.assignments || []).length; o.added.splice(Number(t.dataset.i) - base, 1); App.refresh(); },
+        drop: t => {
+          const prev = Book.quarterGrade(c, q, App.getWhatIf(k));
+          const o = ov(); o.dropped ||= {};
+          const baseAsgs = Book.qData(c, q)?.assignments || [];
+          const idxKey = String(t.dataset.i);
+          const fpKey = t.dataset.key || (Book.asgKey && baseAsgs[Number(idxKey)] ? String(Book.asgKey(baseAsgs[Number(idxKey)])) : idxKey);
+          const curDropped = o.dropped[fpKey] !== undefined ? !!o.dropped[fpKey] : !!o.dropped[idxKey];
+          if (curDropped) delete o.dropped[fpKey];
+          else o.dropped[fpKey] = true;
+          if (fpKey !== idxKey) delete o.dropped[idxKey];
+          maybeCelebrateA(prev, t); App.refresh();
+        },
+        delHypo: t => { const o = ov(), base = (Book.qData(c, q)?.assignments || []).length, idx = Number(t.dataset.i) - base; if (idx >= 0 && idx < o.added.length) o.added.splice(idx, 1); App.refresh(); },
         mailTeacher: (t, e) => {
           e.preventDefault(); e.stopPropagation();
           SFX.tap();
@@ -1113,9 +1146,20 @@ Views.grades = {
         whatif: t => { SFX.tap(); this.whatIf = t.checked; App.refresh(); },
         edit: t => {
           const prev = Book.quarterGrade(c, q, App.getWhatIf(k));
-          const o = ov();
-          if (t.value === '') delete o.edits[t.dataset.i];
-          else o.edits[t.dataset.i] = Number(t.value);
+          const o = ov(); o.edits ||= {};
+          const baseAsgs = Book.qData(c, q)?.assignments || [];
+          const idxKey = String(t.dataset.i);
+          const fpKey = t.dataset.key || (Book.asgKey && baseAsgs[Number(idxKey)] ? String(Book.asgKey(baseAsgs[Number(idxKey)])) : idxKey);
+          if (t.value === '') {
+            delete o.edits[fpKey];
+            if (fpKey !== idxKey) delete o.edits[idxKey];
+          } else {
+            const val = Number(t.value);
+            if (!Number.isNaN(val)) {
+              o.edits[fpKey] = val;
+              if (fpKey !== idxKey) delete o.edits[idxKey];
+            }
+          }
           maybeCelebrateA(prev, t);
           App.refresh();
         },
@@ -1261,10 +1305,11 @@ Views.gpa = {
         ${hsActive.map(c => {
           const b = Book.semesterBreakdown(c, Book.semOf(cq), App.whatIfMap);
           const g = b.grade ?? classQuarterMark(c, cq).numeric;
-          const pts = g != null ? GPA.weightedPoints(Math.round(g), c.tier || 1) : null;
+          const effTier = GPA.effectiveTier(c, s.profile.gradYear);
+          const pts = g != null ? GPA.weightedPoints(Math.round(g), effTier) : null;
           return `<a class="list-row" href="#/grades/${c.id}">
             <div class="grow">
-              <div class="row gap wrap-row"><b>${U.esc(U.cleanClassName(c.name))}</b>${tierTag(c.tier || 1, c.dual)}</div>
+              <div class="row gap wrap-row"><b>${U.esc(U.cleanClassName(c.name))}</b>${tierTag(effTier, c.dual)}</div>
               <small class="muted block">${cq.toUpperCase()} · ${pts != null ? `Est. ${pts} FISD GPA pts` : 'In progress for HS credit'}</small>
             </div>
             ${gradePill(g)}
@@ -1273,7 +1318,7 @@ Views.gpa = {
         }).join('')}
         ${hsDone.map(t => `<div class="list-row">
           <div class="grow">
-            <div class="row gap wrap-row"><b>${U.esc(t.name)}</b>${tierTag(t.tier || 1, t.dual)}<span class="tag tag-good">Earned</span></div>
+            <div class="row gap wrap-row"><b>${U.esc(t.name)}</b>${tierTag(GPA.effectiveTier(t, s.profile.gradYear), t.dual)}<span class="tag tag-good">Earned</span></div>
             <small class="muted block">${U.esc(t.year || 'Completed HS Credit')}</small>
           </div>
           ${gradePill(t.s2 ?? t.s1)}
@@ -1447,7 +1492,7 @@ Views.gpa = {
     ${curCourses.length ? `<div class="card">
       <div class="card-head"><div><h3>Semesters${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</h3><p class="muted small">${sem === 's1' ? '(Q1 + Q2) ÷ 2 → Sem 1' : '(Q3 + Q4) ÷ 2 → Sem 2'}</p></div></div>
       <div class="inset-list">${curCourses.map(c => {
-        const b = sem === 's1' ? c.b1 : c.b2, t = GPA.effectiveTier(c, yr), pts = b.grade != null && !c.passfail ? GPA.weightedPoints(b.grade, t) : null;
+        const b = sem === 's1' ? c.b1 : c.b2, t = GPA.effectiveTier(c, yr), excluded = !!(c.passfail || c.optOut || c.isWaiver || c.cbe), pts = b.grade != null && !excluded ? GPA.weightedPoints(b.grade, t) : null;
         const qaLbl = sem === 's1' ? 'Q1' : 'Q3', qbLbl = sem === 's1' ? 'Q2' : 'Q4';
         return `<a class="list-row sem-row" href="#/grades/${c.id}">
           <div class="grow">
@@ -1456,7 +1501,7 @@ Views.gpa = {
               <span>${qaLbl} <b class="${U.gradeClass(b.qa)}">${b.qa ?? '—'}</b></span>
               <span class="muted">·</span>
               <span>${qbLbl} <b class="${U.gradeClass(b.qb)}">${b.qb ?? '—'}</b></span>
-              ${c.passfail ? '<span class="muted">·</span><span class="muted">Excluded</span>' : pts != null ? `<span class="muted">·</span><span class="sem-pts"><b>${pts}</b> pts</span>` : ''}
+              ${c.passfail ? '<span class="muted">·</span><span class="muted">Excluded</span>' : c.optOut ? '<span class="muted">·</span><span class="muted">Opt-Out</span>' : pts != null ? `<span class="muted">·</span><span class="sem-pts"><b>${pts}</b> pts</span>` : ''}
             </div>
           </div>
           <span class="stock-pill lg ${U.gradeClass(b.grade)}">${b.grade ?? '—'}</span>
@@ -1732,7 +1777,8 @@ Views.gpa = {
   async loadCohortRank(root) {
     const req = this._lastRankReq;
     if (!req || this.rankCache[req.key] || this.rankFetching === req.key) return;
-    this.rankFetching = req.key;
+    const reqKey = req.key, reqCampus = req.schoolName, reqGrade = req.grade;
+    this.rankFetching = reqKey;
     try {
       const res = await fetch('/api/gpa/rank-estimate', {
         method: 'POST',
@@ -1741,18 +1787,22 @@ Views.gpa = {
           token: Store.s?.auth?.token || null,
           gpa: req.gpa,
           projectedGpa: req.projectedGpa,
-          schoolName: req.schoolName,
-          grade: req.grade,
+          schoolName: reqCampus,
+          grade: reqGrade,
           gradYear: req.gradYear,
           classes: req.classes,
           transcript: req.transcript,
         }),
       });
       if (!res.ok) return;
+      const curAfterFetch = this._lastRankReq;
+      if (!curAfterFetch || curAfterFetch.key !== reqKey || curAfterFetch.schoolName !== reqCampus || curAfterFetch.grade !== reqGrade) return;
       const data = await res.json();
+      const cur = this._lastRankReq;
+      if (!cur || cur.key !== reqKey || cur.schoolName !== reqCampus || cur.grade !== reqGrade) return;
       if (data?.estimate) {
         const prev = this._lastRankEst;
-        this.rankCache[req.key] = data.estimate;
+        this.rankCache[reqKey] = data.estimate;
         this._lastRankEst = data.estimate;
         const changed = !prev || prev.estimatedRank !== data.estimate.estimatedRank || prev.projectedRank !== data.estimate.projectedRank || prev.topPct !== data.estimate.topPct;
         if (changed && this.tab === 'rank' && root?.querySelector('#cohortRankCard')?.isConnected) {
@@ -1760,7 +1810,7 @@ Views.gpa = {
         }
       }
     } catch { } finally {
-      if (this.rankFetching === req.key) this.rankFetching = '';
+      if (this.rankFetching === reqKey) this.rankFetching = '';
     }
   },
 
@@ -2061,17 +2111,18 @@ Views.gpa = {
       updatePreview();
     });
     m.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { mode = b.dataset.cm; SFX.tap(); m.querySelectorAll('[data-cm]').forEach(x => x.classList.toggle('active', x === b)); $('#cm-quarters').hidden = mode !== 'quarters'; $('#cm-semesters').hidden = mode !== 'semesters'; updatePreview(); });
-    let subTouched = isEdit, tierTouched = isEdit;
+    let subTouched = isEdit, tierTouched = isEdit, dualTouched = isEdit;
     $('#c-sub').addEventListener('change', () => { subTouched = true; updatePreview(); });
     $('#c-cbe-sub').addEventListener('change', () => { subTouched = true; updatePreview(); });
     $('#c-tier').addEventListener('change', () => { tierTouched = true; updatePreview(); });
+    $('#c-dual').addEventListener('change', () => { dualTouched = true; updatePreview(); });
     const applyAutoGuess = () => {
       if ($('#c-name').value.trim().length >= 2) {
         const g = FISD.guessCourse($('#c-name').value);
         if (!tierTouched) $('#c-tier').value = g.tier;
         if (!subTouched || $('#c-sub').value === 'elective') $('#c-sub').value = g.subject;
         if (!subTouched) $('#c-cbe-sub').value = g.subject;
-        $('#c-dual').checked = g.dual;
+        if (!dualTouched) $('#c-dual').checked = g.dual;
         $('#c-cr').value = g.credits || 0.5;
         if (g.totalCredits === 0.5) $('#c-cbe-cr').value = '0.5';
       }
@@ -2126,7 +2177,7 @@ Views.gpa = {
       const lvl = Number($('#c-lvl').value);
       const regSub = (!subTouched && guess?.subject && guess.subject !== 'elective') ? guess.subject : $('#c-sub').value;
       const regTier = (!tierTouched && guess?.tier) ? guess.tier : Number($('#c-tier').value);
-      const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: regTier, tierSet: true, dual: $('#c-dual').checked || !!guess.dual, subject: regSub, subjectSet: subTouched, creditAreaEdited: subTouched, optOutEligible: guess.optOutEligible || regSub === 'finearts' || regSub === 'pe', credits: Number($('#c-cr').value), totalCredits: guess.totalCredits || (Number($('#c-cr').value) >= 1 ? 2 : 1), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, cbe: false, passfail: false, optOut: $('#c-opt').checked, status: 'completed', updatedAt: Date.now() };
+      const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: regTier, tierSet: true, dual: $('#c-dual').checked, subject: regSub, subjectSet: subTouched, creditAreaEdited: subTouched, optOutEligible: guess.optOutEligible || regSub === 'finearts' || regSub === 'pe', credits: Number($('#c-cr').value), totalCredits: guess.totalCredits || (Number($('#c-cr').value) >= 1 ? 2 : 1), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, cbe: false, passfail: false, optOut: $('#c-opt').checked, status: 'completed', updatedAt: Date.now() };
       if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
       SFX.good(); triggerCelebrate(null, (s1 != null && s1 >= 90) || (s2 != null && s2 >= 90)); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses'; UI.toast(`${U.esc(name)} saved to your GPA.`, 'success');
     };
@@ -2134,7 +2185,7 @@ Views.gpa = {
 
   tierChart() {
     const rows = []; for (let g = 100; g >= 70; g--) rows.push(`<tr><td>${g}</td><td>${GPA.weightedPoints(g, 3)}</td><td>${GPA.weightedPoints(g, 2)}</td><td>${GPA.weightedPoints(g, 1)}</td><td>${GPA.unweightedPoints(g)}.0</td></tr>`);
-    UI.modal(`<h2>FISD Course Grade Weights</h2><p class="muted small">2026–27 Academic Guide, pp. 35–37. Below 70 earns 0 points.</p>
+    UI.modal(`<h2>FISD Course Grade Weights</h2><p class="muted small">2026–27 / 2027–28 Academic Guide, pp. 35–37. Below 70 earns 0 points.</p>
       <div class="tier-list">${[3, 2, 1].map(t => `<div>${tierTag(t)}<small class="muted">${FISD.TIERS[t].desc}</small></div>`).join('')}</div>
       <p class="tiny muted">PLTW Intro to Engineering Design (IED) and Principles of Engineering (POE) are Tier I; upper-level PLTW (DE, AE, CEA, EDD) are Tier II. Dual credit becomes Tier III starting with the Class of 2030.</p>
       <div class="table-wrap tall"><table class="table center"><thead><tr><th>Grade</th><th>Tier III</th><th>Tier II</th><th>Tier I</th><th>4.0</th></tr></thead><tbody>${rows.join('')}<tr><td>&lt;70</td><td>0</td><td>0</td><td>0</td><td>0</td></tr></tbody></table></div>`, { wide: true });

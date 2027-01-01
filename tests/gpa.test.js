@@ -579,23 +579,23 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.4 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.4');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.4');
+t('v14.5 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.5');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.5');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.4.0');
+  assert.equal(pkg.version, '14.5.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.4'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.4');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.5'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.5');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.4'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.4 and cache fisd-catalog.js, intro.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.5'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.5 and cache fisd-catalog.js, intro.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -779,7 +779,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.4') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.4, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.5') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.5, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -932,7 +932,8 @@ t('FISD_DATA.getSchoolLevel() & FISD_DATA.formatGradeMark() support full K-12 El
   const mNull = FISD_DATA.formatGradeMark(null);
   assert.equal(mNull.display, '—'); assert.equal(mNull.tone, 'neutral'); assert.equal(mNull.numeric, null);
   assert.equal(FISD_DATA.formatGradeMark('').display, '—');
-  assert.equal(FISD_DATA.formatGradeMark('4').tone, 'great');
+  assert.equal(FISD_DATA.formatGradeMark('4', 'elementary').tone, 'great');
+  assert.equal(FISD_DATA.formatGradeMark('4', 'high').tone, 'bad');
 
   // Server-side parseGradeMark preserves E/S/N/U & numeric marks cleanly
   assert.equal(srv.parseGradeMark('E').rawAverage, 'E');
@@ -1020,8 +1021,8 @@ t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/E
     }
     throw new Error(`Timed out waiting for ${url}`);
   };
-  const postJson = async (url, body) => {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const postJson = async (url, body, extraHeaders = {}) => {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...extraHeaders }, body: JSON.stringify(body) });
     return { status: r.status, json: await r.json() };
   };
   try {
@@ -1075,20 +1076,24 @@ t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/E
     }
 
     // 3. AI_MOCK=1 Study Job live monotonic % milestones + 15+ cards, 12+ progressive Qs & conditional visuals
+    const authHdr = { Authorization: `Bearer ${hsToken}` };
     const start = await postJson(`http://localhost:${APP_PORT}/api/study/jobs`, {
       token: hsToken,
       kind: 'text',
       text: 'Cellular respiration converts glucose and oxygen into ATP across glycolysis, the Krebs cycle, and the electron transport chain.',
       subjects: ['Science', 'Math', 'English', 'Other'],
       sourceMeta: { type: 'text', label: 'Respiration Quick Notes' },
-    });
+    }, authHdr);
     assert.equal(start.status, 202);
     assert.ok(start.json.jobId && typeof start.json.progress === 'number');
+    // Unauthenticated status lookup must be rejected with 401
+    const unauthJobSt = await fetch(`http://localhost:${APP_PORT}/api/study/job/status?id=${encodeURIComponent(start.json.jobId)}`);
+    assert.equal(unauthJobSt.status, 401, 'Unauthenticated GET /api/study/job/status must return 401');
     const seenPcts = [start.json.progress];
     let finalJob = start.json;
     for (let i = 0; i < 40 && finalJob.status === 'running'; i++) {
       await new Promise(r => setTimeout(r, 80));
-      const r = await fetch(`http://localhost:${APP_PORT}/api/study/job/status?id=${encodeURIComponent(start.json.jobId)}`);
+      const r = await fetch(`http://localhost:${APP_PORT}/api/study/job/status?id=${encodeURIComponent(start.json.jobId)}`, { headers: authHdr });
       assert.equal(r.status, 200);
       finalJob = await r.json();
       assert.ok(finalJob.progress >= seenPcts[seenPcts.length - 1], `Progress must be monotonic: ${seenPcts} -> ${finalJob.progress}`);
@@ -1102,8 +1107,8 @@ t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/E
     const qTiers = new Set(finalJob.pack.questions.map(q => q.tier));
     assert.ok(qTiers.has('easy') && qTiers.has('medium') && qTiers.has('hard'));
     assert.ok(finalJob.pack.questions.some(q => q.visual != null) && finalJob.pack.questions.some(q => q.visual == null));
-    // POST /api/study/job/status fallback also works
-    const postSt = await postJson(`http://localhost:${APP_PORT}/api/study/job/status`, { jobId: start.json.jobId });
+    // POST /api/study/job/status fallback also works with Bearer auth
+    const postSt = await postJson(`http://localhost:${APP_PORT}/api/study/job/status`, { jobId: start.json.jobId }, authHdr);
     assert.equal(postSt.status, 200);
     assert.equal(postSt.json.status, 'done');
 
@@ -1132,6 +1137,10 @@ t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/E
     assert.equal(privPage.status, 200, 'GET /privacy must return HTTP 200');
     const privBody = await privPage.text();
     assert.ok(privBody.includes('DeetWiz™ Privacy Policy') && privBody.includes('AES-256-GCM'), '/privacy must serve the full Privacy Policy HTML');
+
+    // Missing static .js asset must return 404 (never 200 index.html SPA fallback)
+    const missingJs = await fetch(`http://localhost:${APP_PORT}/js/does-not-exist-v145.js`);
+    assert.equal(missingJs.status, 404, 'Missing .js file must return HTTP 404, not 200 index.html');
   } finally {
     try { mockProc.kill(); } catch { }
     try { appProc.kill(); } catch { }
@@ -1334,9 +1343,9 @@ t('GPA.buildTrajectory() computes clickable semester progression & adaptive hypo
   const em12 = srv.computeCohortRankEstimate({ gpa: 5.013, projectedGpa: null, schoolName: 'Emerson High School', grade: 12, peerGpas: [] });
   const wak10 = srv.computeCohortRankEstimate({ gpa: 5.10, projectedGpa: 5.30, schoolName: 'Wakeland High School', grade: 10, peerGpas: [] });
   const pc10 = srv.computeCohortRankEstimate({ gpa: 5.10, projectedGpa: 5.30, schoolName: 'Panther Creek High School', grade: 10, peerGpas: [] });
-  assert.equal(em9.estimatedClassSize, 460, 'Emerson ~460 students/grade');
-  assert.equal(wak10.estimatedClassSize, 560, 'Wakeland ~560 students/grade');
-  assert.equal(pc10.estimatedClassSize, 340, 'Panther Creek ~340 students/grade');
+  assert.equal(em9.estimatedClassSize, 463, 'Emerson ~463 students/grade (UIL 2026-28)');
+  assert.equal(wak10.estimatedClassSize, 561, 'Wakeland ~561 students/grade (UIL 2026-28)');
+  assert.equal(pc10.estimatedClassSize, 338, 'Panther Creek ~338 students/grade (UIL 2026-28)');
   assert.ok(em9.topPct < em12.topPct, 'Same 5.013 GPA must rank higher in 9th grade than 12th grade on FISD 6.0 scale');
   assert.ok(em9.top10Cutoff < em12.top10Cutoff, '9th grade Top 10% cutoff must be lower than 12th grade cutoff');
 
@@ -1530,7 +1539,7 @@ t('v14.3 Perfected Hypothetical Rank (senior 12th S2, includeCurrent=false zero-
   const srvSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.ok(srvSrc.includes("['SCAN', cursor, 'MATCH', 'deetwiz:*'") && srvSrc.includes('recoveredAccts'), 'Admin diagnostics must use cursor SCAN and archive account recovery');
 });
-t('v14.4 5s silent post-sign-in intro (with Rank & Replay), Study Folder UX, Occasion/Birthday Ring & Sculpted Inverted-L Calendar Card', () => {
+t('v14.5 5s silent post-sign-in intro (with Rank & Replay), Study Folder UX, Occasion/Birthday Ring & Sculpted Inverted-L Calendar Card', () => {
   // 1. 5-second Intro module: exact 5000ms total, includes Hypothetical Rank, silent (no Audio/speechSynthesis)
   const introSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'intro.js'), 'utf8');
   assert.ok(!/speechSynthesis|new Audio\(/i.test(introSrc), 'Intro must stay completely silent');
@@ -1567,6 +1576,129 @@ t('v14.4 5s silent post-sign-in intro (with Rank & Replay), Study Folder UX, Occ
   assert.ok(vmSrc.includes('data-a="replayIntro"') && vmSrc.includes('id="bdayMonth"') && vmSrc.includes('id="bdayDay"'), 'Account Settings must expose Replay Intro and Birthday Celebration picker');
   const vgSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-grades.js'), 'utf8');
   assert.ok(vgSrc.includes('data-a="ringTap"') && vgSrc.includes('Happy Birthday') && vgSrc.includes('Merry Christmas'), 'Today hero must have interactive occasion-aware Daily Summary Ring & holiday greetings');
+});
+t('v14.5 FISD 2026-27 calendar includes 2027-04-30 holiday & U.schoolDaysSince() skips holidays', () => {
+  const { FISD_DATA } = ctx.window;
+  const apr30 = (FISD_DATA.CALENDAR || []).find(ev => ev.date === '2027-04-30');
+  assert.ok(apr30 && apr30.type === 'holiday', 'FISD 2026-27 calendar must include 2027-04-30 as a holiday');
+  const RealDate = ctx.Date || global.Date;
+  class FakeDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) super(2027, 4, 3, 12, 0, 0);
+      else super(...args);
+    }
+    static now() { return new RealDate(2027, 4, 3, 12, 0, 0).getTime(); }
+  }
+  try {
+    ctx.Date = FakeDate;
+    // Thu 2027-04-29 -> Fri 2027-04-30 (holiday) -> Sat/Sun (weekend) -> Mon 2027-05-03 = 1 school day
+    assert.equal(U.schoolDaysSince('2027-04-29'), 1, 'U.schoolDaysSince() must skip FISD holidays as well as weekends');
+  } finally {
+    ctx.Date = RealDate;
+  }
+});
+t('v14.5 campus roster slugs, absence URLs, underscore email & campus membership', () => {
+  const { FISD_DATA } = ctx.window;
+  const all = [...FISD_DATA.SCHOOLS, ...FISD_DATA.MIDDLE_SCHOOLS, ...FISD_DATA.ELEMENTARY_SCHOOLS];
+  assert.ok(all.length >= 70, `Expected full FISD campus roster, got ${all.length}`);
+  const underscoreEmails = [];
+  for (const c of all) {
+    assert.ok(/^https:\/\/www\.friscoisd\.org\/o\/[a-z0-9-]+$/.test(c.url), `Campus URL must use short /o/<slug>: ${c.name} -> ${c.url}`);
+    assert.ok(!/-(high-school|middle-school|elementary)$/.test(c.slug), `Campus slug must be short (not suffixed): ${c.name} -> ${c.slug}`);
+    assert.equal(c.attendanceUrl, `https://www.friscoisd.org/o/${c.slug}/page/report-an-absence`, `Campus attendanceUrl must match /o/<slug>/page/report-an-absence: ${c.name}`);
+    if (c.email && c.email.includes('_')) underscoreEmails.push(c.email);
+  }
+  assert.deepEqual(underscoreEmails, ['FHS_Attendance@friscoisd.org'], 'Only FHS_Attendance@friscoisd.org should contain an underscore');
+  const names = all.map(c => c.name);
+  for (const required of ['Scott Elementary', 'Minett Elementary', 'Wortham Intermediate School', 'Bright Academy']) {
+    assert.ok(names.includes(required), `Missing required campus: ${required}`);
+  }
+  assert.ok(FISD_DATA.getCampusInfo('Frisco Flex') && /\/o\/flex/.test(FISD_DATA.getCampusInfo('Frisco Flex').url), 'Frisco Flex must be present in campus directory');
+  assert.ok(!names.some(nm => /staley/i.test(nm)), 'Closed Staley campus must not be in campus roster');
+});
+t('v14.5 course classifications (Multivariable Calc Tier 3, CS/Esports tech) & ACT TSI exemption', () => {
+  const { FISD_DATA } = ctx.window;
+  assert.equal(FISD_DATA.guessCourse('Multivariable Calculus').tier, 3, 'Multivariable Calculus must be Tier 3');
+  for (const nm of ['AP Computer Science Principles', 'Computer Science III Advanced', 'Introduction to Esports']) {
+    assert.equal(FISD_DATA.guessCourse(nm).subject, 'tech', `${nm} must classify as tech`);
+  }
+  const tsiFaq = (FISD_DATA.FAQ || []).find(f => /TSI/i.test(f.q || ''));
+  assert.ok(tsiFaq && /\b22\+?\s*Math/i.test(tsiFaq.a) && /\b40\+?\s*combined\s*English\s*\+\s*Reading/i.test(tsiFaq.a), 'ACT TSI exemption FAQ must mention 22 Math and 40 combined English + Reading');
+});
+t('v14.5 security helpers: U.safeHref() blocks dangerous schemes & deepMerge() ignores __proto__', () => {
+  assert.equal(U.safeHref('javascript:alert(1)'), '');
+  assert.equal(U.safeHref('data:text/html,<script>alert(1)</script>'), '');
+  assert.equal(U.safeHref('https://www.friscoisd.org'), 'https://www.friscoisd.org/');
+  assert.equal(U.safeHref('http://example.com'), 'http://example.com/');
+  assert.equal(U.safeHref('/privacy'), '/privacy');
+  assert.equal(U.safeHref('#/grades'), '#/grades');
+  const prevPolluted = ({}).polluted;
+  const savedSnap = Store.exportJSON();
+  try {
+    Store.importJSON('{"__proto__":{"polluted":"yes"},"profile":{"name":"Safe User"}}');
+    assert.equal(({}).polluted, prevPolluted, 'deepMerge() must ignore __proto__ and never pollute Object.prototype');
+    assert.equal(Store.s.profile.name, 'Safe User');
+  } finally {
+    delete Object.prototype.polluted;
+    Store.importJSON(savedSnap);
+  }
+});
+t('v14.5 cloud sync: deletedCardIds prevents resurrection, srsResetAt clears old SRS, xello:false stays false when newer', () => {
+  // 1. Client Store.mergeFromCloud
+  Store.startFreshForAccount('sync-v145-test', 'syncv145', 'tok-sync145');
+  try {
+    Store.s.packs = [{
+      id: 'pk-sync-1', title: 'Bio Pack', folderId: 'f1', updatedAt: 5000, srsResetAt: 5000,
+      deletedCardIds: { 'card-del': 5000 },
+      cards: [{ id: 'card-keep', front: 'ATP', back: 'Energy', srs: { reps: 0, interval: 0, ease: 2.5, due: 0, last: 0 } }],
+    }];
+    Store.s.service = [{ id: 'svc-x1', hours: 4, xello: false, updatedAt: 5000 }];
+    Store.mergeFromCloud({
+      packs: [{
+        id: 'pk-sync-1', title: 'Bio Pack', folderId: 'f1', updatedAt: 3000,
+        cards: [
+          { id: 'card-del', front: 'Deleted', back: 'Should not return' },
+          { id: 'card-keep', front: 'ATP', back: 'Energy', srs: { reps: 5, interval: 14, ease: 2.6, due: 999999999, last: 2000 } },
+        ],
+      }],
+      service: [{ id: 'svc-x1', hours: 4, xello: true, xelloAt: 2000, updatedAt: 2000 }],
+    });
+    const mergedPk = Store.s.packs.find(p => p.id === 'pk-sync-1');
+    assert.ok(mergedPk && !mergedPk.cards.some(c => c.id === 'card-del'), 'Client sync deletedCardIds must prevent deleted card resurrection');
+    const keepCard = mergedPk.cards.find(c => c.id === 'card-keep');
+    assert.ok(keepCard && (!keepCard.srs || !keepCard.srs.reps), 'Client sync srsResetAt must clear stale SRS progress');
+    const svc = Store.s.service.find(x => x.id === 'svc-x1');
+    assert.equal(svc?.xello, false, 'Client sync must not resurrect xello:true over a newer xello:false');
+  } finally {
+    Store.removeAccount('sync-v145-test');
+  }
+
+  // 2. Server srv.mergeAccountStates
+  const merged = srv.mergeAccountStates(
+    {
+      packs: [{
+        id: 'pk-sync-1', title: 'Bio Pack', updatedAt: 3000,
+        cards: [
+          { id: 'card-del', front: 'Deleted', back: 'Should not return' },
+          { id: 'card-keep', front: 'ATP', back: 'Energy', srs: { reps: 5, interval: 14, ease: 2.6, due: 999999999, last: 2000 } },
+        ],
+      }],
+      service: [{ id: 'svc-x1', hours: 4, xello: true, xelloAt: 2000, updatedAt: 2000 }],
+    },
+    {
+      packs: [{
+        id: 'pk-sync-1', title: 'Bio Pack', updatedAt: 5000, srsResetAt: 5000,
+        deletedCardIds: { 'card-del': 5000 },
+        cards: [{ id: 'card-keep', front: 'ATP', back: 'Energy', srs: { reps: 0, interval: 0, ease: 2.5, due: 0, last: 0 } }],
+      }],
+      service: [{ id: 'svc-x1', hours: 4, xello: false, updatedAt: 5000 }],
+    }
+  );
+  const srvPk = merged.packs.find(p => p.id === 'pk-sync-1');
+  assert.ok(srvPk && !srvPk.cards.some(c => c.id === 'card-del'), 'Server sync deletedCardIds must prevent deleted card resurrection');
+  const srvKeep = srvPk.cards.find(c => c.id === 'card-keep');
+  assert.ok(srvKeep && (!srvKeep.srs || !srvKeep.srs.reps), 'Server sync srsResetAt must clear stale SRS progress');
+  assert.equal(merged.service.find(x => x.id === 'svc-x1')?.xello, false, 'Server sync must not resurrect xello:true over a newer xello:false');
 });
 (async () => {
   try {

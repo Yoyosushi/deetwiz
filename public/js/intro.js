@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.4 — Silent 5-Second Post-Sign-In Welcome Intro
+   DeetWiz v14.5 — Silent 5-Second Post-Sign-In Welcome Intro
    Zero audio. Smoothly introduces DeetWiz right after a new user signs in
    (Grades, 6.0 GPA & Hypothetical Rank, Smart Study, Absences & Service).
    Plays automatically once for new users; replayable anytime in Account.
@@ -88,6 +88,7 @@ window.Intro = (() => {
   ];
 
   const TOTAL_MS = SCENES.reduce((a, s) => a + s.dur, 0);
+  let activeCancel = null;
 
   function seenKey(accountId) {
     const id = accountId || window.Store?.s?.auth?.accountId || 'default';
@@ -118,6 +119,8 @@ window.Intro = (() => {
     if (!force && !shouldPlay()) { onDone?.(); return false; }
     if (typeof document === 'undefined' || !document.body) { onDone?.(); return false; }
 
+    activeCancel?.();
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.getElementById('deetwiz-intro')?.remove();
     const prevFocus = document.activeElement;
     const bgEls = [document.querySelector('.app'), document.querySelector('.tabbar')].filter(Boolean);
@@ -150,22 +153,37 @@ window.Intro = (() => {
 
     let idx = 0, timer = null, closed = false;
 
+    const cancel = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      timer = null;
+      removeEventListener('keydown', onKey);
+      if (activeCancel === cancel) activeCancel = null;
+      bgEls.forEach(el => el.removeAttribute('inert'));
+      wrap.remove();
+      if (!document.getElementById('modal') && !document.getElementById('iab-gate')) document.body.classList.remove('modal-open');
+    };
+    activeCancel = cancel;
+
     const finish = () => {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
+      timer = null;
       removeEventListener('keydown', onKey);
+      if (activeCancel === cancel) activeCancel = null;
       markSeen();
       bgEls.forEach(el => el.removeAttribute('inert'));
       wrap.classList.remove('show');
       setTimeout(() => {
         wrap.remove();
-        if (!document.getElementById('modal')) document.body.classList.remove('modal-open');
+        if (!document.getElementById('modal') && !document.getElementById('iab-gate')) document.body.classList.remove('modal-open');
         if (prevFocus && typeof prevFocus.focus === 'function' && document.contains(prevFocus)) {
           try { prevFocus.focus({ preventScroll: true }); } catch { }
         }
         onDone?.();
-      }, 280);
+      }, reduced ? 0 : 280);
     };
 
     const advance = () => {
@@ -175,7 +193,8 @@ window.Intro = (() => {
 
     const onKey = e => {
       if (e.key === 'Escape') { e.preventDefault(); finish(); }
-      else if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); advance(); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); advance(); }
+      else if (e.key === ' ' && !e.target?.closest?.('button, a')) { e.preventDefault(); advance(); }
       else if (e.key === 'ArrowLeft' && idx > 0) { e.preventDefault(); showScene(idx - 1); }
     };
     addEventListener('keydown', onKey);
@@ -195,17 +214,23 @@ window.Intro = (() => {
       </div>`;
       wrap.querySelectorAll('.intro-bar i').forEach((bar, j) => {
         bar.style.transition = 'none';
-        bar.style.width = j < i ? '100%' : '0%';
-        if (j === i) {
-          void bar.offsetWidth;
-          bar.style.transition = `width ${sc.dur}ms linear`;
-          bar.style.width = '100%';
+        bar.style.width = '100%';
+        bar.style.transformOrigin = 'left center';
+        if (reduced) {
+          bar.style.transform = j <= i ? 'scaleX(1)' : 'scaleX(0)';
+        } else {
+          bar.style.transform = j < i ? 'scaleX(1)' : 'scaleX(0)';
+          if (j === i) {
+            void bar.offsetWidth;
+            bar.style.transition = `transform ${sc.dur}ms linear`;
+            bar.style.transform = 'scaleX(1)';
+          }
         }
       });
       const doneBtn = wrap.querySelector('#inDone');
       if (doneBtn) doneBtn.hidden = i !== SCENES.length - 1;
       clearTimeout(timer);
-      timer = setTimeout(advance, sc.dur);
+      timer = reduced ? null : setTimeout(advance, sc.dur);
     };
 
     wrap.querySelector('#inSkip').onclick = e => { e.stopPropagation(); window.SFX?.tap?.(); finish(); };
