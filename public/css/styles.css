@@ -6471,8 +6471,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 }
 .svc-sticky-big {
   position: absolute;
-  top: 158px;
-  left: 7%;
+  top: 146px;
+  left: 9%;
   width: min(64%, 440px);
   min-height: 246px;
   margin: 0;
@@ -6570,8 +6570,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 }
 @media (max-width: 640px) {
   .svc-sticky-big {
-    top: 266px;
-    left: 10px;
+    top: 252px;
+    left: 24px;
     right: auto;
     width: 86%;
     min-height: 256px;
