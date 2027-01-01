@@ -230,7 +230,7 @@ Views.service = {
           <b class="block">${U.esc(x.org)}${x.activity ? ` · ${U.esc(x.activity)}` : ''}</b>
           <small class="muted block">${x.date ? U.fmtDate(x.date, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}${x.supervisor ? ` · ${U.esc(x.supervisor)}` : ''}</small>
         </div>
-        ${x.xello ? `<span class="tag tag-good">In Xello ✓</span>` : `<button class="btn btn-sm btn-primary" data-a="xello" data-id="${x.id}">Submit</button>`}
+        ${x.xello ? `<button type="button" class="tag tag-good" data-a="toggleVerify" data-id="${x.id}" title="Tap to unmark Xello submission" aria-label="In Xello — tap to undo">In Xello ✓</button>` : `<button class="btn btn-sm btn-primary" data-a="xello" data-id="${x.id}">Submit</button>`}
         <button class="icon-btn sm" data-a="del" data-id="${x.id}" aria-label="Delete">${Ico.trash()}</button>
       </div>`).join('')}</div>`
       : UI.empty('', 'No hours logged yet', 'Track your volunteer hours here and copy them straight into Xello.', `<button class="btn btn-primary" data-a="add">${Ico.plus()} Log Your First Hours</button>`)}
@@ -681,9 +681,11 @@ Views.account = {
           const v = t.dataset.v || 'auto';
           const endYear = Number(U.schoolYear().split('-')[1]);
           if (v === 'auto') {
-            delete s.profile.gradeOverride;
+            s.profile.gradeOverride = null;
             const inferred = GPA.inferGradeFromSchedule(s.classes, s.transcript);
-            if (inferred >= 9 && inferred <= 12) { s.profile.grade = inferred; s.profile.gradYear = endYear + (12 - inferred); }
+            const hacG = Number(String(s.profile.hacGrade ?? '').match(/\d+/)?.[0]);
+            const restored = (inferred >= 9 && inferred <= 12) ? inferred : (hacG >= 9 && hacG <= 12 ? hacG : null);
+            if (restored != null) { s.profile.grade = restored; s.profile.gradYear = endYear + (12 - restored); }
           } else {
             const g = Number(v);
             s.profile.gradeOverride = g;
@@ -691,7 +693,7 @@ Views.account = {
             s.profile.gradYear = endYear + (12 - g);
           }
           if (s.student) s.student.grade = s.profile.grade;
-          if (Views.gpa) Views.gpa.rankCache = {};
+          if (Views.gpa) { Views.gpa.rankCache = {}; Views.gpa.selectedPtId = null; }
           SFX.good();
           Store.saveNow();
           App.refresh();
@@ -725,13 +727,14 @@ Views.account = {
           const dSel = root.querySelector('#bdayDay');
           const mVal = mSel?.value || '';
           const dVal = dSel?.value || '';
-          if (!mVal || (t === dSel && !dVal)) {
+          if ((t === mSel && !mVal) || (t === dSel && !dVal)) {
             if (t === mSel && !mVal && dSel) dSel.value = '';
-            delete s.profile.birthday;
+            const hadBday = !!s.profile.birthday;
+            s.profile.birthday = '';
             SFX.tap();
             Store.saveNow();
             window.Theme?.applySeason?.(s.settings?.seasonOverride || 'auto');
-            UI.toast('Birthday celebration turned off.', 'info', 2200);
+            if (hadBday) UI.toast('Birthday celebration turned off.', 'info', 2200);
             App.refresh();
             return;
           }

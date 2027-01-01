@@ -579,23 +579,23 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.5 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.5');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.5');
+t('v14.6 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.6');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.6');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.5.0');
+  assert.equal(pkg.version, '14.6.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.5'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.5');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.6'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.6');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.5'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.5 and cache fisd-catalog.js, intro.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.6'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.6 and cache fisd-catalog.js, intro.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -779,7 +779,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.5') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.5, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.6') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.6, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1125,6 +1125,25 @@ t('Live E2E HTTP: AI_MOCK=1 Study Job % milestones + Mock HAC multi-year STAAR/E
     assert.ok(rankRes.json.estimate.projectedRank <= rankRes.json.estimate.estimatedRank, 'Strong senior-year projected GPA (5.35 vs 5.05) must yield equal or better rank');
     assert.equal(rankRes.json.estimate.buckets.length, 14);
     assert.ok(!JSON.stringify(rankRes.json).includes('Jordan'), 'Rank API must never leak peer names or PII');
+
+    // v14.6 regression: /api/gpa/rank-estimate must respect client schoolName (campus picker) & grade override over stored profile
+    const saveProfRes = await postJson(`http://localhost:${APP_PORT}/api/account/save`, {
+      token: hsToken,
+      state: { profile: { schoolName: 'Wakeland High School', grade: 10, gradYear: 2029 } },
+    });
+    assert.equal(saveProfRes.status, 200);
+    const overrideRankRes = await postJson(`http://localhost:${APP_PORT}/api/gpa/rank-estimate`, {
+      token: hsToken,
+      gpa: 5.05,
+      projectedGpa: 5.35,
+      schoolName: 'Panther Creek High School',
+      grade: 11,
+    });
+    assert.equal(overrideRankRes.status, 200);
+    assert.equal(overrideRankRes.json.ok, true);
+    assert.equal(overrideRankRes.json.estimate.schoolName, 'Panther Creek High School', 'Client campus picker schoolName must override stored Wakeland profile');
+    assert.equal(overrideRankRes.json.estimate.estimatedClassSize, 338, 'Must use Panther Creek class size (338), not stored Wakeland (561)');
+    assert.equal(overrideRankRes.json.estimate.grade, 11, 'Client grade override (11) must override stored 10th grade');
 
     // Demo bypass must be rejected with 401 now that Demo Mode is removed
     const unauthRank = await postJson(`http://localhost:${APP_PORT}/api/gpa/rank-estimate`, {
@@ -1699,6 +1718,151 @@ t('v14.5 cloud sync: deletedCardIds prevents resurrection, srsResetAt clears old
   const srvKeep = srvPk.cards.find(c => c.id === 'card-keep');
   assert.ok(srvKeep && (!srvKeep.srs || !srvKeep.srs.reps), 'Server sync srsResetAt must clear stale SRS progress');
   assert.equal(merged.service.find(x => x.id === 'svc-x1')?.xello, false, 'Server sync must not resurrect xello:true over a newer xello:false');
+});
+t('v14.6 extractAccountWeightedGpa recomputes from state (not frozen meta) & includes S2 (q3/q4)', () => {
+  const s1Only = {
+    meta: { weightedGpa: 3.111 },
+    state: {
+      profile: { grade: 10, gradYear: 2029 },
+      transcript: [],
+      classes: [
+        { code: 'SCI12500Y', name: 'AP Chemistry', tier: 3, credits: 0.5, q: { q1: { avg: 90 }, q2: { avg: 90 } } },
+      ],
+    },
+  };
+  assert.equal(srv.extractAccountWeightedGpa(s1Only), 5.0, 'Must recompute from state instead of freezing on stale meta.weightedGpa');
+  const withS2 = {
+    meta: { weightedGpa: 3.111 },
+    state: {
+      profile: { grade: 10, gradYear: 2029 },
+      transcript: [],
+      classes: [
+        { code: 'SCI12500Y', name: 'AP Chemistry', tier: 3, credits: 0.5, q: { q1: { avg: 90 }, q2: { avg: 90 }, q3: { avg: 100 }, q4: { avg: 100 } } },
+      ],
+    },
+  };
+  assert.equal(srv.extractAccountWeightedGpa(withS2), 5.5, 'Must include S2 (q3/q4) alongside S1 in weighted GPA');
+});
+t('v14.6 GPA.CAMPUSES parity with server FISD_CAMPUS_PROFILES, PHMS campus resolution & ILA class casing', () => {
+  const srvKeys = Object.keys(srv.FISD_CAMPUS_PROFILES).sort();
+  const cliKeys = Object.keys(GPA.CAMPUSES).sort();
+  assert.equal(srvKeys.length, 12, 'Expected all 12 FISD high school campuses');
+  assert.deepEqual(cliKeys, srvKeys, 'GPA.CAMPUSES keys must match server FISD_CAMPUS_PROFILES');
+  for (const k of srvKeys) {
+    assert.equal(GPA.CAMPUSES[k].size, srv.FISD_CAMPUS_PROFILES[k].size, `Campus size mismatch for ${k}`);
+    assert.equal(GPA.CAMPUSES[k].name, srv.FISD_CAMPUS_PROFILES[k].name, `Campus name mismatch for ${k}`);
+  }
+
+  const { FISD_DATA } = ctx.window;
+  const phms = FISD_DATA.getCampusInfo('Pioneer Heritage Middle School');
+  assert.equal(phms.code, 'PHMS', 'Pioneer Heritage Middle School must resolve to PHMS, not Heritage HS');
+  assert.equal(phms.email, 'PioneerAttendance@friscoisd.org');
+  assert.equal(phms.level, 'middle');
+  assert.equal(FISD_DATA.schoolByName('Pioneer Heritage Middle School')?.code, 'PHMS');
+  assert.equal(FISD_DATA.getCampusInfo('Heritage High School').code, 'HHS');
+
+  assert.equal(U.cleanClassName(U.titleCase('ILA 7 ADVANCED')), 'ILA 7 Advanced');
+  assert.equal(U.cleanClassName(U.titleCase('ILA 7 ADV')), 'ILA 7 Advanced');
+});
+t('v14.6 Book.asgKeys disambiguates duplicate (date, name) assignments & mergeAccountStates clears gradeOverride/cbe and merges birthday', () => {
+  const dupAsgs = [
+    { date: '2026-10-15', name: 'Daily Practice', category: 'Minor', score: 80, total: 100 },
+    { date: '2026-10-15', name: 'Daily Practice', category: 'Minor', score: 100, total: 100 },
+    { date: '2026-10-15', name: 'Daily Practice', category: 'Minor', score: 90, total: 100 },
+  ];
+  assert.equal(typeof Book.asgKeys, 'function', 'Book.asgKeys must be exported');
+  const keys = Book.asgKeys(dupAsgs);
+  assert.equal(keys.length, 3);
+  assert.equal(new Set(keys).size, 3, 'Duplicate (date, name) assignments must produce unique keys');
+  assert.equal(keys[0], '2026-10-15|Daily Practice', 'First occurrence must keep backward-compatible key');
+  const ov = Book.withOverlay(
+    { categories: [{ name: 'Minor', weight: 100 }], assignments: dupAsgs },
+    { added: [], edits: { [keys[1]]: 60 }, dropped: { [keys[2]]: true } }
+  );
+  assert.equal(ov.assignments[0].score, 80);
+  assert.equal(ov.assignments[0].dropped, false);
+  assert.equal(ov.assignments[1].score, 60);
+  assert.equal(ov.assignments[1].edited, true);
+  assert.equal(ov.assignments[2].dropped, true);
+
+  // mergeAccountStates: gradeOverride: null clearing & profile.birthday sync
+  const clearedInc = srv.mergeAccountStates(
+    { profile: { grade: 11, gradeOverride: 11, gradYear: 2028, birthday: '04-15' }, meta: { updatedAt: 1000 } },
+    { profile: { grade: 10, gradeOverride: null, gradYear: 2029 }, meta: { updatedAt: 2000 } }
+  );
+  assert.ok(!clearedInc.profile.gradeOverride, 'Newer incoming gradeOverride: null must clear existing gradeOverride');
+  assert.equal(clearedInc.profile.birthday, '04-15', 'Existing profile.birthday must be preserved when incoming omits it');
+
+  const clearedExt = srv.mergeAccountStates(
+    { profile: { grade: 10, gradeOverride: null, gradYear: 2029, birthday: '05-20' }, meta: { updatedAt: 3000 } },
+    { profile: { grade: 11, gradeOverride: 11, gradYear: 2028, birthday: '04-15' }, meta: { updatedAt: 2000 } }
+  );
+  assert.ok(!clearedExt.profile.gradeOverride, 'Newer existing gradeOverride: null must clear stale incoming gradeOverride');
+  assert.equal(clearedExt.profile.birthday, '05-20', 'Newer existing profile.birthday must win over stale incoming birthday');
+
+  // mergeAccountStates: cbe: false resets passfail: false on HAC transcript
+  const cbeCleared = srv.mergeAccountStates(
+    { transcript: [{ code: 'FLG21100Y', year: '2025-2026', name: 'Spanish I', cbe: false, passfail: false, updatedAt: 5000 }], meta: { updatedAt: 5000 } },
+    { transcript: [{ code: 'FLG21100Y', year: '2025-2026', name: 'Spanish I', cbe: true, passfail: true, updatedAt: 2000 }], meta: { updatedAt: 2000 } }
+  );
+  const tx = cbeCleared.transcript.find(x => x.code === 'FLG21100Y');
+  assert.ok(tx, 'Expected merged HAC transcript item');
+  assert.equal(tx.cbe, false, 'Newer cbe: false must win over stale cbe: true');
+  assert.equal(tx.passfail, false, 'Unmarking CBE (cbe: false) must reset passfail to false');
+});
+t('v14.6 UI.close(false) invokes onClose callback cleanly without double-firing', () => {
+  let modalEl = null;
+  const bodyClasses = new Set();
+  const makeEl = () => {
+    const el = {
+      id: '', className: '', innerHTML: '', style: {}, isConnected: false, hidden: false,
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      setAttribute() {}, removeAttribute() {}, addEventListener() {}, focus() {},
+      querySelector: () => makeEl(), querySelectorAll: () => [],
+      remove() { el.isConnected = false; if (modalEl === el) modalEl = null; },
+    };
+    return el;
+  };
+  const uiCtx = {
+    window: {}, URL, structuredClone, console,
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    requestAnimationFrame: fn => fn(0),
+    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    matchMedia: () => ({ matches: true }),
+    document: {
+      activeElement: null,
+      body: {
+        appendChild(el) { if (el.id === 'modal') modalEl = el; el.isConnected = true; return el; },
+        classList: {
+          add: c => bodyClasses.add(c),
+          remove: c => bodyClasses.delete(c),
+          contains: c => bodyClasses.has(c),
+        },
+      },
+      getElementById: id => (id === 'modal' && modalEl && modalEl.id === 'modal' ? modalEl : null),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => makeEl(),
+      addEventListener() {}, removeEventListener() {},
+      contains: () => false,
+    },
+  };
+  uiCtx.window = uiCtx;
+  vm.createContext(uiCtx);
+  for (const f of ['fisd-catalog.js', 'data.js', 'core.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), uiCtx);
+  }
+  let closedCount = 0;
+  uiCtx.UI.modal('<p>Confirm action</p>', { onClose: () => { closedCount++; } });
+  assert.ok(bodyClasses.has('modal-open'), 'Modal open should add body.modal-open');
+  assert.equal(uiCtx.UI.close(false), true);
+  assert.equal(closedCount, 1, 'UI.close(false) must invoke onClose callback once');
+  assert.equal(uiCtx.UI.close(false), true);
+  assert.equal(closedCount, 1, 'Repeated UI.close(false) must not double-fire onClose');
+  let forcedCount = 0;
+  uiCtx.UI.modal('<p>Forced</p>', { onClose: () => { forcedCount++; } });
+  assert.equal(uiCtx.UI.close(true), true);
+  assert.equal(forcedCount, 0, 'UI.close(true) forced close must not invoke onClose');
 });
 (async () => {
   try {

@@ -572,19 +572,66 @@ window.FISD = (() => {
   const PORTAL_URL = 'https://portal.friscoisd.org/ui/dashboard';
   const CANVAS_URL = 'https://fisd.instructure.com';
 
-  function matchCampus(list, raw) {
-    const low = String(raw || '').trim().toLowerCase();
+  const ALL_CAMPUSES = [...PROGRAM_CENTERS, ...SCHOOLS, ...MIDDLE_SCHOOLS, ...ELEMENTARY_SCHOOLS];
+  const escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hasWord = (hay, needle) => !!needle && new RegExp(`(?:^|[^a-z0-9])${escRe(needle)}(?:$|[^a-z0-9])`, 'i').test(hay);
+  const campusShort = s => s.name.replace(/\s+(high school|middle school|intermediate school|elementary|academy)$/i, '').trim().toLowerCase();
+
+  function findCampusMatch(raw) {
+    const low = String(raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
     if (!low) return null;
-    const hit = list.find(s => {
-      if (low === s.code.toLowerCase()) return true;
-      const short = s.name.replace(/\s+(high school|middle school|intermediate school|elementary|academy)$/i, '').toLowerCase();
-      if (short && low.includes(short)) return true;
-      if (s.code === 'WRMS' && low.includes('wortham middle')) return true;
-      if (s.code === 'BTE' && low.includes('bright elementary')) return true;
-      if (Array.isArray(s.aliases) && s.aliases.some(a => low === a || (a.length >= 4 && low.includes(a)))) return true;
-      return false;
-    });
-    return hit ? { ...hit } : null;
+
+    // 1. Exact full-name, code, or exact alias match across all lists first
+    for (const s of ALL_CAMPUSES) {
+      const nm = s.name.toLowerCase();
+      if (low === s.code.toLowerCase() || low === nm) return { ...s };
+      if (s.level === 'elementary' && low === `${nm} school`) return { ...s };
+      if (s.code === 'WRMS' && (low === 'wortham middle school' || low === 'wortham middle')) return { ...s };
+      if (s.code === 'BTE' && (low === 'bright elementary' || low === 'bright elementary school')) return { ...s };
+      if (Array.isArray(s.aliases) && s.aliases.some(a => low === a.toLowerCase())) return { ...s };
+    }
+
+    // 2. Respect explicit level hints before substring/word-boundary matching
+    const wantsElem = /\b(elementary|elem|ecc|early\s*childhood)\b/i.test(low);
+    const wantsMid = /\b(middle|intermediate|ms|jr\.?\s*high)\b/i.test(low);
+    const wantsHigh = /\b(high|hs)\b/i.test(low) && !wantsMid;
+    const cleanLow = low.replace(/\b(?:frisco\s+isd|fisd)\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+    let bestPc = null, bestPcLen = 0;
+    for (const s of PROGRAM_CENTERS) {
+      if (wantsElem && s.level !== 'elementary') continue;
+      if (wantsMid && s.level !== 'middle') continue;
+      for (const a of (s.aliases || [])) {
+        const al = a.toLowerCase();
+        const hay = al.includes('frisco') ? low : cleanLow;
+        if (hasWord(hay, al) && al.length > bestPcLen) {
+          bestPc = s;
+          bestPcLen = al.length;
+        }
+      }
+    }
+    if (bestPc) return { ...bestPc };
+
+    let pool;
+    if (wantsElem && !wantsMid && !wantsHigh) pool = ELEMENTARY_SCHOOLS;
+    else if (wantsMid && !wantsElem && !wantsHigh) pool = MIDDLE_SCHOOLS;
+    else if (wantsHigh && !wantsElem && !wantsMid) pool = SCHOOLS;
+    else pool = [...SCHOOLS, ...MIDDLE_SCHOOLS, ...ELEMENTARY_SCHOOLS];
+
+    // 3. Match longest word-boundary short name (preventing "heritage" beating "pioneer heritage",
+    //    and preventing "frisco" / "sem" false positives)
+    let best = null, bestLen = 0;
+    for (const s of pool) {
+      const short = campusShort(s);
+      if (!short) continue;
+      if (short === 'frisco' && !wantsHigh) continue;
+      if (short.length <= 3 && !wantsElem && cleanLow !== short) continue;
+      if (hasWord(cleanLow, short) && short.length > bestLen) {
+        best = s;
+        bestLen = short.length;
+      }
+    }
+    return best ? { ...best } : null;
   }
 
   function getCampusInfo(campusName) {
@@ -597,14 +644,8 @@ window.FISD = (() => {
         email: 'attendance@friscoisd.org',
       };
     }
-    const pc = matchCampus(PROGRAM_CENTERS, raw);
-    if (pc) return pc;
-    const hs = matchCampus(SCHOOLS, raw);
-    if (hs) return hs;
-    const ms = matchCampus(MIDDLE_SCHOOLS, raw);
-    if (ms) return ms;
-    const es = matchCampus(ELEMENTARY_SCHOOLS, raw);
-    if (es) return es;
+    const matched = findCampusMatch(raw);
+    if (matched) return matched;
 
     const level = /\belementary\b|\belem\b|\becc\b|early\s*childhood/i.test(raw)
       ? 'elementary'
@@ -628,14 +669,8 @@ window.FISD = (() => {
     if (!raw) return null;
     const low = raw.toLowerCase();
     if (low === 'frisco isd' || low === 'fisd') return null;
-    const pc = matchCampus(PROGRAM_CENTERS, raw);
-    if (pc) return pc;
-    const hs = matchCampus(SCHOOLS, raw);
-    if (hs) return hs;
-    const ms = matchCampus(MIDDLE_SCHOOLS, raw);
-    if (ms) return ms;
-    const es = matchCampus(ELEMENTARY_SCHOOLS, raw);
-    if (es) return es;
+    const matched = findCampusMatch(raw);
+    if (matched) return matched;
     if (/\b(elementary|elem|middle|intermediate|high|academy|school|ecc|ctec)\b/i.test(raw)) return getCampusInfo(raw);
     return null;
   };

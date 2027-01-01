@@ -951,7 +951,9 @@ Views.grades = {
     const tier = GPA.effectiveTier(c, s.profile.gradYear);
     const b1 = Book.semesterBreakdown(c, 's1', App.whatIfMap), b2 = Book.semesterBreakdown(c, 's2', App.whatIfMap);
     const anyClassSim = b1.simulated || b2.simulated;
-    const list = data.assignments.map((a, i) => ({ ...a, i, key: a.hypo ? '' : (Book.asgKey ? String(Book.asgKey(a)) : String(i)) })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const baseAsgs = Book.qData(c, q)?.assignments || [];
+    const baseKeys = Book.asgKeys ? Book.asgKeys(baseAsgs) : null;
+    const list = data.assignments.map((a, i) => ({ ...a, i, key: a.hypo ? '' : (baseKeys?.[i] != null ? String(baseKeys[i]) : (Book.asgKey ? String(Book.asgKey(a)) : String(i))) })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     const clsDelta = !hasOv ? Book.visibleDelta(c, q) : null;
     const cname = U.cleanClassName(c.name);
     const optAllowed = isOptOutAllowed(c, s.profile.grade);
@@ -1127,7 +1129,8 @@ Views.grades = {
           const o = ov(); o.dropped ||= {};
           const baseAsgs = Book.qData(c, q)?.assignments || [];
           const idxKey = String(t.dataset.i);
-          const fpKey = t.dataset.key || (Book.asgKey && baseAsgs[Number(idxKey)] ? String(Book.asgKey(baseAsgs[Number(idxKey)])) : idxKey);
+          const idxNum = Number(idxKey);
+          const fpKey = t.dataset.key || (baseAsgs[idxNum] ? String(Book.asgKeys ? Book.asgKeys(baseAsgs)[idxNum] : (Book.asgKey ? Book.asgKey(baseAsgs[idxNum]) : idxKey)) : idxKey);
           const curDropped = o.dropped[fpKey] !== undefined ? !!o.dropped[fpKey] : !!o.dropped[idxKey];
           if (curDropped) delete o.dropped[fpKey];
           else o.dropped[fpKey] = true;
@@ -1149,7 +1152,8 @@ Views.grades = {
           const o = ov(); o.edits ||= {};
           const baseAsgs = Book.qData(c, q)?.assignments || [];
           const idxKey = String(t.dataset.i);
-          const fpKey = t.dataset.key || (Book.asgKey && baseAsgs[Number(idxKey)] ? String(Book.asgKey(baseAsgs[Number(idxKey)])) : idxKey);
+          const idxNum = Number(idxKey);
+          const fpKey = t.dataset.key || (baseAsgs[idxNum] ? String(Book.asgKeys ? Book.asgKeys(baseAsgs)[idxNum] : (Book.asgKey ? Book.asgKey(baseAsgs[idxNum]) : idxKey)) : idxKey);
           if (t.value === '') {
             delete o.edits[fpKey];
             if (fpKey !== idxKey) delete o.edits[idxKey];
@@ -1352,7 +1356,26 @@ Views.gpa = {
     const wDiff = hasSim && simGpa.weighted != null && actualGpa.weighted != null ? simGpa.weighted - actualGpa.weighted : null;
 
     const doneAll = s.transcript.filter(t => t.status !== 'planned');
-    const traj = GPA.buildTrajectory(doneAll, curCourses, {
+    const simCourses = (s.settings.includeCurrent && showingSim) ? curCourses.filter(c => c.b1?.simulated || c.b2?.simulated) : [];
+    const normCode = code => String(code || '').trim().split(/[\s\-._/]/)[0].toUpperCase()
+      .replace(/(?:Y[12]|YR|HY|HA|HB|SM|[SF][12]|[AB][12]|[YSABHP12])$/, '');
+    const normYr = y => String(y || '').replace(/\s+/g, '').trim();
+    const curYrNorm = normYr(U.schoolYear());
+    const trajDone = simCourses.length ? doneAll.map(t => {
+      if (t.source !== 'hac' || normYr(t.year) !== curYrNorm) return t;
+      const tCode = normCode(t.code), tNorm = U.normalize(U.cleanClassName(t.name || ''));
+      const match = simCourses.find(c => {
+        const cCode = normCode(c.code);
+        return (tCode && cCode && tCode === cCode) || (tNorm && tNorm === U.normalize(U.cleanClassName(c.name || '')));
+      });
+      if (!match) return t;
+      const copy = { ...t };
+      if (match.b1?.simulated && match.s1 != null) copy.s1 = null;
+      if (match.b2?.simulated && match.s2 != null) copy.s2 = null;
+      if (copy.s1 == null && copy.s2 == null && (t.s1 != null || t.s2 != null)) return null;
+      return copy;
+    }).filter(Boolean) : doneAll;
+    const traj = GPA.buildTrajectory(trajDone, curCourses, {
       gradYear: yr,
       grade: s.profile.grade,
       profile: s.profile,
@@ -1360,7 +1383,7 @@ Views.gpa = {
       includeCurrent: s.settings.includeCurrent,
       currentSem: sem,
       paceMode: this.paceMode,
-      simulated: showingSim,
+      simulated: showingSim && s.settings.includeCurrent,
     });
     const pts = traj.points || [];
     const defaultSel = pts.find(p => p.isLatestActual) || pts[pts.length - 1] || null;
@@ -1375,7 +1398,7 @@ Views.gpa = {
     const rankEst = this.rankCache[rankKey] || localEst;
     this._lastTraj = traj;
     this._lastRankEst = rankEst;
-    this._lastRankReq = (this.tab === 'rank' && gpa.weighted != null) ? {
+    this._lastRankReq = (this.tab === 'rank' && gpa.weighted != null && gpa.weighted > 0) ? {
       key: rankKey,
       gpa: gpa.weighted,
       projectedGpa: traj.projectedFinal,
@@ -1606,24 +1629,28 @@ Views.gpa = {
     }
     const school = this.campusOverride || s.profile.schoolName || 'Frisco ISD High School';
     const campusList = Object.values(GPA.CAMPUSES || {}).map(c => c.name);
-    const matchedCampus = campusList.find(n => n.toLowerCase() === (est?.schoolName || school).toLowerCase()) || '';
+    const targetCampus = this.campusOverride || GPA.CAMPUSES?.[est?.campusKey]?.name || est?.schoolName || school;
+    const matchedCampus = campusList.find(n => n.toLowerCase() === String(targetCampus || '').toLowerCase()) || '';
     const campusSel = `<select class="grade-chip-sel fc-campus-sel" data-a="setCampus" aria-label="Frisco ISD high school campus">${!matchedCampus ? `<option value="" selected>${U.esc(school.replace(/\s+High\s+School$/i, ''))}</option>` : ''}${campusList.map(n => `<option value="${U.esc(n)}" ${n === matchedCampus ? 'selected' : ''}>${U.esc(n.replace(/\s+High\s+School$/i, ''))}</option>`).join('')}</select>`;
     const gradeSel = `<select class="grade-chip-sel" data-a="setGrade" aria-label="Grade level">${[9, 10, 11, 12].map(g => `<option value="${g}" ${g === grade ? 'selected' : ''}>${g}th</option>`).join('')}</select>`;
+    const isUnranked = !(curGpa > 0);
     const qTagCls = est ? (est.topPct <= 10 ? 'tag-good' : est.topPct <= 25 ? 'tag-blue' : 'tier-hard') : 'tier-hard';
-    const qLabel = est ? est.quartileLabel : 'Estimating…';
+    const qLabel = est ? est.quartileLabel : (isUnranked ? 'Unranked' : 'Estimating…');
 
-    const W = 620, H = 186, padL = 42, padR = 18, padT = 18, padB = 28;
+    const W = 620, H = 186, padL = 42, padR = 24, padT = 18, padB = 28;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const hasProj = pts.some(p => p.isProjected);
     const refTop10 = hasProj ? (est?.seniorTop10Cutoff ?? est?.top10Cutoff ?? null) : (est?.top10Cutoff ?? null);
-    const refLabel = hasProj ? `12th Top 10% (~${refTop10?.toFixed(2)})` : `${grade}th Top 10% (~${refTop10?.toFixed(2)})`;
+    const refLabel = refTop10 != null ? (hasProj ? `12th Top 10% (~${refTop10.toFixed(2)})` : `${grade}th Top 10% (~${refTop10.toFixed(2)})`) : '';
     const vals = pts.flatMap(p => [p.cumWeighted, p.bandLow, p.bandHigh].filter(v => v != null && Number.isFinite(v)));
-    if (refTop10 != null && Math.abs(refTop10 - (pts[pts.length - 1]?.cumWeighted || 5)) < 0.72) vals.push(refTop10);
-    let minV = Math.min(...vals), maxV = Math.max(...vals);
+    if (refTop10 != null && Math.abs(refTop10 - (pts[pts.length - 1]?.cumWeighted ?? 5)) < 0.72) vals.push(refTop10);
+    const minValRaw = vals.length ? Math.min(...vals) : 0;
+    const minFloor = minValRaw < 1.5 ? 0 : 1.5;
+    let minV = minValRaw, maxV = vals.length ? Math.max(...vals) : 1.0;
     const pad = Math.max(0.16, (maxV - minV) * 0.24);
-    minV = Math.max(1.5, Math.floor((minV - pad) * 10) / 10);
+    minV = Math.max(minFloor, Math.floor((minV - pad) * 10) / 10);
     maxV = Math.min(6.05, Math.ceil((maxV + pad) * 10) / 10);
-    if (maxV - minV < 0.4) { minV = Math.max(1.5, minV - 0.2); maxV = Math.min(6.05, maxV + 0.2); }
+    if (maxV - minV < 0.4) { minV = Math.max(minFloor, minV - 0.2); maxV = Math.min(6.05, maxV + 0.2); }
 
     const sx = i => padL + (pts.length === 1 ? plotW / 2 : (i / (pts.length - 1)) * plotW);
     const sy = v => padT + plotH - ((v - minV) / (maxV - minV || 1)) * plotH;
@@ -1650,7 +1677,7 @@ Views.gpa = {
     const projPath = smoothPath(projSeries);
     // Subtle projected confidence cone (bandHigh -> bandLow) so forecast range is clear at a glance
     let bandPoly = '';
-    if (lastAct && projCoords.length >= 2) {
+    if (lastAct && projCoords.length >= 1) {
       const hiPts = [{ x: lastAct.x, y: lastAct.y }, ...projCoords.map(c => ({ x: c.x, y: sy(c.bandHigh ?? c.cumWeighted) }))];
       const loPts = [{ x: lastAct.x, y: lastAct.y }, ...projCoords.map(c => ({ x: c.x, y: sy(c.bandLow ?? c.cumWeighted) }))].reverse();
       bandPoly = [...hiPts, ...loPts].map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -1664,7 +1691,7 @@ Views.gpa = {
     let top10Rule = '', top10Pill = '';
     if (refTop10 != null && refTop10 >= minV && refTop10 <= maxV) {
       const ty = sy(refTop10);
-      const pillW = 114, pillH = 17;
+      const pillW = Math.max(114, Math.ceil(refLabel.length * 6.2) + 12), pillH = 17;
       const clearanceAt = (xMin, xMax, cy) => coords
         .filter(c => c.x >= xMin - 24 && c.x <= xMax + 24)
         .reduce((minD, c) => Math.min(minD, Math.abs(c.y - cy)), 999);
@@ -1693,18 +1720,30 @@ Views.gpa = {
       return m ? `${m[1]}·${m[2]}` : lbl;
     };
     const curGap = est?.gapToTop10;
-    const inTop10Now = curGap != null && curGap <= 0;
+    const inTop10Now = !!(est && (est.topPct != null ? est.topPct <= 10 : (curGap != null && curGap <= 0)));
+    const showSeniorCutoff = hasProj && Number(grade) < 12 && est?.seniorTop10Cutoff != null;
+    const top10Left = inTop10Now
+      ? `✓ In ${grade}th Top 10%`
+      : (curGap != null && curGap > 0 ? `${U.fix(curGap, 3)} GPA to ${grade}th Top 10%` : `Near ${grade}th Top 10%`);
+    const top10Right = inTop10Now
+      ? (curGap != null && curGap <= 0 ? `+${U.fix(Math.abs(curGap), 3)} above ~${U.fix(est.top10Cutoff, 2)} cutoff` : `At ~${U.fix(est.top10Cutoff, 2)} cutoff`)
+      : `Est. cutoff ~${U.fix(est.top10Cutoff, 2)}${showSeniorCutoff ? ` · 12th ~${U.fix(est.seniorTop10Cutoff, 2)}` : ''}`;
     const top10Strip = est ? `<div class="fc-top10-bar ${inTop10Now ? 'is-in' : ''}">
-      <span class="${inTop10Now ? 'good' : 'blue'}"><b>${inTop10Now ? `✓ In ${grade}th Top 10%` : `${U.fix(curGap, 3)} GPA to ${grade}th Top 10%`}</b></span>
-      <span class="tiny muted">${inTop10Now ? `+${U.fix(Math.abs(curGap), 3)} above ~${U.fix(est.top10Cutoff, 2)} cutoff` : `Est. cutoff ~${U.fix(est.top10Cutoff, 2)}${hasProj ? ` · 12th ~${U.fix(est.seniorTop10Cutoff, 2)}` : ''}`}</span>
+      <span class="${inTop10Now ? 'good' : 'blue'}"><b>${top10Left}</b></span>
+      <span class="tiny muted">${top10Right}</span>
     </div>` : '';
+    const nowSemLbl = lastAct
+      ? (lastAct.shortLabel === 'What-If'
+        ? `${lastAct.gradeLevel || grade}th ${String(lastAct.sem || traj.currentSem || 's1').toUpperCase()}`
+        : lastAct.shortLabel)
+      : `${grade}th ${String(traj.currentSem || 's1').toUpperCase()}`;
     const modes = [['current', 'Steady'], ['boost', '+APs'], ['high95', '95+']];
 
     return `<div class="card forecast-card hero-living hero-flare" id="cohortRankCard">${UI.heroStars()}
       <div class="fc-hdr-stack">
         <div class="card-head fc-head">
           <h3>${Ico.wand()} Hypothetical Rank${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</h3>
-          <span class="tag ${qTagCls}">✦ ${U.esc(qLabel)}</span>
+          <span class="tag ${qTagCls}">${isUnranked && !est ? U.esc(qLabel) : `✦ ${U.esc(qLabel)}`}</span>
         </div>
         <div class="fc-controls-row">
           ${campusSel}
@@ -1714,9 +1753,9 @@ Views.gpa = {
 
       <div class="fc-stats">
         <div class="fc-stat">
-          <small class="muted">Now (${grade}th ${String(traj.currentSem || 's1').toUpperCase()})</small>
+          <small class="muted">Now (${U.esc(nowSemLbl)})</small>
           <b class="big-num-sm">${est ? `Top ${U.fix(est.topPct, 1)}%` : '—'}</b>
-          <span class="tiny muted">${est ? `~#${est.estimatedRank} of ~${est.estimatedClassSize}` : 'Estimating…'}</span>
+          <span class="tiny muted">${est ? `~#${est.estimatedRank} of ~${est.estimatedClassSize}` : (isUnranked ? 'Needs passing GPA (> 0.00)' : 'Estimating…')}</span>
         </div>
         <div class="fc-div" aria-hidden="true"></div>
         ${hasProj ? `<div class="fc-stat">
@@ -1726,7 +1765,7 @@ Views.gpa = {
         </div>` : `<div class="fc-stat">
           <small class="muted">Top 10% Cutoff</small>
           <b class="big-num-sm">${est?.top10Cutoff != null ? `~${U.fix(est.top10Cutoff, 2)}` : '—'}</b>
-          <span class="tiny muted">${inTop10Now ? `+${U.fix(Math.abs(curGap), 3)} cushion` : `${U.fix(curGap, 3)} GPA gap`}</span>
+          <span class="tiny muted">${est ? (inTop10Now ? (curGap != null && curGap <= 0 ? `+${U.fix(Math.abs(curGap), 3)} cushion` : 'At cutoff') : (curGap != null && curGap > 0 ? `${U.fix(curGap, 3)} GPA gap` : 'Near cutoff')) : '—'}</span>
         </div>`}
       </div>
 
@@ -1802,9 +1841,20 @@ Views.gpa = {
       if (!cur || cur.key !== reqKey || cur.schoolName !== reqCampus || cur.grade !== reqGrade) return;
       if (data?.estimate) {
         const prev = this._lastRankEst;
-        this.rankCache[reqKey] = data.estimate;
-        this._lastRankEst = data.estimate;
-        const changed = !prev || prev.estimatedRank !== data.estimate.estimatedRank || prev.projectedRank !== data.estimate.projectedRank || prev.topPct !== data.estimate.topPct;
+        const next = data.estimate;
+        this.rankCache[reqKey] = next;
+        this._lastRankEst = next;
+        const changed = !prev
+          || prev.estimatedRank !== next.estimatedRank
+          || prev.projectedRank !== next.projectedRank
+          || prev.topPct !== next.topPct
+          || prev.estimatedClassSize !== next.estimatedClassSize
+          || prev.projectedTopPct !== next.projectedTopPct
+          || prev.top10Cutoff !== next.top10Cutoff
+          || prev.seniorTop10Cutoff !== next.seniorTop10Cutoff
+          || prev.quartileLabel !== next.quartileLabel
+          || prev.schoolName !== next.schoolName
+          || (prev.peerCount ?? prev.deetwizPeers?.peerCount ?? 0) !== (next.peerCount ?? next.deetwizPeers?.peerCount ?? 0);
         if (changed && this.tab === 'rank' && root?.querySelector('#cohortRankCard')?.isConnected) {
           App.refresh();
         }
@@ -1835,7 +1885,6 @@ Views.gpa = {
     // Bind interactive clickable/scrubbable GPA + Standing Forecast chart without full rerender
     const chartBox = root.querySelector('#trajChartBox');
     const traj = this._lastTraj;
-    const est = this._lastRankEst;
     if (chartBox && traj?.points?.length) {
       const selectPt = (ptId, playTap = true) => {
         const pt = traj.points.find(p => p.id === ptId);
@@ -1843,7 +1892,7 @@ Views.gpa = {
         this.selectedPtId = pt.id;
         if (playTap) SFX.tap();
         const insp = root.querySelector('#trajInspector');
-        if (insp) insp.innerHTML = this.renderInspectorInner(pt, traj, est);
+        if (insp) insp.innerHTML = this.renderInspectorInner(pt, traj, this._lastRankEst);
         const guide = chartBox.querySelector('#trajGuide');
         const halo = chartBox.querySelector('#trajHalo');
         chartBox.querySelectorAll('.traj-pt').forEach(g => {
@@ -1852,7 +1901,7 @@ Views.gpa = {
           const dot = g.querySelector('.traj-dot');
           const lbl = g.querySelector('.traj-lbl');
           if (dot) { dot.setAttribute('r', on ? '5.8' : '4.2'); dot.setAttribute('stroke-width', on ? '2.6' : '2.1'); }
-          if (lbl) { lbl.setAttribute('fill', on ? 'var(--text)' : 'var(--muted)'); lbl.setAttribute('font-weight', on ? '700' : '500'); }
+          if (lbl) { lbl.setAttribute('fill', on ? 'var(--text)' : 'var(--muted)'); lbl.setAttribute('font-size', on ? '10.5' : '9.5'); lbl.setAttribute('font-weight', on ? '700' : '500'); }
           if (on) {
             const cx = g.dataset.x, cy = g.dataset.y, col = g.dataset.proj === '1' ? 'var(--violet)' : 'var(--accent)';
             if (guide) { guide.setAttribute('x1', cx); guide.setAttribute('x2', cx); guide.setAttribute('stroke', col); }
@@ -1875,6 +1924,7 @@ Views.gpa = {
       };
       let dragging = false, activePid = null;
       chartBox.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
         dragging = true;
         activePid = e.pointerId;
         try { chartBox.setPointerCapture?.(e.pointerId); } catch {}
@@ -1901,7 +1951,10 @@ Views.gpa = {
           e.preventDefault();
           const idx = traj.points.findIndex(p => p.id === (this.selectedPtId || g.dataset.ptId));
           const next = traj.points[idx + (e.key === 'ArrowRight' ? 1 : -1)];
-          if (next) selectPt(next.id, true);
+          if (next) {
+            selectPt(next.id, true);
+            Array.from(chartBox.querySelectorAll('.traj-pt')).find(el => el.dataset.ptId === next.id)?.focus?.();
+          }
         }
       });
     }
@@ -2169,7 +2222,8 @@ Views.gpa = {
           updatedAt: Date.now(),
         };
         if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
-        SFX.ring(); triggerCelebrate(null, true); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses';
+        SFX.ring(); triggerCelebrate(null, true); Store.saveNow(); UI.close();
+        if (location.hash === '#/gpa/courses') App.refresh(); else location.hash = '#/gpa/courses';
         UI.toast(`${U.esc(name)} (+${earnedCr.toFixed(1)} ${U.esc(FISD.SUBJECTS[sub] || 'cr')}) saved — excluded from GPA!`, 'success', 3200);
         return;
       }
@@ -2179,7 +2233,9 @@ Views.gpa = {
       const regTier = (!tierTouched && guess?.tier) ? guess.tier : Number($('#c-tier').value);
       const obj = { id: existing?.id || U.uid(), source: 'manual', name, tier: regTier, tierSet: true, dual: $('#c-dual').checked, subject: regSub, subjectSet: subTouched, creditAreaEdited: subTouched, optOutEligible: guess.optOutEligible || regSub === 'finearts' || regSub === 'pe', credits: Number($('#c-cr').value), totalCredits: guess.totalCredits || (Number($('#c-cr').value) >= 1 ? 2 : 1), gradeLevel: lvl, year: lvl === 8 ? 'Middle School (HS Credit)' : `${lvl}th Grade`, s1, s2, qGrades: mode === 'quarters' ? { q1: valNum('#c-q1'), q2: valNum('#c-q2'), q3: valNum('#c-q3'), q4: valNum('#c-q4') } : null, cbe: false, passfail: false, optOut: $('#c-opt').checked, status: 'completed', updatedAt: Date.now() };
       if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
-      SFX.good(); triggerCelebrate(null, (s1 != null && s1 >= 90) || (s2 != null && s2 >= 90)); Store.saveNow(); UI.close(); location.hash = '#/gpa/courses'; UI.toast(`${U.esc(name)} saved to your GPA.`, 'success');
+      SFX.good(); triggerCelebrate(null, (s1 != null && s1 >= 90) || (s2 != null && s2 >= 90)); Store.saveNow(); UI.close();
+      if (location.hash === '#/gpa/courses') App.refresh(); else location.hash = '#/gpa/courses';
+      UI.toast(`${U.esc(name)} saved to your GPA.`, 'success');
     };
   },
 

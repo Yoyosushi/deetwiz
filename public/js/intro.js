@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.5 — Silent 5-Second Post-Sign-In Welcome Intro
+   DeetWiz v14.6 — Silent 5-Second Post-Sign-In Welcome Intro
    Zero audio. Smoothly introduces DeetWiz right after a new user signs in
    (Grades, 6.0 GPA & Hypothetical Rank, Smart Study, Absences & Service).
    Plays automatically once for new users; replayable anytime in Account.
@@ -160,7 +160,9 @@ window.Intro = (() => {
       timer = null;
       removeEventListener('keydown', onKey);
       if (activeCancel === cancel) activeCancel = null;
-      bgEls.forEach(el => el.removeAttribute('inert'));
+      if (!document.getElementById('modal') && !document.getElementById('iab-gate')) {
+        bgEls.forEach(el => el.removeAttribute('inert'));
+      }
       wrap.remove();
       if (!document.getElementById('modal') && !document.getElementById('iab-gate')) document.body.classList.remove('modal-open');
     };
@@ -174,7 +176,9 @@ window.Intro = (() => {
       removeEventListener('keydown', onKey);
       if (activeCancel === cancel) activeCancel = null;
       markSeen();
-      bgEls.forEach(el => el.removeAttribute('inert'));
+      if (!document.getElementById('modal') && !document.getElementById('iab-gate')) {
+        bgEls.forEach(el => el.removeAttribute('inert'));
+      }
       wrap.classList.remove('show');
       setTimeout(() => {
         wrap.remove();
@@ -228,13 +232,21 @@ window.Intro = (() => {
         }
       });
       const doneBtn = wrap.querySelector('#inDone');
-      if (doneBtn) doneBtn.hidden = i !== SCENES.length - 1;
+      if (doneBtn) {
+        const isLast = i === SCENES.length - 1;
+        doneBtn.hidden = !reduced && !isLast;
+        doneBtn.textContent = isLast ? 'Let’s Go' : 'Next';
+      }
       clearTimeout(timer);
       timer = reduced ? null : setTimeout(advance, sc.dur);
     };
 
     wrap.querySelector('#inSkip').onclick = e => { e.stopPropagation(); window.SFX?.tap?.(); finish(); };
-    wrap.querySelector('#inDone').onclick = e => { e.stopPropagation(); window.SFX?.good?.(); finish(); };
+    wrap.querySelector('#inDone').onclick = e => {
+      e.stopPropagation();
+      if (idx + 1 < SCENES.length) { window.SFX?.tap?.(); advance(); }
+      else { window.SFX?.good?.(); finish(); }
+    };
     wrap.querySelector('#inStage').onclick = () => { window.SFX?.tap?.(); advance(); };
 
     showScene(0);

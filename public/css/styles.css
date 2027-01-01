@@ -3797,17 +3797,6 @@ details.card summary::-webkit-details-marker { display: none; }
   .c-day { min-height: 42px; border-radius: 10px; }
   .c-num { width: 26px; height: 26px; font-size: 13px; }
 
-  /* Prevent iOS Safari auto-zoom on form fields */
-  input:not([type="checkbox"]):not([type="range"]),
-  select,
-  textarea,
-  .folder-pack-search,
-  #packCardSearch,
-  .mini-sel,
-  .cred-item .mini-sel,
-  .grade-chip-sel,
-  body.gate .lp-signin-card .gate-field .lp-in-wrap input { font-size: 16px; }
-
   /* Native iOS Bottom Sheet Modals */
   .modal-wrap { align-items: flex-end; padding: 0; }
   .modal {
@@ -5023,15 +5012,6 @@ h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
 @media (hover: hover) and (pointer: fine) {
   .traj-pt:hover .traj-dot { r: 6; }
 }
-.traj-halo {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: nodePulse 2.2s ease-in-out infinite;
-}
-@keyframes nodePulse {
-  0%, 100% { transform: scale(0.92); opacity: 0.26; }
-  50% { transform: scale(1.28); opacity: 0.12; }
-}
 .traj-controls {
   display: flex;
   align-items: center;
@@ -5988,11 +5968,13 @@ button:active .ico-wand {
   .ms-shoot, .wand-burst, .wand-dust, .aurora-wisp, .ico-wand, .ico-wizard,
   .act-rings, .ring svg, .hero-flare::before, .btn-primary::after,
   .stock-pill.g-a::after, .tabbar a.active svg, .hero-stars i, .traj-halo,
+  .in-spark-line, .in-bar i, .in-flip-inner, .intro-scene,
   .view.enter .quick-tile, .view.enter .folder-card, .view.enter .grade-row,
   .view.enter .grade-bar i, .view.enter .stack-bar i,
   .view.enter .hero-metric .big-num, .view.enter .gpa-big {
     animation: none !important;
   }
+  .in-spark-line { stroke-dashoffset: 0 !important; }
   .ms-shoot { display: none !important; }
 }
 
@@ -6089,13 +6071,11 @@ body.is-scrolling .hero-stars i {
   -webkit-user-select: none;
   cursor: ew-resize;
 }
-.traj-svg #trajGuide,
-.traj-svg #trajHalo,
 .traj-svg .traj-dot {
-  transition: cx 0.14s var(--ease), cy 0.14s var(--ease), x1 0.14s var(--ease), x2 0.14s var(--ease), r 0.14s var(--ease);
+  transition: r 0.14s var(--ease);
 }
 @media (prefers-reduced-motion: reduce) {
-  .traj-svg #trajGuide, .traj-svg #trajHalo, .traj-svg .traj-dot { transition: none !important; }
+  .traj-svg .traj-dot { transition: none !important; }
 }
 
 /* =========================================================================
@@ -6374,6 +6354,51 @@ body.is-scrolling .hero-stars i {
 @media (max-width: 640px) {
   .att-sculpt-top { padding: 19px 16px 12px; gap: 10px; }
   .att-sculpt-tail { padding: 4px 14px 12px 24px; }
+}
+
+/* =========================================================================
+   v14.6 — Final Mobile Anti-Zoom Cascade & Narrow Viewport Layout Fixes
+   ========================================================================= */
+@media (max-width: 640px) {
+  /* Prevent iOS Safari auto-zoom on form fields (placed last so later component rules cannot override it) */
+  input:not([type="checkbox"]):not([type="range"]),
+  select,
+  textarea,
+  .folder-pack-search,
+  #packCardSearch,
+  .mini-sel,
+  .cred-item .mini-sel,
+  .grade-chip-sel,
+  body.gate .lp-signin-card .gate-field .lp-in-wrap input { font-size: 16px; }
+  .fc-campus-sel { max-width: min(240px, 100%); }
+}
+@media (max-width: 420px) {
+  /* Allow Grades quarter switcher & summary pill to wrap cleanly so Q4 never clips */
+  .grades-top { gap: 8px; }
+  .grades-top .segmented { flex: 0 0 auto; }
+  .grades-top .grades-summary { flex: 0 0 auto; white-space: nowrap; max-width: 100%; }
+}
+@media (max-width: 400px) {
+  /* Keep Sign-In security note cleanly centered without 3-column squishing or orphaned middot */
+  .gate-note {
+    display: block;
+    text-align: center;
+    text-wrap: balance;
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+  .gate-note .ico {
+    display: inline-block;
+    width: 13px;
+    height: 13px;
+    vertical-align: -2px;
+    margin: 0 4px 0 0;
+  }
+  .gate-note .text-link {
+    display: inline;
+    font-size: 11.5px !important;
+    white-space: nowrap;
+  }
 }
 
 

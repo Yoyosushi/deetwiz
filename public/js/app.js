@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.5 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
+   DeetWiz v14.6 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
    Account Switcher, Global Background Study Pill (#bgJobPill), STAAR/EOC
    Sync, Spotlight (⌘K), Pull-to-Sync & Auto-Connect HAC/Canvas
    ========================================================================= */
@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.5';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.6';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -140,7 +140,7 @@ window.App = (() => {
     syncBgJobPill();
     // Auto-pull cross-device cloud updates (service hours, packs, CBE courses) smoothly on navigation
     if (animate && ['home', 'service', 'study', 'gpa', 'account'].includes(current)) {
-      Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refreshWhenIdle(); } });
+      Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); migrateFolders(Store.s); applyTheme(); refreshWhenIdle(); } });
     }
   }
   let deferredRefresh = false, deferredBlurEl = null;
@@ -173,14 +173,33 @@ window.App = (() => {
   function refresh() {
     const view = document.getElementById('view');
     const y = scrollY, prevH = view ? view.offsetHeight : 0;
-    const openDetails = view ? [...view.querySelectorAll('details')].map((d, i) => d.open ? (d.id || `__idx:${i}`) : null).filter(Boolean) : [];
+    const explicitDetailsKey = d => d.id ? `id:${d.id}` : (d.dataset?.detailsId ? `did:${d.dataset.detailsId}` : '');
+    const collectDetails = root => {
+      if (!root) return [];
+      const list = [...root.querySelectorAll('details')];
+      const sumCounts = Object.create(null);
+      const sumTexts = list.map(d => {
+        if (explicitDetailsKey(d)) return '';
+        const sumEl = [...(d.children || [])].find(ch => ch.tagName === 'SUMMARY');
+        const txt = sumEl?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60) || '';
+        if (txt) sumCounts[txt] = (sumCounts[txt] || 0) + 1;
+        return txt;
+      });
+      return list.map((d, i) => ({
+        el: d,
+        key: explicitDetailsKey(d) || (sumTexts[i] && sumCounts[sumTexts[i]] === 1 ? `sum:${sumTexts[i]}` : ''),
+      }));
+    };
+    const detailsState = new Map();
+    for (const item of collectDetails(view)) {
+      if (item.key) detailsState.set(item.key, !!item.el.open);
+    }
     if (view && prevH) view.style.minHeight = prevH + 'px';
     render(false);
-    if (view && openDetails.length) {
-      const keySet = new Set(openDetails);
-      [...view.querySelectorAll('details')].forEach((d, i) => {
-        if (keySet.has(d.id || `__idx:${i}`)) d.open = true;
-      });
+    if (view && detailsState.size) {
+      for (const item of collectDetails(view)) {
+        if (item.key && detailsState.has(item.key)) item.el.open = detailsState.get(item.key);
+      }
     }
     if (scrollY !== y) scrollTo({ top: y, behavior: 'instant' });
     requestAnimationFrame(() => {
@@ -320,9 +339,13 @@ window.App = (() => {
       if (hac.student?.name) { s.profile.name = U.fullName(hac.student.name); s.profile.firstName = U.firstName(hac.student.name); }
       if (hac.student?.grade != null && hac.student.grade !== '') {
         const rawG = hac.student.grade, numG = Number(rawG);
-        s.profile.grade = (!isNaN(numG) && String(rawG).trim() !== '') ? numG : String(rawG).trim();
-        const endYear = Number(U.schoolYear().split('-')[1]);
-        s.profile.gradYear = (!isNaN(numG) && numG >= 1 && numG <= 12) ? (endYear + (12 - numG)) : null;
+        const parsedHacGrade = (!isNaN(numG) && String(rawG).trim() !== '') ? numG : String(rawG).trim();
+        s.profile.hacGrade = parsedHacGrade;
+        if (!s.profile.gradeOverride) {
+          s.profile.grade = parsedHacGrade;
+          const endYear = Number(U.schoolYear().split('-')[1]);
+          s.profile.gradYear = (!isNaN(numG) && numG >= 1 && numG <= 12) ? (endYear + (12 - numG)) : null;
+        }
       }
       if (hac.student?.building) {
         s.profile.schoolName = hac.student.building;
@@ -530,6 +553,7 @@ window.App = (() => {
 
     for (const c of s.classes) if (!c.isWaiver) ensureFolder(folderKey(c.subject));
     ensureFolder('other');
+    migrateFolders(s);
     // Rename legacy "Computer Science" auto-folder cleanly to "Tech & Engineering"
     const tf = s.folders.find(f => f.key === 'tech' && f.name === 'Computer Science');
     if (tf) tf.name = 'Tech & Engineering';
@@ -604,12 +628,20 @@ window.App = (() => {
     let changed = false;
     if (Number.isFinite(manual) && manual >= 9 && manual <= 12) {
       if (s.profile.grade !== manual) { s.profile.grade = manual; changed = true; }
-    } else if (!hasGrade && ((s.classes && s.classes.length) || (s.transcript && s.transcript.length))) {
-      const inferred = GPA.inferGradeFromSchedule(s.classes, s.transcript);
-      if (inferred >= 9 && inferred <= 12) {
-        s.profile.grade = inferred;
-        s.profile.gradeAutoDetected = true;
+    } else {
+      if (hasGrade && s.profile.hacGrade == null && !s.profile.gradeAutoDetected) {
+        s.profile.hacGrade = s.profile.grade;
         changed = true;
+      } else if (!hasGrade && s.profile.hacGrade != null && String(s.profile.hacGrade).trim() !== '') {
+        s.profile.grade = s.profile.hacGrade;
+        changed = true;
+      } else if (!hasGrade && ((s.classes && s.classes.length) || (s.transcript && s.transcript.length))) {
+        const inferred = GPA.inferGradeFromSchedule(s.classes, s.transcript);
+        if (inferred >= 9 && inferred <= 12) {
+          s.profile.grade = inferred;
+          s.profile.gradeAutoDetected = true;
+          changed = true;
+        }
       }
     }
     const gNum = Number(String(s.profile.grade ?? '').match(/\d+/)?.[0]);
@@ -630,9 +662,20 @@ window.App = (() => {
     };
     return changed;
   }
+  function migrateFolders(s = Store.s) {
+    let changed = false;
+    for (const f of s?.folders || []) {
+      if (f && f.key === 'math' && String(f.color || '').toLowerCase() === '#f5f5f7') {
+        f.color = '#0a84ff';
+        changed = true;
+      }
+    }
+    return changed;
+  }
   function ensureFolder(key) {
     const s = Store.s; let f = s.folders.find(x => x.key === key);
     if (!f) { const m = SUBJECT_META[key] || SUBJECT_META.other; f = { id: U.uid(), key, name: m.name, color: m.color }; s.folders.push(f); }
+    else if (f.key === 'math' && String(f.color || '').toLowerCase() === '#f5f5f7') { f.color = '#0a84ff'; }
     return f;
   }
   const folderClasses = f => Store.s.classes.filter(c => !c.isWaiver && folderKey(c.subject) === f.key).map(c => c.name);
@@ -739,6 +782,7 @@ window.App = (() => {
     resetViewsState();
     window.SESSION_ID = U.uid();
     if (!Store.switchAccount(accountId)) { UI.toast('Could not switch account.', 'error'); return; }
+    if (migrateFolders(Store.s)) Store.save();
     applyTheme(); UI.close(); SFX.good();
     UI.toast(`Switched to ${U.esc(Store.s.profile.firstName || Store.s.auth.user)}.`, 'success');
     const target = '#/home';
@@ -1078,14 +1122,23 @@ window.App = (() => {
   }
 
   /* ---------------- GPA (with Live What-If!) & Expandable Credit Breakdown ---------------- */
+  const normSchoolYr = y => String(y || '').replace(/\s+/g, '').replace(/[–—]/g, '-');
+  const baseCodeOf = x => String(x || '').trim().split(/[\s\-._/]/)[0].toUpperCase()
+    .replace(/(?:Y[12]|YR|HY|HA|HB|SM|[SF][12]|[AB][12]|[YSABHP12])$/, '');
+  const sameCourseRef = (a, b) => {
+    const ca = baseCodeOf(a?.code), cb = baseCodeOf(b?.code);
+    if (ca && cb && ca === cb) return true;
+    const na = U.normalize(U.cleanClassName(a?.name || '')), nb = U.normalize(U.cleanClassName(b?.name || ''));
+    return !!(na && nb && na === nb);
+  };
   const completedCourses = () => Store.s.transcript.filter(c => c.status !== 'planned');
   function currentAsCourses({ useWhatIf = false } = {}) {
-    const s = Store.s, yr = U.schoolYear();
-    const tx = s.transcript.filter(t => t.source === 'hac' && t.year === yr);
+    const s = Store.s, yrNorm = normSchoolYr(U.schoolYear());
+    const tx = s.transcript.filter(t => t.source === 'hac' && normSchoolYr(t.year) === yrNorm);
     const ovMap = useWhatIf ? whatIfMap : null;
     const cal = typeof FISD?.calendarPeriod === 'function' ? FISD.calendarPeriod() : { s2Started: true };
     return s.classes.filter(c => !c.isWaiver && Number(c.credits) !== 0).map(c => {
-      const t = tx.find(t => (t.code && c.code && codeOf(t.code) === codeOf(c.code)) || U.normalize(t.name) === U.normalize(c.name));
+      const t = tx.find(t => sameCourseRef(t, c));
       const b1 = Book.semesterBreakdown(c, 's1', ovMap), b2 = Book.semesterBreakdown(c, 's2', ovMap);
       const s1 = t?.s1 != null && !b1.simulated ? null : b1.grade;
       const s2has = ['q3', 'q4'].some(q => Book.quarterGrade(c, q, ovMap?.[`${c.id}:${q}`]) != null) || (cal.s2Started && c.rc?.s2 != null);
@@ -1099,11 +1152,11 @@ window.App = (() => {
     const done = completedCourses();
     if (!incl) return GPA.calc(done, Store.s.profile.gradYear);
     const cur = currentAsCourses({ useWhatIf });
-    const yr = U.schoolYear();
+    const yrNorm = normSchoolYr(U.schoolYear());
     const simCourses = cur.filter(c => c.b1?.simulated || c.b2?.simulated);
     const filteredDone = simCourses.length ? done.map(t => {
-      if (t.source !== 'hac' || t.year !== yr) return t;
-      const match = simCourses.find(c => (t.code && c.code && codeOf(t.code) === codeOf(c.code)) || U.normalize(t.name) === U.normalize(c.name));
+      if (t.source !== 'hac' || normSchoolYr(t.year) !== yrNorm) return t;
+      const match = simCourses.find(c => sameCourseRef(t, c));
       if (!match) return t;
       const copy = { ...t };
       if (match.b1?.simulated && match.s1 != null) copy.s1 = null;
@@ -1716,7 +1769,8 @@ window.App = (() => {
     Store.load();
     const gChg = backfillDetectedGrade(Store.s);
     const cChg = reconcileOfficialCourses(Store.s);
-    if (gChg || cChg) Store.save();
+    const fChg = migrateFolders(Store.s);
+    if (gChg || cChg || fChg) Store.save();
     applyTheme(); buildNav(); syncSidebarLegal(); setupMobileAppGuards(); window.LiquidGlass?.init(); Telemetry.start();
     let wasScrolled = false, scrollRaf = 0;
     const syncScroll = () => {
@@ -1787,7 +1841,7 @@ window.App = (() => {
         window.StudyJobs?.resume?.();
         syncBgJobPill();
         const changed = await Store.pullCloud();
-        if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refreshWhenIdle(); }
+        if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); migrateFolders(Store.s); applyTheme(); refreshWhenIdle(); }
         if (Date.now() - Store.s.auth.lastSync > 15 * 60000) sync({ quiet: true });
       }
     });
@@ -1812,12 +1866,12 @@ window.App = (() => {
       Notif.evaluate(); updateChrome();
       autoEnableStandaloneNotifications();
       // Pull cross-device packs/folders/service/events immediately (or re-register account if server container restarted)
-      Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refreshWhenIdle(); } });
+      Store.pullCloud().then(changed => { if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); migrateFolders(Store.s); applyTheme(); refreshWhenIdle(); } });
       // Keep phone & computer in sync automatically every 90s while active
       setInterval(async () => {
         if (document.visibilityState === 'visible' && Store.s.auth.token) {
           const changed = await Store.pullCloud();
-          if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); applyTheme(); refreshWhenIdle(); }
+          if (changed) { backfillDetectedGrade(Store.s); reconcileOfficialCourses(Store.s); migrateFolders(Store.s); applyTheme(); refreshWhenIdle(); }
         }
       }, 90000);
       if (Date.now() - Store.s.auth.lastSync > 10 * 60000) setTimeout(() => sync({ quiet: true }), 500);

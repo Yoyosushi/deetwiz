@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.5 — core: SF-style icons, utilities, Multi-Account Cloud Store
+   DeetWiz v14.6 — core: SF-style icons, utilities, Multi-Account Cloud Store
    (K-12 Elementary/Middle/High + STAAR/EOC + Study Stats), Seasonal Theme
    Engine, FX Micro-Celebrations, Background PWA Study Sync (BgStudy),
    FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications,
@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.5';
+window.DEETWIZ_VERSION = 'v14.6';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -128,7 +128,7 @@ window.U = (() => {
     return 1 - dp[m][n] / Math.max(m, n);
   }
   const titleCase = s => String(s || '').toLowerCase()
-    .replace(/\b[\w']+/g, w => /^(ap|ib|ii|iii|iv|gt|dc|cte|pltw|us|ctec|ism|ipc|aqr|asl|pe|jrotc|avid|pals|bim|pit|uav|emt|cbe|pap|unt|whap|apush|aphg|aphug|apcsa|apcsp|apes|hs|jv|staar|eoc|sat|act|psat|njhs|nhs|fisd|hac)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))
+    .replace(/\b[\w']+/g, w => /^(ap|ib|ii|iii|iv|gt|dc|cte|pltw|us|ctec|ism|ipc|aqr|asl|pe|jrotc|avid|pals|bim|pit|uav|emt|cbe|pap|unt|whap|apush|aphg|aphug|apcsa|apcsp|apes|hs|jv|ila|staar|eoc|sat|act|psat|njhs|nhs|fisd|hac)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))
     .replace(/\bPre-Ap\b/gi, 'Pre-AP')
     .replace(/\bAdv\b/g, 'Advanced');
   const cleanClassName = s => {
@@ -529,7 +529,7 @@ window.Store = (() => {
       dismissed: Object.keys(st.dismissedNotifs || {}).sort(),
       notifs: (st.notifications || []).map(n => [n.key, n.read]),
       canvas: !!st.canvas?.connected + ':' + (st.canvas?.fetchedAt || '') + ':' + (st.canvas?.disconnectedAt || 0),
-      profile: [st.profile?.name, st.profile?.schoolName, st.profile?.schoolEmail, st.profile?.grade, st.profile?.gradeOverride, st.profile?.gradYear, st.profile?.appearance],
+      profile: [st.profile?.name, st.profile?.schoolName, st.profile?.schoolEmail, st.profile?.grade, st.profile?.gradeOverride, st.profile?.gradYear, st.profile?.appearance, st.profile?.birthday || ''],
       homeLayout: st.settings?.homeLayout || null,
       seasonOverride: st.settings?.seasonOverride || 'auto',
       schoolLevelOverride: st.settings?.schoolLevelOverride || 'auto',
@@ -775,7 +775,7 @@ window.Store = (() => {
       const locConn = Math.max(Number(locCv.updatedAt || 0), Number(locCv.lastSync || 0), locCv.fetchedAt ? (Date.parse(locCv.fetchedAt) || 0) : 0);
       const cldConn = Math.max(Number(cldCv.updatedAt || 0), Number(cldCv.lastSync || 0), cldCv.fetchedAt ? (Date.parse(cldCv.fetchedAt) || 0) : 0);
       if (cldCv.connected) {
-        if (cldConn > locDisc && (!locCv.connected || cldConn > locConn)) {
+        if ((!locDisc || cldConn > locDisc) && (!locCv.connected || cldConn > locConn)) {
           state.canvas = structuredClone(cldCv);
         }
       } else if (cldDisc > 0 && cldDisc >= locConn && cldDisc > locDisc) {
@@ -785,7 +785,7 @@ window.Store = (() => {
     const localUp = state.meta?.updatedAt || 0, cloudUp = cloudState.meta?.updatedAt || 0;
     if (cloudState.profile && typeof cloudState.profile === 'object') {
       if (!state.profile?.name && cloudState.profile.name) state.profile = deepMerge(structuredClone(state.profile), cloudState.profile);
-      for (const k of ['name', 'firstName', 'school', 'schoolName', 'schoolEmail', 'homeroom', 'locker']) {
+      for (const k of ['name', 'firstName', 'school', 'schoolName', 'schoolEmail', 'homeroom', 'locker', 'hacGrade']) {
         if (!state.profile[k] && cloudState.profile[k]) state.profile[k] = cloudState.profile[k];
       }
       if ((state.profile.grade == null || state.profile.grade === '') && cloudState.profile.grade != null) {
@@ -795,19 +795,28 @@ window.Store = (() => {
       if (cloudUp > localUp) {
         if (cloudState.profile.appearance) state.profile.appearance = cloudState.profile.appearance;
         if (cloudState.profile.schoolEmail !== undefined) state.profile.schoolEmail = cloudState.profile.schoolEmail;
+        if (cloudState.profile.birthday !== undefined) state.profile.birthday = cloudState.profile.birthday || null;
         if (cloudState.profile.gradeOverride !== undefined) {
           if (cloudState.profile.gradeOverride) {
             state.profile.gradeOverride = cloudState.profile.gradeOverride;
             state.profile.grade = cloudState.profile.gradeOverride;
             if (cloudState.profile.gradYear) state.profile.gradYear = cloudState.profile.gradYear;
           } else {
-            delete state.profile.gradeOverride;
+            state.profile.gradeOverride = null;
+            if (cloudState.profile.grade != null && cloudState.profile.grade !== '') state.profile.grade = cloudState.profile.grade;
+            else if (state.profile.hacGrade != null && state.profile.hacGrade !== '') state.profile.grade = state.profile.hacGrade;
+            if (cloudState.profile.gradYear) state.profile.gradYear = cloudState.profile.gradYear;
           }
         }
-      } else if (cloudState.profile.gradeOverride && !state.profile.gradeOverride) {
-        state.profile.gradeOverride = cloudState.profile.gradeOverride;
-        state.profile.grade = cloudState.profile.gradeOverride;
-        if (cloudState.profile.gradYear) state.profile.gradYear = cloudState.profile.gradYear;
+      } else {
+        if (cloudState.profile.birthday && state.profile.birthday === undefined) {
+          state.profile.birthday = cloudState.profile.birthday;
+        }
+        if (cloudState.profile.gradeOverride && state.profile.gradeOverride === undefined) {
+          state.profile.gradeOverride = cloudState.profile.gradeOverride;
+          state.profile.grade = cloudState.profile.gradeOverride;
+          if (cloudState.profile.gradYear) state.profile.gradYear = cloudState.profile.gradYear;
+        }
       }
     }
     if (cloudUp > localUp) {
@@ -1070,7 +1079,7 @@ window.GPA = (() => {
     const gy = Number(profile?.gradYear);
     if (Number.isFinite(gy) && gy >= 2024 && gy <= 2036) {
       const now = new Date();
-      const springYr = now.getMonth() >= 7 ? now.getFullYear() + 1 : now.getFullYear();
+      const springYr = now.getMonth() >= 6 ? now.getFullYear() + 1 : now.getFullYear();
       const derived = 12 - (gy - springYr);
       if (derived >= 9 && derived <= 12) return derived;
     }
@@ -1086,14 +1095,22 @@ window.GPA = (() => {
    * multi-year AP / Dual Credit Tier III rigor progression.
    */
   function buildTrajectory(completedCourses = [], currentCourses = [], opts = {}) {
-    const gradYear = Number(opts.gradYear || 2028);
     const includeCurrent = opts.includeCurrent !== false;
-    const calInfo = typeof FISD?.calendarPeriod === 'function' ? FISD.calendarPeriod(opts.now || new Date()) : { semester: 's1', s2Started: false };
+    const nowRef = opts.now || new Date();
+    const rawGradYear = Number(opts.gradYear || opts.profile?.gradYear || 0);
+    const profForDetect = opts.profile
+      ? (opts.profile.gradYear ? opts.profile : { ...opts.profile, gradYear: rawGradYear || null })
+      : { grade: opts.grade, gradYear: rawGradYear || null };
+    const detectedGrade = detectGrade(profForDetect, completedCourses, opts.classes || currentCourses);
+    const springYr = nowRef.getMonth() >= 6 ? nowRef.getFullYear() + 1 : nowRef.getFullYear();
+    const gradYear = (Number.isFinite(rawGradYear) && rawGradYear >= 2024 && rawGradYear <= 2036)
+      ? rawGradYear
+      : (springYr + (12 - detectedGrade));
+    const calInfo = typeof FISD?.calendarPeriod === 'function' ? FISD.calendarPeriod(nowRef) : { semester: 's1', s2Started: false };
     const s2Allowed = opts.allowFutureS2 === true || calInfo.s2Started;
-    const hasActiveS2 = (currentCourses || []).some(c => c && !c.isWaiver && !c.passfail && !c.cbe && c.s2 != null && c.s2 !== '' && !isNaN(Number(c.s2)));
+    const hasActiveS2 = includeCurrent && (currentCourses || []).some(c => c && !c.isWaiver && !c.passfail && !c.cbe && c.s2 != null && c.s2 !== '' && !isNaN(Number(c.s2)));
     const currentSem = (opts.currentSem === 's2' && (s2Allowed || hasActiveS2)) ? 's2' : 's1';
     const paceMode = ['current', 'boost', 'high95'].includes(opts.paceMode) ? opts.paceMode : 'current';
-    const detectedGrade = detectGrade(opts.profile || { grade: opts.grade, gradYear }, completedCourses, opts.classes || currentCourses);
 
     // 1. Group completed courses chronologically by (gradeLevel, year) -> S1 & S2
     const done = (completedCourses || []).filter(c => c && c.status !== 'planned' && !c.isWaiver && Number(c.credits) !== 0);
@@ -1211,7 +1228,8 @@ window.GPA = (() => {
       }
       if (!tWN && !tUN) continue;
       cumWSum += tWSum; cumWN += tWN; cumUSum += tUSum; cumUN += tUN; cumCredits += tCreds;
-      const cumWeighted = cumWN ? cumWSum / cumWN : null;
+      if (!cumWN) continue;
+      const cumWeighted = cumWSum / cumWN;
       const cumUnweighted = cumUN ? cumUSum / cumUN : null;
       const termWeighted = tWN ? tWSum / tWN : null;
       const prevW = actualPoints.length ? actualPoints[actualPoints.length - 1].cumWeighted : null;
@@ -1316,10 +1334,12 @@ window.GPA = (() => {
       futureSlots.forEach((slot, idx) => {
         const step = idx + 1;
         const lift = gradeLift(slot.gradeLevel, paceMode);
-        const steadyTerm = U.clamp(basePace + gradeLift(slot.gradeLevel, 'current') + momentum * Math.min(step, 2), 2.0, 5.95);
+        const steadyCeil = Math.max(5.95, Math.min(6.0, basePace));
+        const steadyTerm = U.clamp(basePace + gradeLift(slot.gradeLevel, 'current') + momentum * Math.min(step, 2), 2.0, steadyCeil);
         let termW = steadyTerm;
-        if (paceMode === 'boost') termW = Math.max(steadyTerm + 0.05, U.clamp(basePace + lift, 2.0, 5.98));
-        else if (paceMode === 'high95') termW = Math.max(steadyTerm + 0.04, U.clamp(base96 + lift, Math.min(5.92, basePace + 0.04), 5.98));
+        if (paceMode === 'boost') termW = Math.min(6.0, Math.max(steadyTerm + 0.05, U.clamp(basePace + lift, 2.0, 5.98)));
+        else if (paceMode === 'high95') termW = Math.min(6.0, Math.max(steadyTerm + 0.04, U.clamp(base96 + lift, Math.min(5.92, basePace + 0.04), 5.98)));
+        termW = U.clamp(termW, 2.0, 6.0);
 
         const estAp = Math.min(semLoad - 1, Math.max(apCount, Math.round(apCount + Math.max(0, slot.gradeLevel - detectedGrade) * (paceMode === 'boost' ? 1.5 : highRigorShare >= 0.5 ? 1.0 : 0.4))));
         const rigorNote = paceMode === 'high95'
@@ -1380,20 +1400,20 @@ window.GPA = (() => {
   }
 
   // Deterministic campus-calibrated Frisco ISD rank estimator (mirrors server.js FISD_CAMPUS_PROFILES
-  // so Hypothetical Rank renders instantaneously with ZERO flicker or random drift across sessions!)
+  // 2026-28 UIL realignment sizes so Hypothetical Rank renders instantaneously with ZERO flicker!)
   const CAMPUS_PROFILES = {
-    wakeland: { name: 'Wakeland High School', size: 560, med12: 4.55, sdUp: 0.62, sdLo: 0.78 },
-    reedy: { name: 'Reedy High School', size: 540, med12: 4.54, sdUp: 0.61, sdLo: 0.78 },
-    'lebanon trail': { name: 'Lebanon Trail High School', size: 525, med12: 4.56, sdUp: 0.62, sdLo: 0.77 },
-    independence: { name: 'Independence High School', size: 525, med12: 4.57, sdUp: 0.62, sdLo: 0.77 },
-    centennial: { name: 'Centennial High School', size: 510, med12: 4.55, sdUp: 0.62, sdLo: 0.78 },
-    liberty: { name: 'Liberty High School', size: 505, med12: 4.52, sdUp: 0.61, sdLo: 0.79 },
-    heritage: { name: 'Heritage High School', size: 500, med12: 4.47, sdUp: 0.61, sdLo: 0.80 },
-    'lone star': { name: 'Lone Star High School', size: 480, med12: 4.41, sdUp: 0.61, sdLo: 0.82 },
-    frisco: { name: 'Frisco High School', size: 475, med12: 4.43, sdUp: 0.61, sdLo: 0.81 },
-    memorial: { name: 'Memorial High School', size: 470, med12: 4.44, sdUp: 0.61, sdLo: 0.81 },
-    emerson: { name: 'Emerson High School', size: 460, med12: 4.48, sdUp: 0.61, sdLo: 0.80 },
-    'panther creek': { name: 'Panther Creek High School', size: 340, med12: 4.39, sdUp: 0.60, sdLo: 0.82 },
+    wakeland: { name: 'Wakeland High School', size: 561, med12: 4.55, sdUp: 0.62, sdLo: 0.78 },
+    reedy: { name: 'Reedy High School', size: 538, med12: 4.54, sdUp: 0.61, sdLo: 0.78 },
+    'lebanon trail': { name: 'Lebanon Trail High School', size: 524, med12: 4.56, sdUp: 0.62, sdLo: 0.77 },
+    independence: { name: 'Independence High School', size: 430, med12: 4.57, sdUp: 0.62, sdLo: 0.77 },
+    centennial: { name: 'Centennial High School', size: 484, med12: 4.55, sdUp: 0.62, sdLo: 0.78 },
+    liberty: { name: 'Liberty High School', size: 469, med12: 4.52, sdUp: 0.61, sdLo: 0.79 },
+    heritage: { name: 'Heritage High School', size: 503, med12: 4.47, sdUp: 0.61, sdLo: 0.80 },
+    'lone star': { name: 'Lone Star High School', size: 482, med12: 4.41, sdUp: 0.61, sdLo: 0.82 },
+    frisco: { name: 'Frisco High School', size: 446, med12: 4.43, sdUp: 0.61, sdLo: 0.81 },
+    memorial: { name: 'Memorial High School', size: 380, med12: 4.44, sdUp: 0.61, sdLo: 0.81 },
+    emerson: { name: 'Emerson High School', size: 463, med12: 4.48, sdUp: 0.61, sdLo: 0.80 },
+    'panther creek': { name: 'Panther Creek High School', size: 338, med12: 4.39, sdUp: 0.60, sdLo: 0.82 },
   };
   const GRADE_SHIFT = {
     9: { dMed: -0.24, sdScale: 0.90 },
@@ -1405,10 +1425,18 @@ window.GPA = (() => {
     const numGpa = Number(gpa);
     if (!Number.isFinite(numGpa) || numGpa <= 0) return null;
     const gLvl = [9, 10, 11, 12].includes(Number(grade)) ? Number(grade) : 10;
-    const normCamp = String(schoolName || '').toLowerCase()
-      .replace(/\b(frisco\s*isd|fisd|high\s*school|hs|mavericks|raccoons|coyotes|knights|titans|redhawks|trail\s*blazers|rangers|lions|warriors|wolverines|panthers)\b/g, ' ')
+    const rawSchool = String(schoolName || '');
+    const isNonHs = /\b(middle|elementary|elem|intermediate|flex|ctec|early\s*childhood|soc)\b/i.test(rawSchool);
+    const normCamp = rawSchool.toLowerCase()
+      .replace(/\b(frisco\s*isd|fisd|high\s*school|middle\s*school|elementary\s*school|hs|ms|es|mavericks|raccoons|coyotes|knights|titans|redhawks|trail\s*blazers|rangers|lions|warriors|wolverines|panthers|hawks)\b/g, ' ')
       .replace(/[^a-z0-9]+/g, ' ').trim();
-    let camp = CAMPUS_PROFILES[normCamp] || Object.entries(CAMPUS_PROFILES).find(([k]) => normCamp && (normCamp.includes(k) || k.includes(normCamp)))?.[1];
+    const matchKeyWord = (hay, needle) => new RegExp(`(?:^| )${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$| )`).test(hay);
+    let camp = null;
+    if (!isNonHs && normCamp) {
+      camp = CAMPUS_PROFILES[normCamp] || (normCamp.length >= 4
+        ? Object.entries(CAMPUS_PROFILES).find(([k]) => matchKeyWord(normCamp, k) || matchKeyWord(k, normCamp))?.[1]
+        : null);
+    }
     if (!camp) camp = { name: schoolName || 'Frisco ISD High School', size: 485, med12: 4.48, sdUp: 0.61, sdLo: 0.80 };
     const sh = GRADE_SHIFT[gLvl] || GRADE_SHIFT[10];
     const med = camp.med12 + sh.dMed, sdUp = camp.sdUp * sh.sdScale, sdLo = camp.sdLo * sh.sdScale;
@@ -1421,8 +1449,9 @@ window.GPA = (() => {
     const calcAt = (val, senior = false) => {
       const m = senior ? camp.med12 : med, sUp = senior ? camp.sdUp : sdUp, sLo = senior ? camp.sdLo : sdLo;
       const z = (val - m) / (val >= m ? sUp : sLo);
-      const topPct = Math.round(U.clamp((1 - normCdf(z)) * 100, 0.2, 99.5) * 10) / 10;
-      const rank = Math.max(1, Math.min(camp.size, Math.round((topPct / 100) * camp.size)));
+      const rawTopPct = U.clamp((1 - normCdf(z)) * 100, 0.2, 99.5);
+      const rank = Math.max(1, Math.min(camp.size, Math.round((rawTopPct / 100) * camp.size)));
+      const topPct = Math.round(rawTopPct * 10) / 10;
       return { topPct, rank, quartile: quartileOf(topPct) };
     };
     const cur = calcAt(numGpa, false);
@@ -1523,12 +1552,23 @@ window.Book = (() => {
     return { avg: den ? num / den : null, breakdown };
   }
   const asgKey = a => a ? `${a.date || ''}|${String(a.name || a.title || '').trim()}` : '';
+  function asgKeys(asgs = []) {
+    const counts = Object.create(null);
+    return (asgs || []).map(a => {
+      const base = asgKey(a);
+      if (!base) return '';
+      const n = counts[base] || 0;
+      counts[base] = n + 1;
+      return n === 0 ? base : `${base}#${n}`;
+    });
+  }
   function withOverlay(data, ov) {
     if (!data) data = { assignments: [], categories: [] };
     if (!ov) return data;
     const d = structuredClone(data);
+    const keys = asgKeys(d.assignments);
     d.assignments = d.assignments.map((a, i) => {
-      const k = asgKey(a);
+      const k = keys[i];
       const hasKEdit = !!(k && ov.edits && Object.prototype.hasOwnProperty.call(ov.edits, k));
       const hasIEdit = !hasKEdit && !!(ov.edits && Object.prototype.hasOwnProperty.call(ov.edits, i));
       const editVal = hasKEdit ? ov.edits[k] : (hasIEdit ? ov.edits[i] : undefined);
@@ -1607,7 +1647,7 @@ window.Book = (() => {
     };
   }
   const semesterGrade = (cls, sem, ovMap = null) => semesterBreakdown(cls, sem, ovMap).grade;
-  return { QUARTERS, qIndex, currentQuarter, semOf, average, asgKey, withOverlay, hasOverlay, qData, quarterGrade, assignmentImpact, latestImpact, visibleDelta, semesterGrade, semesterBreakdown };
+  return { QUARTERS, qIndex, currentQuarter, semOf, average, asgKey, asgKeys, withOverlay, hasOverlay, qData, quarterGrade, assignmentImpact, latestImpact, visibleDelta, semesterGrade, semesterBreakdown };
 })();
 
 /* ------------------- Notifications (In-App + Mobile OS Bar) ------------------- */
@@ -1870,7 +1910,7 @@ window.UI = (() => {
     setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 280); }, ms);
   }
   const FOCUSABLE_SEL = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
-  let modalLocked = false, activeCleanup = null, prevFocusEl = null, activeTrap = null, inertEls = [];
+  let modalLocked = false, activeCleanup = null, activeOnClose = null, prevFocusEl = null, activeTrap = null, inertEls = [];
   function runCleanup() {
     const fn = activeCleanup;
     activeCleanup = null;
@@ -1892,16 +1932,18 @@ window.UI = (() => {
     }
     if (activeTrap) { document.removeEventListener('keydown', activeTrap, true); activeTrap = null; }
     runCleanup();
+    activeOnClose = null;
     document.querySelectorAll('#modal, #modal-closing').forEach(x => x.remove());
     modalLocked = !!locked;
     if (typeof onCleanup === 'function') activeCleanup = onCleanup;
+    if (typeof onClose === 'function') activeOnClose = onClose;
     const wrap = document.createElement('div'); wrap.className = 'modal-wrap'; wrap.id = 'modal';
     wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close" ${modalLocked ? 'hidden' : ''}>✕</button>${html}</div>`;
     let downOnBackdrop = false;
     wrap.addEventListener('pointerdown', e => { downOnBackdrop = (e.target === wrap); });
     wrap.addEventListener('click', e => {
       if (modalLocked) return;
-      if ((e.target === wrap && downOnBackdrop) || e.target.closest('[data-close]')) { close(false); onClose?.(); }
+      if ((e.target === wrap && downOnBackdrop) || e.target.closest('[data-close]')) { close(false); }
       downOnBackdrop = false;
     });
     const el = wrap.querySelector('.modal');
@@ -1936,6 +1978,8 @@ window.UI = (() => {
   function close(force = false) {
     if (modalLocked && !force) return false;
     modalLocked = false;
+    const closeCb = !force ? activeOnClose : null;
+    activeOnClose = null;
     if (activeTrap) { document.removeEventListener('keydown', activeTrap, true); activeTrap = null; }
     runCleanup();
     const wrap = document.getElementById('modal');
@@ -1949,13 +1993,16 @@ window.UI = (() => {
       }
     }
     if (force) document.querySelectorAll('#modal-closing').forEach(x => x.remove());
-    document.body.classList.remove('modal-open');
+    if (!document.getElementById('deetwiz-intro') && !document.getElementById('iab-gate')) {
+      document.body.classList.remove('modal-open');
+    }
     setBgInert(false);
     const restore = prevFocusEl;
     prevFocusEl = null;
     if (restore && document.contains(restore) && typeof restore.focus === 'function') {
       setTimeout(() => { try { restore.focus({ preventScroll: true }); } catch { } }, 0);
     }
+    if (closeCb) { try { closeCb(); } catch { } }
     return true;
   }
   function confirmSheet({ title = 'Confirm', message = '', confirmText = 'Confirm', cancelText = 'Cancel', danger = false } = {}) {
@@ -3055,6 +3102,13 @@ window.BgStudy = (() => {
       const { status: httpStatus, data: d } = await fetchJobStatus(cur.jobId);
       const latest = getJob();
       if (!latest || latest.jobId !== cur.jobId) return null;
+
+      if (httpStatus === 401 || httpStatus === 403) {
+        clearJob();
+        emit({ job: null, event: 'error', error: 'Session expired — please sign in again.' });
+        UI.toast('Session expired — please sign in again.', 'error', 4200);
+        return null;
+      }
 
       if (httpStatus === 404) {
         // Job expired or server restarted — check if it already saved to cloud!

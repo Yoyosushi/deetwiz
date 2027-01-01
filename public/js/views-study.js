@@ -953,6 +953,13 @@ window.StudyJobs = (() => {
     try {
       const r = await fetchJobStatus(cur.jobId);
       if (!active || active.jobId !== cur.jobId) return;
+      if (r.status === 401 || r.status === 403) {
+        active = null; saveStored(null); stopTimers(); renderPill(); renderCreatorStatus();
+        const btn = document.getElementById('makePack');
+        if (btn) btn.disabled = false;
+        UI.toast('Session expired — please sign in again.', 'error', 4200);
+        return;
+      }
       if (r.status === 404) {
         active = null; saveStored(null); stopTimers(); renderPill(); renderCreatorStatus();
         const pulled = await Store.pullCloud?.();
@@ -1341,9 +1348,11 @@ Views.study = {
         SFX.good(); Store.saveNow(); App.refresh();
       },
       renameFolder: async t => {
-        const f = folderById(t.dataset.id); if (!f) return;
+        const id = t.dataset.id;
+        const f = folderById(id); if (!f) return;
         const name = await UI.prompt({ title: 'Rename Folder', value: f.name, confirmText: 'Save Name' });
-        if (name) { f.name = name; f.updatedAt = Date.now(); SFX.tap(); Store.saveNow(); App.refresh(); }
+        const cur = folderById(id);
+        if (name && cur) { cur.name = name; cur.updatedAt = Date.now(); SFX.tap(); Store.saveNow(); App.refresh(); }
       },
       delFolder: async t => {
         const f = folderById(t.dataset.id); if (!f) return;
@@ -1357,11 +1366,13 @@ Views.study = {
         }
       },
       renamePack: async t => {
-        const pk = packById(t.dataset.id); if (!pk) return;
+        const id = t.dataset.id;
+        const pk = packById(id); if (!pk) return;
         const name = await UI.prompt({ title: 'Rename Study Pack', value: pk.title, confirmText: 'Save Name' });
-        if (name) {
-          pk.title = name;
-          pk.updatedAt = Date.now();
+        const cur = packById(id);
+        if (name && cur) {
+          cur.title = name;
+          cur.updatedAt = Date.now();
           SFX.good();
           Store.saveNow();
           UI.toast(`Renamed to “${U.esc(name)}”.`, 'success', 2200);
@@ -2410,12 +2421,19 @@ const Match = {
 
 /* ================================ UNIFIED APPLE CALENDAR + ABSENCE REPORTING ================================ */
 Views.calendar = {
-  month: null, selected: null, _sculptRo: null, _pendingTimers: [],
+  month: null, selected: null, _sculptRo: null, _pendingTimers: [], _pendingAbsenceParam: null,
   cleanup() {
     if (this._sculptRo) { try { this._sculptRo.disconnect(); } catch { } this._sculptRo = null; }
     if (Array.isArray(this._pendingTimers)) {
       this._pendingTimers.forEach(id => clearTimeout(id));
       this._pendingTimers = [];
+    }
+    if (this._pendingAbsenceParam) {
+      if (this._lastAbsenceParam === this._pendingAbsenceParam) this._lastAbsenceParam = null;
+      this._pendingAbsenceParam = null;
+    }
+    if (typeof location !== 'undefined' && !location.hash.startsWith('#/calendar/absence/')) {
+      this._lastAbsenceParam = null;
     }
   },
   shiftMonth(delta) {
@@ -2641,7 +2659,7 @@ Views.calendar = {
       const ml = m.querySelector('#absMail'); if (!ml) return;
       const f = new FormData(m.querySelector('#absF'));
       const subj = `Absence Note: ${f.get('name')} (${dateStr})`;
-      ml.href = `mailto:${encodeURIComponent(schoolEmail)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(buildNote())}`;
+      ml.href = `mailto:${encodeURIComponent(schoolEmail).replace(/%40/g, '@')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(buildNote())}`;
     };
     m.querySelector('#absF').addEventListener('input', updateMail); updateMail();
     m.querySelector('#absPortal').onclick = () => { navigator.clipboard?.writeText(buildNote())?.catch(() => {}); UI.toast('Absence details copied — tap “Report an Absence” on your school’s site.', 'info', 4000); };
@@ -2756,10 +2774,13 @@ Views.calendar = {
     const s = Store.s;
     this.syncSculpt(root);
     if (params?.[0] === 'absence' && params?.[1] && this._lastAbsenceParam !== params[1]) {
-      this._lastAbsenceParam = params[1];
+      const targetDate = params[1];
+      this._pendingAbsenceParam = targetDate;
       const tid = setTimeout(() => {
         this._pendingTimers = (this._pendingTimers || []).filter(x => x !== tid);
-        this.reportAbsenceModal(params[1]);
+        this._pendingAbsenceParam = null;
+        this._lastAbsenceParam = targetDate;
+        this.reportAbsenceModal(targetDate);
       }, 50);
       (this._pendingTimers ||= []).push(tid);
     }

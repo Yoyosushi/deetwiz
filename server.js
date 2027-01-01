@@ -27,7 +27,7 @@ const zlib = require('zlib');
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved.
  * Proprietary software. Unauthorized copying, cloning, or redistribution is prohibited.
  * See LICENSE for full terms. */
-const APP_VERSION = 'v14.5';
+const APP_VERSION = 'v14.6';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -43,7 +43,7 @@ const PUBLIC_ORIGIN = cleanEnv(process.env.PUBLIC_ORIGIN).replace(/\/$/, '');
 const HAC_ORIGIN = (() => { try { return new URL(HAC).origin.toLowerCase(); } catch { return ''; } })();
 const CANVAS_ORIGIN = (() => { try { return new URL(CANVAS).origin.toLowerCase(); } catch { return ''; } })();
 const AUTH_HOST_ALLOWLIST = ['friscoisd.org', 'instructure.com', 'microsoftonline.com', 'classlink.com'];
-const SESSION_MAX_AGE_MS = 60 * 864e5;
+const SESSION_MAX_AGE_MS = 365 * 864e5;
 const xmlEsc = s => String(s ?? '').replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
 function safeHref(raw, base = CANVAS) {
   if (!raw) return '';
@@ -696,12 +696,20 @@ function normalizeCampusKey(name) {
     .trim();
 }
 function getCampusProfile(schoolName) {
-  const key = normalizeCampusKey(schoolName);
-  if (key && FISD_CAMPUS_PROFILES[key]) return { key, ...FISD_CAMPUS_PROFILES[key] };
-  for (const [k, prof] of Object.entries(FISD_CAMPUS_PROFILES)) {
-    if (key && (key.includes(k) || k.includes(key))) return { key: k, ...prof };
+  const raw = String(schoolName || '').trim();
+  const key = normalizeCampusKey(raw);
+  const isNonHs = /\b(?:middle|elementary|intermediate|flex|ctec|ms|es)\b/i.test(raw);
+  if (!isNonHs && key) {
+    if (FISD_CAMPUS_PROFILES[key]) return { key, ...FISD_CAMPUS_PROFILES[key] };
+    if (key.length >= 4) {
+      for (const [k, prof] of Object.entries(FISD_CAMPUS_PROFILES)) {
+        const kRe = new RegExp(`(?:^|\\s)${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`);
+        const keyRe = new RegExp(`(?:^|\\s)${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`);
+        if (kRe.test(key) || keyRe.test(k)) return { key: k, ...prof };
+      }
+    }
   }
-  return { key: key || 'fisd', name: schoolName || 'Frisco ISD High School', size: 485, med12: 4.48, sdUp: 0.61, sdLo: 0.80, tier: 'strong' };
+  return { key: isNonHs ? `nonhs:${key || 'other'}` : (key || 'fisd'), name: raw || 'Frisco ISD High School', size: 485, med12: 4.48, sdUp: 0.61, sdLo: 0.80, tier: 'strong' };
 }
 function parseGradeValue(raw) {
   const s = String(raw ?? '').trim();
@@ -812,7 +820,7 @@ function detectHsGrade(grade, gradYear, ctx = null) {
   const gy = Number(gradYear);
   if (Number.isFinite(gy) && gy >= 2024 && gy <= 2036) {
     const now = new Date();
-    const springYr = now.getMonth() >= 7 ? now.getFullYear() + 1 : now.getFullYear();
+    const springYr = now.getMonth() >= 6 ? now.getFullYear() + 1 : now.getFullYear();
     const derived = 12 - (gy - springYr);
     if (derived >= 9 && derived <= 12) return derived;
   }
@@ -826,14 +834,62 @@ function serverWeightedPoints(grade, tier) {
   return Math.round((max - (100 - g) * 0.1) * 10) / 10;
 }
 function extractAccountWeightedGpa(raw) {
-  const metaGpa = Number(raw?.meta?.weightedGpa);
-  if (Number.isFinite(metaGpa) && metaGpa >= 0.5 && metaGpa <= 6.0) return metaGpa;
   const st = raw?.state;
-  if (!st || typeof st !== 'object') return null;
-  const gradYear = Number(st.profile?.gradYear || raw?.meta?.gradYear || 2028);
+  const metaGpa = Number(raw?.meta?.weightedGpa);
+  const hasCourseData = !!(st && typeof st === 'object' && (Array.isArray(st.transcript) || Array.isArray(st.classes)));
+  if (!hasCourseData) {
+    return (Number.isFinite(metaGpa) && metaGpa >= 0.5 && metaGpa <= 6.0) ? metaGpa : null;
+  }
+  const now = new Date();
+  const springYr = now.getMonth() >= 6 ? now.getFullYear() + 1 : now.getFullYear();
+  const curSchoolYear = `${springYr - 1}-${springYr}`;
+  const rawGradYear = Number(st.profile?.gradYear || raw?.meta?.gradYear);
+  const detGrade = detectHsGrade(
+    (st.profile?.gradeOverride || null) ?? st.profile?.grade ?? raw?.meta?.grade,
+    Number.isFinite(rawGradYear) && rawGradYear >= 2024 ? rawGradYear : null,
+    { classes: st.classes, transcript: st.transcript }
+  );
+  const gradYear = (Number.isFinite(rawGradYear) && rawGradYear >= 2024 && rawGradYear <= 2036)
+    ? rawGradYear
+    : (detGrade ? springYr + (12 - detGrade) : springYr + 2);
+  const normCourseKeys = c => {
+    const code = String(c.code || '').trim().split(/[\s\-._/]/)[0].toUpperCase()
+      .replace(/(?:Y[12]|YR|HY|HA|HB|SM|[SF][12]|[AB][12]|[YSABHP12])$/, '');
+    const name = String(c.name || c.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    return { code, name };
+  };
+  const isCurrentTx = t => {
+    const yr = String(t.year || '').replace(/\s+/g, '');
+    if (yr) {
+      if (yr === curSchoolYear) return true;
+      const ym = yr.match(/20\d{2}/);
+      if (ym && Number(ym[0]) === springYr - 1) return true;
+      return !!(detGrade && Number(t.gradeLevel) === detGrade);
+    }
+    return !t.gradeLevel || !detGrade || Number(t.gradeLevel) === detGrade;
+  };
+  const toRoundedNum = v => (v != null && v !== '' && !isNaN(Number(v))) ? Math.round(Number(v)) : null;
+  const semGrade = (c, sem) => {
+    const off = toRoundedNum(c.rc?.[sem]);
+    if (off != null) return off;
+    const qs = sem === 's1' ? ['q1', 'q2'] : ['q3', 'q4'];
+    const vals = qs.map(q => toRoundedNum(c.rc?.[q] ?? c.q?.[q]?.avg ?? c.q?.[q]?.average)).filter(v => v != null);
+    return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+  };
+  const curTxKeys = new Set();
   const items = [];
   for (const t of Array.isArray(st.transcript) ? st.transcript : []) {
-    if (!t || t.status === 'planned' || t.isWaiver || t.passfail || t.cbe || t.optOut || Number(t.credits) === 0) continue;
+    if (!t || t.status === 'planned') continue;
+    if (isCurrentTx(t)) {
+      const tk = normCourseKeys(t);
+      for (const k of ['s1', 's2']) {
+        if (t[k] != null && t[k] !== '' && !isNaN(Number(t[k]))) {
+          if (tk.code) curTxKeys.add(`c:${tk.code}|${k}`);
+          if (tk.name) curTxKeys.add(`n:${tk.name}|${k}`);
+        }
+      }
+    }
+    if (t.isWaiver || t.passfail || t.cbe || t.optOut || Number(t.credits) === 0) continue;
     const tier = (t.dual && gradYear >= 2030) ? 3 : (Number(t.tier) || 1);
     const mult = Math.max(1, Math.round((Number(t.credits) || 0.5) / 0.5));
     for (const k of ['s1', 's2']) {
@@ -846,10 +902,12 @@ function extractAccountWeightedGpa(raw) {
       if (!c || c.isWaiver || c.passfail || c.cbe || c.optOut || Number(c.credits) === 0) continue;
       const tier = (c.dual && gradYear >= 2030) ? 3 : (Number(c.tier) || 1);
       const mult = Math.max(1, Math.round((Number(c.credits) || 0.5) / 0.5));
-      const qVals = ['q1', 'q2'].map(q => c.rc?.[q] ?? c.q?.[q]?.avg).filter(v => v != null && v !== '' && !isNaN(Number(v))).map(Number);
-      const s1 = c.rc?.s1 != null && !isNaN(Number(c.rc.s1)) ? Number(c.rc.s1) : (qVals.length ? Math.round(qVals.reduce((a, b) => a + b, 0) / qVals.length) : null);
-      const wp = serverWeightedPoints(s1, tier);
-      if (wp != null) items.push({ wp, mult });
+      const ck = normCourseKeys(c);
+      for (const sem of ['s1', 's2']) {
+        if ((ck.code && curTxKeys.has(`c:${ck.code}|${sem}`)) || (ck.name && curTxKeys.has(`n:${ck.name}|${sem}`))) continue;
+        const wp = serverWeightedPoints(semGrade(c, sem), tier);
+        if (wp != null) items.push({ wp, mult });
+      }
     }
   }
   let wSum = 0, wN = 0;
@@ -866,9 +924,10 @@ function normCdf(z) {
 const COHORT_CACHE_TTL_MS = 15 * 60 * 1000;
 const cohortGpaCache = new Map();
 function invalidateCohortCacheForAccount(id, payload) {
-  const school = normalizeCampusKey(payload?.state?.profile?.schoolName || payload?.meta?.schoolName || '');
+  const rawSchool = String(payload?.state?.profile?.schoolName || payload?.meta?.schoolName || '').trim();
+  const school = rawSchool ? getCampusProfile(rawSchool).key : '';
   const g = detectHsGrade(
-    payload?.state?.profile?.grade ?? payload?.meta?.grade,
+    (payload?.state?.profile?.gradeOverride || null) ?? payload?.state?.profile?.grade ?? payload?.meta?.grade,
     payload?.state?.profile?.gradYear ?? payload?.meta?.gradYear,
     { classes: payload?.state?.classes, transcript: payload?.state?.transcript }
   );
@@ -880,15 +939,17 @@ function invalidateCohortCacheForAccount(id, payload) {
   }
 }
 async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAccountId = '') {
-  const targetSchool = normalizeCampusKey(schoolName);
+  const rawSchool = String(schoolName || '').trim();
+  const targetSchool = rawSchool ? getCampusProfile(rawSchool).key : '';
   const targetGrade = detectHsGrade(grade, gradYear);
-  if (!targetSchool || !targetGrade) return [];
+  if (!targetSchool || targetSchool === 'fisd' || targetSchool.startsWith('nonhs:') || !targetGrade) return [];
   const cacheKey = `${targetSchool}|${targetGrade}`;
   const cached = cohortGpaCache.get(cacheKey);
   if (cached && Date.now() - cached.at < COHORT_CACHE_TTL_MS) {
     return cached.entries.filter(e => e.id !== excludeAccountId).map(e => e.gpa);
   }
   const rawRecords = new Map();
+  let cloudFailed = false;
   if (STORAGE_MODE === 'upstash') {
     try {
       const all = await upstashCmd(['HGETALL', UPSTASH_HASH]);
@@ -906,7 +967,7 @@ async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAcco
           if (dec) rawRecords.set(id, dec);
         }
       }
-    } catch { }
+    } catch { cloudFailed = true; }
   } else if (STORAGE_MODE === 'supabase') {
     try {
       const rows = await supaReq('deetwiz_accounts?select=id,payload');
@@ -915,7 +976,7 @@ async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAcco
         const dec = unseal(r.payload);
         if (dec) rawRecords.set(r.id, dec);
       }
-    } catch { }
+    } catch { cloudFailed = true; }
   }
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -929,9 +990,10 @@ async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAcco
 
   const entries = [];
   for (const [id, raw] of rawRecords.entries()) {
-    const pSchool = normalizeCampusKey(raw?.state?.profile?.schoolName || raw?.meta?.schoolName || '');
+    const pRawSchool = String(raw?.state?.profile?.schoolName || raw?.meta?.schoolName || '').trim();
+    const pSchool = pRawSchool ? getCampusProfile(pRawSchool).key : '';
     const pGrade = detectHsGrade(
-      raw?.state?.profile?.grade ?? raw?.meta?.grade,
+      (raw?.state?.profile?.gradeOverride || null) ?? raw?.state?.profile?.grade ?? raw?.meta?.grade,
       raw?.state?.profile?.gradYear ?? raw?.meta?.gradYear,
       { classes: raw?.state?.classes, transcript: raw?.state?.transcript }
     );
@@ -940,7 +1002,7 @@ async function loadAnonymizedCohortGpas(schoolName, grade, gradYear, excludeAcco
     if (g != null && g >= 1.0 && g <= 6.0) entries.push({ id, gpa: g });
   }
   entries.sort((a, b) => b.gpa - a.gpa);
-  cohortGpaCache.set(cacheKey, { at: Date.now(), entries });
+  if (!cloudFailed) cohortGpaCache.set(cacheKey, { at: Date.now(), entries });
   return entries.filter(e => e.id !== excludeAccountId).map(e => e.gpa);
 }
 function computeCohortRankEstimate({ gpa, projectedGpa = null, schoolName = 'Frisco ISD High School', grade = null, gradYear = null, classes = null, transcript = null, peerGpas = [] }) {
@@ -1029,7 +1091,7 @@ function computeCohortRankEstimate({ gpa, projectedGpa = null, schoolName = 'Fri
   buckets.forEach(b => { b.height = Math.max(6, Math.round((b.height / maxH) * 100)); });
 
   return {
-    schoolName: String(schoolName || campus.name),
+    schoolName: campus.name,
     campusKey: campus.key,
     grade: gLvl,
     gradeLabel: `${gLvl}th Grade`,
@@ -1430,25 +1492,23 @@ function session() {
       }
     }
   };
-  const cookieFor = (reqOrigin, skipCookie) => {
-    if (skipCookie) return '';
+  const cookieFor = reqOrigin => {
     const origJar = jarByOrigin.get(reqOrigin);
     if (!origJar || !origJar.size) return '';
     return [...origJar].map(([k, v]) => `${k}=${v}`).join('; ');
   };
-  async function go(url, opts = {}, hops = 0, stripCookie = false) {
+  async function go(url, opts = {}, hops = 0) {
     if (!isAllowedAuthUrl(url)) throw httpErr(400, 'Disallowed redirect target.');
     const reqOrigin = originOf(url);
     const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 22000);
     try {
-      const ck = cookieFor(reqOrigin, stripCookie);
+      const ck = cookieFor(reqOrigin);
       const reqHeaders = {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 DeetWiz/3.0',
         Accept: 'text/html,application/json,*/*',
         ...(ck ? { Cookie: ck } : {}),
         ...(opts.headers || {}),
       };
-      if (stripCookie) delete reqHeaders.Cookie;
       const res = await fetch(url, { ...opts, signal: ctrl.signal, redirect: 'manual', headers: reqHeaders });
       store(res, reqOrigin);
       const loc = res.headers.get('location');
@@ -1456,14 +1516,13 @@ function session() {
         let nextUrl;
         try { nextUrl = new URL(loc, url).href; } catch { throw httpErr(502, 'Invalid redirect URL.'); }
         if (!isAllowedAuthUrl(nextUrl)) throw httpErr(400, 'Disallowed redirect target.');
-        const crossOrigin = originOf(nextUrl) !== reqOrigin;
-        return go(nextUrl, { method: 'GET' }, hops + 1, crossOrigin);
+        return go(nextUrl, { method: 'GET' }, hops + 1);
       }
       return { status: res.status, html: await res.text(), url, link: res.headers.get('link') || '' };
     } finally { clearTimeout(to); }
   }
   const post = (url, form, referer) => go(url, { method: 'POST', body: form.toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: referer || url } });
-  return { go, post, jar };
+  return { go, post, jar, jarByOrigin };
 }
 const httpErr = (status, message) => Object.assign(new Error(message), { status });
 
@@ -2033,18 +2092,28 @@ async function safePortalFetch(sess, targetUrl, baseUrl, opts = {}, maxHops = 5)
   return null;
 }
 
-function ensureSession(cookieJar) {
+function ensureSession(cookieJar, baseUrl = HAC) {
   if (cookieJar && typeof cookieJar.go === 'function' && typeof cookieJar.post === 'function') return cookieJar;
   const s = session();
+  const baseOrigin = (() => { try { return new URL(baseUrl || HAC).origin.toLowerCase(); } catch { return ''; } })();
+  let origJar = null;
+  if (baseOrigin && s.jarByOrigin) {
+    origJar = s.jarByOrigin.get(baseOrigin);
+    if (!origJar) { origJar = new Map(); s.jarByOrigin.set(baseOrigin, origJar); }
+  }
+  const put = (k, v) => {
+    s.jar.set(k, v);
+    if (origJar) origJar.set(k, v);
+  };
   if (cookieJar instanceof Map) {
-    for (const [k, v] of cookieJar.entries()) s.jar.set(String(k), String(v));
+    for (const [k, v] of cookieJar.entries()) put(String(k), String(v));
   } else if (typeof cookieJar === 'string') {
     for (const part of cookieJar.split(';')) {
       const i = part.indexOf('=');
-      if (i > 0) s.jar.set(part.slice(0, i).trim(), part.slice(i + 1).trim());
+      if (i > 0) put(part.slice(0, i).trim(), part.slice(i + 1).trim());
     }
   } else if (cookieJar && typeof cookieJar === 'object') {
-    for (const [k, v] of Object.entries(cookieJar)) s.jar.set(String(k), String(v));
+    for (const [k, v] of Object.entries(cookieJar)) put(String(k), String(v));
   }
   return s;
 }
@@ -2070,7 +2139,7 @@ async function hacScrapeTestScores(cookieJar, baseUrl = HAC, extraHtml = {}) {
   });
 
   try {
-    const s = ensureSession(cookieJar);
+    const s = ensureSession(cookieJar, base);
     const safeGet = async url => {
       try {
         const r = await s.go(url);
@@ -4500,7 +4569,7 @@ async function generatePack(body, onProgress) {
 
 const SERVER_SUBJECT_META = [
   { key: 'science', name: 'Science', color: '#30d158' },
-  { key: 'math', name: 'Math', color: '#f5f5f7' },
+  { key: 'math', name: 'Math', color: '#0a84ff' },
   { key: 'english', name: 'English', color: '#ff9f0a' },
   { key: 'social', name: 'Social Studies', color: '#fa243c' },
   { key: 'lote', name: 'World Language', color: '#bf5af2' },
@@ -4826,8 +4895,14 @@ function mergeAccountStates(existing, incoming) {
       const e = extByKey.get(`${t.code || ''}|${t.year || ''}|${t.name || ''}`);
       if (e && (e.updatedAt || 0) > (t.updatedAt || 0)) {
         if (e.tierSet) { t.tier = e.tier; t.tierSet = true; t.dual = !!e.dual; }
-        if (e.cbe !== undefined) { t.cbe = !!e.cbe; if (e.cbe) t.passfail = true; }
+        if (e.cbe !== undefined) {
+          t.cbe = !!e.cbe;
+          if (e.cbe) t.passfail = true;
+          else if (e.passfail !== undefined) t.passfail = !!e.passfail;
+          else if (e.cbe === false) t.passfail = false;
+        }
         if (e.optOut !== undefined) t.optOut = !!e.optOut;
+        if (e.subjectSet) { t.subject = e.subject; t.subjectSet = true; }
         t.updatedAt = e.updatedAt;
       }
     }
@@ -4904,7 +4979,7 @@ function mergeAccountStates(existing, incoming) {
   const incUp = out.meta?.updatedAt || 0, extUp = existing.meta?.updatedAt || 0;
   if (existing.profile && typeof existing.profile === 'object') {
     out.profile = out.profile || {};
-    for (const k of ['name', 'firstName', 'school', 'schoolName', 'schoolEmail', 'homeroom', 'locker']) {
+    for (const k of ['name', 'firstName', 'school', 'schoolName', 'schoolEmail', 'homeroom', 'locker', 'hacGrade']) {
       if (!out.profile[k] && existing.profile[k]) out.profile[k] = existing.profile[k];
     }
     if ((out.profile.grade == null || out.profile.grade === '') && existing.profile.grade != null) {
@@ -4913,12 +4988,32 @@ function mergeAccountStates(existing, incoming) {
     }
     if (extUp > incUp) {
       if (existing.profile.appearance) out.profile.appearance = existing.profile.appearance;
+      if (existing.profile.birthday !== undefined) {
+        out.profile.birthday = existing.profile.birthday || null;
+      }
       if (existing.profile.gradeOverride !== undefined) {
         if (existing.profile.gradeOverride) {
           out.profile.gradeOverride = existing.profile.gradeOverride;
           out.profile.grade = existing.profile.gradeOverride;
           if (existing.profile.gradYear) out.profile.gradYear = existing.profile.gradYear;
-        } else delete out.profile.gradeOverride;
+        } else {
+          out.profile.gradeOverride = null;
+          if (existing.profile.grade != null) out.profile.grade = existing.profile.grade;
+          if (existing.profile.gradYear) out.profile.gradYear = existing.profile.gradYear;
+        }
+      }
+    } else {
+      if (out.profile.birthday === undefined && existing.profile.birthday) {
+        out.profile.birthday = existing.profile.birthday;
+      } else if (out.profile.birthday === '') {
+        out.profile.birthday = null;
+      }
+      if (out.profile.gradeOverride === undefined && existing.profile.gradeOverride && !incUp) {
+        out.profile.gradeOverride = existing.profile.gradeOverride;
+        out.profile.grade = existing.profile.gradeOverride;
+        if (existing.profile.gradYear) out.profile.gradYear = existing.profile.gradYear;
+      } else if (out.profile.gradeOverride === null || out.profile.gradeOverride === '') {
+        out.profile.gradeOverride = null;
       }
     }
   }
@@ -4940,7 +5035,7 @@ const server = http.createServer(async (req, res) => {
     try { url = new URL(req.url || '/', `http://${rawHost}`); }
     catch { return json(res, 400, { error: 'Bad request URL' }); }
     const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
-    const ip = xff.length ? xff[xff.length - 1] : String(req.socket?.remoteAddress || '');
+    const ip = String(req.headers['cf-connecting-ip'] || req.headers['true-client-ip'] || xff[0] || req.socket?.remoteAddress || '').trim();
     const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
     const safeOriginHost = /^[\w.-]+(:\d+)?$/.test(rawHost) ? rawHost : `localhost:${PORT}`;
     const origin = (PUBLIC_ORIGIN && /^https?:\/\/[\w.-]+(:\d+)?$/i.test(PUBLIC_ORIGIN)) ? PUBLIC_ORIGIN : `${proto}://${safeOriginHost}`;
@@ -5097,8 +5192,9 @@ const server = http.createServer(async (req, res) => {
           };
           if (mergedState) {
             cur.state = mergedState;
-            const wg = extractAccountWeightedGpa({ state: mergedState, meta: cur.meta });
+            const wg = extractAccountWeightedGpa({ state: mergedState, meta: { ...cur.meta, weightedGpa: null } });
             if (wg != null) cur.meta.weightedGpa = wg;
+            else delete cur.meta.weightedGpa;
             if (mergedState.testScores) cur.testScores = mergedState.testScores;
           }
           if (canvasToken !== undefined) cur.canvasToken = canvasToken ? String(canvasToken).trim() : null;
@@ -5124,16 +5220,18 @@ const server = http.createServer(async (req, res) => {
         const c = unsealSession(extractAuthToken(req, body));
         if (!c) return json(res, 401, { error: 'Sign in required.', relogin: true });
         const callerId = c.id || acctId(c.u);
-        let schoolName = body.schoolName || '', grade = body.grade ?? null, gradYear = body.gradYear ?? null;
-        let classes = Array.isArray(body.classes) ? body.classes : null;
-        let transcript = Array.isArray(body.transcript) ? body.transcript : null;
+        let schoolName = String(body.schoolName || '').trim();
+        let grade = (body.grade != null && body.grade !== '') ? body.grade : null;
+        let gradYear = (body.gradYear != null && body.gradYear !== '') ? body.gradYear : null;
+        let classes = Array.isArray(body.classes) && body.classes.length ? body.classes : null;
+        let transcript = Array.isArray(body.transcript) && body.transcript.length ? body.transcript : null;
         const cur = await loadAccount(callerId);
         if (cur) {
-          schoolName = cur.state?.profile?.schoolName || cur.meta?.schoolName || schoolName;
-          grade = cur.state?.profile?.grade ?? cur.meta?.grade ?? grade;
-          gradYear = cur.state?.profile?.gradYear ?? cur.meta?.gradYear ?? gradYear;
-          classes = cur.state?.classes?.length ? cur.state.classes : classes;
-          transcript = cur.state?.transcript?.length ? cur.state.transcript : transcript;
+          schoolName = schoolName || cur.state?.profile?.schoolName || cur.meta?.schoolName || '';
+          grade = grade ?? (cur.state?.profile?.gradeOverride || null) ?? cur.state?.profile?.grade ?? cur.meta?.grade ?? null;
+          gradYear = gradYear ?? cur.state?.profile?.gradYear ?? cur.meta?.gradYear ?? null;
+          classes = classes || (cur.state?.classes?.length ? cur.state.classes : null);
+          transcript = transcript || (cur.state?.transcript?.length ? cur.state.transcript : null);
         }
         const resolvedGrade = detectHsGrade(grade, gradYear, { classes, transcript }) || 10;
         const peerGpas = await loadAnonymizedCohortGpas(schoolName, resolvedGrade, gradYear, callerId);
