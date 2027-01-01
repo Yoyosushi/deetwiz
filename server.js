@@ -27,7 +27,7 @@ const zlib = require('zlib');
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved.
  * Proprietary software. Unauthorized copying, cloning, or redistribution is prohibited.
  * See LICENSE for full terms. */
-const APP_VERSION = 'v14.0';
+const APP_VERSION = 'v14.1';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -44,21 +44,7 @@ const UPSTASH_TOKEN = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
 const SUPABASE_URL = cleanEnv(process.env.SUPABASE_URL).replace(/\/$/, '');
 const SUPABASE_KEY = cleanEnv(process.env.SUPABASE_SERVICE_KEY);
 const STORAGE_MODE = (UPSTASH_URL && UPSTASH_TOKEN) ? 'upstash' : (SUPABASE_URL && SUPABASE_KEY) ? 'supabase' : 'local';
-const storageHealth = {
-  verified: STORAGE_MODE === 'local',
-  readOk: STORAGE_MODE === 'local',
-  writeOk: STORAGE_MODE === 'local',
-  lastOkAt: STORAGE_MODE === 'local' ? Date.now() : null,
-  lastReadOkAt: STORAGE_MODE === 'local' ? Date.now() : null,
-  lastWriteOkAt: STORAGE_MODE === 'local' ? Date.now() : null,
-  lastProbeAt: null,
-  lastError: null,
-  errorCode: null,
-  hint: (STORAGE_MODE === 'local' && process.env.RENDER)
-    ? 'Running in local filesystem mode on Render, which resets on every deploy. Add UPSTASH_REDIS_REST_URL and a Read-Write UPSTASH_REDIS_REST_TOKEN in Render → Environment to keep accounts and analytics permanently.'
-    : null,
-  unreadableAccounts: 0,
-};
+const storageHealth = { verified: STORAGE_MODE === 'local', lastOkAt: null, lastError: null, unreadableAccounts: 0 };
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -119,9 +105,6 @@ const UPSTASH_ARCHIVE_HASH = 'deetwiz:accounts:archive';
 const UPSTASH_TEL_KEY = 'deetwiz:telemetry';
 const UPSTASH_TEL_BACKUP = 'deetwiz:telemetry:backup';
 const UPSTASH_SNAP_PREFIX = 'deetwiz:snapshot:';
-const UPSTASH_HEALTH_KEY = 'deetwiz:healthcheck';
-const UPSTASH_WRITE_CMDS = new Set(['SET', 'HSET', 'HDEL', 'DEL', 'EXPIRE', 'PEXPIRE', 'MSET', 'INCR', 'DECR', 'LPUSH', 'RPUSH', 'SADD', 'ZADD', 'RENAME']);
-let _probeInFlight = null;
 let lastSnapshotDay = '';
 const TELEMETRY_FILE = path.join(path.dirname(DATA_DIR), 'telemetry.enc');
 const LIVE_TTL_MS = 90000;
@@ -268,100 +251,15 @@ function saveTelemetryLocal(sealedStr) {
     fs.renameSync(tmp, TELEMETRY_FILE);
   } catch (e) { console.error('Local telemetry save failed:', e.message); }
 }
-function telemetryFromSnapshot(snapshot) {
-  if (!snapshot || typeof snapshot !== 'object') return null;
-  let out = null;
-  if (snapshot.telemetry && typeof snapshot.telemetry === 'object') {
-    out = mergeTelemetry(freshTelemetry(), snapshot.telemetry);
-  } else if (snapshot.daily && typeof snapshot.daily === 'object' && snapshot.totals && typeof snapshot.totals === 'object') {
-    out = mergeTelemetry(freshTelemetry(), snapshot);
-  }
-  const an = snapshot.analytics || {};
-  const stats = snapshot.stats || {};
-  const live = snapshot.live || {};
-  const histRows = an.historyAll || an.history30 || an.history || [];
-  if (an.firstSeenAt || an.totalVisits || an.uniqueVisitors || an.totalInstalls || stats.totalUsers || histRows.length) {
-    const inc = freshTelemetry();
-    inc.firstVisitAt = an.firstSeenAt || null;
-    inc.peakConcurrentAllTime = live.peakAllTime || 0;
-    inc.peakConcurrentAt = live.peakAllTimeAt || 0;
-    inc.totals = {
-      visits: an.totalVisits || 0,
-      uniqueVisitors: an.uniqueVisitors || 0,
-      installs: an.totalInstalls || 0,
-      signups: Math.max(stats.allTimeSignups || 0, stats.totalUsers || 0),
-      syncs: an.totalSyncs || 0,
-      packs: stats.totalPacks || 0,
-    };
-    for (const row of histRows) {
-      if (!row?.date || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) continue;
-      inc.daily[row.date] = {
-        visits: row.visits || 0,
-        uniqueCount: row.visitors || 0,
-        signups: row.signups || 0,
-        installs: row.installs || 0,
-        packs: row.packs || 0,
-        peakConcurrent: row.peakConcurrent || 0,
-      };
-    }
-    out = out ? mergeTelemetry(out, inc) : inc;
-  }
-  const acctList = Array.isArray(snapshot.accounts) ? snapshot.accounts : (Array.isArray(snapshot.users) ? snapshot.users : []);
-  if (acctList.length) {
-    const accTel = out || freshTelemetry();
-    const byDay = {};
-    for (const u of acctList) {
-      if (typeof u?.createdAt === 'number' && u.createdAt > 0) {
-        if (!accTel.firstVisitAt || u.createdAt < accTel.firstVisitAt) accTel.firstVisitAt = u.createdAt;
-        const dk = dayKeyCT(u.createdAt);
-        byDay[dk] = (byDay[dk] || 0) + 1;
-      }
-    }
-    for (const [dk, cnt] of Object.entries(byDay)) {
-      const b = accTel.daily[dk] || { visits: 0, uniqueCount: 0, signups: 0, installs: 0, syncs: 0, packs: 0, peakConcurrent: 0 };
-      b.signups = Math.max(b.signups || 0, cnt);
-      b.uniqueCount = Math.max(b.uniqueCount || 0, cnt);
-      b.visits = Math.max(b.visits || 0, cnt);
-      accTel.daily[dk] = b;
-    }
-    accTel.totals.signups = Math.max(accTel.totals.signups || 0, acctList.length);
-    accTel.totals.uniqueVisitors = Math.max(accTel.totals.uniqueVisitors || 0, acctList.length);
-    out = accTel;
-  }
-  return out;
-}
-function collectLocalBackupTelemetry() {
-  const found = [];
-  const baseDir = path.dirname(DATA_DIR);
-  const enc = loadTelemetryLocal();
-  if (enc) found.push(enc);
-  try {
-    if (fs.existsSync(baseDir)) {
-      for (const name of fs.readdirSync(baseDir)) {
-        if (!/^(telemetry|deetwiz-(?:backup|analytics|telemetry)).*\.(json|enc)$/i.test(name)) continue;
-        if (name === path.basename(TELEMETRY_FILE)) continue;
-        const full = path.join(baseDir, name);
-        try {
-          const raw = fs.readFileSync(full, 'utf8');
-          const parsed = name.endsWith('.enc') ? unseal(raw) : JSON.parse(raw);
-          const tel = telemetryFromSnapshot(parsed?.backup || parsed);
-          if (tel) found.push(tel);
-        } catch { }
-      }
-    }
-  } catch { }
-  return found;
-}
 async function readCloudTelemetry() {
   if (STORAGE_MODE === 'upstash') {
     const primary = await upstashCmd(['GET', UPSTASH_TEL_KEY]);
-    const backup = await upstashCmd(['GET', UPSTASH_TEL_BACKUP]).catch(() => null);
-    const pData = primary ? (unseal(primary) || (() => { try { return JSON.parse(primary); } catch { return null; } })()) : null;
-    const bData = backup ? (unseal(backup) || (() => { try { return JSON.parse(backup); } catch { return null; } })()) : null;
-    let merged = null;
-    if (pData && bData) merged = mergeTelemetry(pData, bData);
-    else merged = pData || bData || null;
-    return { ok: true, data: merged };
+    let parsed = primary ? unseal(primary) : null;
+    if (!parsed) {
+      const backup = await upstashCmd(['GET', UPSTASH_TEL_BACKUP]).catch(() => null);
+      if (backup) parsed = unseal(backup);
+    }
+    return { ok: true, data: parsed };
   }
   if (STORAGE_MODE === 'supabase') {
     const rows = await supaReq(`deetwiz_accounts?id=eq.__telemetry__&select=payload`);
@@ -385,10 +283,10 @@ async function ensureTelemetryLoaded() {
         console.error(`${STORAGE_MODE} telemetry load failed (will retry before cloud write):`, e.message);
       }
     }
-    const localList = collectLocalBackupTelemetry();
+    const local = loadTelemetryLocal();
     const prev = telState;
     let merged = freshTelemetry();
-    for (const loc of localList) merged = mergeTelemetry(merged, loc);
+    if (local) merged = mergeTelemetry(merged, local);
     if (remote) merged = mergeTelemetry(remote, merged);
     if (prev) merged = mergeTelemetry(merged, prev);
     telState = merged;
@@ -555,64 +453,8 @@ function resetTelemetryForTests() {
   telFlushing = false;
   clearTimeout(telSaveTimer); telSaveTimer = null;
 }
-function classifyUpstashError(status, detail = '', cmd = '') {
-  const numStatus = Number(status) || 0;
-  const rawDetail = String(detail || '').trim();
-  const cmdUpper = String(cmd || '').toUpperCase();
-  const isWrite = UPSTASH_WRITE_CMDS.has(cmdUpper);
-
-  if (numStatus === 429 || /max\s*(daily\s*)?request|quota|rate\s*limit|too\s*many\s*requests|storage\s*limit|bandwidth\s*limit|exceeded/i.test(rawDetail)) {
-    return {
-      code: 'quota_exceeded',
-      message: `Upstash quota or rate limit exceeded${numStatus ? ` (HTTP ${numStatus})` : ''}${rawDetail ? `: ${rawDetail}` : ''}.`,
-      hint: 'Your Upstash database hit its command, rate, or storage cap. Check Upstash Console → Usage, upgrade or clear unused keys, then click Scan & Recover.',
-    };
-  }
-  if (numStatus === 401 || /wrongpass|invalid\s*token|missing\s*auth|unauthorized|authentication\s*failed/i.test(rawDetail)) {
-    return {
-      code: 'invalid_token',
-      message: `Upstash authentication failed${numStatus ? ` (HTTP ${numStatus})` : ''}${rawDetail ? `: ${rawDetail}` : ''}.`,
-      hint: 'Render’s UPSTASH_REDIS_REST_TOKEN was rejected. Open Upstash Console → your database → REST API, copy the standard UPSTASH_REDIS_REST_TOKEN (no spaces or quotes), update it in Render → Environment, and click Save Changes.',
-    };
-  }
-  if (numStatus === 403 || /\bnoperm\b|\breadonly\b|read[- ]?only|no\s+permissions?\s+to\s+run|not\s+allowed/i.test(rawDetail)) {
-    return {
-      code: 'read_only_token',
-      message: `Upstash rejected ${cmdUpper ? `${cmdUpper} ` : ''}${isWrite ? 'write ' : ''}with HTTP ${numStatus || 403} (Read-Only Token or restricted permissions)${rawDetail ? `: ${rawDetail}` : ''}.`,
-      hint: 'Your Render environment variable UPSTASH_REDIS_REST_TOKEN is using Upstash’s Read-Only token (UPSTASH_REDIS_REST_READONLY_TOKEN) or a restricted ACL token. Reads work, but every cloud write fails with HTTP 403 so Render deploys wipe local data. Fix: in Upstash Console → REST API, copy the standard Read-Write UPSTASH_REDIS_REST_TOKEN (NOT Read-Only), paste it into Render → Environment → UPSTASH_REDIS_REST_TOKEN, and click Save Changes.',
-    };
-  }
-  if (numStatus === 404 || /enotfound|econnrefused|fetch\s*failed|invalid\s*url|network|timed?\s*out|abort/i.test(rawDetail)) {
-    return {
-      code: 'bad_url',
-      message: `Could not reach Upstash Redis endpoint${numStatus ? ` (HTTP ${numStatus})` : ''}${rawDetail ? `: ${rawDetail}` : ''}.`,
-      hint: 'Verify UPSTASH_REDIS_REST_URL in Render → Environment is the exact HTTPS REST endpoint from Upstash Console (e.g. https://your-db.upstash.io) with no extra spaces or quotes.',
-    };
-  }
-  return {
-    code: 'storage_error',
-    message: `Upstash error${cmdUpper ? ` on ${cmdUpper}` : ''}${numStatus ? ` (HTTP ${numStatus})` : ''}${rawDetail ? `: ${rawDetail}` : ''}.`,
-    hint: 'Check Upstash Console status and verify UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN in Render → Environment.',
-  };
-}
-function parseUpstashHashEntries(all) {
-  const entries = [];
-  if (Array.isArray(all)) {
-    for (let i = 0; i < all.length; i += 2) {
-      if (all[i] != null && all[i + 1] != null) entries.push([String(all[i]), String(all[i + 1])]);
-    }
-  } else if (all && typeof all === 'object') {
-    for (const [k, v] of Object.entries(all)) {
-      if (k && v != null) entries.push([String(k), String(v)]);
-    }
-  }
-  return entries;
-}
-async function upstashCmd(args, retries = 1, opts = {}) {
-  const cmdName = String(Array.isArray(args) ? args[0] : '').toUpperCase();
-  const isWrite = UPSTASH_WRITE_CMDS.has(cmdName);
-  const soft = !!opts.soft;
-  let lastErr = null;
+async function upstashCmd(args, retries = 1) {
+  let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 10000);
     try {
@@ -622,102 +464,23 @@ async function upstashCmd(args, retries = 1, opts = {}) {
         headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(args),
       });
-      const rawText = await r.text().catch(() => '');
-      let parsed = null;
-      if (rawText) { try { parsed = JSON.parse(rawText); } catch { } }
-      const detail = (parsed && typeof parsed.error === 'string' && parsed.error.trim())
-        ? parsed.error.trim()
-        : (!r.ok ? rawText.trim().slice(0, 300) : '');
-      if (!r.ok || detail) {
-        const cls = classifyUpstashError(r.status, detail, cmdName);
-        const err = Object.assign(new Error(cls.message), {
-          code: cls.code,
-          httpStatus: r.status,
-          upstashError: detail || `HTTP ${r.status}`,
-          hint: cls.hint,
-          cmd: cmdName,
-        });
-        lastErr = err;
-        // Never waste retries on definitive auth/permission/client errors (400/401/403/404)
-        if (r.status === 400 || r.status === 401 || r.status === 403 || r.status === 404 || cls.code === 'read_only_token' || cls.code === 'invalid_token') {
-          break;
-        }
-        if (attempt < retries) { await new Promise(res => setTimeout(res, 250)); continue; }
-        break;
-      }
-      if (!soft) {
-        const now = Date.now();
-        if (isWrite) { storageHealth.writeOk = true; storageHealth.lastWriteOkAt = now; }
-        else { storageHealth.readOk = true; storageHealth.lastReadOkAt = now; }
-        storageHealth.verified = !!(storageHealth.readOk && storageHealth.writeOk);
-        if (storageHealth.verified) {
-          storageHealth.lastOkAt = now;
-          storageHealth.lastError = null;
-          storageHealth.errorCode = null;
-          storageHealth.hint = null;
-        }
-      }
-      return parsed ? parsed.result : null;
+      if (!r.ok) throw new Error(`Upstash HTTP ${r.status}`);
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+      storageHealth.verified = true;
+      storageHealth.lastOkAt = Date.now();
+      storageHealth.lastError = null;
+      return d.result;
     } catch (e) {
-      const cls = classifyUpstashError(0, e?.name === 'AbortError' ? 'Request timed out after 10s' : (e?.message || 'Network error'), cmdName);
-      lastErr = Object.assign(new Error(cls.message), {
-        code: cls.code,
-        httpStatus: 0,
-        upstashError: e?.message || 'Network error',
-        hint: cls.hint,
-        cmd: cmdName,
-      });
+      lastErr = e;
       if (attempt < retries) await new Promise(res => setTimeout(res, 250));
     } finally { clearTimeout(to); }
   }
-  if (!soft && lastErr) {
-    if (isWrite) storageHealth.writeOk = false;
-    else if (lastErr.code !== 'read_only_token') storageHealth.readOk = false;
-    storageHealth.verified = false;
-    storageHealth.lastError = lastErr.message;
-    storageHealth.errorCode = lastErr.code || 'storage_error';
-    storageHealth.hint = lastErr.hint || null;
-  }
-  throw lastErr || new Error('Upstash request failed.');
-}
-async function upstashScanKeys(pattern = 'deetwiz:*', { maxKeys = 2000, maxLoops = 40 } = {}) {
-  const found = new Set();
-  let scanUsed = false;
-  let scanWarning = null;
-  try {
-    let cursor = '0';
-    for (let loop = 0; loop < maxLoops; loop++) {
-      const res = await upstashCmd(['SCAN', cursor, 'MATCH', pattern, 'COUNT', '200'], 0, { soft: true });
-      scanUsed = true;
-      if (!Array.isArray(res) || res.length < 2) break;
-      const nextCursor = String(res[0] ?? '0');
-      const batch = Array.isArray(res[1]) ? res[1] : [];
-      for (const k of batch) {
-        if (typeof k === 'string' && k) found.add(k);
-        if (found.size >= maxKeys) break;
-      }
-      cursor = nextCursor;
-      if (cursor === '0' || found.size >= maxKeys) break;
-    }
-  } catch (e) {
-    scanWarning = `Upstash SCAN was restricted (${e.upstashError || e.message}); checked known DeetWiz keys directly instead.`;
-  }
-  if (!scanUsed) {
-    const known = [UPSTASH_HASH, UPSTASH_ARCHIVE_HASH, UPSTASH_TEL_KEY, UPSTASH_TEL_BACKUP, UPSTASH_HEALTH_KEY];
-    const now = Date.now();
-    for (let i = 0; i < 35; i++) known.push(`${UPSTASH_SNAP_PREFIX}${dayKeyCT(now - i * 864e5)}`);
-    for (const k of known) {
-      try {
-        const exists = await upstashCmd(['EXISTS', k], 0, { soft: true });
-        if (Number(exists) > 0) found.add(k);
-      } catch { }
-    }
-  }
-  return { keys: [...found].sort(), scanUsed, scanWarning };
+  storageHealth.verified = false;
+  storageHealth.lastError = lastErr?.message || 'Upstash request failed';
+  throw lastErr;
 }
 async function supaReq(ep, opts = {}) {
-  const method = String(opts.method || 'GET').toUpperCase();
-  const isWrite = method !== 'GET' && method !== 'HEAD';
   const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 10000);
   try {
     const r = await fetch(`${SUPABASE_URL}/rest/v1/${ep}`, {
@@ -730,388 +493,18 @@ async function supaReq(ep, opts = {}) {
         ...(opts.headers || {}),
       },
     });
-    const txt = r.status === 204 ? '' : await r.text().catch(() => '');
-    if (!r.ok) {
-      let detail = txt.trim().slice(0, 260);
-      try { const j = JSON.parse(txt); detail = j.message || j.error || j.hint || detail; } catch { }
-      const code = r.status === 401 ? 'invalid_token' : r.status === 403 ? 'read_only_token' : r.status === 429 ? 'quota_exceeded' : r.status === 404 ? 'bad_url' : 'storage_error';
-      const hint = code === 'invalid_token' || code === 'read_only_token'
-        ? 'Check SUPABASE_SERVICE_KEY in Render → Environment. Use the Supabase service_role key (not the read-only anon key) so writes succeed.'
-        : code === 'bad_url'
-          ? 'Verify SUPABASE_URL and make sure the deetwiz_accounts table exists in Supabase.'
-          : 'Check Supabase Dashboard status and Render Environment variables.';
-      throw Object.assign(new Error(`Supabase HTTP ${r.status}${detail ? `: ${detail}` : ''}`), { code, httpStatus: r.status, hint });
-    }
-    const now = Date.now();
-    if (isWrite) { storageHealth.writeOk = true; storageHealth.lastWriteOkAt = now; }
-    else { storageHealth.readOk = true; storageHealth.lastReadOkAt = now; }
-    storageHealth.verified = !!(storageHealth.readOk && storageHealth.writeOk);
-    if (storageHealth.verified) {
-      storageHealth.lastOkAt = now;
-      storageHealth.lastError = null;
-      storageHealth.errorCode = null;
-      storageHealth.hint = null;
-    }
+    if (!r.ok) throw new Error(`Supabase HTTP ${r.status}`);
+    storageHealth.verified = true;
+    storageHealth.lastOkAt = Date.now();
+    storageHealth.lastError = null;
+    if (r.status === 204) return null;
+    const txt = await r.text();
     return txt ? JSON.parse(txt) : null;
   } catch (e) {
-    if (isWrite) storageHealth.writeOk = false;
-    else storageHealth.readOk = false;
     storageHealth.verified = false;
     storageHealth.lastError = e.message;
-    storageHealth.errorCode = e.code || 'storage_error';
-    storageHealth.hint = e.hint || 'Check SUPABASE_URL and SUPABASE_SERVICE_KEY in Render → Environment.';
     throw e;
   } finally { clearTimeout(to); }
-}
-async function probeStorageHealth() {
-  if (_probeInFlight) return _probeInFlight;
-  _probeInFlight = (async () => {
-    if (STORAGE_MODE === 'local') {
-      try {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
-        const testFile = path.join(DATA_DIR, '.healthcheck');
-        const marker = String(Date.now());
-        fs.writeFileSync(testFile, marker, 'utf8');
-        const echoed = fs.readFileSync(testFile, 'utf8');
-        try { fs.unlinkSync(testFile); } catch { }
-        const ok = echoed === marker;
-        storageHealth.readOk = ok;
-        storageHealth.writeOk = ok;
-        storageHealth.verified = ok;
-        if (ok) {
-          storageHealth.lastOkAt = Date.now();
-          storageHealth.lastError = null;
-          storageHealth.errorCode = null;
-          storageHealth.hint = process.env.RENDER
-            ? 'Running in local filesystem mode on Render, which wipes on every deploy. Add UPSTASH_REDIS_REST_URL and a Read-Write UPSTASH_REDIS_REST_TOKEN in Render → Environment to keep data permanently.'
-            : null;
-        }
-      } catch (e) {
-        storageHealth.readOk = false;
-        storageHealth.writeOk = false;
-        storageHealth.verified = false;
-        storageHealth.errorCode = 'local_fs_error';
-        storageHealth.lastError = `Local storage check failed: ${e.message}`;
-        storageHealth.hint = 'Ensure DATA_DIR is writable by the Node.js server process.';
-      }
-      return { ...storageHealth };
-    }
-    if (STORAGE_MODE === 'upstash') {
-      try {
-        await upstashCmd(['GET', UPSTASH_HEALTH_KEY], 0);
-        storageHealth.readOk = true;
-        storageHealth.lastReadOkAt = Date.now();
-      } catch (e) {
-        storageHealth.readOk = false;
-        storageHealth.writeOk = false;
-        storageHealth.verified = false;
-        storageHealth.errorCode = e.code || 'storage_error';
-        storageHealth.lastError = e.message;
-        storageHealth.hint = e.hint || null;
-        return { ...storageHealth };
-      }
-      const marker = `dw:${Date.now()}:${crypto.randomBytes(4).toString('hex')}`;
-      try {
-        await upstashCmd(['SET', UPSTASH_HEALTH_KEY, marker, 'EX', '120'], 0);
-        const echoed = await upstashCmd(['GET', UPSTASH_HEALTH_KEY], 0);
-        if (echoed !== marker) {
-          throw Object.assign(
-            new Error('Upstash write probe did not echo back the written value.'),
-            { code: 'write_verify_failed', hint: 'Confirm UPSTASH_REDIS_REST_URL points to your primary Upstash REST endpoint.' }
-          );
-        }
-        storageHealth.readOk = true;
-        storageHealth.writeOk = true;
-        storageHealth.verified = true;
-        storageHealth.lastOkAt = Date.now();
-        storageHealth.lastError = null;
-        storageHealth.errorCode = null;
-        storageHealth.hint = null;
-      } catch (e) {
-        storageHealth.writeOk = false;
-        storageHealth.verified = false;
-        storageHealth.errorCode = e.code || 'storage_error';
-        storageHealth.lastError = e.message;
-        storageHealth.hint = e.hint || null;
-      }
-      return { ...storageHealth };
-    }
-    if (STORAGE_MODE === 'supabase') {
-      try {
-        await supaReq('deetwiz_accounts?id=eq.__healthcheck__&select=id');
-        const marker = String(Date.now());
-        await supaReq('deetwiz_accounts', {
-          method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates' },
-          body: JSON.stringify({ id: '__healthcheck__', payload: marker, updated_at: new Date().toISOString() }),
-        });
-        storageHealth.readOk = true;
-        storageHealth.writeOk = true;
-        storageHealth.verified = true;
-        storageHealth.lastOkAt = Date.now();
-        storageHealth.lastError = null;
-        storageHealth.errorCode = null;
-        storageHealth.hint = null;
-      } catch (e) {
-        storageHealth.verified = false;
-        storageHealth.errorCode = e.code || 'storage_error';
-        storageHealth.lastError = e.message;
-        storageHealth.hint = e.hint || null;
-      }
-      return { ...storageHealth };
-    }
-    return { ...storageHealth };
-  })();
-  try { return await _probeInFlight; }
-  finally {
-    storageHealth.lastProbeAt = Date.now();
-    _probeInFlight = null;
-  }
-}
-function mergeAccountRecords(a, b) {
-  if (!a) return b ? structuredClone(b) : null;
-  if (!b) return structuredClone(a);
-  const minPos = (...vals) => {
-    const valid = vals.filter(v => typeof v === 'number' && v > 0);
-    return valid.length ? Math.min(...valid) : Date.now();
-  };
-  const aUp = a.updatedAt || a.meta?.lastSavedAt || a.meta?.lastLoginAt || 0;
-  const bUp = b.updatedAt || b.meta?.lastSavedAt || b.meta?.lastLoginAt || 0;
-  const older = bUp >= aUp ? a : b;
-  const newer = bUp >= aUp ? b : a;
-  const mergedState = (older.state || newer.state) ? mergeAccountStates(older.state, newer.state) : null;
-  const meta = { ...(older.meta || {}), ...(newer.meta || {}) };
-  for (const k of ['username', 'name', 'schoolName', 'grade', 'gradYear', 'weightedGpa']) {
-    if ((meta[k] == null || meta[k] === '') && older.meta?.[k] != null && older.meta[k] !== '') meta[k] = older.meta[k];
-  }
-  meta.lastLoginAt = Math.max(a.meta?.lastLoginAt || 0, b.meta?.lastLoginAt || 0) || undefined;
-  meta.lastSavedAt = Math.max(a.meta?.lastSavedAt || 0, b.meta?.lastSavedAt || 0) || undefined;
-  return {
-    ...older,
-    ...newer,
-    createdAt: minPos(a.createdAt, b.createdAt),
-    updatedAt: Math.max(aUp, bUp, Date.now()),
-    meta,
-    state: mergedState,
-    canvasToken: newer.canvasToken || older.canvasToken || null,
-    testScores: newer.testScores || older.testScores || null,
-  };
-}
-function collectLocalAccounts() {
-  const out = new Map();
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    for (const f of fs.readdirSync(DATA_DIR)) {
-      if (!f.endsWith('.enc') && !f.endsWith('.json')) continue;
-      if (f.startsWith('.')) continue;
-      const id = f.replace(/\.(enc|json)$/i, '');
-      if (!/^[a-f0-9]{16,64}$/i.test(id)) continue;
-      const full = path.join(DATA_DIR, f);
-      let stat = null;
-      try { stat = fs.statSync(full); } catch { continue; }
-      try {
-        const rawTxt = fs.readFileSync(full, 'utf8');
-        const dec = f.endsWith('.enc') ? unseal(rawTxt) : JSON.parse(rawTxt);
-        if (dec && typeof dec === 'object') {
-          const prev = out.get(id);
-          out.set(id, {
-            raw: prev ? mergeAccountRecords(prev.raw, dec) : dec,
-            sizeBytes: Math.max(prev?.sizeBytes || 0, stat.size || 0),
-            fallbackTime: prev?.fallbackTime || stat.birthtimeMs || stat.mtimeMs || Date.now(),
-          });
-        }
-      } catch { }
-    }
-  } catch { }
-  return out;
-}
-async function collectAllAccountsRaw() {
-  const byId = new Map();
-  const primaryIds = new Set();
-  const archiveIds = new Set();
-  let primaryAccounts = 0;
-  let archiveAccounts = 0;
-  let unreadable = 0;
-
-  const absorbRecord = (id, raw, sizeBytes, fallbackTime = Date.now()) => {
-    const prev = byId.get(id);
-    if (!prev) byId.set(id, { raw, sizeBytes, fallbackTime });
-    else byId.set(id, { raw: mergeAccountRecords(prev.raw, raw), sizeBytes: Math.max(prev.sizeBytes, sizeBytes), fallbackTime: Math.min(prev.fallbackTime, fallbackTime) });
-  };
-
-  if (STORAGE_MODE === 'upstash') {
-    try {
-      const entries = parseUpstashHashEntries(await upstashCmd(['HGETALL', UPSTASH_HASH]));
-      primaryAccounts = entries.length;
-      for (const [id, sealed] of entries) {
-        primaryIds.add(id);
-        const raw = unseal(sealed);
-        if (raw) absorbRecord(id, raw, Buffer.byteLength(sealed, 'utf8'));
-        else unreadable++;
-      }
-    } catch (e) { console.error('Upstash primary accounts read failed:', e.message); }
-    try {
-      const entries = parseUpstashHashEntries(await upstashCmd(['HGETALL', UPSTASH_ARCHIVE_HASH]));
-      archiveAccounts = entries.length;
-      for (const [id, sealed] of entries) {
-        archiveIds.add(id);
-        const raw = unseal(sealed);
-        if (raw) absorbRecord(id, raw, Buffer.byteLength(sealed, 'utf8'));
-        else if (!primaryIds.has(id)) unreadable++;
-      }
-    } catch (e) { console.error('Upstash archive accounts read failed:', e.message); }
-  } else if (STORAGE_MODE === 'supabase') {
-    try {
-      const rows = await supaReq('deetwiz_accounts?select=id,payload');
-      for (const r of Array.isArray(rows) ? rows : []) {
-        if (!/^[a-f0-9]{16,64}$/i.test(String(r.id || ''))) continue;
-        primaryAccounts++;
-        primaryIds.add(r.id);
-        const raw = unseal(r.payload);
-        if (raw) absorbRecord(r.id, raw, Buffer.byteLength(String(r.payload), 'utf8'));
-        else unreadable++;
-      }
-    } catch (e) { console.error('Supabase accounts read failed:', e.message); }
-  }
-
-  const localMap = collectLocalAccounts();
-  for (const [id, item] of localMap.entries()) {
-    absorbRecord(id, item.raw, item.sizeBytes, item.fallbackTime);
-  }
-  storageHealth.unreadableAccounts = unreadable;
-  return { byId, primaryIds, archiveIds, primaryAccounts, archiveAccounts, localAccounts: localMap.size, unreadable };
-}
-async function runStorageRecovery({ writeBack = true } = {}) {
-  await probeStorageHealth();
-  const report = {
-    storageMode: STORAGE_MODE,
-    verified: storageHealth.verified,
-    readOk: storageHealth.readOk,
-    writeOk: storageHealth.writeOk,
-    errorCode: storageHealth.errorCode,
-    error: storageHealth.lastError,
-    hint: storageHealth.hint,
-    lastOkAt: storageHealth.lastOkAt,
-    lastProbeAt: storageHealth.lastProbeAt,
-    unreadableAccounts: storageHealth.unreadableAccounts,
-    hasTokenSecretEnv: !!cleanEnv(process.env.TOKEN_SECRET),
-    fallbackSecretsCount: FALLBACK_SECRETS.length,
-    keys: [],
-    scanUsed: false,
-    scanWarning: null,
-    primaryAccounts: 0,
-    archiveAccounts: 0,
-    localAccounts: 0,
-    recoveredAccounts: 0,
-    recoveredSnapshots: 0,
-    totalAccountsAfterMerge: 0,
-    totalDaysRecovered: 0,
-  };
-
-  let st = await ensureTelemetryLoaded();
-  for (const locTel of collectLocalBackupTelemetry()) {
-    st = mergeTelemetry(st, locTel);
-  }
-
-  const { byId, primaryIds, archiveIds, primaryAccounts, archiveAccounts, localAccounts, unreadable } = await collectAllAccountsRaw();
-  report.primaryAccounts = primaryAccounts;
-  report.archiveAccounts = archiveAccounts;
-  report.localAccounts = localAccounts;
-  report.unreadableAccounts = unreadable;
-  report.totalAccountsAfterMerge = byId.size;
-
-  // Backfill account signup history into telemetry monotonically
-  const acctSignupsByDay = {};
-  for (const { raw } of byId.values()) {
-    if (typeof raw?.createdAt === 'number' && raw.createdAt > 0) {
-      if (!st.firstVisitAt || raw.createdAt < st.firstVisitAt) st.firstVisitAt = raw.createdAt;
-      const dk = dayKeyCT(raw.createdAt);
-      acctSignupsByDay[dk] = (acctSignupsByDay[dk] || 0) + 1;
-    }
-  }
-  for (const [dk, cnt] of Object.entries(acctSignupsByDay)) {
-    const b = st.daily[dk] || { visits: 0, uniqueCount: 0, signups: 0, installs: 0, syncs: 0, packs: 0, peakConcurrent: 0 };
-    b.signups = Math.max(b.signups || 0, cnt);
-    b.uniqueCount = Math.max(b.uniqueCount || 0, cnt);
-    b.visits = Math.max(b.visits || 0, cnt);
-    st.daily[dk] = b;
-  }
-  st.totals.signups = Math.max(st.totals.signups || 0, byId.size);
-  st.totals.uniqueVisitors = Math.max(st.totals.uniqueVisitors || 0, byId.size);
-
-  if (STORAGE_MODE === 'upstash' && storageHealth.readOk) {
-    try {
-      const scanRes = await upstashScanKeys('deetwiz:*');
-      report.keys = scanRes.keys;
-      report.scanUsed = scanRes.scanUsed;
-      report.scanWarning = scanRes.scanWarning;
-      // Scan ALL telemetry & daily snapshot keys and merge monotonically
-      const telKeys = [...new Set([
-        UPSTASH_TEL_KEY,
-        UPSTASH_TEL_BACKUP,
-        ...scanRes.keys.filter(k => k.startsWith(UPSTASH_SNAP_PREFIX)),
-      ])];
-      for (const sk of telKeys) {
-        const raw = await upstashCmd(['GET', sk], 0, { soft: true }).catch(() => null);
-        if (!raw) continue;
-        const parsed = unseal(raw) || (() => { try { return JSON.parse(raw); } catch { return null; } })();
-        if (parsed && typeof parsed === 'object') {
-          st = mergeTelemetry(parsed, st);
-          if (sk !== UPSTASH_TEL_KEY) report.recoveredSnapshots++;
-        }
-      }
-      // Monotonically heal any accounts missing from primary or archive when cloud writes are allowed
-      if (writeBack && storageHealth.writeOk) {
-        for (const [id, item] of byId.entries()) {
-          if (!primaryIds.has(id) || !archiveIds.has(id)) {
-            await saveAccount(id, item.raw);
-            report.recoveredAccounts++;
-          }
-        }
-        if (report.recoveredAccounts > 0) {
-          report.primaryAccounts = Number(await upstashCmd(['HLEN', UPSTASH_HASH], 0, { soft: true }).catch(() => byId.size)) || byId.size;
-          report.archiveAccounts = Number(await upstashCmd(['HLEN', UPSTASH_ARCHIVE_HASH], 0, { soft: true }).catch(() => byId.size)) || byId.size;
-        }
-      }
-    } catch (e) {
-      report.error = report.error || e.message;
-    }
-  } else if (STORAGE_MODE === 'supabase' && storageHealth.readOk && writeBack && storageHealth.writeOk) {
-    for (const [id, item] of byId.entries()) {
-      if (!primaryIds.has(id)) {
-        await saveAccount(id, item.raw);
-        report.recoveredAccounts++;
-      }
-    }
-  } else if (STORAGE_MODE === 'local') {
-    report.primaryAccounts = localAccounts;
-  }
-
-  telState = st;
-  telLoaded = true;
-  report.totalDaysRecovered = Object.keys(st.daily || {}).length;
-  saveTelemetryLocal(seal(st));
-  if (writeBack && (STORAGE_MODE === 'local' || storageHealth.writeOk)) {
-    await flushTelemetry().catch(() => {});
-  }
-  report.verified = storageHealth.verified;
-  report.readOk = storageHealth.readOk;
-  report.writeOk = storageHealth.writeOk;
-  report.errorCode = storageHealth.errorCode;
-  report.error = storageHealth.lastError || report.error;
-  report.hint = storageHealth.hint;
-  return report;
-}
-async function collectAllAccountsForBackup() {
-  const { byId } = await collectAllAccountsRaw();
-  const accounts = [];
-  const sealedAccounts = {};
-  for (const [id, item] of byId.entries()) {
-    accounts.push(summarizeAccount(id, item.raw, item.sizeBytes, item.fallbackTime));
-    sealedAccounts[id] = seal(item.raw);
-  }
-  accounts.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  return { accounts, sealedAccounts };
 }
 
 function loadAccountLocal(id) {
@@ -1601,13 +994,54 @@ function summarizeAccount(id, raw, sizeBytes = 0, fallbackTime = Date.now()) {
   };
 }
 async function listAccounts() {
-  if (STORAGE_MODE !== 'local' && (!storageHealth.lastProbeAt || _probeInFlight)) {
-    await probeStorageHealth().catch(() => {});
+  const byId = new Map();
+  let unreadable = 0;
+  if (STORAGE_MODE === 'upstash') {
+    const absorbHash = all => {
+      if (Array.isArray(all)) {
+        for (let i = 0; i < all.length; i += 2) {
+          const id = all[i], sealed = all[i + 1];
+          if (byId.has(id)) continue;
+          const raw = unseal(sealed);
+          if (raw) byId.set(id, summarizeAccount(id, raw, Buffer.byteLength(String(sealed), 'utf8')));
+          else unreadable++;
+        }
+      } else if (all && typeof all === 'object') {
+        for (const [id, sealed] of Object.entries(all)) {
+          if (byId.has(id)) continue;
+          const raw = unseal(sealed);
+          if (raw) byId.set(id, summarizeAccount(id, raw, Buffer.byteLength(String(sealed), 'utf8')));
+          else unreadable++;
+        }
+      }
+    };
+    try { absorbHash(await upstashCmd(['HGETALL', UPSTASH_HASH])); }
+    catch (e) { console.error('Upstash list failed:', e.message); }
+    try { absorbHash(await upstashCmd(['HGETALL', UPSTASH_ARCHIVE_HASH])); }
+    catch { }
+  } else if (STORAGE_MODE === 'supabase') {
+    try {
+      const rows = await supaReq('deetwiz_accounts?select=id,payload');
+      for (const r of Array.isArray(rows) ? rows : []) {
+        if (!/^[a-f0-9]{16,64}$/i.test(String(r.id || ''))) continue;
+        const raw = unseal(r.payload);
+        if (raw) byId.set(r.id, summarizeAccount(r.id, raw, Buffer.byteLength(String(r.payload), 'utf8')));
+        else unreadable++;
+      }
+    } catch (e) { console.error('Supabase list failed:', e.message); }
   }
-  const { byId: rawMap, unreadable } = await collectAllAccountsRaw();
-  const users = [...rawMap.entries()]
-    .map(([id, item]) => summarizeAccount(id, item.raw, item.sizeBytes, item.fallbackTime))
-    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  storageHealth.unreadableAccounts = unreadable;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  for (const f of fs.readdirSync(DATA_DIR).filter(x => x.endsWith('.enc'))) {
+    const id = f.slice(0, -4);
+    if (byId.has(id)) continue;
+    const full = path.join(DATA_DIR, f);
+    let stat = null;
+    try { stat = fs.statSync(full); } catch { continue; }
+    const raw = loadAccountLocal(id);
+    if (raw) byId.set(id, summarizeAccount(id, raw, stat.size, stat.birthtimeMs || stat.mtimeMs));
+  }
+  const users = [...byId.values()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   const now = Date.now(), day = 864e5, today = dayKeyCT(now);
   const st = await ensureTelemetryLoaded();
   pruneLive(now);
@@ -1773,15 +1207,8 @@ async function listAccounts() {
     storage: {
       mode: STORAGE_MODE,
       permanent: STORAGE_MODE !== 'local',
-      verified: storageHealth.verified,
-      readOk: storageHealth.readOk,
-      writeOk: storageHealth.writeOk,
-      errorCode: storageHealth.errorCode,
+      verified: STORAGE_MODE === 'local' ? true : storageHealth.verified,
       error: storageHealth.lastError,
-      hint: storageHealth.hint,
-      lastOkAt: storageHealth.lastOkAt,
-      lastProbeAt: storageHealth.lastProbeAt,
-      hasTokenSecretEnv: !!cleanEnv(process.env.TOKEN_SECRET),
       unreadableAccounts: unreadable,
       dir: STORAGE_MODE === 'upstash' ? 'Upstash Redis Cloud (Encrypted)' : STORAGE_MODE === 'supabase' ? 'Supabase Postgres Cloud (Encrypted)' : DATA_DIR,
       isRender: !!process.env.RENDER,
@@ -1870,37 +1297,15 @@ async function hacLogin(username, password) {
   const s = session();
   const loginUrl = `${HAC}/HomeAccess/Account/LogOn?ReturnUrl=%2fHomeAccess%2f`;
   let page;
-  try { page = await s.go(loginUrl); }
-  catch (e) {
-    const timedOut = e?.name === 'AbortError';
-    throw httpErr(502, timedOut
-      ? 'Home Access Center (hac.friscoisd.org) took too long to respond. Wait a moment and try signing in again.'
-      : 'Could not reach Frisco ISD Home Access Center (hac.friscoisd.org). Check your connection or try again in a minute — HAC may be down for maintenance.');
-  }
-  if (page.status >= 500) {
-    throw httpErr(502, `Frisco ISD Home Access Center returned a temporary server error (HTTP ${page.status}). Wait a minute and try signing in again.`);
-  }
+  try { page = await s.go(loginUrl); } catch { throw httpErr(502, 'Couldn’t reach Home Access Center. Please try again in a moment.'); }
   const form = serializeForm(page.html);
   form.set('VerificationOption', 'UsernamePassword');
   form.set('LogOnDetails.UserName', username);
   form.set('LogOnDetails.Password', password);
   if (!form.has('Database')) form.set('Database', '10');
   form.set('tempUN', ''); form.set('tempPW', '');
-  let res;
-  try { res = await s.post(loginUrl, form); }
-  catch (e) {
-    const timedOut = e?.name === 'AbortError';
-    throw httpErr(502, timedOut
-      ? 'Home Access Center timed out while verifying your login. Please try again in a moment.'
-      : 'Connection to Home Access Center was interrupted while signing in. Please try again.');
-  }
-  if (/LogOnDetails\.Password/i.test(res.html)) {
-    const valMsg = text(res.html.match(/class="[^"]*validation-summary-errors[^"]*"[^>]*>([\s\S]*?)<\/div>/i)?.[1] || '');
-    if (/locked|disabled/i.test(valMsg)) {
-      throw httpErr(401, 'Your Frisco ISD HAC account appears temporarily locked or disabled. Wait 15 minutes or reset your password on hac.friscoisd.org.');
-    }
-    throw httpErr(401, 'Home Access Center did not accept that student ID or password. Enter your Frisco ISD HAC username (6-digit ID, not your email) and password and try again.');
-  }
+  const res = await s.post(loginUrl, form);
+  if (/LogOnDetails\.Password/i.test(res.html)) throw httpErr(401, 'HAC didn’t recognize that username or password. Use your Frisco ISD HAC login.');
   return s;
 }
 
@@ -2851,7 +2256,7 @@ async function hacSync(username, password) {
     get('Registration.aspx'), get('Classes.aspx'), get('ReportCards.aspx'), get('InterimProgress.aspx'),
     get('Transcript.aspx'), get('Assignments.aspx'), hacScrapeTestScores(s, HAC), fetchAllAttendance(s),
   ]);
-  if (!asg || /LogOnDetails/i.test(asg)) throw httpErr(401, 'Home Access Center signed you out during sync. Sign in again with your Frisco ISD HAC credentials to refresh your grades.');
+  if (!asg || /LogOnDetails/i.test(asg)) throw httpErr(401, 'HAC signed you out — please sign in again.');
 
   // Backfill Unique Access Code from Registration.aspx if Texas Test Scores page didn't expose it
   if (testScores && !testScores.accessCode && reg) {
@@ -3146,7 +2551,7 @@ async function canvasSync(username, password, canvasToken) {
     connected: false,
     reason: 'sso',
     canvasUrl: CANVAS,
-    message: 'Frisco ISD Canvas (fisd.instructure.com) uses Portal SSO — connect once in Account using your Canvas Calendar Feed (.ics) link or a Canvas Access Token.',
+    message: 'Frisco ISD Canvas (fisd.instructure.com) uses Portal SSO — paste a 1-time Canvas Access Token in Account to connect.',
   };
 }
 
@@ -4353,24 +3758,16 @@ async function gemini(parts) {
       try { ({ res, data } = await callGeminiModel(model, parts)); }
       catch (e) {
         const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
-        lastErr = httpErr(504, timedOut
-          ? 'AI study generation timed out while reading your material. Try a shorter excerpt or click Generate again.'
-          : 'Could not reach the AI study generator due to a temporary network error. Wait a moment and try again.');
+        lastErr = httpErr(504, timedOut ? 'AI request timed out. Please try again.' : `AI network error: ${e.message}`);
         continue;
       }
       if (!res.ok) {
         const msg = data?.error?.message || `HTTP ${res.status}`;
         const isQuota = res.status === 429 || /quota|rate.?limit|resource.?exhausted/i.test(msg);
-        const isAuth = res.status === 401 || (res.status === 403 && /api\s*key|permission|denied|unauthorized/i.test(msg));
         if (isQuota) sawQuota = true;
         const rec = msg.match(/models\/(gemini-[\w.-]+)/i)?.[1];
         if (rec && !tried.has(rec)) list.push(rec);
-        const friendly = isQuota
-          ? 'The AI study generator is temporarily busy (rate limit reached). Wait 30–60 seconds and click Generate again.'
-          : isAuth
-            ? 'AI study generation could not authenticate with Gemini. Check GEMINI_API_KEY on the server, or paste text notes to generate a study pack offline.'
-            : `The AI study generator returned a temporary error (${msg.slice(0, 120)}). Try again in a moment.`;
-        lastErr = Object.assign(httpErr(isQuota ? 429 : 502, friendly), { upstreamStatus: res.status, quota: isQuota });
+        lastErr = Object.assign(httpErr(502, `AI error: ${msg}`), { upstreamStatus: res.status, quota: isQuota });
         if (RETRY_STATUSES.has(res.status)) continue;
         throw lastErr;
       }
@@ -4380,7 +3777,7 @@ async function gemini(parts) {
         _workingModel = { name: model, at: Date.now() };
         return parsed;
       }
-      lastErr = httpErr(502, 'The AI returned an incomplete study pack. Click Generate again, or split very long notes into smaller parts.');
+      lastErr = httpErr(502, 'The AI returned something unexpected. Please try again.');
     }
     return null;
   };
@@ -4394,7 +3791,7 @@ async function gemini(parts) {
     if (out) return out;
   }
   if (lastErr) { if (sawQuota) lastErr.quota = true; throw lastErr; }
-  throw httpErr(502, 'The AI could not generate a study pack from that material. Try again in a moment or paste plain-text notes.');
+  throw httpErr(502, 'The AI could not generate a study pack. Please try again.');
 }
 
 function mockPack(label) {
@@ -4667,7 +4064,7 @@ async function generatePack(body, onProgress) {
   if (body.kind === 'youtube') {
     const url = String(body.url || '').trim();
     const vid = youtubeId(url);
-    if (!vid) throw httpErr(400, 'That does not look like a valid YouTube link. Copy a full youtube.com/watch or youtu.be link and try again.');
+    if (!vid) throw httpErr(400, 'Please enter a valid YouTube link.');
     const cleanUrl = `https://www.youtube.com/watch?v=${vid}`;
     report(18, 'Fetching YouTube captions & info', Math.max(4, baseEta - 2));
     const yt = await fetchYouTubeContext(cleanUrl);
@@ -4686,26 +4083,26 @@ async function generatePack(body, onProgress) {
   } else if (body.kind === 'file') {
     const name = String(body.name || 'file'), ext = name.split('.').pop().toLowerCase(), mime = String(body.mime || '');
     const buf = Buffer.from(String(body.data || ''), 'base64'); label = name;
-    if (!buf.length) throw httpErr(400, 'That uploaded file is empty (0 bytes). Select a non-empty file and try again.');
+    if (!buf.length) throw httpErr(400, 'That file is empty.');
     if (ext === 'docx' || ext === 'pptx') {
       const t = officeText(buf, ext);
-      if (!t) throw httpErr(400, 'No readable text was found inside that Word or PowerPoint file. If it only contains pictures of slides, export it as a PDF or paste the notes directly.');
+      if (!t) throw httpErr(400, 'No readable text found in that file.');
       extractedText = compactSourceText(t, 28000);
       parts.push({ text: `MATERIAL (${name}):\n${extractedText}` });
     } else if (/^(txt|md|csv)$/.test(ext) || mime.startsWith('text/')) {
       const t = buf.toString('utf8').trim();
-      if (!t) throw httpErr(400, 'That text file has no readable content. Choose a file with study notes or paste your notes directly.');
+      if (!t) throw httpErr(400, 'No readable text found in that file.');
       extractedText = compactSourceText(t, 28000);
       parts.push({ text: `MATERIAL (${name}):\n${extractedText}` });
     } else if (/pdf|image\/|audio\/|video\//.test(mime) || /^(pdf|png|jpe?g|webp|heic|heif|mp3|wav|m4a|aac|ogg|mp4|mov|webm)$/.test(ext)) {
       const m = (mime && mime !== 'application/octet-stream') ? mime : ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' })[ext];
       parts.push({ inlineData: { mimeType: m, data: buf.toString('base64') } });
-    } else throw httpErr(400, `Unsupported file type (.${ext}). Upload a PDF, Word (.docx), PowerPoint (.pptx), image, audio/video clip, or text file.`);
+    } else throw httpErr(400, `Unsupported file type (.${ext}). Try PDF, Word, PowerPoint, photo, audio, or text.`);
   } else if (body.kind === 'text') {
-    const t = String(body.text || '').trim(); if (t.length < 20) throw httpErr(400, 'Paste at least a few sentences (20+ characters) of notes so DeetWiz can build flashcards and quiz questions.');
+    const t = String(body.text || '').trim(); if (t.length < 20) throw httpErr(400, 'Paste at least a few sentences.');
     extractedText = compactSourceText(t, 28000);
     parts.push({ text: `MATERIAL:\n${extractedText}` }); label = body.hint || t.slice(0, 60);
-  } else throw httpErr(400, 'Unrecognized study source type. Choose Notes, Upload File, or YouTube Link and try again.');
+  } else throw httpErr(400, 'Unknown source type.');
 
   const elapsedSoFar = (Date.now() - genStartedAt) / 1000;
   report(28, 'Analyzing key concepts', Math.max(2, Math.round(baseEta - elapsedSoFar)));
@@ -4792,7 +4189,7 @@ async function generatePack(body, onProgress) {
       if (cKey) setCachedPack(cKey, res);
       return res;
     }
-    throw httpErr(502, 'Could not extract at least 3 distinct study concepts from that source. Add a bit more detail or clear term definitions and try again.');
+    throw httpErr(502, 'Couldn’t extract enough concepts from that source.');
   }
   if (cKey) setCachedPack(cKey, normalized);
   return normalized;
@@ -4958,8 +4355,8 @@ setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.so
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     const chunks = []; let size = 0;
-    req.on('data', c => { size += c.length; if (size > limit) { reject(httpErr(413, 'That file or payload exceeds the 15 MB limit. Compress the file, split it into smaller sections, or paste your key notes as text.')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(httpErr(400, 'Could not read that request as valid JSON. Refresh the page and try again.')); } });
+    req.on('data', c => { size += c.length; if (size > limit) { reject(httpErr(413, 'File too large (max 15 MB).')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(httpErr(400, 'Bad request')); } });
     req.on('error', reject);
   });
 }
@@ -5165,31 +4562,16 @@ const server = http.createServer(async (req, res) => {
   for (const [k, v] of Object.entries(SEC_HEADERS)) res.setHeader(k, v);
   try {
     if (url.pathname.startsWith('/api/')) {
-      if (url.pathname === '/api/health') {
-        if (STORAGE_MODE !== 'local' && (!storageHealth.lastProbeAt || _probeInFlight)) {
-          await probeStorageHealth().catch(() => {});
-        }
-        return json(res, 200, {
-          ok: true,
-          version: APP_VERSION,
-          storage: STORAGE_MODE,
-          verified: storageHealth.verified,
-          readOk: storageHealth.readOk,
-          writeOk: storageHealth.writeOk,
-          errorCode: storageHealth.errorCode,
-          error: storageHealth.lastError,
-          hint: storageHealth.hint,
-        });
-      }
+      if (url.pathname === '/api/health') return json(res, 200, { ok: true, version: APP_VERSION, storage: STORAGE_MODE, verified: storageHealth.verified });
       if (url.pathname === '/api/config') return json(res, 200, { version: APP_VERSION, ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, contactEmail: CONTACT_EMAIL, studyEta: currentStudyEtaConfig() });
       // Support GET /api/study/job/status?id=<jobId> (as well as POST below) so PWA background polling & reconnects always work
       if (url.pathname === '/api/study/job/status' && req.method === 'GET') {
         const jid = url.searchParams.get('id') || url.searchParams.get('jobId') || '';
         const job = await getStudyJob(jid);
-        if (!job) return json(res, 404, { error: 'That background study job has expired or already finished earlier. Check your Study Decks folder or start a new pack.', expired: true });
+        if (!job) return json(res, 404, { error: 'Job expired or completed earlier.', expired: true });
         return json(res, 200, jobStatusPayload(job));
       }
-      if (req.method !== 'POST') return json(res, 405, { error: 'This API endpoint requires a POST request.' });
+      if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
 
       // Lightweight live presence, visitor & PWA install heartbeat
       if (url.pathname === '/api/telemetry/ping') {
@@ -5201,9 +4583,9 @@ const server = http.createServer(async (req, res) => {
 
       // Sign in with HAC -> auto-create/load DeetWiz Cloud Account + sync HAC & Canvas
       if (url.pathname === '/api/hac/login' || url.pathname === '/api/auth/login') {
-        if (limited(ip, 'login', 10, 600000)) return json(res, 429, { error: 'Too many sign-in attempts from this network. Wait 5–10 minutes before trying again.' });
+        if (limited(ip, 'login', 10, 600000)) return json(res, 429, { error: 'Too many sign-in attempts. Wait a few minutes.' });
         const { username, password } = await readBody(req, 4000);
-        if (!username || !password) return json(res, 400, { error: 'Enter both your Frisco ISD student ID (6-digit HAC username) and password to sign in.' });
+        if (!username || !password) return json(res, 400, { error: 'Enter your FISD student ID and password.' });
         const u = String(username).trim(), p = String(password);
         const id = acctId(u);
         const existing = await loadAccount(id);
@@ -5231,9 +4613,9 @@ const server = http.createServer(async (req, res) => {
 
       // Sync HAC + Canvas using saved token
       if (url.pathname === '/api/hac/sync' || url.pathname === '/api/sync') {
-        if (limited(ip, 'sync', 35, 600000)) return json(res, 429, { error: 'You synced recently — wait a minute before syncing with HAC again so Frisco ISD does not throttle your account.' });
+        if (limited(ip, 'sync', 35, 600000)) return json(res, 429, { error: 'Syncing too frequently — wait a moment.' });
         const { token } = await readBody(req, 4000); const c = unseal(token);
-        if (!c) return json(res, 401, { error: 'Your DeetWiz session expired. Sign in again with your Frisco ISD HAC credentials to refresh your grades.', relogin: true });
+        if (!c) return json(res, 401, { error: 'Session expired. Please sign in again.', relogin: true });
         try {
           const id = c.id || acctId(c.u);
           const existing = await loadAccount(id);
@@ -5251,10 +4633,10 @@ const server = http.createServer(async (req, res) => {
 
       // Dedicated Frisco ISD HAC -> Texas Test Scores -> Texas Student Portal (STAAR & EOC) endpoint
       if (url.pathname === '/api/hac/test-scores') {
-        if (limited(ip, 'test-scores', 25, 600000)) return json(res, 429, { error: 'You refreshed Texas Test Scores recently — wait a minute and try again.' });
+        if (limited(ip, 'test-scores', 25, 600000)) return json(res, 429, { error: 'Refreshing too frequently — wait a moment.' });
         const { token } = await readBody(req, 4000);
         const c = unseal(token);
-        if (!c) return json(res, 401, { error: 'Your DeetWiz session expired. Sign in again with your Frisco ISD HAC credentials to refresh Texas Test Scores.', relogin: true });
+        if (!c) return json(res, 401, { error: 'Session expired. Please sign in again.', relogin: true });
         try {
           const id = c.id || acctId(c.u);
           const s = await hacLogin(c.u, c.p);
@@ -5280,7 +4662,7 @@ const server = http.createServer(async (req, res) => {
       // Fast cross-device cloud pull (zero HAC roundtrip — syncs packs, folders, service, settings & connections across phone <-> computer!)
       if (url.pathname === '/api/account/pull') {
         const { token } = await readBody(req, 4000);
-        const c = unseal(token); if (!c) return json(res, 401, { error: 'Your DeetWiz session expired. Sign in again to sync your saved data.', relogin: true });
+        const c = unseal(token); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
         const id = c.id || acctId(c.u);
         const cur = await loadAccount(id);
         const account = cur?.state ? { ...cur.state, ...(cur.testScores && !cur.state.testScores ? { testScores: cur.testScores } : {}) } : null;
@@ -5290,7 +4672,7 @@ const server = http.createServer(async (req, res) => {
       // Save DeetWiz account data to server cloud storage (tombstone-aware merge across all devices!)
       if (url.pathname === '/api/account/save') {
         const { token, state, canvasToken } = await readBody(req, 5 * 1024 * 1024);
-        const c = unseal(token); if (!c) return json(res, 401, { error: 'Your DeetWiz session expired. Sign in again so your changes can save to the cloud.', relogin: true });
+        const c = unseal(token); if (!c) return json(res, 401, { error: 'Unauthorized', relogin: true });
         const id = c.id || acctId(c.u);
         const cur = (await loadAccount(id)) || { createdAt: Date.now() };
         const mergedState = state ? mergeAccountStates(cur.state, state) : cur.state;
@@ -5317,7 +4699,7 @@ const server = http.createServer(async (req, res) => {
       // Self-serve permanent cloud account deletion (verifies student session token)
       if (url.pathname === '/api/account/delete') {
         const { token } = await readBody(req, 4000);
-        const c = unseal(token); if (!c) return json(res, 401, { error: 'Your DeetWiz session expired. Sign in again to confirm permanent account deletion.', relogin: true });
+        const c = unseal(token); if (!c) return json(res, 401, { error: 'Sign in again to verify account deletion.', relogin: true });
         const id = c.id || acctId(c.u);
         const deleted = await deleteAccount(id);
         return json(res, 200, { ok: true, deleted });
@@ -5325,10 +4707,10 @@ const server = http.createServer(async (req, res) => {
 
       // Privacy-preserving hypothetical rank estimate among same-school, same-grade peers
       if (url.pathname === '/api/gpa/rank-estimate') {
-        if (limited(ip, 'rank', 60, 60000)) return json(res, 429, { error: 'Rank estimate requests are temporarily rate-limited. Wait a few seconds and try again.' });
+        if (limited(ip, 'rank', 60, 60000)) return json(res, 429, { error: 'Too many requests.' });
         const body = await readBody(req, 16000);
         const c = unseal(body.token);
-        if (!c) return json(res, 401, { error: 'Sign in with your Frisco ISD HAC account to view your campus hypothetical rank.' });
+        if (!c) return json(res, 401, { error: 'Sign in required.' });
         const callerId = c.id || acctId(c.u);
         let schoolName = body.schoolName || '', grade = body.grade ?? null, gradYear = body.gradYear ?? null;
         let classes = Array.isArray(body.classes) ? body.classes : null;
@@ -5353,29 +4735,17 @@ const server = http.createServer(async (req, res) => {
           transcript,
           peerGpas,
         });
-        if (!estimate) return json(res, 400, { error: 'Add or sync at least one graded high school course so DeetWiz can calculate your GPA and campus rank estimate.' });
+        if (!estimate) return json(res, 400, { error: 'Valid GPA required.' });
         return json(res, 200, { ok: true, estimate });
       }
 
       // Connect Canvas with an optional access token or .ics calendar feed URL (fallback if FISD Portal SSO blocks server password login)
       if (url.pathname === '/api/canvas/connect') {
         const { token, canvasToken } = await readBody(req, 8000);
-        const c = unseal(token); if (!c) return json(res, 401, { error: 'Your DeetWiz session expired. Sign in with HAC first, then reconnect Canvas.', relogin: true });
+        const c = unseal(token); if (!c) return json(res, 401, { error: 'Sign in first.', relogin: true });
         const cleanInput = normalizeCanvasInput(canvasToken);
-        if (!cleanInput) {
-          return json(res, 400, { error: 'Paste your Frisco ISD Canvas Calendar Feed (.ics) link or Canvas Access Token to connect.' });
-        }
-        const looksLikeUrl = /^(https?:\/\/|webcal:\/\/)/i.test(cleanInput);
-        if (looksLikeUrl && !canvasIcsUrl(cleanInput)) {
-          return json(res, 400, { error: 'That link is not a valid Frisco ISD Canvas Calendar feed. In Canvas (fisd.instructure.com) → Calendar → Calendar Feed, copy the full .ics URL and paste it here.' });
-        }
         const cv = await canvasSync(c.u, c.p, cleanInput);
-        if (!cv.connected) {
-          const msg = looksLikeUrl
-            ? 'Could not load that Canvas Calendar (.ics) feed. Make sure you copied the complete URL from Canvas → Calendar → Calendar Feed without cutting off the end, and try again.'
-            : 'Canvas did not accept that Access Token. Generate a fresh one in Canvas (fisd.instructure.com) → Account → Settings → New Access Token, or paste your Canvas Calendar Feed (.ics) link instead.';
-          return json(res, 401, { error: msg });
-        }
+        if (!cv.connected) return json(res, 401, { error: 'Canvas didn’t accept that token. Generate one in Canvas → Account → Settings → New Access Token.' });
         const id = c.id || acctId(c.u), cur = (await loadAccount(id)) || { createdAt: Date.now() };
         cur.meta = { ...(cur.meta || {}), username: c.u };
         cur.canvasToken = cleanInput; await saveAccount(id, cur);
@@ -5383,17 +4753,17 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (url.pathname === '/api/study/generate') {
-        if (limited(ip, 'ai', 25, 3600000)) return json(res, 429, { error: 'You have reached the hourly limit of 25 study packs. Wait a little while before generating another pack.' });
+        if (limited(ip, 'ai', 25, 3600000)) return json(res, 429, { error: 'Hourly study pack limit reached — try again soon.' });
         const pack = await generatePack(await readBody(req, 21 * 1024 * 1024));
         recordMetricEvent('pack').catch(() => {});
         return json(res, 200, { pack });
       }
       // Async background study generation (persisted to Upstash + local JSON, survives closing PWA or switching apps!)
       if (url.pathname === '/api/study/jobs') {
-        if (limited(ip, 'ai', 25, 3600000)) return json(res, 429, { error: 'You have reached the hourly limit of 25 study packs. Wait a little while before generating another pack.' });
+        if (limited(ip, 'ai', 25, 3600000)) return json(res, 429, { error: 'Hourly study pack limit reached — try again soon.' });
         const body = await readBody(req, 21 * 1024 * 1024);
-        if (body.kind === 'youtube' && !youtubeId(body.url)) return json(res, 400, { error: 'That does not look like a valid YouTube link. Copy a full youtube.com/watch or youtu.be link and try again.' });
-        if (body.kind === 'text' && String(body.text || '').trim().length < 20) return json(res, 400, { error: 'Paste at least a few sentences (20+ characters) of notes so DeetWiz can build flashcards and quiz questions.' });
+        if (body.kind === 'youtube' && !youtubeId(body.url)) return json(res, 400, { error: 'Please enter a valid YouTube link.' });
+        if (body.kind === 'text' && String(body.text || '').trim().length < 20) return json(res, 400, { error: 'Paste at least a few sentences.' });
         const job = startStudyJob(body);
         return json(res, 202, {
           jobId: job.id,
@@ -5414,7 +4784,7 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req, 2000);
         const jid = body.jobId || body.id || '';
         const job = await getStudyJob(jid);
-        if (!job) return json(res, 404, { error: 'That background study job has expired or already finished earlier. Check your Study Decks folder or start a new pack.', expired: true });
+        if (!job) return json(res, 404, { error: 'Job expired or completed earlier.', expired: true });
         return json(res, 200, jobStatusPayload(job));
       }
       if (url.pathname === '/api/study/job/cancel') {
@@ -5432,118 +4802,101 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true });
       }
 
-      // Password-protected Admin User Database & Cloud Recovery API (requires ADMIN_KEY env var)
+      // Password-protected Admin User Database API (requires ADMIN_KEY env var)
       if (url.pathname === '/api/admin/login') {
-        if (limited(ip, 'admin-login', 10, 600000)) return json(res, 429, { error: 'Too many failed admin sign-in attempts. Wait 10 minutes before trying again.' });
-        if (!ADMIN_KEY) return json(res, 503, { error: 'ADMIN_KEY is not configured on this server. Add ADMIN_KEY in Render → Environment (or set it locally before starting server.js) and redeploy to unlock the Admin Console.' });
+        if (limited(ip, 'admin-login', 10, 600000)) return json(res, 429, { error: 'Too many admin sign-in attempts. Wait a few minutes.' });
+        if (!ADMIN_KEY) return json(res, 503, { error: 'ADMIN_KEY is not configured on this server. Set ADMIN_KEY in Render → Environment (or locally before starting server.js) to unlock the User Database.' });
         const { key } = await readBody(req, 2000);
-        if (!key || !safeEqual(String(key).trim(), ADMIN_KEY.trim())) return json(res, 401, { error: 'That Admin Key does not match the server ADMIN_KEY environment variable. Double-check for typos or extra spaces and try again.' });
+        if (!key || !safeEqual(String(key).trim(), ADMIN_KEY.trim())) return json(res, 401, { error: 'Invalid admin key.' });
         const exp = Date.now() + 14 * 864e5;
         const adminToken = seal({ admin: true, exp });
         return json(res, 200, { adminToken, expiresAt: exp });
       }
-      if (url.pathname === '/api/admin/users' || url.pathname === '/api/admin/overview') {
+      if (url.pathname === '/api/admin/users') {
         const { adminToken } = await readBody(req, 4000);
         const tok = unseal(adminToken);
-        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Your admin session expired. Enter your ADMIN_KEY to unlock the console again.' });
+        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired. Sign in again.' });
         return json(res, 200, await listAccounts());
       }
-      if (url.pathname === '/api/admin/backup') {
-        const { adminToken } = await readBody(req, 4000);
-        const tok = unseal(adminToken);
-        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Your admin session expired. Enter your ADMIN_KEY to export a backup.' });
-        const [overview, acctBundle] = await Promise.all([listAccounts(), collectAllAccountsForBackup()]);
-        const st = await ensureTelemetryLoaded();
-        return json(res, 200, {
-          ok: true,
-          backup: {
-            schema: 'deetwiz-backup-v1',
-            version: APP_VERSION,
-            exportedAt: new Date().toISOString(),
-            storageMode: STORAGE_MODE,
-            telemetry: st,
-            analytics: overview.analytics,
-            stats: overview.stats,
-            live: { peakAllTime: overview.live.peakAllTime, peakAllTimeAt: overview.live.peakAllTimeAt },
-            accountCount: acctBundle.accounts.length,
-            accounts: acctBundle.accounts,
-            sealedAccounts: acctBundle.sealedAccounts,
-          },
-        });
-      }
       if (url.pathname === '/api/admin/restore') {
-        const body = await readBody(req, 20 * 1024 * 1024);
-        const tok = unseal(body.adminToken);
-        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Your admin session expired. Enter your ADMIN_KEY to restore a backup.' });
-        const rawSnap = body.snapshot?.backup || body.backup || body.snapshot;
-        if (!rawSnap || typeof rawSnap !== 'object') {
-          return json(res, 400, { error: 'That file is not a valid DeetWiz backup JSON. Export a backup from Admin → Export Full Backup first, then import that .json file here.' });
-        }
-        const incTel = telemetryFromSnapshot(rawSnap);
-        const hasSealed = rawSnap.sealedAccounts && typeof rawSnap.sealedAccounts === 'object' && Object.keys(rawSnap.sealedAccounts).length > 0;
-        if (!incTel && !hasSealed) {
-          return json(res, 400, { error: 'No recognizable DeetWiz analytics or account records were found in that JSON file. Select a backup exported from DeetWiz Admin.' });
-        }
-        let restoredAccounts = 0;
-        let skippedAccounts = 0;
-        if (hasSealed) {
-          for (const [id, sealedBlob] of Object.entries(rawSnap.sealedAccounts)) {
-            if (!/^[a-f0-9]{16,64}$/i.test(id) || typeof sealedBlob !== 'string') { skippedAccounts++; continue; }
-            const dec = unseal(sealedBlob);
-            if (!dec || typeof dec !== 'object') { skippedAccounts++; continue; }
-            const existing = await loadAccount(id);
-            const mergedRec = mergeAccountRecords(existing, dec);
-            await saveAccount(id, mergedRec);
-            restoredAccounts++;
-          }
-        }
+        const { adminToken, snapshot } = await readBody(req, 5 * 1024 * 1024);
+        const tok = unseal(adminToken);
+        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired. Sign in again.' });
+        if (!snapshot || typeof snapshot !== 'object') return json(res, 400, { error: 'Invalid snapshot JSON.' });
         const st = await ensureTelemetryLoaded();
-        let mergedDays = 0;
-        if (incTel) {
-          mergedDays = Object.keys(incTel.daily || {}).length;
-          telState = mergeTelemetry(st, incTel);
-        } else {
-          telState = st;
+        const inc = freshTelemetry();
+        const an = snapshot.analytics || {};
+        inc.firstVisitAt = an.firstSeenAt || null;
+        inc.peakConcurrentAllTime = snapshot.live?.peakAllTime || 0;
+        inc.totals = {
+          visits: an.totalVisits || 0,
+          uniqueVisitors: an.uniqueVisitors || 0,
+          installs: an.totalInstalls || 0,
+          signups: Math.max(snapshot.stats?.allTimeSignups || 0, snapshot.stats?.totalUsers || 0),
+          syncs: an.totalSyncs || 0,
+          packs: snapshot.stats?.totalPacks || 0,
+        };
+        for (const row of (an.historyAll || an.history30 || an.history || [])) {
+          if (!row?.date || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) continue;
+          inc.daily[row.date] = {
+            visits: row.visits || 0, uniqueCount: row.visitors || 0,
+            signups: row.signups || 0, installs: row.installs || 0,
+            packs: row.packs || 0, peakConcurrent: row.peakConcurrent || 0,
+          };
         }
+        telState = mergeTelemetry(st, inc);
         await flushTelemetry();
-        const cloudSaved = STORAGE_MODE === 'local' ? true : storageHealth.writeOk;
-        const warning = !cloudSaved
-          ? (storageHealth.hint || storageHealth.lastError || 'Cloud writes are currently failing; backup was merged locally only until Upstash Read-Write access is restored.')
-          : (skippedAccounts > 0 ? `${skippedAccounts} encrypted account${skippedAccounts === 1 ? '' : 's'} could not be decrypted because TOKEN_SECRET differs from when the backup was created.` : null);
-        return json(res, 200, {
-          ok: true,
-          mergedDays,
-          totalDays: Object.keys(telState.daily || {}).length,
-          restoredAccounts,
-          skippedAccounts,
-          cloudSaved,
-          warning,
-          storage: {
-            mode: STORAGE_MODE,
-            verified: storageHealth.verified,
-            readOk: storageHealth.readOk,
-            writeOk: storageHealth.writeOk,
-            errorCode: storageHealth.errorCode,
-            error: storageHealth.lastError,
-            hint: storageHealth.hint,
-          },
-        });
+        return json(res, 200, { ok: true, mergedDays: Object.keys(inc.daily).length });
       }
       if (url.pathname === '/api/admin/diagnostics') {
         const { adminToken } = await readBody(req, 4000);
         const tok = unseal(adminToken);
-        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Your admin session expired. Enter your ADMIN_KEY to run diagnostics.' });
-        const report = await runStorageRecovery({ writeBack: true });
+        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired. Sign in again.' });
+        const report = {
+          storageMode: STORAGE_MODE,
+          verified: STORAGE_MODE === 'local' ? true : storageHealth.verified,
+          error: storageHealth.lastError,
+          unreadableAccounts: storageHealth.unreadableAccounts,
+          hasTokenSecretEnv: !!cleanEnv(process.env.TOKEN_SECRET),
+          fallbackSecretsCount: FALLBACK_SECRETS.length,
+          keys: [],
+          primaryAccounts: 0,
+          archiveAccounts: 0,
+          recoveredSnapshots: 0,
+        };
+        if (STORAGE_MODE === 'upstash') {
+          try {
+            const keys = await upstashCmd(['KEYS', 'deetwiz:*']);
+            report.keys = Array.isArray(keys) ? keys.sort() : [];
+            report.primaryAccounts = Number(await upstashCmd(['HLEN', UPSTASH_HASH])) || 0;
+            report.archiveAccounts = Number(await upstashCmd(['HLEN', UPSTASH_ARCHIVE_HASH])) || 0;
+            // Scan all daily snapshots & telemetry backups and merge any historical data monotonically!
+            let st = await ensureTelemetryLoaded();
+            const snapKeys = report.keys.filter(k => k.startsWith(UPSTASH_SNAP_PREFIX) || k === UPSTASH_TEL_BACKUP);
+            for (const sk of snapKeys) {
+              const raw = await upstashCmd(['GET', sk]).catch(() => null);
+              const parsed = raw ? unseal(raw) : null;
+              if (parsed) { st = mergeTelemetry(parsed, st); report.recoveredSnapshots++; }
+            }
+            telState = st;
+            if (report.recoveredSnapshots > 0) await flushTelemetry();
+          } catch (e) { report.error = e.message; report.verified = false; }
+        } else {
+          try {
+            fs.mkdirSync(DATA_DIR, { recursive: true });
+            report.primaryAccounts = fs.readdirSync(DATA_DIR).filter(x => x.endsWith('.enc')).length;
+          } catch { }
+        }
         return json(res, 200, report);
       }
       if (url.pathname === '/api/admin/user/delete') {
         const { adminToken, id } = await readBody(req, 4000);
         const tok = unseal(adminToken);
-        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Your admin session expired. Enter your ADMIN_KEY to manage accounts.' });
-        if (!(await deleteAccount(id))) return json(res, 404, { error: 'That student account was not found (it may have already been deleted). Refresh the user list.' });
+        if (!tok || !tok.admin || !tok.exp || Date.now() > tok.exp) return json(res, 401, { error: 'Admin session expired.' });
+        if (!(await deleteAccount(id))) return json(res, 404, { error: 'Account not found.' });
         return json(res, 200, { ok: true });
       }
-      return json(res, 404, { error: 'API endpoint not found. Refresh the page to make sure you are running the latest version of DeetWiz.' });
+      return json(res, 404, { error: 'Not found' });
     }
     if (url.pathname === '/admin' || url.pathname === '/admin/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -5569,21 +4922,16 @@ const server = http.createServer(async (req, res) => {
     fs.createReadStream(file).pipe(res);
   } catch (e) {
     if (!e.status) console.error('Server error:', e.message);
-    if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server. Wait a moment and try again.' });
+    if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong. Please try again.' });
   }
 });
 
 if (require.main === module) {
   server.listen(PORT, () => {
     console.log(`\n  DeetWiz ${APP_VERSION} running → http://localhost:${PORT}\n  HAC: ${HAC}   Canvas: ${CANVAS}   AI: ${GEMINI_KEY ? GEMINI_MODEL : AI_MOCK ? 'mock' : 'local-fallback'}   DB: ${STORAGE_MODE}\n`);
-    // Warm up persisted study jobs, probe cloud read+write health, and monotonically recover any snapshots/archives on boot
+    // Warm up Day-1 telemetry & persisted background study jobs on startup
     loadStudyJobsLocal();
-    runStorageRecovery({ writeBack: true }).then(rep => {
-      if (STORAGE_MODE !== 'local') {
-        if (rep.verified) console.log(`  Cloud storage verified (${STORAGE_MODE.toUpperCase()}): ${rep.totalAccountsAfterMerge} accounts, ${rep.totalDaysRecovered} days tracked.`);
-        else console.error(`  [STORAGE ERROR] ${STORAGE_MODE.toUpperCase()} readOk=${rep.readOk} writeOk=${rep.writeOk} code=${rep.errorCode}: ${rep.error}\n  Fix: ${rep.hint || 'Check cloud storage env vars.'}`);
-      }
-    }).catch(() => {});
+    ensureTelemetryLoaded().catch(() => {});
   });
   const gracefulShutdown = async sig => {
     try { flushStudyJobsLocal(); await flushTelemetry(); } catch { }
@@ -5593,4 +4941,4 @@ if (require.main === module) {
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
-module.exports = { APP_VERSION, server, storageHealth, classifyUpstashError, upstashCmd, upstashScanKeys, probeStorageHealth, runStorageRecovery, mergeAccountRecords, telemetryFromSnapshot, collectAllAccountsForBackup, mergeAccountStates, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, FISD_CAMPUS_PROFILES, getCampusProfile, normalizeCampusKey, parseGradeValue, extractHacGrade, inferGradeFromCourses, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };
+module.exports = { APP_VERSION, server, mergeAccountStates, parseGradeMark, parseAssignments, parseReportCard, parseSchedule, parseIPR, parseTranscript, parseTestScores, hacScrapeTestScores, isAllowedPortalUrl, extractStaarEocRows, extractPortalLinkAndCode, HAC_TEST_SCORES_PATH, parseAttendance, parseCanvasIcs, canvasIcsUrl, tables, serializeForm, officeText, seal, unseal, loadAccount, saveAccount, deleteAccount, listAccounts, FISD_CAMPUS_PROFILES, getCampusProfile, normalizeCampusKey, parseGradeValue, extractHacGrade, inferGradeFromCourses, detectHsGrade, extractAccountWeightedGpa, computeCohortRankEstimate, recordTelemetryPing, recordMetricEvent, resetTelemetryForTests, mergeTelemetry, flushTelemetry, safeEqual, acctId, extractJson, inferSubject, sanitizeVisual, normalizePack, localPackFromText, buildLocalPack, PACK_PROMPT, youtubeId, fetchYouTubeContext, generatePack, startStudyJob, getStudyJob, saveStudyJob, studyJobs, STUDY_JOBS_FILE, compactSourceText, MIME };

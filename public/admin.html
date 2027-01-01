@@ -2,222 +2,22 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>DeetWiz Admin — Live Analytics &amp; Cloud Recovery</title>
-  <meta name="theme-color" content="#060911" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>DeetWiz Admin — Live Analytics</title>
+  <meta name="theme-color" content="#000000" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="DW Admin" />
   <link rel="manifest" href="/admin.webmanifest" />
   <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" />
+  <link rel="stylesheet" href="/css/styles.css" />
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
-
-    :root {
-      --adm-bg: #f4f6fa;
-      --adm-surface: rgba(255, 255, 255, 0.86);
-      --adm-surface-2: rgba(241, 245, 251, 0.92);
-      --adm-surface-solid: #ffffff;
-      --adm-dock: rgba(255, 255, 255, 0.90);
-      --adm-modal: rgba(255, 255, 255, 0.96);
-      --adm-backdrop: rgba(10, 18, 36, 0.46);
-      --adm-text: #0f172a;
-      --adm-text-2: #243045;
-      --adm-muted: #4b5568;
-      --adm-border: rgba(15, 23, 42, 0.12);
-      --adm-border-strong: rgba(15, 23, 42, 0.22);
-      --adm-shadow: 0 2px 10px rgba(10, 18, 36, 0.05);
-      --adm-shadow-lg: 0 8px 24px rgba(10, 18, 36, 0.10);
-
-      --adm-accent: #0052bc;
-      --adm-accent-hover: #004196;
-      --adm-accent-soft: rgba(0, 82, 188, 0.11);
-      --adm-accent-border: rgba(0, 82, 188, 0.28);
-      --adm-on-accent: #ffffff;
-
-      --adm-green: #168a3e;
-      --adm-green-text: #11682a;
-      --adm-green-soft: rgba(22, 138, 62, 0.12);
-      --adm-green-border: rgba(22, 138, 62, 0.30);
-
-      --adm-orange: #c26500;
-      --adm-orange-text: #8f4700;
-      --adm-orange-soft: rgba(217, 119, 6, 0.12);
-      --adm-orange-border: rgba(217, 119, 6, 0.32);
-
-      --adm-red: #c92534;
-      --adm-red-text: #a51624;
-      --adm-red-soft: rgba(201, 37, 52, 0.11);
-      --adm-red-border: rgba(201, 37, 52, 0.32);
-
-      --adm-purple: #5b46d9;
-      --adm-bar-zero: rgba(15, 23, 42, 0.10);
-
-      --r-outer: 20px;
-      --r-inner: 12px;
-      --r-pill: 8px;
-      --ease: cubic-bezier(0.22, 1, 0.36, 1);
-      color-scheme: light;
-    }
-
-    [data-theme="dark"] {
-      --adm-bg: #060911;
-      --adm-surface: rgba(17, 23, 38, 0.80);
-      --adm-surface-2: rgba(25, 33, 52, 0.84);
-      --adm-surface-solid: #111726;
-      --adm-dock: rgba(14, 20, 34, 0.90);
-      --adm-modal: rgba(15, 21, 35, 0.96);
-      --adm-backdrop: rgba(2, 6, 14, 0.72);
-      --adm-text: #f5f7fb;
-      --adm-text-2: #d6dde9;
-      --adm-muted: #a4aec0;
-      --adm-border: rgba(255, 255, 255, 0.12);
-      --adm-border-strong: rgba(255, 255, 255, 0.22);
-      --adm-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
-      --adm-shadow-lg: 0 10px 28px rgba(2, 8, 22, 0.34);
-
-      --adm-accent: #4aa3ff;
-      --adm-accent-hover: #6ab5ff;
-      --adm-accent-soft: rgba(59, 147, 255, 0.16);
-      --adm-accent-border: rgba(74, 163, 255, 0.34);
-      --adm-btn-primary: #0055c4;
-      --adm-btn-primary-hover: #0066e6;
-      --adm-on-accent: #ffffff;
-
-      --adm-green: #2ec964;
-      --adm-green-text: #68e892;
-      --adm-green-soft: rgba(46, 201, 100, 0.15);
-      --adm-green-border: rgba(46, 201, 100, 0.34);
-
-      --adm-orange: #f59f1f;
-      --adm-orange-text: #ffc266;
-      --adm-orange-soft: rgba(245, 159, 31, 0.15);
-      --adm-orange-border: rgba(245, 159, 31, 0.36);
-
-      --adm-red: #ef4b42;
-      --adm-red-text: #ff8a82;
-      --adm-red-soft: rgba(239, 75, 66, 0.16);
-      --adm-red-border: rgba(239, 75, 66, 0.38);
-
-      --adm-purple: #9b87ff;
-      --adm-bar-zero: rgba(255, 255, 255, 0.10);
-      color-scheme: dark;
-    }
-
-    html {
-      margin: 0;
-      padding: 0;
-      background: var(--adm-bg);
-      overflow-x: clip;
-      scrollbar-gutter: stable;
-      -webkit-text-size-adjust: 100%;
-    }
-    body {
-      margin: 0;
-      padding: 0;
-      min-height: 100dvh;
-      background: var(--adm-bg);
-      color: var(--adm-text);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
-      font-size: 15px;
-      line-height: 1.5;
-      font-weight: 500;
-      font-variation-settings: "opsz" 16, "wght" 500;
-      -webkit-font-smoothing: antialiased;
-      overflow-x: clip;
-    }
-    body.modal-open { overflow: hidden; }
-
-    h1, h2, h3, h4, p { margin: 0; }
-    h1 {
-      font-size: clamp(24px, 2.8vw, 30px);
-      font-weight: 700;
-      letter-spacing: -0.025em;
-      line-height: 1.18;
-      font-variation-settings: "opsz" 28, "wght" 700;
-    }
-    h2 {
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      line-height: 1.24;
-      font-variation-settings: "opsz" 22, "wght" 700;
-    }
-    h3 {
-      font-size: 17px;
-      font-weight: 700;
-      letter-spacing: -0.015em;
-      line-height: 1.28;
-      font-variation-settings: "opsz" 18, "wght" 700;
-    }
-    h4 {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--adm-text-2);
-      font-variation-settings: "opsz" 14, "wght" 600;
-    }
-    a { color: var(--adm-accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    code {
-      font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-      font-size: 12.5px;
-      font-weight: 600;
-      padding: 2px 6px;
-      border-radius: 6px;
-      background: var(--adm-surface-2);
-      border: 1px solid var(--adm-border);
-      word-break: break-word;
-    }
-
-    /* Small text: strictly >= 500 weight & opsz 14 for razor-sharp readability */
-    small, .small, .tiny, .muted, .eyebrow, label, th {
-      font-weight: 500;
-      font-variation-settings: "opsz" 14, "wght" 520;
-    }
-    .small { font-size: 13.5px; }
-    .tiny { font-size: 12px; }
-    .muted { color: var(--adm-muted); }
-    .good { color: var(--adm-green-text); }
-    .warn { color: var(--adm-orange-text); }
-    .danger { color: var(--adm-red-text); }
-    .block { display: block; }
-    .center { text-align: center; }
-    .nowrap { white-space: nowrap; }
-    .grow { flex: 1 1 auto; min-width: 0; }
-    .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .eyebrow {
-      font-size: 11.5px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--adm-muted);
-      font-variation-settings: "opsz" 14, "wght" 700;
-    }
-
-    :focus-visible {
-      outline: 2px solid var(--adm-accent);
-      outline-offset: 2px;
-    }
-
-    .ico {
-      width: 18px;
-      height: 18px;
-      flex-shrink: 0;
-      display: inline-block;
-      vertical-align: middle;
-    }
-
-    /* Layout shell */
     .adm-shell {
       max-width: 1180px;
-      width: 100%;
       margin: 0 auto;
-      padding: calc(env(safe-area-inset-top, 0px) + 20px) calc(env(safe-area-inset-right, 0px) + 20px) 64px calc(env(safe-area-inset-left, 0px) + 20px);
+      padding: calc(env(safe-area-inset-top, 0px) + 20px) calc(env(safe-area-inset-right, 0px) + 18px) 64px calc(env(safe-area-inset-left, 0px) + 18px);
       display: flex;
       flex-direction: column;
       gap: 16px;
@@ -228,331 +28,39 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      min-height: 52px;
     }
-    .adm-brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      min-width: 0;
-      flex: 1 1 240px;
-    }
-    .adm-brand-text { min-width: 0; }
-    .adm-brand-title {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+    .adm-brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+    .adm-brand > div { min-width: 0; }
+    .adm-brand h1 { font-size: 24px; line-height: 1.15; }
+    .adm-brand small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
     .adm-logo-wrap {
-      width: 42px;
-      height: 42px;
-      border-radius: 12px;
-      corner-shape: squircle;
+      position: relative;
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
       flex-shrink: 0;
-      overflow: hidden;
-      border: 1px solid var(--adm-border-strong);
-      background: var(--adm-surface-solid);
-    }
-    .adm-logo-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    /* Frosted solid glass cards with crisp 1px outlines & ultra-subtle non-glowing shadows */
-    .adm-card {
-      background: var(--adm-surface);
-      backdrop-filter: blur(20px) saturate(150%);
-      -webkit-backdrop-filter: blur(20px) saturate(150%);
-      border: 1px solid var(--adm-border);
-      border-radius: var(--r-outer);
-      corner-shape: squircle;
-      padding: 20px;
-      box-shadow: var(--adm-shadow);
-      min-width: 0;
-    }
-    .adm-card-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-    }
-    .row { display: flex; align-items: center; min-width: 0; }
-    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
-    .wrap-row { flex-wrap: wrap; }
-    .gap-8 { gap: 8px; }
-    .gap-10 { gap: 10px; }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-    }
-
-    /* Buttons (concentric 12px squircles, crisp 1px outlines, zero glows) */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      min-height: 40px;
-      padding: 0 14px;
-      border-radius: var(--r-inner);
-      corner-shape: squircle;
-      border: 1px solid var(--adm-border-strong);
-      background: var(--adm-surface-2);
-      color: var(--adm-text);
-      font-family: inherit;
-      font-size: 13.5px;
-      font-weight: 600;
-      font-variation-settings: "opsz" 14, "wght" 600;
-      line-height: 1;
-      cursor: pointer;
-      white-space: nowrap;
-      text-decoration: none;
-      transition: background 0.15s var(--ease), border-color 0.15s var(--ease), transform 0.12s var(--ease);
-    }
-    .btn:hover { text-decoration: none; border-color: var(--adm-accent); }
-    .btn:active { transform: scale(0.98); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
-    .btn-sm { min-height: 36px; padding: 0 12px; font-size: 13px; }
-    .btn-lg { min-height: 46px; padding: 0 18px; font-size: 15px; }
-    .btn-block { width: 100%; }
-    .btn-primary {
-      background: var(--adm-btn-primary, var(--adm-accent));
-      border-color: var(--adm-btn-primary, var(--adm-accent));
-      color: var(--adm-on-accent);
-    }
-    .btn-primary:hover {
-      background: var(--adm-btn-primary-hover, var(--adm-accent-hover));
-      border-color: var(--adm-btn-primary-hover, var(--adm-accent-hover));
-      color: var(--adm-on-accent);
-    }
-    .btn-good {
-      background: var(--adm-green-soft);
-      border-color: var(--adm-green-border);
-      color: var(--adm-green-text);
-    }
-    .btn-danger {
-      background: var(--adm-red-soft);
-      border-color: var(--adm-red-border);
-      color: var(--adm-red-text);
-    }
-    .icon-btn {
-      width: 36px;
-      height: 36px;
-      padding: 0;
-      border-radius: var(--r-inner);
-      corner-shape: squircle;
-      border: 1px solid var(--adm-border-strong);
-      background: var(--adm-surface-2);
-      color: var(--adm-text);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: border-color 0.15s var(--ease), transform 0.12s var(--ease);
-    }
-    .icon-btn:hover { border-color: var(--adm-accent); }
-    .icon-btn:active { transform: scale(0.95); }
-
-    /* Tags / Badges */
-    .tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 9px;
-      border-radius: var(--r-pill);
-      corner-shape: squircle;
-      border: 1px solid var(--adm-border);
-      background: var(--adm-surface-2);
-      color: var(--adm-text-2);
-      font-size: 12px;
-      font-weight: 600;
-      font-variation-settings: "opsz" 14, "wght" 600;
-      line-height: 1.25;
-      white-space: nowrap;
-    }
-    button.tag { cursor: pointer; font-family: inherit; }
-    button.tag:hover { border-color: var(--adm-accent); }
-    code.tag { white-space: normal; word-break: break-all; max-width: 100%; }
-    .tag-good { background: var(--adm-green-soft); border-color: var(--adm-green-border); color: var(--adm-green-text); }
-    .tag-warn { background: var(--adm-orange-soft); border-color: var(--adm-orange-border); color: var(--adm-orange-text); }
-    .tag-bad { background: var(--adm-red-soft); border-color: var(--adm-red-border); color: var(--adm-red-text); }
-    .tag-app { background: var(--adm-accent-soft); border-color: var(--adm-accent-border); color: var(--adm-accent); }
-
-    /* Inputs & Selects */
-    input, select {
-      font-family: inherit;
-      font-size: 14px;
-      font-weight: 500;
-      font-variation-settings: "opsz" 14, "wght" 520;
-      color: var(--adm-text);
-      background: var(--adm-surface-2);
-      border: 1px solid var(--adm-border-strong);
-      border-radius: var(--r-inner);
-      corner-shape: squircle;
-      min-height: 40px;
-      padding: 8px 12px;
-      width: 100%;
-      min-width: 0;
-      transition: border-color 0.15s var(--ease);
-    }
-    input::placeholder {
-      color: var(--adm-muted);
-      font-weight: 500;
-      opacity: 1;
-    }
-    input:focus, select:focus {
-      outline: none;
-      border-color: var(--adm-accent);
-    }
-
-    /* Segmented controls */
-    .segmented {
-      display: inline-flex;
-      padding: 3px;
-      gap: 2px;
-      border-radius: var(--r-inner);
-      corner-shape: squircle;
-      background: var(--adm-surface-2);
-      border: 1px solid var(--adm-border);
-    }
-    .segmented button {
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--adm-muted);
-      font-family: inherit;
-      font-size: 12.5px;
-      font-weight: 600;
-      font-variation-settings: "opsz" 14, "wght" 600;
-      padding: 5px 10px;
-      border-radius: 9px;
-      corner-shape: squircle;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.15s var(--ease), color 0.15s var(--ease);
-    }
-    .segmented button.active {
-      background: var(--adm-surface-solid);
-      color: var(--adm-text);
-      border-color: var(--adm-border-strong);
-      box-shadow: var(--adm-shadow);
-    }
-
-    /* Auth Gate */
-    .adm-gate {
-      max-width: 440px;
-      width: 100%;
-      margin: 7vh auto 0;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-    }
-    .gate-head {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      gap: 8px;
-    }
-    .gate-emblem {
-      width: 60px;
-      height: 60px;
-      border-radius: 16px;
-      corner-shape: squircle;
-      overflow: hidden;
-      border: 1px solid var(--adm-border-strong);
-      background: var(--adm-surface-solid);
-      box-shadow: var(--adm-shadow);
-      margin-bottom: 4px;
-    }
-    .gate-emblem img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .gate-form { display: flex; flex-direction: column; gap: 14px; }
-    .gate-field { display: flex; flex-direction: column; gap: 6px; }
-    .pw-wrap { position: relative; display: flex; align-items: center; }
-    .pw-wrap input { padding-right: 46px; }
-    .pw-toggle {
-      position: absolute;
-      right: 6px;
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--adm-muted);
       display: grid;
       place-items: center;
-      cursor: pointer;
     }
-    .pw-toggle:hover { color: var(--adm-text); border-color: var(--adm-border); }
-
-    /* Storage Diagnosis Alerts */
-    .adm-alert {
-      border-radius: var(--r-outer);
-      corner-shape: squircle;
-      padding: 16px 18px;
-      border: 1px solid var(--adm-border);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+    .adm-logo-wrap::before {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 18px;
+      background: radial-gradient(circle, rgba(10, 132, 255, 0.36) 0%, rgba(191, 90, 242, 0.22) 48%, transparent 74%);
+      pointer-events: none;
     }
-    .adm-alert.ok {
-      background: var(--adm-green-soft);
-      border-color: var(--adm-green-border);
-    }
-    .adm-alert.warn {
-      background: var(--adm-orange-soft);
-      border-color: var(--adm-orange-border);
-    }
-    .adm-alert.bad {
-      background: var(--adm-red-soft);
-      border-color: var(--adm-red-border);
-    }
-    .adm-alert-title {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 14.5px;
-      font-weight: 700;
-      line-height: 1.3;
-    }
-    .adm-alert.ok .adm-alert-title { color: var(--adm-green-text); }
-    .adm-alert.warn .adm-alert-title { color: var(--adm-orange-text); }
-    .adm-alert.bad .adm-alert-title { color: var(--adm-red-text); }
-    .adm-alert-body {
-      font-size: 13.5px;
-      font-weight: 500;
-      color: var(--adm-text-2);
-      line-height: 1.5;
-    }
-    .adm-fix-steps {
-      margin: 2px 0 0;
-      padding: 12px 14px 12px 30px;
-      border-radius: var(--r-inner);
-      corner-shape: squircle;
-      background: var(--adm-surface-solid);
-      border: 1px solid var(--adm-border);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--adm-text);
-    }
-    .adm-fix-steps li { padding-left: 2px; }
-    .adm-alert-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
+    .adm-logo-wrap img {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      object-fit: cover;
+      border: 1px solid rgba(165, 198, 255, 0.35);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
     }
 
-    /* Hero KPI Strip */
+    .adm-gate { max-width: 420px; width: 100%; margin: 6vh auto 0; display: flex; flex-direction: column; gap: 18px; }
     .adm-hero-top {
       display: flex;
       align-items: flex-end;
@@ -561,9 +69,13 @@
       flex-wrap: wrap;
       margin-bottom: 16px;
     }
-    .adm-hero-live { display: flex; align-items: center; gap: 12px; }
+    .adm-hero-live {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
     .adm-hero-num {
-      font-size: 44px;
+      font-size: 46px;
       font-weight: 700;
       letter-spacing: -0.04em;
       line-height: 1;
@@ -572,265 +84,119 @@
     .adm-hero-kpis {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
+      gap: 10px;
     }
     .adm-kpi-pill {
-      padding: 14px;
-      border-radius: var(--r-inner);
-      corner-shape: squircle;
-      background: var(--adm-surface-2);
-      border: 1px solid var(--adm-border);
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--sep);
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
       min-width: 0;
     }
-    .adm-kpi-pill span { font-size: 12px; color: var(--adm-muted); font-weight: 600; }
-    .adm-kpi-pill b { font-size: 24px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
-    .adm-kpi-pill small { font-size: 12px; color: var(--adm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .adm-kpi-pill span { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+    .adm-kpi-pill b { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+    .adm-kpi-pill small { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    /* Live Dot — clean solid dot + gentle opacity pulse (zero glowing box-shadow) */
+    .adm-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .adm-filters input { flex: 1; min-width: 180px; }
+    .adm-filters select { width: auto; min-width: 130px; }
+    .adm-school-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .adm-row { cursor: pointer; }
+    .adm-row:hover td { background: var(--surface-2); }
+    .adm-note {
+      padding: 13px 16px;
+      border-radius: 16px;
+      background: var(--orange-soft);
+      color: var(--orange-text);
+      font-size: 13px;
+      line-height: 1.48;
+      border: 1px solid rgba(255, 159, 10, 0.25);
+    }
+    .adm-note.bad {
+      background: var(--red-soft);
+      color: var(--red-text);
+      border-color: rgba(255, 69, 58, 0.28);
+    }
+    .adm-ok-bar {
+      padding: 12px 16px;
+      border-radius: 16px;
+      border-color: rgba(48, 209, 88, 0.30);
+    }
+
+    /* Live pulsing indicator */
     .live-dot {
       display: inline-block;
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      background: var(--adm-green);
+      background: var(--green);
+      box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.7);
+      animation: livePulse 2s ease-out infinite;
       flex-shrink: 0;
-      animation: dotPulse 2s ease-in-out infinite;
     }
-    .live-dot.lg { width: 11px; height: 11px; }
-    .live-dot.idle { background: var(--adm-muted); animation: none; opacity: 0.65; }
-    @keyframes dotPulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.45; }
+    .live-dot.lg { width: 12px; height: 12px; }
+    .live-dot.idle { background: var(--muted); box-shadow: none; animation: none; }
+    @keyframes livePulse {
+      0% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.65); }
+      70% { box-shadow: 0 0 0 8px rgba(48, 209, 88, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0); }
     }
+    .live-pill { display: inline-flex; align-items: center; gap: 7px; }
 
-    /* Growth Chart — crisp solid flat bars, zero gradients */
+    /* Growth Chart */
     .chart-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .chart-wrap { width: 100%; max-width: 100%; margin-top: 10px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-    .chart-bars { display: flex; gap: 5px; align-items: flex-end; height: 152px; padding-top: 18px; min-width: 100%; }
-    .chart-col { flex: 1 0 14px; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
+    .chart-wrap { width: 100%; margin-top: 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .chart-bars { display: flex; gap: 5px; align-items: flex-end; height: 148px; padding-top: 18px; min-width: 100%; }
+    .chart-col { flex: 1 0 18px; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
     .chart-bar-track { width: 100%; flex: 1; display: flex; align-items: flex-end; justify-content: center; }
     .chart-bar {
       width: min(100%, 24px);
       min-height: 4px;
-      border-radius: 6px 6px 2px 2px;
-      background: var(--adm-accent);
-      transition: height 0.25s var(--ease);
+      border-radius: 7px 7px 3px 3px;
+      background: linear-gradient(180deg, #409cff 0%, var(--ios-blue) 100%);
+      transition: height 0.35s var(--ease);
     }
-    .chart-bar.zero { background: var(--adm-bar-zero); }
-    .chart-bar.green { background: var(--adm-green); }
-    .chart-bar.purple { background: var(--adm-purple); }
-    .chart-val { font-size: 10.5px; font-weight: 700; color: var(--adm-text-2); font-variant-numeric: tabular-nums; line-height: 1; }
-    .chart-lbl { font-size: 10px; font-weight: 600; color: var(--adm-muted); white-space: nowrap; }
+    .chart-bar.zero { background: var(--surface-2); }
+    .chart-bar.green { background: linear-gradient(180deg, #5ef082 0%, var(--green) 100%); }
+    .chart-bar.purple { background: linear-gradient(180deg, #d78dff 0%, var(--purple) 100%); }
+    .chart-val { font-size: 10px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; line-height: 1; }
+    .chart-lbl { font-size: 9.5px; color: var(--muted); white-space: nowrap; }
 
     /* Breakdown bars */
-    .bk-list { display: flex; flex-direction: column; gap: 12px; }
+    .bk-list { display: flex; flex-direction: column; gap: 11px; margin-top: 6px; }
     .bk-row { display: flex; flex-direction: column; gap: 5px; }
     .bk-top { display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; gap: 10px; }
-    .bar-track { width: 100%; height: 8px; border-radius: 99px; background: var(--adm-bar-zero); overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 99px; background: var(--adm-accent); }
 
-    /* Inset Lists */
-    .inset-list {
-      border-radius: var(--r-inner);
-      corner-shape: squircle;
-      border: 1px solid var(--adm-border);
-      background: var(--adm-surface-2);
-      overflow: hidden;
-    }
-    .list-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--adm-border);
-      color: var(--adm-text);
-      background: transparent;
-      border-left: 0;
-      border-right: 0;
-      border-top: 0;
-      font-family: inherit;
-      font-size: 14px;
-      width: 100%;
-      text-align: left;
-      min-width: 0;
-    }
-    .list-row:last-child { border-bottom: 0; }
-    button.list-row, label.list-row, a.list-row { cursor: pointer; text-decoration: none; }
-    button.list-row:hover, label.list-row:hover, a.list-row:hover { background: var(--adm-surface); text-decoration: none; }
-    .live-list { max-height: 240px; overflow-y: auto; }
-    .step-num {
-      width: 24px;
-      height: 24px;
-      border-radius: 8px;
-      background: var(--adm-accent-soft);
-      border: 1px solid var(--adm-accent-border);
-      color: var(--adm-accent);
-      font-size: 12px;
-      font-weight: 700;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
+    /* Live Sessions List */
+    .live-list { max-height: 230px; overflow-y: auto; }
+    .usr-name-cell { display: flex; align-items: center; gap: 8px; }
+    .tag-app { background: var(--blue-soft); color: var(--ios-blue); }
+    .adm-shell .segmented > .active { background: var(--glass-lens); box-shadow: var(--shadow-sm); border-radius: 8px; }
 
-    /* Filters, Pills & Table */
-    .adm-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-    .adm-filters input { flex: 1 1 200px; }
-    .adm-filters select { flex: 0 1 155px; width: auto; min-width: 135px; }
-    .adm-school-pills { display: flex; flex-wrap: wrap; gap: 8px; }
-    .adm-table-wrap {
-      width: 100%;
-      overflow-x: auto;
-      border-radius: var(--r-inner);
-      corner-shape: squircle;
-      border: 1px solid var(--adm-border);
-    }
-    .adm-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13.5px;
-    }
-    .adm-table th {
-      text-align: left;
-      padding: 10px 12px;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--adm-muted);
-      background: var(--adm-surface-2);
-      border-bottom: 1px solid var(--adm-border);
-      white-space: nowrap;
-    }
-    .adm-table td {
-      padding: 11px 12px;
-      border-bottom: 1px solid var(--adm-border);
-      vertical-align: middle;
-    }
-    .adm-table tbody tr:last-child td { border-bottom: 0; }
-    .adm-row { cursor: pointer; }
-    .adm-row:hover td { background: var(--adm-surface-2); }
-    .usr-name-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .empty-state {
-      text-align: center;
-      padding: 28px 14px;
-      color: var(--adm-muted);
-      font-size: 14px;
-    }
-    .metrics-4 {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-      margin: 14px 0;
-    }
-    .metrics-4 > div {
-      padding: 10px 8px;
-      border-radius: var(--r-inner);
-      corner-shape: squircle;
-      background: var(--adm-surface-2);
-      border: 1px solid var(--adm-border);
-      text-align: center;
-    }
-    .metrics-4 b { display: block; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .metrics-4 small { color: var(--adm-muted); font-size: 12px; }
-
-    /* Modal / Sheet */
-    .modal-wrap {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: var(--adm-backdrop);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      overflow-y: auto;
-    }
-    .modal {
-      position: relative;
-      width: 100%;
-      max-width: 580px;
-      max-height: min(88dvh, 780px);
-      overflow-y: auto;
-      background: var(--adm-modal);
-      backdrop-filter: blur(22px) saturate(150%);
-      -webkit-backdrop-filter: blur(22px) saturate(150%);
-      border: 1px solid var(--adm-border-strong);
-      border-radius: var(--r-outer);
-      corner-shape: squircle;
-      padding: 20px;
-      box-shadow: var(--adm-shadow-lg);
-    }
-    .modal-x {
-      position: absolute;
-      top: 14px;
-      right: 14px;
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      corner-shape: squircle;
-      border: 1px solid var(--adm-border-strong);
-      background: var(--adm-surface-2);
-      color: var(--adm-text);
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-    }
-    .modal-x:hover { border-color: var(--adm-accent); }
-    .sheet-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-
-    /* Toasts */
-    .toasts {
-      position: fixed;
-      top: calc(env(safe-area-inset-top, 0px) + 14px);
-      right: 16px;
-      z-index: 140;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-width: min(380px, calc(100vw - 32px));
-      pointer-events: none;
-    }
-    .toast {
-      pointer-events: auto;
-      padding: 11px 14px;
-      border-radius: var(--r-inner);
-      corner-shape: squircle;
-      background: var(--adm-modal);
-      border: 1px solid var(--adm-border-strong);
-      color: var(--adm-text);
-      font-size: 13.5px;
-      font-weight: 600;
-      box-shadow: var(--adm-shadow-lg);
-    }
-    .toast-success { border-color: var(--adm-green-border); color: var(--adm-green-text); }
-    .toast-error { border-color: var(--adm-red-border); color: var(--adm-red-text); }
-    .toast-warn { border-color: var(--adm-orange-border); color: var(--adm-orange-text); }
-
-    /* Responsive Desktop / Mobile Switch */
-    .adm-desk-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .adm-mob-actions { display: none; gap: 6px; align-items: center; }
+    /* Mobile-native user cards & floating PWA tab bar */
     .adm-mob-users { display: none; }
     .adm-mob-dock { display: none; }
+    .adm-desk-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .adm-mob-actions { display: none; gap: 6px; align-items: center; }
 
-    @media (max-width: 820px) {
-      .grid-2 { grid-template-columns: minmax(0, 1fr); }
-    }
     @media (max-width: 780px) {
       .adm-shell {
-        padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px calc(92px + env(safe-area-inset-bottom, 0px)) 14px;
+        padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
+        padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
         gap: 14px;
       }
-      .adm-card { padding: 16px; }
       .adm-desk-tools { display: none; }
       .adm-mob-actions { display: flex; }
+      .adm-brand h1 { font-size: 20px; }
       .adm-hero-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .adm-hero-num { font-size: 36px; }
+      .adm-hero-num { font-size: 38px; }
       .adm-table-wrap { display: none; }
       .adm-mob-users { display: block; }
-      .adm-filters input { flex: 1 1 100%; }
-      .adm-filters select { flex: 1 1 calc(50% - 4px); min-width: 0; }
-      .metrics-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .adm-filters select { flex: 1 1 45%; min-width: 0; }
+      .adm-filters input { flex: 1 1 100%; min-width: 0; }
 
       .adm-mob-dock {
         position: fixed;
@@ -841,13 +207,12 @@
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         padding: 5px;
-        border-radius: 22px;
-        corner-shape: squircle;
-        background: var(--adm-dock);
-        backdrop-filter: blur(24px) saturate(160%);
-        -webkit-backdrop-filter: blur(24px) saturate(160%);
-        border: 1px solid var(--adm-border-strong);
-        box-shadow: var(--adm-shadow-lg);
+        border-radius: 28px;
+        background: var(--glass-dock);
+        backdrop-filter: saturate(215%) blur(34px);
+        -webkit-backdrop-filter: saturate(215%) blur(34px);
+        border: 1px solid var(--glass-border);
+        box-shadow: inset 0 1.5px 0.5px var(--glass-rim), 0 18px 44px rgba(0, 0, 0, 0.28);
       }
       .adm-mob-dock button {
         position: relative;
@@ -855,59 +220,43 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 3px;
+        gap: 2px;
         padding: 7px 4px;
-        border-radius: 16px;
-        corner-shape: squircle;
-        border: 1px solid transparent;
-        background: transparent;
-        color: var(--adm-muted);
-        font-family: inherit;
-        font-size: 11px;
+        border-radius: 22px;
+        color: var(--muted);
+        font-size: 10px;
         font-weight: 600;
-        font-variation-settings: "opsz" 14, "wght" 600;
-        cursor: pointer;
+        transition: background 0.16s var(--ease), color 0.16s var(--ease), transform 0.16s var(--spring);
       }
+      .adm-mob-dock button:active { transform: scale(0.9); }
       .adm-mob-dock button.active {
-        background: var(--adm-accent-soft);
-        border-color: var(--adm-accent-border);
-        color: var(--adm-accent);
+        background: var(--glass-lens);
+        color: var(--ios-blue);
+        box-shadow: var(--shadow-sm);
       }
+      .adm-mob-dock .ico { width: 19px; height: 19px; }
       .adm-mob-dock .badge-dot {
         position: absolute;
-        top: 3px;
+        top: 2px;
         right: 16px;
-        min-width: 16px;
-        height: 16px;
+        min-width: 15px;
+        height: 15px;
+        font-size: 9.5px;
         padding: 0 4px;
-        border-radius: 99px;
-        background: var(--adm-green);
-        color: #ffffff;
-        font-size: 10px;
-        font-weight: 700;
-        display: grid;
-        place-items: center;
       }
     }
-    @media (max-width: 480px) {
-      .adm-fix-steps {
-        padding: 10px 12px 10px 24px;
+
+    @media (display-mode: standalone), (display-mode: fullscreen) {
+      .adm-shell {
+        padding-top: calc(env(safe-area-inset-top, 0px) + 22px);
       }
-      .adm-fix-steps code, .adm-alert code {
-        font-size: 10.5px;
-        padding: 1px 4px;
-        letter-spacing: -0.02em;
-      }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .live-dot { animation: none; }
-      * { transition-duration: 0.01ms !important; }
     }
   </style>
 </head>
 <body>
+  <div class="ambient-bg" aria-hidden="true"></div>
   <div class="adm-shell" id="admRoot"></div>
-  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="toasts" class="toasts"></div>
 
   <script>
     const $ = (s, p = document) => p.querySelector(s);
@@ -938,43 +287,27 @@
     const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     const isAndroid = () => /Android/i.test(navigator.userAgent);
 
-    const ico = d => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    const ico = d => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const I = {
-      live: ico('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>'),
+      live: ico('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/>'),
       growth: ico('<rect x="3" y="12" width="4" height="9" rx="1.2"/><rect x="10" y="7" width="4" height="14" rx="1.2"/><rect x="17" y="3" width="4" height="18" rx="1.2"/>'),
       users: ico('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
       tools: ico('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
       sync: ico('<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>'),
       phone: ico('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/>'),
       lock: ico('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
-      db: ico('<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>'),
-      download: ico('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
-      upload: ico('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>'),
-      check: ico('<circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/>'),
-      alert: ico('<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'),
-      close: ico('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>'),
-      sun: ico('<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'),
-      moon: ico('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'),
-      eye: ico('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-      eyeOff: ico('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>'),
     };
 
     function toast(msg, type = 'info') {
       const h = $('#toasts'), t = document.createElement('div');
-      t.className = `toast toast-${type}`;
-      t.textContent = msg;
-      h.appendChild(t);
-      setTimeout(() => { t.remove(); }, 3800);
+      t.className = `toast toast-${type}`; t.textContent = msg;
+      h.appendChild(t); requestAnimationFrame(() => t.classList.add('show'));
+      setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 260); }, 3200);
     }
     async function api(path, body) {
-      let r;
-      try {
-        r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      } catch {
-        throw Object.assign(new Error('Could not reach the DeetWiz server. Check your internet connection and try again.'), { status: 0 });
-      }
+      const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw Object.assign(new Error(d.error || `Server error (HTTP ${r.status}). Please try again.`), { status: r.status, data: d });
+      if (!r.ok) throw Object.assign(new Error(d.error || `Error ${r.status}`), { status: r.status });
       return d;
     }
 
@@ -991,13 +324,12 @@
       const saved = localStorage.getItem('deetwiz-admin-theme') || 'dark';
       document.documentElement.dataset.theme = saved;
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', saved === 'dark' ? '#060911' : '#f4f6fa');
+      if (meta) meta.setAttribute('content', saved === 'dark' ? '#000000' : '#f4f4f6');
     }
     function toggleTheme() {
       const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       localStorage.setItem('deetwiz-admin-theme', next);
       applyTheme();
-      if (db) renderDashboard();
     }
 
     function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
@@ -1011,169 +343,40 @@
       }, 10000);
     }
 
-    function openSheet(html) {
+    function openSheet(html, wide = true) {
       document.getElementById('modal')?.remove();
       const wrap = document.createElement('div');
-      wrap.className = 'modal-wrap';
-      wrap.id = 'modal';
-      wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
-        <button class="modal-x" id="mClose" aria-label="Close">${I.close}</button>
+      wrap.className = 'modal-wrap'; wrap.id = 'modal';
+      wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true">
+        <div class="sheet-grabber"></div>
+        <button class="modal-x" id="mClose" aria-label="Close">✕</button>
         ${html}
       </div>`;
       const close = () => { wrap.remove(); document.body.classList.remove('modal-open'); };
       wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
-      document.body.appendChild(wrap);
-      document.body.classList.add('modal-open');
+      document.body.appendChild(wrap); document.body.classList.add('modal-open');
+      requestAnimationFrame(() => wrap.classList.add('show'));
       wrap.querySelector('#mClose').onclick = close;
       return { wrap, close };
-    }
-
-    function download(name, content, mime) {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([content], { type: mime }));
-      a.download = name;
-      a.click();
-    }
-
-    async function exportFullBackup() {
-      try {
-        const res = await api('/api/admin/backup', { adminToken });
-        const payload = res.backup || res;
-        const fname = `deetwiz-full-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        download(fname, JSON.stringify(payload, null, 2), 'application/json');
-        toast(`Exported full backup (${payload.accountCount ?? 0} encrypted accounts & Day-1 analytics).`, 'success');
-      } catch (ex) {
-        toast(ex.message || 'Could not export full backup.', 'error');
-      }
-    }
-
-    async function handleImportBackupFile(file, onDone) {
-      if (!file) return;
-      try {
-        const rawTxt = await file.text();
-        let snap;
-        try { snap = JSON.parse(rawTxt); }
-        catch { throw new Error('That file is not valid JSON. Choose a DeetWiz .json backup file.'); }
-        const r = await api('/api/admin/restore', { adminToken, snapshot: snap });
-        const parts = [];
-        if (r.restoredAccounts) parts.push(`${r.restoredAccounts} account${r.restoredAccounts === 1 ? '' : 's'}`);
-        if (r.mergedDays) parts.push(`${r.mergedDays} analytics day${r.mergedDays === 1 ? '' : 's'}`);
-        toast(`Merged ${parts.join(' & ') || 'backup data'} monotonically.`, r.cloudSaved ? 'success' : 'warn');
-        if (r.warning) toast(r.warning, 'warn');
-        if (typeof onDone === 'function') onDone();
-        await loadDb();
-      } catch (ex) {
-        toast(ex.message || 'Could not import that backup file.', 'error');
-      }
-    }
-
-    function buildStorageDiagnosisHtml(info, { compact = false } = {}) {
-      const mode = String(info.storageMode || info.mode || 'local').toLowerCase();
-      const errorCode = info.errorCode || null;
-      const errMsg = info.error || '';
-      const writeOk = info.writeOk !== false;
-      const readOk = info.readOk !== false;
-      const isReadOnly = errorCode === 'read_only_token' || /403|noperm|read[- ]?only/i.test(errMsg);
-
-      if (mode === 'upstash' && (isReadOnly || (readOk && !writeOk))) {
-        return `
-          <div class="adm-alert bad" data-diag="upstash-readonly">
-            <div class="adm-alert-title">${I.alert}<span>Cloud Writes Blocked — Upstash Read-Only Token Detected (HTTP 403)</span></div>
-            <p class="adm-alert-body">
-              <b>Why user data kept resetting:</b> Upstash reads succeeded, but cloud writes (<code>SET</code> / <code>HSET</code>) were rejected with <b>HTTP 403</b>. This happens when Upstash’s <b>Read-Only Token</b> (<code>UPSTASH_REDIS_REST_READONLY_TOKEN</code>) is pasted into Render’s <code>UPSTASH_REDIS_REST_TOKEN</code>. Because Render wipes its local filesystem on every deploy, student accounts and analytics reset until a Read-Write token is saved.
-            </p>
-            ${errMsg ? `<p class="tiny danger"><b>Server response:</b> ${esc(errMsg)}</p>` : ''}
-            <ol class="adm-fix-steps">
-              <li>Open <b>Upstash Console</b> → select your DeetWiz database → click the <b>REST API</b> tab.</li>
-              <li>Copy the standard Read-Write <code>UPSTASH_REDIS_REST_TOKEN</code> (<b>NOT</b> <code>UPSTASH_REDIS_REST_READONLY_TOKEN</code>).</li>
-              <li>Open <b>Render Dashboard</b> → your DeetWiz Web Service → <b>Environment</b> → replace <code>UPSTASH_REDIS_REST_TOKEN</code> (no extra spaces or quotes) and click <b>Save Changes</b>.</li>
-              <li>After Render redeploys, open <code>/admin</code> and click <b>Scan &amp; Recover</b> — all existing Upstash snapshots and accounts will auto-recover, and every future deploy will keep data permanently.</li>
-            </ol>
-            ${!compact ? `<div class="adm-alert-actions">
-              <button type="button" class="btn btn-sm btn-primary" data-act="diag">${I.db} Scan &amp; Recover</button>
-              <button type="button" class="btn btn-sm" data-act="backup">${I.download} Export Local Backup Now</button>
-            </div>` : ''}
-          </div>`;
-      }
-
-      if (mode !== 'local' && (!info.verified || !readOk || !writeOk || errMsg)) {
-        const titleMap = {
-          invalid_token: `Cloud Authentication Failed (${mode.toUpperCase()} — Invalid Token)`,
-          quota_exceeded: `Cloud Storage Limit Reached (${mode.toUpperCase()} Quota Exceeded)`,
-          bad_url: `Cannot Reach Cloud Database (${mode.toUpperCase()} URL / Network Error)`,
-        };
-        const title = titleMap[errorCode] || `Cloud Storage Error (${mode.toUpperCase()})`;
-        return `
-          <div class="adm-alert bad" data-diag="cloud-error">
-            <div class="adm-alert-title">${I.alert}<span>${esc(title)}</span></div>
-            <p class="adm-alert-body">${esc(errMsg || 'Could not verify cloud read & write access.')}</p>
-            ${info.hint ? `<p class="adm-alert-body"><b>How to fix:</b> ${esc(info.hint)}</p>` : ''}
-            ${!compact ? `<div class="adm-alert-actions">
-              <button type="button" class="btn btn-sm btn-primary" data-act="diag">${I.db} Run Diagnostics</button>
-              <button type="button" class="btn btn-sm" data-act="backup">${I.download} Export Backup</button>
-            </div>` : ''}
-          </div>`;
-      }
-
-      if ((info.unreadableAccounts || 0) > 0) {
-        return `
-          <div class="adm-alert warn" data-diag="secret-mismatch">
-            <div class="adm-alert-title">${I.alert}<span>${info.unreadableAccounts} Cloud Account${info.unreadableAccounts === 1 ? '' : 's'} Could Not Be Decrypted</span></div>
-            <p class="adm-alert-body">
-              This happens if <code>TOKEN_SECRET</code> changed in Render → Environment. Keep <code>TOKEN_SECRET</code> fixed across deploys, or set comma-separated previous secrets in <code>OLD_TOKEN_SECRETS</code> so older accounts automatically decrypt and re-seal.
-            </p>
-            ${!compact ? `<div class="adm-alert-actions"><button type="button" class="btn btn-sm btn-primary" data-act="diag">${I.db} Scan &amp; Recover</button></div>` : ''}
-          </div>`;
-      }
-
-      if (mode === 'local') {
-        return `
-          <div class="adm-alert warn" data-diag="local-mode">
-            <div class="adm-alert-title">${I.db}<span>Local Storage Mode ${info.isRender ? '(Resets on Render Deploy)' : '(Local Dev Disk)'}</span></div>
-            <p class="adm-alert-body">
-              ${info.isRender
-                ? 'Render’s local container disk resets on every deploy. Add <code>UPSTASH_REDIS_REST_URL</code>, a Read-Write <code>UPSTASH_REDIS_REST_TOKEN</code>, and a fixed <code>TOKEN_SECRET</code> in Render → Environment → Save Changes to persist student accounts and Day-1 analytics permanently.'
-                : 'Data is saved to local encrypted files on disk. Use Export Full Backup below before migrating to Upstash Redis cloud storage.'}
-            </p>
-            ${!compact ? `<div class="adm-alert-actions">
-              <button type="button" class="btn btn-sm" data-act="diag">${I.db} Storage Details</button>
-              <button type="button" class="btn btn-sm" data-act="backup">${I.download} Export Full Backup</button>
-              <label class="btn btn-sm" style="cursor:pointer">${I.upload} Import Backup<input type="file" accept=".json" data-act="import" hidden /></label>
-            </div>` : ''}
-          </div>`;
-      }
-
-      return `
-        <div class="adm-alert ok" data-diag="cloud-verified">
-          <div class="row-between wrap-row">
-            <div class="adm-alert-title">${I.check}<span>Permanent Cloud Database Verified (${esc(mode.toUpperCase())})</span></div>
-            <div class="adm-alert-actions">
-              <span class="tag tag-good">Read + Write OK</span>
-              ${!compact ? `<button type="button" class="btn btn-sm" data-act="diag">${I.db} Scan &amp; Recover</button>
-              <button type="button" class="btn btn-sm" data-act="backup">${I.download} Export Backup</button>` : ''}
-            </div>
-          </div>
-          <p class="tiny muted">${esc(info.dir || 'Upstash Redis Cloud (Encrypted)')} · Day-1 history &amp; encrypted accounts are protected across deploys.</p>
-        </div>`;
     }
 
     function openInstallGuide() {
       const ios = !isAndroid();
       const { wrap, close } = openSheet(`
         <h2>Add Admin to Home Screen</h2>
-        <p class="muted small" style="margin-top:4px">Install <b>DW Admin</b> on your phone to check live users, downloads, and cloud storage like a native app.</p>
+        <p class="muted small">Install <b>DW Admin</b> on your phone so you can check live users, downloads, and signups like a native iOS app.</p>
         ${deferredInstall ? `<button type="button" class="btn btn-primary btn-lg btn-block" id="instNative" style="margin:12px 0">Install DW Admin App</button>` : ''}
-        <div class="inset-list" style="margin:14px 0">
+        <div class="inset-list" style="margin:12px 0 14px">
           ${ios ? `
             <div class="list-row"><span class="step-num">1</span><div class="grow"><b>Open <code>/admin</code> in Safari</b><small class="muted block">Make sure you’re in Safari, not an in-app browser</small></div></div>
-            <div class="list-row"><span class="step-num">2</span><div class="grow"><b>Tap Share → Add to Home Screen</b><small class="muted block">Scroll down in the Share sheet if needed</small></div></div>
-            <div class="list-row"><span class="step-num">3</span><div class="grow"><b>Tap Add</b><small class="muted block">Your admin session stays saved on this device for 14 days</small></div></div>
+            <div class="list-row"><span class="step-num">2</span><div class="grow"><b>Tap Share (↑) → More → Add to Home Screen</b><small class="muted block">Scroll down in the Share sheet if needed</small></div></div>
+            <div class="list-row"><span class="step-num">3</span><div class="grow"><b>Tap Add</b><small class="muted block">Your admin login stays saved for 14 days on your phone</small></div></div>
           ` : `
             <div class="list-row"><span class="step-num">1</span><div class="grow"><b>Tap the Chrome Menu (⋮)</b><small class="muted block">Top-right corner of Chrome</small></div></div>
-            <div class="list-row"><span class="step-num">2</span><div class="grow"><b>Tap Install app or Add to Home screen</b><small class="muted block">Creates the standalone DW Admin icon</small></div></div>
+            <div class="list-row"><span class="step-num">2</span><div class="grow"><b>Tap Install app or Add to Home screen</b><small class="muted block">Creates the standalone DW Admin app icon</small></div></div>
           `}
         </div>
-        <button type="button" class="btn btn-block" id="instDone">Done</button>`);
+        <button type="button" class="btn btn-secondary btn-block" id="instDone">Done</button>`);
       wrap.querySelector('#instDone').onclick = close;
       wrap.querySelector('#instNative')?.addEventListener('click', async () => {
         try { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; close(); } catch {}
@@ -1181,96 +384,60 @@
     }
 
     async function openCloudDiagnostics() {
-      const { wrap, close } = openSheet(`
-        <h2>Cloud Storage &amp; Recovery</h2>
-        <p class="muted small" id="diagSub" style="margin-top:4px">Running a live read + write probe and scanning all keys, archive mirrors, daily snapshots, and local backups…</p>
-        <div id="diagBody" style="margin:14px 0"><div class="empty-state">Probing cloud storage…</div></div>
-        <div class="sheet-actions">
-          <div class="row gap-8 wrap-row">
-            <button type="button" class="btn btn-primary grow" id="diagRescan">${I.sync} Re-Scan &amp; Recover</button>
-            <button type="button" class="btn grow" id="diagBackup">${I.download} Export Full Backup</button>
-          </div>
-          <button type="button" class="btn btn-block" id="diagDone">Close</button>
-        </div>`);
+      const { wrap, close } = openSheet(`<h2>Cloud Storage & Recovery</h2><p class="muted small">Scanning your cloud database for all accounts, archive backups, and daily snapshots…</p><div id="diagBody" style="margin:14px 0"></div><button type="button" class="btn btn-secondary btn-block" id="diagDone">Close</button>`);
       wrap.querySelector('#diagDone').onclick = close;
-      wrap.querySelector('#diagBackup').onclick = exportFullBackup;
-
-      const runScan = async () => {
-        const body = wrap.querySelector('#diagBody');
-        const sub = wrap.querySelector('#diagSub');
-        sub.textContent = 'Running a live read + write probe and scanning all keys, archive mirrors, daily snapshots, and local backups…';
-        body.innerHTML = '<div class="empty-state">Probing read + write permissions and scanning keys…</div>';
-        try {
-          const d = await api('/api/admin/diagnostics', { adminToken });
-          if (d.storageMode === 'local') {
-            sub.textContent = `Local storage scan complete — ${d.localAccounts ?? d.primaryAccounts ?? 0} account file(s) and ${d.totalDaysRecovered ?? 0} analytics day(s) verified.`;
-          } else if (d.verified && d.writeOk) {
-            sub.textContent = `Live probe complete — ${d.storageMode.toUpperCase()} read & write verified (${d.totalAccountsAfterMerge ?? d.primaryAccounts ?? 0} accounts, ${d.totalDaysRecovered ?? 0} days preserved).`;
-          } else if (d.errorCode === 'read_only_token') {
-            sub.textContent = 'Live probe complete — read succeeded, but cloud writes were blocked (HTTP 403 Read-Only Token). Follow the Render fix steps below.';
-          } else {
-            sub.textContent = `Live probe complete — ${d.storageMode.toUpperCase()} needs attention. Review the diagnosis and recovery steps below.`;
-          }
-          const writeBadge = d.writeOk
-            ? '<span class="tag tag-good">Verified OK</span>'
-            : `<span class="tag tag-bad">${d.errorCode === 'read_only_token' ? 'Blocked · HTTP 403' : 'Write Failed'}</span>`;
-          const readBadge = d.readOk
-            ? '<span class="tag tag-good">Verified OK</span>'
-            : '<span class="tag tag-bad">Read Failed</span>';
-          body.innerHTML = `
-            <div style="margin-bottom:12px">${buildStorageDiagnosisHtml(d, { compact: true })}</div>
-            <div class="inset-list" style="margin-bottom:12px">
-              <div class="list-row"><span class="muted">Backend</span><span class="grow"></span><span class="tag ${d.storageMode !== 'local' && d.verified ? 'tag-good' : d.storageMode === 'local' ? 'tag-warn' : 'tag-bad'}">${esc(d.storageMode.toUpperCase())}${d.verified ? ' · Verified' : ' · Action Needed'}</span></div>
-              <div class="list-row"><span class="muted">Read Probe (GET)</span><span class="grow"></span>${readBadge}</div>
-              <div class="list-row"><span class="muted">Write Probe (SET + Verify)</span><span class="grow"></span>${writeBadge}</div>
-              <div class="list-row"><span class="muted">Primary Accounts</span><span class="grow"></span><b>${d.primaryAccounts ?? 0}</b></div>
-              <div class="list-row"><span class="muted">Archive Mirror</span><span class="grow"></span><b>${d.archiveAccounts ?? 0}</b></div>
-              <div class="list-row"><span class="muted">Local Fallback Files</span><span class="grow"></span><b>${d.localAccounts ?? 0}</b></div>
-              <div class="list-row"><span class="muted">Recovered / Healed Accounts</span><span class="grow"></span><b class="good">${d.recoveredAccounts ?? 0}</b></div>
-              <div class="list-row"><span class="muted">Snapshots Merged</span><span class="grow"></span><b class="good">${d.recoveredSnapshots ?? 0}</b></div>
-              <div class="list-row"><span class="muted">Days Preserved</span><span class="grow"></span><b>${d.totalDaysRecovered ?? 0}</b></div>
-              <div class="list-row"><span class="muted">Unreadable (Wrong Secret)</span><span class="grow"></span><b class="${d.unreadableAccounts ? 'danger' : 'good'}">${d.unreadableAccounts ?? 0}</b></div>
-              <div class="list-row"><span class="muted">TOKEN_SECRET Set</span><span class="grow"></span><span class="tag ${d.hasTokenSecretEnv ? 'tag-good' : 'tag-warn'}">${d.hasTokenSecretEnv ? 'Yes (Fixed)' : 'Not in Env'}</span></div>
-            </div>
-            ${d.scanWarning ? `<p class="tiny warn" style="margin-bottom:10px">${esc(d.scanWarning)}</p>` : ''}
-            ${d.keys?.length ? `<h4 style="margin-bottom:8px">Cloud Keys Found (${d.keys.length})</h4><div class="adm-school-pills">${d.keys.map(k => `<code class="tag">${esc(k)}</code>`).join('')}</div>` : '<p class="muted small">No cloud keys found yet — data is stored locally or no records have been written to cloud yet.</p>'}`;
-          await loadDb({ silent: true });
-        } catch (ex) {
-          sub.textContent = 'Cloud diagnostics could not finish. Review the error below and try again.';
-          body.innerHTML = `<div class="adm-alert bad"><div class="adm-alert-title">${I.alert}<span>Diagnostics Failed</span></div><p class="adm-alert-body">${esc(ex.message)}</p></div>`;
-        }
-      };
-
-      wrap.querySelector('#diagRescan').onclick = runScan;
-      await runScan();
+      try {
+        const d = await api('/api/admin/diagnostics', { adminToken });
+        wrap.querySelector('#diagBody').innerHTML = `
+          <div class="inset-list" style="margin-bottom:12px">
+            <div class="list-row"><span class="muted">Backend</span><span class="grow"></span><span class="tag ${d.storageMode !== 'local' && d.verified ? 'tag-good' : 'tag-warn'}">${esc(d.storageMode.toUpperCase())}${d.verified ? ' · Verified' : ' · Error'}</span></div>
+            <div class="list-row"><span class="muted">Primary Accounts</span><span class="grow"></span><b>${d.primaryAccounts}</b></div>
+            <div class="list-row"><span class="muted">Archive Mirror</span><span class="grow"></span><b>${d.archiveAccounts}</b></div>
+            <div class="list-row"><span class="muted">Unreadable (Wrong Secret)</span><span class="grow"></span><b class="${d.unreadableAccounts ? 'danger' : 'good'}">${d.unreadableAccounts}</b></div>
+            <div class="list-row"><span class="muted">Snapshots Merged</span><span class="grow"></span><b class="good">${d.recoveredSnapshots}</b></div>
+            <div class="list-row"><span class="muted">TOKEN_SECRET Set</span><span class="grow"></span><span class="tag ${d.hasTokenSecretEnv ? 'tag-good' : 'tag-warn'}">${d.hasTokenSecretEnv ? 'Yes (Fixed)' : 'Not in Env!'}</span></div>
+          </div>
+          ${d.error ? `<div class="adm-note bad" style="margin-bottom:10px">${esc(d.error)}</div>` : ''}
+          ${d.keys?.length ? `<h4 style="margin-bottom:6px">Cloud Keys Found (${d.keys.length})</h4><div class="adm-school-pills">${d.keys.map(k => `<code class="tag">${esc(k)}</code>`).join('')}</div>` : '<p class="muted small">No cloud keys found yet — data is currently stored locally or no cloud records exist yet.</p>'}`;
+        await loadDb({ silent: true });
+      } catch (ex) {
+        wrap.querySelector('#diagBody').innerHTML = `<div class="adm-note bad">${esc(ex.message)}</div>`;
+      }
     }
 
     function openToolsSheet() {
-      const isDark = document.documentElement.dataset.theme === 'dark';
       const { wrap, close } = openSheet(`
-        <h2>Admin Tools &amp; Backups</h2>
-        <p class="muted small" style="margin-top:4px">Verify Upstash read/write access, recover daily snapshots, export encrypted full backups, or merge historical JSON backups.</p>
-        <div class="inset-list" style="margin:14px 0">
-          <button type="button" class="list-row" id="tDiag">${I.db}<span class="grow"><b>Cloud Diagnostics &amp; Recovery</b><small class="muted block">Probe Read+Write, SCAN keys, heal archive &amp; merge snapshots</small></span><span class="tag tag-good">Scan</span></button>
-          <button type="button" class="list-row" id="tBackup">${I.download}<span class="grow"><b>Export Full Backup (.json)</b><small class="muted block">Day-1 analytics + encrypted accounts for cross-Upstash recovery</small></span><span class="tag tag-app">Backup</span></button>
-          <label class="list-row" style="cursor:pointer">${I.upload}<span class="grow"><b>Import / Merge Backup (.json)</b><small class="muted block">Monotonically merges accounts &amp; history without overwriting data</small></span><span class="tag tag-good">Restore</span><input type="file" accept=".json" id="tImport" hidden /></label>
-          <button type="button" class="list-row" id="tCsv">${I.download}<span class="grow"><b>Export Users CSV</b><small class="muted block">Spreadsheet of currently filtered student accounts</small></span><span class="tag">CSV</span></button>
-          <button type="button" class="list-row" id="tInstall">${I.phone}<span class="grow"><b>Install DW Admin on Phone</b><small class="muted block">Add as a standalone Home Screen app</small></span><span class="tag">PWA</span></button>
-          <button type="button" class="list-row" id="tTheme">${isDark ? I.sun : I.moon}<span class="grow"><b>Switch Appearance</b><small class="muted block">Currently ${isDark ? 'Dark' : 'Light'} mode</small></span><span class="tag">${isDark ? 'Dark' : 'Light'}</span></button>
-          <a class="list-row" href="/">${I.live}<span class="grow"><b>Open Main DeetWiz App</b><small class="muted block">Return to the student dashboard</small></span><span class="tag">App</span></a>
+        <h2>Admin Tools</h2>
+        <p class="muted small">Inspect cloud data, recover daily snapshots, export backups, or install on your phone.</p>
+        <div class="inset-list" style="margin:12px 0 14px">
+          <button type="button" class="list-row" id="tDiag" style="width:100%;text-align:left"><span class="grow"><b>Scan & Recover Cloud Data</b><small class="muted block">Verify Upstash keys, archive mirror & merge snapshots</small></span><span class="tag tag-good">Scan</span></button>
+          <button type="button" class="list-row" id="tInstall" style="width:100%;text-align:left"><span class="grow"><b>Install DW Admin on Phone</b><small class="muted block">Add as a standalone Home Screen app</small></span><span class="tag tag-app">PWA</span></button>
+          <button type="button" class="list-row" id="tCsv" style="width:100%;text-align:left"><span class="grow"><b>Export Users CSV</b><small class="muted block">Spreadsheet of all filtered student accounts</small></span><span class="tag">CSV</span></button>
+          <button type="button" class="list-row" id="tJson" style="width:100%;text-align:left"><span class="grow"><b>Export Full Analytics Backup</b><small class="muted block">Day-1 analytics + accounts JSON snapshot</small></span><span class="tag">JSON</span></button>
+          <label class="list-row" style="width:100%;cursor:pointer"><span class="grow"><b>Restore / Merge Backup JSON</b><small class="muted block">Merges historical Day-1 stats without losing current data</small></span><span class="tag tag-good">Import</span><input type="file" accept=".json" id="tImport" hidden /></label>
+          <button type="button" class="list-row" id="tTheme" style="width:100%;text-align:left"><span class="grow"><b>Switch Appearance</b><small class="muted block">Toggle Dark OLED / Light Glass</small></span><span class="tag">${document.documentElement.dataset.theme === 'dark' ? 'Dark' : 'Light'}</span></button>
+          <a class="list-row" href="/"><span class="grow"><b>Open Main DeetWiz App</b><small class="muted block">Go to student dashboard</small></span><span class="tag">App</span></a>
         </div>
         <div class="sheet-actions">
-          <button type="button" class="btn btn-danger btn-block" id="tLock">${I.lock} Lock Admin Console</button>
-          <button type="button" class="btn btn-block" id="tDone">Close</button>
+          <button type="button" class="btn btn-danger btn-block" id="tLock">Lock Admin Console</button>
+          <button type="button" class="btn btn-secondary btn-block" id="tDone">Close</button>
         </div>`);
       wrap.querySelector('#tDiag').onclick = () => { close(); openCloudDiagnostics(); };
-      wrap.querySelector('#tBackup').onclick = () => { close(); exportFullBackup(); };
-      wrap.querySelector('#tCsv').onclick = () => { close(); exportCSV(); };
       wrap.querySelector('#tInstall').onclick = () => { close(); openInstallGuide(); };
+      wrap.querySelector('#tCsv').onclick = () => { close(); exportCSV(); };
+      wrap.querySelector('#tJson').onclick = () => { close(); exportJSON(); };
       wrap.querySelector('#tTheme').onclick = () => { toggleTheme(); close(); };
       wrap.querySelector('#tLock').onclick = () => { close(); lockOut(); };
       wrap.querySelector('#tDone').onclick = close;
-      wrap.querySelector('#tImport').onchange = e => handleImportBackupFile(e.target.files?.[0], close);
+      wrap.querySelector('#tImport').onchange = async e => {
+        const f = e.target.files?.[0]; if (!f) return;
+        try {
+          const snap = JSON.parse(await f.text());
+          const r = await api('/api/admin/restore', { adminToken, snapshot: snap });
+          close(); toast(`Merged ${r.mergedDays} days into permanent cloud analytics.`, 'success');
+          await loadDb();
+        } catch (ex) { toast(ex.message || 'Invalid backup file.', 'error'); }
+      };
     }
 
     function lockOut() {
@@ -1283,47 +450,32 @@
 
     function renderGate(errMsg = '') {
       stopPolling();
-      const isDark = document.documentElement.dataset.theme === 'dark';
       $('#admRoot').innerHTML = `
         <div class="adm-gate">
-          <div class="row-between">
-            <span class="tag">DeetWiz v14.0</span>
-            <button type="button" class="icon-btn" id="gateTheme" aria-label="Toggle theme">${isDark ? I.sun : I.moon}</button>
-          </div>
           <div class="gate-head">
-            <div class="gate-emblem"><img src="/logo.jpg" alt="DeetWiz" /></div>
-            <h1>Admin Console</h1>
-            <p class="eyebrow">Live Analytics &amp; Cloud Recovery</p>
-            <p class="muted small">Enter your server <code>ADMIN_KEY</code> to monitor live users, Day-1 analytics, and Upstash cloud storage health.</p>
-          </div>
-          <form class="adm-card gate-form" id="admLogin">
-            <div class="gate-field">
-              <label for="admKey" class="small">Admin Key</label>
-              <div class="pw-wrap">
-                <input id="admKey" type="password" placeholder="Enter server ADMIN_KEY" autocomplete="current-password" required autofocus />
-                <button type="button" class="pw-toggle" id="admEye" aria-label="Show admin key">${I.eye}</button>
-              </div>
+            <div class="gate-icon-stage">
+              <div class="gate-halo" aria-hidden="true"></div>
+              <div class="app-icon"><img src="/logo.jpg" alt="DeetWiz" class="brand-logo" /></div>
             </div>
-            <button type="submit" class="btn btn-primary btn-lg btn-block" id="admGo">Unlock Dashboard</button>
-            ${errMsg ? `<div class="adm-alert bad" id="admErrBox"><p class="tiny danger">${esc(errMsg)}</p></div>` : `<div id="admErrBox"></div>`}
-            <p class="tiny muted center">Stays signed in on this device for 14 days until locked · <a href="/">Back to DeetWiz</a></p>
+            <h1>Admin Console</h1>
+            <p class="eyebrow" style="margin:4px auto 6px">DeetWiz Live Analytics & Day-1 Data</p>
+            <p class="muted small">Enter your server <code>ADMIN_KEY</code> to view live users, Day-1 growth, app downloads, and student accounts.</p>
+          </div>
+          <form class="card gate-card hero-living" id="admLogin">
+            <div class="gate-field">
+              <label for="admKey">Admin Key</label>
+              <div class="pw-wrap"><input id="admKey" type="password" placeholder="Enter ADMIN_KEY" autocomplete="current-password" required autofocus /><button type="button" class="pw-btn" id="admEye">Show</button></div>
+            </div>
+            <button class="btn btn-primary btn-lg btn-block" id="admGo">Unlock Dashboard</button>
+            <p class="tiny danger center" id="admErr">${esc(errMsg)}</p>
+            <p class="tiny muted center" style="margin:0">Stays signed in on this device for 14 days until locked. <a href="/" class="text-link tiny" style="font-size:12px">Back to DeetWiz</a></p>
           </form>
         </div>`;
-      $('#gateTheme').onclick = () => { toggleTheme(); renderGate(errMsg); };
-      $('#admEye').onclick = () => {
-        const inp = $('#admKey');
-        const show = inp.type === 'password';
-        inp.type = show ? 'text' : 'password';
-        $('#admEye').innerHTML = show ? I.eyeOff : I.eye;
-        $('#admEye').setAttribute('aria-label', show ? 'Hide admin key' : 'Show admin key');
-      };
+      $('#admEye').onclick = e => { const i = $('#admKey'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; };
       $('#admLogin').onsubmit = async e => {
         e.preventDefault();
-        const btn = $('#admGo'), errBox = $('#admErrBox');
-        btn.disabled = true;
-        btn.textContent = 'Verifying…';
-        errBox.innerHTML = '';
-        errBox.className = '';
+        const btn = $('#admGo'), err = $('#admErr');
+        btn.disabled = true; btn.textContent = 'Verifying…'; err.textContent = '';
         try {
           const r = await api('/api/admin/login', { key: $('#admKey').value });
           adminToken = r.adminToken;
@@ -1331,24 +483,20 @@
           await loadDb();
           startPolling();
         } catch (ex) {
-          errBox.className = 'adm-alert bad';
-          errBox.innerHTML = `<p class="tiny danger">${esc(ex.message)}</p>`;
-          btn.disabled = false;
-          btn.textContent = 'Unlock Dashboard';
+          err.textContent = ex.message;
+          btn.disabled = false; btn.textContent = 'Unlock Dashboard';
         }
       };
     }
 
     async function loadDb({ silent = false } = {}) {
       try {
-        db = await api('/api/admin/overview', { adminToken });
+        db = await api('/api/admin/users', { adminToken });
         lastLoadedAt = Date.now();
         renderDashboard();
       } catch (ex) {
         if (ex.status === 401) {
-          adminToken = '';
-          localStorage.removeItem(TOK_KEY);
-          sessionStorage.removeItem('deetwiz-admin-tok');
+          adminToken = ''; localStorage.removeItem(TOK_KEY); sessionStorage.removeItem('deetwiz-admin-tok');
           return renderGate(ex.message);
         }
         if (!silent) toast(ex.message, 'error');
@@ -1375,24 +523,36 @@
       return list;
     }
 
+    function download(name, content, mime) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+      a.download = name; a.click();
+    }
+
     function exportCSV() {
       const rows = filteredUsers();
       const hdr = ['Name', 'StudentID', 'School', 'Grade', 'GradYear', 'OnlineNow', 'InstalledApp', 'Platform', 'Source', 'Classes', 'StudyPacks', 'Cards', 'ServiceHours', 'CanvasConnected', 'Streak', 'SignedUpAt', 'LastActive'];
       const escCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const lines = [hdr.join(','), ...rows.map(u => [u.name, u.username, u.schoolName, u.grade || '', u.gradYear || '', u.isOnline ? 'Yes' : 'No', u.installedApp ? 'Yes' : 'No', u.platform || '', u.source || 'direct', u.classCount, u.packCount, u.cardCount, u.serviceHours, u.canvasConnected ? 'Yes' : 'No', u.streak, u.createdAt ? new Date(u.createdAt).toISOString() : '', u.updatedAt ? new Date(u.updatedAt).toISOString() : ''].map(escCsv).join(','))];
       download(`deetwiz-users-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\n'), 'text/csv');
-      toast(`Exported ${rows.length} user${rows.length === 1 ? '' : 's'} as CSV.`, 'success');
+      toast(`Exported ${rows.length} users as CSV.`, 'success');
+    }
+
+    function exportJSON() {
+      const rows = filteredUsers();
+      download(`deetwiz-analytics-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), live: db.live, analytics: db.analytics, stats: db.stats, count: rows.length, users: rows }, null, 2), 'application/json');
+      toast(`Exported Day-1 analytics & ${rows.length} users as JSON.`, 'success');
     }
 
     function openDetail(u) {
       const { wrap, close } = openSheet(`
-        <div class="row gap-8 wrap-row" style="padding-right:38px">
+        <div class="row gap" style="padding-right:34px">
           ${u.isOnline ? '<span class="live-dot" title="Online right now"></span>' : ''}
           <h2>${esc(u.name)}</h2>
           ${u.installedApp ? '<span class="tag tag-app">App Installed</span>' : ''}
         </div>
-        <p class="muted small" style="margin-top:4px">${esc(u.schoolName)}${u.grade ? ` · Grade ${u.grade}` : ''}${u.gradYear ? ` · Class of ${u.gradYear}` : ''} · ID ${esc(u.username)}</p>
-        <div class="metrics-4">
+        <p class="muted small">${esc(u.schoolName)}${u.grade ? ` · Grade ${u.grade}` : ''}${u.gradYear ? ` · Class of ${u.gradYear}` : ''} · ID ${esc(u.username)}</p>
+        <div class="metrics-3" style="margin:14px 0">
           <div><b>${u.classCount}</b><small>Classes</small></div>
           <div><b>${u.packCount}</b><small>Study Packs</small></div>
           <div><b>${u.serviceHours}h</b><small>Service</small></div>
@@ -1400,8 +560,8 @@
         </div>
         <div class="inset-list" style="margin-bottom:14px">
           <div class="list-row"><span class="muted">Live Status</span><span class="grow"></span><span class="tag ${u.isOnline ? 'tag-good' : ''}">${u.isOnline ? `Online · ${cap(u.liveRoute || 'home')}` : 'Offline'}</span></div>
-          <div class="list-row"><span class="muted">Installed App (PWA)</span><span class="grow"></span><span class="tag ${u.installedApp ? 'tag-app' : ''}">${u.installedApp ? `Yes${u.installedAt ? ` · ${fmtDate(u.installedAt)}` : ''}` : 'Web only'}</span></div>
-          <div class="list-row"><span class="muted">Device &amp; Source</span><span class="grow"></span><span class="small">${platLabel(u.platform)} · ${srcLabel(u.source)}${u.deviceCount > 1 ? ` (${u.deviceCount} devices)` : ''}</span></div>
+          <div class="list-row"><span class="muted">Downloaded App (PWA)</span><span class="grow"></span><span class="tag ${u.installedApp ? 'tag-app' : ''}">${u.installedApp ? `Yes${u.installedAt ? ` · ${fmtDate(u.installedAt)}` : ''}` : 'Web only'}</span></div>
+          <div class="list-row"><span class="muted">Device & Source</span><span class="grow"></span><span class="small">${platLabel(u.platform)} · ${srcLabel(u.source)}${u.deviceCount > 1 ? ` (${u.deviceCount} devices)` : ''}</span></div>
           <div class="list-row"><span class="muted">Push Notifications</span><span class="grow"></span><span class="tag ${u.notifEnabled ? 'tag-good' : ''}">${u.notifEnabled ? 'Enabled' : 'Off'}</span></div>
           <div class="list-row"><span class="muted">Canvas</span><span class="grow"></span><span class="tag ${u.canvasConnected ? 'tag-good' : ''}">${u.canvasConnected ? 'Connected' : 'Not Connected'}</span></div>
           <div class="list-row"><span class="muted">Attendance</span><span class="grow"></span><span class="small">${u.attendanceAbsences} abs · ${u.attendanceTardies} tardy</span></div>
@@ -1409,11 +569,11 @@
           <div class="list-row"><span class="muted">Last Active</span><span class="grow"></span><span class="small">${fmtTime(u.updatedAt)}</span></div>
           <div class="list-row"><span class="muted">Account Hash</span><span class="grow"></span><code class="tiny">${esc(u.id)}</code></div>
         </div>
-        ${u.classes.length ? `<h4 style="margin-bottom:8px">Synced Classes (${u.classCount})</h4><div class="adm-school-pills" style="margin-bottom:14px">${u.classes.map(c => `<span class="tag">${esc(c.name)}</span>`).join('')}</div>` : ''}
+        ${u.classes.length ? `<h4 style="margin-bottom:8px">Synced Classes (${u.classCount})</h4><div class="adm-school-pills" style="margin:0 0 14px">${u.classes.map(c => `<span class="tag">${esc(c.name)}</span>`).join('')}</div>` : ''}
         ${u.packs.length ? `<h4 style="margin-bottom:8px">Study Packs (${u.packCount})</h4><div class="inset-list" style="margin-bottom:14px">${u.packs.map(p => `<div class="list-row"><b class="grow ellipsis">${esc(p.title)}</b><small class="muted">${p.cards} cards</small></div>`).join('')}</div>` : ''}
         <div class="sheet-actions">
           <button type="button" class="btn btn-danger btn-block" id="delUsr">Delete Encrypted Account</button>
-          <button type="button" class="btn btn-block" id="mDone">Close</button>
+          <button type="button" class="btn btn-secondary btn-block" id="mDone">Close</button>
         </div>`);
       wrap.querySelector('#mDone').onclick = close;
       wrap.querySelector('#delUsr').onclick = async () => {
@@ -1423,17 +583,11 @@
           b.textContent = `Tap again to permanently delete ${u.name}`;
           return;
         }
-        b.disabled = true;
-        b.textContent = 'Deleting…';
+        b.disabled = true; b.textContent = 'Deleting…';
         try {
           await api('/api/admin/user/delete', { adminToken, id: u.id });
-          close();
-          toast(`Deleted ${u.name}.`, 'success');
-          await loadDb();
-        } catch (ex) {
-          toast(ex.message, 'error');
-          b.disabled = false;
-        }
+          close(); toast(`Deleted ${u.name}.`, 'success'); await loadDb();
+        } catch (ex) { toast(ex.message, 'error'); b.disabled = false; }
       };
     }
 
@@ -1444,11 +598,11 @@
       const sum = vals.reduce((a, b) => a + b, 0);
       const colorCls = chartMetric === 'installs' ? 'green' : chartMetric === 'visitors' ? 'purple' : '';
       const rangeLbl = chartRange === 'all' ? `Day 1 (${series.length}d)` : chartRange === '30d' ? '30-day' : '14-day';
-      const stepLbl = series.length > 18 ? Math.ceil(series.length / 8) : 1;
+      const stepLbl = series.length > 20 ? Math.ceil(series.length / 10) : 1;
       return `
         <div class="row-between wrap-row" style="margin-bottom:4px">
-          <small class="muted">${rangeLbl} total: <b style="color:var(--adm-text)">${sum}</b></small>
-          <small class="muted">Peak day: <b style="color:var(--adm-text)">${Math.max(0, ...vals)}</b></small>
+          <small class="muted">${rangeLbl} total: <b style="color:var(--text)">${sum}</b></small>
+          <small class="muted">Peak day: <b style="color:var(--text)">${Math.max(0, ...vals)}</b></small>
         </div>
         <div class="chart-wrap">
           <div class="chart-bars">${series.map((h, idx) => {
@@ -1464,21 +618,38 @@
         </div>`;
     }
 
-    function renderBreakdown(entries, total, color = 'var(--adm-accent)') {
+    function renderBreakdown(entries, total, color = 'var(--ios-blue)') {
       if (!entries.length || !total) return '<p class="muted small">Waiting for visits to populate…</p>';
       return `<div class="bk-list">${entries.map(([lbl, n]) => {
         const pct = Math.min(100, Math.round((n / total) * 100));
         return `<div class="bk-row">
-          <div class="bk-top"><span>${esc(lbl)}</span><small class="muted"><b style="color:var(--adm-text)">${n}</b> (${pct}%)</small></div>
-          <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>
+          <div class="bk-top"><span>${esc(lbl)}</span><small class="muted"><b style="color:var(--text)">${n}</b> (${pct}%)</small></div>
+          <div class="bar"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>
         </div>`;
       }).join('')}</div>`;
     }
 
+    function renderStorageBanner(storage) {
+      if (storage.permanent && storage.verified && !storage.unreadableAccounts) {
+        return `<div class="card adm-ok-bar"><div class="row-between wrap-row"><span class="good small"><b>✓ Permanent Cloud Database Verified</b> — ${esc(storage.dir)}</span><span class="tag tag-good">Day-1 History Protected Across Deploys</span></div></div>`;
+      }
+      if (storage.permanent && !storage.verified) {
+        return `<div class="adm-note bad">
+          <b>Cloud Database Connection Failed (${esc(storage.mode)}):</b> ${esc(storage.error || 'Could not reach database')}. Check <code>UPSTASH_REDIS_REST_URL</code> & <code>UPSTASH_REDIS_REST_TOKEN</code> in Render → Environment (no extra spaces or quotes). Writes are currently only local until fixed.
+        </div>`;
+      }
+      if (storage.unreadableAccounts > 0) {
+        return `<div class="adm-note bad">
+          <b>${storage.unreadableAccounts} Cloud Account${storage.unreadableAccounts === 1 ? '' : 's'} Could Not Be Decrypted:</b> This happens if <code>TOKEN_SECRET</code> changed in Render → Environment. Keep <code>TOKEN_SECRET</code> fixed across deploys so all encrypted Day-1 accounts remain readable.
+        </div>`;
+      }
+      return `<div class="adm-note">
+        <b>Local Storage Mode (Wipes on Render Redeploy!):</b> Add <code>UPSTASH_REDIS_REST_URL</code> + <code>UPSTASH_REDIS_REST_TOKEN</code> (and keep <code>TOKEN_SECRET</code> fixed) in Render → Environment → Save & Deploy so all accounts and Day-1 analytics persist permanently across every push.
+      </div>`;
+    }
+
     function renderDashboard() {
-      const prevScroll = window.scrollY;
-      const st = db.stats || {};
-      const live = db.live || { onlineNow: 0, onlineSignedIn: 0, onlineGuests: 0, onlineInstalled: 0, peakToday: 0, peakAllTime: 0, sessions: [] };
+      const st = db.stats || {}, live = db.live || { onlineNow: 0, onlineSignedIn: 0, onlineGuests: 0, onlineInstalled: 0, peakToday: 0, peakAllTime: 0, sessions: [] };
       const an = db.analytics || { firstSeenAt: Date.now(), daysLive: 1, uniqueVisitors: 0, visitorsToday: 0, visitsToday: 0, totalVisits: 0, totalInstalls: 0, installsToday: 0, installs7d: 0, installRate: 0, usersWithApp: 0, notifDevices: 0, platforms: {}, installPlatforms: {}, sources: {}, history: [], history30: [], historyAll: [] };
       const list = filteredUsers();
       const schools = Object.entries(st.schools || {}).sort((a, b) => b[1] - a[1]);
@@ -1488,47 +659,40 @@
       const instIOS = an.installPlatforms?.ios || 0;
       const instOther = (an.installPlatforms?.android || 0) + (an.installPlatforms?.desktop || 0);
       const allTimeSignups = Math.max(st.totalUsers || 0, st.allTimeSignups || 0);
-      const isDark = document.documentElement.dataset.theme === 'dark';
 
       $('#admRoot').innerHTML = `
-        <header class="adm-top" id="secLive">
+        <div class="adm-top" id="secLive">
           <div class="adm-brand">
             <div class="adm-logo-wrap"><img src="/logo.jpg" alt="DeetWiz" /></div>
-            <div class="adm-brand-text">
-              <div class="adm-brand-title">
-                <h1>DeetWiz Admin</h1>
-                <span class="tag">v14.0</span>
-              </div>
-              <small class="muted block ellipsis">${esc(db.storage.dir)} · Updated ${fmtTime(lastLoadedAt)}</small>
+            <div>
+              <h1>DeetWiz Admin</h1>
+              <small class="muted">${esc(db.storage.dir)} · Updated ${fmtTime(lastLoadedAt)}</small>
             </div>
           </div>
           <div class="adm-desk-tools">
-            <button type="button" class="btn btn-sm ${liveAuto ? 'btn-good' : ''}" id="admLive" title="Toggle 10s live auto-refresh"><span class="live-dot ${liveAuto ? '' : 'idle'}"></span>${liveAuto ? 'Live · 10s' : 'Paused'}</button>
-            <button type="button" class="btn btn-sm" id="admDiag">${I.db} Cloud &amp; Recovery</button>
-            <button type="button" class="btn btn-sm" id="admBackup">${I.download} Export Backup</button>
-            <label class="btn btn-sm" style="cursor:pointer">${I.upload} Import Backup<input type="file" accept=".json" id="admImport" hidden /></label>
-            <button type="button" class="btn btn-sm" id="admRefresh">${I.sync} Refresh</button>
-            <button type="button" class="icon-btn" id="admTheme" aria-label="Toggle theme">${isDark ? I.sun : I.moon}</button>
-            <button type="button" class="btn btn-sm" id="admTools">${I.tools} Tools</button>
-            <a class="btn btn-sm" href="/">App</a>
-            <button type="button" class="btn btn-sm btn-danger" id="admOut">${I.lock} Lock</button>
+            <button class="btn btn-sm ${liveAuto ? 'btn-good' : 'btn-secondary'} live-pill" id="admLive" title="Toggle 10s live auto-refresh"><span class="live-dot ${liveAuto ? '' : 'idle'}"></span>${liveAuto ? 'Live · 10s' : 'Paused'}</button>
+            <button class="btn btn-sm btn-secondary" id="admRefresh">Refresh</button>
+            <button class="btn btn-sm btn-secondary" id="admInstall">${I.phone} Phone App</button>
+            <button class="btn btn-sm btn-secondary" id="admTools">Backup & Tools</button>
+            <a class="btn btn-sm btn-secondary" href="/">App</a>
+            <button class="btn btn-sm btn-danger" id="admOut">Lock</button>
           </div>
           <div class="adm-mob-actions">
-            <button type="button" class="btn btn-sm ${liveAuto ? 'btn-good' : ''}" id="admLiveMob"><span class="live-dot ${liveAuto ? '' : 'idle'}"></span>${liveAuto ? 'Live' : 'Off'}</button>
-            <button type="button" class="icon-btn" id="admDiagMob" aria-label="Cloud Diagnostics">${I.db}</button>
-            <button type="button" class="icon-btn" id="admThemeMob" aria-label="Toggle theme">${isDark ? I.sun : I.moon}</button>
-            <button type="button" class="icon-btn" id="admRefreshMob" aria-label="Refresh">${I.sync}</button>
-            <button type="button" class="icon-btn" id="admOutMob" aria-label="Lock Admin">${I.lock}</button>
+            <button class="btn btn-sm ${liveAuto ? 'btn-good' : 'btn-secondary'} live-pill" id="admLiveMob"><span class="live-dot ${liveAuto ? '' : 'idle'}"></span>${liveAuto ? 'Live' : 'Off'}</button>
+            <button class="icon-btn" id="admRefreshMob" aria-label="Refresh">${I.sync}</button>
+            ${!isStandalone() ? `<button class="icon-btn" id="admInstallMob" aria-label="Install Admin App">${I.phone}</button>` : ''}
+            <button class="icon-btn" id="admOutMob" aria-label="Lock Admin">${I.lock}</button>
           </div>
-        </header>
+        </div>
 
-        ${buildStorageDiagnosisHtml(db.storage)}
+        ${renderStorageBanner(db.storage)}
 
         <!-- Day-1 Live Hero Card -->
-        <section class="adm-card">
+        <div class="card hero-living hero-flare">
+          <div class="hero-stars" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
           <div class="adm-hero-top">
             <div>
-              <p class="eyebrow" style="margin-bottom:8px">Day 1 Tracking · Since ${esc(fmtDateFull(an.firstSeenAt))} (${an.daysLive}d)</p>
+              <p class="eyebrow" style="margin-bottom:6px">DAY 1 TRACKING · SINCE ${esc(fmtDateFull(an.firstSeenAt).toUpperCase())} (${an.daysLive}D)</p>
               <div class="adm-hero-live">
                 <span class="live-dot lg ${live.onlineNow ? '' : 'idle'}"></span>
                 <b class="adm-hero-num">${live.onlineNow}</b>
@@ -1538,7 +702,7 @@
                 </div>
               </div>
             </div>
-            <div class="row gap-8 wrap-row">
+            <div class="btn-row">
               <span class="tag tag-good">+${st.signupsToday || 0} signups today</span>
               <span class="tag tag-app">+${an.installsToday || 0} installs today</span>
             </div>
@@ -1566,20 +730,20 @@
               <small>${st.totalCards} cards · ${st.totalServiceHours}h · ${st.canvasConnected} Canvas</small>
             </div>
           </div>
-        </section>
+        </div>
 
         <!-- Growth Chart + Right Now Live Sessions -->
-        <section class="grid-2" id="secGrowth">
-          <div class="adm-card">
-            <div class="adm-card-head">
+        <div class="grid-2" id="secGrowth">
+          <div class="card">
+            <div class="card-head">
               <h3>Growth Since Day 1</h3>
               <div class="chart-controls">
-                <div class="segmented">
+                <div class="segmented sm">
                   <button type="button" data-cr="14d" class="${chartRange === '14d' ? 'active' : ''}">14D</button>
                   <button type="button" data-cr="30d" class="${chartRange === '30d' ? 'active' : ''}">30D</button>
                   <button type="button" data-cr="all" class="${chartRange === 'all' ? 'active' : ''}">Day 1</button>
                 </div>
-                <div class="segmented">
+                <div class="segmented sm">
                   <button type="button" data-cm="signups" class="${chartMetric === 'signups' ? 'active' : ''}">Signups</button>
                   <button type="button" data-cm="installs" class="${chartMetric === 'installs' ? 'active' : ''}">Apps</button>
                   <button type="button" data-cm="visitors" class="${chartMetric === 'visitors' ? 'active' : ''}">Visitors</button>
@@ -1589,48 +753,48 @@
             ${renderGrowthChart(an)}
           </div>
 
-          <div class="adm-card">
-            <div class="adm-card-head">
-              <div class="row gap-8"><h3>Right Now</h3><span class="tag ${live.onlineNow ? 'tag-good' : ''}">${live.onlineNow} live</span></div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Right Now <span class="tag ${live.onlineNow ? 'tag-good' : ''}">${live.onlineNow} live</span></h3>
               <span class="muted small">${live.onlineInstalled} in installed app</span>
             </div>
             ${live.sessions.length ? `<div class="inset-list live-list">${live.sessions.map(s => `<div class="list-row">
               <span class="live-dot"></span>
               <div class="grow">
-                <b class="block ellipsis">${esc(s.name)}${s.schoolName ? ` <small class="muted">· ${esc(s.schoolName)}</small>` : ''}</b>
+                <b class="block ellipsis">${esc(s.name)}${s.schoolName ? ` <small class="muted" style="font-weight:400">· ${esc(s.schoolName)}</small>` : ''}</b>
                 <small class="muted block">${platLabel(s.platform)} · ${s.standalone ? 'Installed App' : cap(s.browser)} · ${srcLabel(s.source)}</small>
               </div>
               <span class="tag ${s.standalone ? 'tag-app' : ''}">${cap(s.route)}</span>
               <small class="tiny muted nowrap">${s.secAgo < 5 ? 'now' : `${s.secAgo}s`}</small>
             </div>`).join('')}</div>`
-            : `<div class="empty-state">No active visitors in the last 90 seconds.</div>`}
+            : `<div class="empty" style="padding:26px 12px"><p>No active visitors in the last 90 seconds.</p></div>`}
           </div>
-        </section>
+        </div>
 
         <!-- Traffic Sources & Device Breakdown -->
-        <section class="grid-2">
-          <div class="adm-card">
-            <div class="adm-card-head"><h3>Where Visitors Came From</h3><span class="muted small">Snapchat · Instagram · TikTok · Direct</span></div>
-            ${renderBreakdown(srcEntries, an.uniqueVisitors, 'var(--adm-accent)')}
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Where Visitors Came From</h3><span class="muted small">Snapchat · Instagram · TikTok · Direct</span></div>
+            ${renderBreakdown(srcEntries, an.uniqueVisitors, 'var(--ios-blue)')}
           </div>
-          <div class="adm-card">
-            <div class="adm-card-head"><h3>Devices &amp; Push Alerts</h3><span class="muted small">${an.notifDevices} push enabled · ${an.usersWithApp} users on app</span></div>
-            ${renderBreakdown(platEntries, platTotal, 'var(--adm-green)')}
+          <div class="card">
+            <div class="card-head"><h3>Devices & Push Alerts</h3><span class="muted small">${an.notifDevices} push enabled · ${an.usersWithApp} users on app</span></div>
+            ${renderBreakdown(platEntries, platTotal, 'var(--green)')}
           </div>
-        </section>
+        </div>
 
-        ${schools.length ? `<section class="adm-card">
-          <div class="adm-card-head"><h3>Frisco ISD Campuses</h3><span class="muted small">${schools.length} school${schools.length === 1 ? '' : 's'}</span></div>
+        ${schools.length ? `<div class="card">
+          <div class="card-head"><h3>Frisco ISD Campuses</h3><span class="muted small">${schools.length} school${schools.length === 1 ? '' : 's'}</span></div>
           <div class="adm-school-pills">${schools.map(([name, count]) => `<button type="button" class="tag ${schoolFilter === name ? 'tag-good' : ''}" data-sc="${esc(name)}">${esc(name)} · <b>${count}</b></button>`).join('')}</div>
-        </section>` : ''}
+        </div>` : ''}
 
         <!-- Signed-Up Student Accounts (Desktop Table + Native Mobile List) -->
-        <section class="adm-card" id="secUsers">
-          <div class="adm-card-head">
+        <div class="card" id="secUsers">
+          <div class="card-head">
             <h3>Signed-Up Users (${list.length})</h3>
-            <span class="muted small">Select any student to inspect</span>
+            <span class="muted small">Tap any student to inspect</span>
           </div>
-          <div class="adm-filters">
+          <div class="adm-filters" style="margin-bottom:14px">
             <input id="admQ" placeholder="Search name, student ID, campus, or source…" value="${esc(q)}" />
             <select id="admStatus">
               <option value="">All Status</option>
@@ -1649,7 +813,7 @@
             </select>
           </div>
           ${list.length ? `
-            <div class="adm-table-wrap"><table class="adm-table">
+            <div class="table-wrap adm-table-wrap"><table class="table">
               <thead><tr><th>Student</th><th>Campus</th><th class="center">Grade</th><th class="center">App</th><th class="center">Classes</th><th class="center">Packs</th><th class="center">Service</th><th>Source</th><th>Signed Up</th><th>Last Active</th></tr></thead>
               <tbody>${list.map(u => `<tr class="adm-row" data-uid="${esc(u.id)}">
                 <td><div class="usr-name-cell">${u.isOnline ? '<span class="live-dot" title="Online now"></span>' : ''}<div><b class="block">${esc(u.name)}</b><small class="muted">ID ${esc(u.username)}</small></div></div></td>
@@ -1665,7 +829,7 @@
               </tr>`).join('')}</tbody>
             </table></div>
             <div class="inset-list adm-mob-users">${list.map(u => `
-              <button type="button" class="list-row" data-uid="${esc(u.id)}">
+              <div class="list-row" data-uid="${esc(u.id)}" style="cursor:pointer">
                 <span class="live-dot ${u.isOnline ? '' : 'idle'}"></span>
                 <div class="grow">
                   <b class="block ellipsis">${esc(u.name)}</b>
@@ -1676,12 +840,12 @@
                   ${u.installedApp ? '<span class="tag tag-app">App</span>' : '<span class="tag">Web</span>'}
                   <small class="block tiny ${u.isOnline ? 'good' : 'muted'}" style="margin-top:4px">${u.isOnline ? 'Online' : fmtTime(u.updatedAt)}</small>
                 </div>
-              </button>`).join('')}</div>`
-          : `<div class="empty-state"><b class="block" style="color:var(--adm-text);margin-bottom:4px">No student accounts match</b>Accounts appear here automatically as students sign in with HAC.</div>`}
-        </section>
+              </div>`).join('')}</div>`
+          : `<div class="empty"><h3>No student accounts match</h3><p>Accounts appear here automatically as students sign in with HAC.</p></div>`}
+        </div>
 
         <nav class="adm-mob-dock" aria-label="Admin navigation">
-          <button type="button" data-mtab="live" class="${mobTab === 'live' ? 'active' : ''}">${I.live}<span>Live</span>${live.onlineNow ? `<span class="badge-dot">${live.onlineNow}</span>` : ''}</button>
+          <button type="button" data-mtab="live" class="${mobTab === 'live' ? 'active' : ''}">${I.live}<span>Live</span>${live.onlineNow ? `<span class="badge-dot" style="background:var(--green)">${live.onlineNow}</span>` : ''}</button>
           <button type="button" data-mtab="growth" class="${mobTab === 'growth' ? 'active' : ''}">${I.growth}<span>Growth</span></button>
           <button type="button" data-mtab="users" class="${mobTab === 'users' ? 'active' : ''}">${I.users}<span>Users</span></button>
           <button type="button" data-mtab="tools">${I.tools}<span>Tools</span></button>
@@ -1690,20 +854,13 @@
       const toggleLive = () => { liveAuto = !liveAuto; if (liveAuto) startPolling(); else stopPolling(); renderDashboard(); };
       $('#admLive')?.addEventListener('click', toggleLive);
       $('#admLiveMob')?.addEventListener('click', toggleLive);
-      $('#admDiag')?.addEventListener('click', openCloudDiagnostics);
-      $('#admDiagMob')?.addEventListener('click', openCloudDiagnostics);
-      $('#admBackup')?.addEventListener('click', exportFullBackup);
-      $('#admImport')?.addEventListener('change', e => handleImportBackupFile(e.target.files?.[0]));
       $('#admRefresh')?.addEventListener('click', () => loadDb());
       $('#admRefreshMob')?.addEventListener('click', () => loadDb());
-      $('#admTheme')?.addEventListener('click', toggleTheme);
-      $('#admThemeMob')?.addEventListener('click', toggleTheme);
+      $('#admInstall')?.addEventListener('click', openInstallGuide);
+      $('#admInstallMob')?.addEventListener('click', openInstallGuide);
       $('#admTools')?.addEventListener('click', openToolsSheet);
       $('#admOut')?.addEventListener('click', lockOut);
       $('#admOutMob')?.addEventListener('click', lockOut);
-      document.querySelectorAll('[data-act="diag"]').forEach(b => b.onclick = openCloudDiagnostics);
-      document.querySelectorAll('[data-act="backup"]').forEach(b => b.onclick = exportFullBackup);
-      document.querySelectorAll('[data-act="import"]').forEach(inp => inp.onchange = e => handleImportBackupFile(e.target.files?.[0]));
       $('#admQ').oninput = e => { q = e.target.value; renderDashboard(); const i = $('#admQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
       $('#admStatus').onchange = e => { statusFilter = e.target.value; renderDashboard(); };
       $('#admSchool').onchange = e => { schoolFilter = e.target.value; renderDashboard(); };
@@ -1721,7 +878,6 @@
         const map = { live: '#secLive', growth: '#secGrowth', users: '#secUsers' };
         document.querySelector(map[t])?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
-      if (prevScroll > 0 && window.scrollY !== prevScroll) window.scrollTo(0, prevScroll);
     }
 
     applyTheme();

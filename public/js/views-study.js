@@ -1,7 +1,8 @@
 /* =========================================================================
-   DeetWiz v14.0 — Ramp-Up Study Engine (Background % Progress · Progressive
-   Easy → Medium → Hard Mastery Ladder · XSS-Safe Visual Diagrams · Clear
-   Errors) & Unified Apple Calendar (Month Selection · Absence Reporting)
+   DeetWiz v12.1 — Ramp-Up Study Engine (True Background % Progress Bar ·
+   Thea-Style 3-Stage Progressive Easy → Medium → Hard Mastery Ladder ·
+   Conditional XSS-Safe Visual Diagrams · Playful K–12 Big-Number Stats)
+   & Unified Apple Calendar (Month-Clamped Selection · Absence Reporting)
    ========================================================================= */
 window.Views = window.Views || {};
 
@@ -160,7 +161,7 @@ function renderVisual(v) {
           return `<div class="sv-node" style="display:flex;align-items:flex-start;gap:7px;border-top:2.5px solid ${col}">
             <span style="width:19px;height:19px;border-radius:50%;background:${col};color:#fff;font-size:10.5px;font-weight:700;display:grid;place-items:center;flex-shrink:0;margin-top:1px">${i + 1}</span>
             <span style="font-size:12px;line-height:1.35;color:var(--text);min-width:0;overflow-wrap:break-word">${U.esc(step)}</span>
-          </div>${i < steps.length - 1 ? `<span class="sv-arrow" aria-hidden="true">${Ico.arrowRight()}</span>` : ''}`;
+          </div>${i < steps.length - 1 ? `<span class="sv-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9M9.5 4.5 13 8l-3.5 3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : ''}`;
         }).join('')}
       </div>
     </div>`;
@@ -742,7 +743,7 @@ window.StudyJobs = (() => {
       const pct = liveProgress(job);
       host.innerHTML = `<span class="sp-spin" aria-hidden="true"></span><div class="grow"><b class="block ellipsis">${U.esc(job.stage || 'Building Study Pack…')} · ${pct}%</b><div class="gen-bar" style="height:4px;margin-top:4px"><div class="gen-bar-fill" style="width:${pct}%"></div></div></div><a class="btn btn-sm btn-secondary" href="#/study">View</a>`;
     } else if (showReady) {
-      host.innerHTML = `<span class="sp-done" aria-hidden="true">${Ico.check()}</span><div class="grow"><b class="block ellipsis">${U.esc(readyBanner.title)}</b><small class="muted block">Study pack ready!</small></div><a class="btn btn-sm btn-primary" href="#/study/pack/${readyBanner.packId}" id="spOpen">Open</a><button type="button" class="icon-btn sm" id="spClose" aria-label="Dismiss">${Ico.x()}</button>`;
+      host.innerHTML = `<span class="sp-done" aria-hidden="true">✓</span><div class="grow"><b class="block ellipsis">${U.esc(readyBanner.title)}</b><small class="muted block">Study pack ready!</small></div><a class="btn btn-sm btn-primary" href="#/study/pack/${readyBanner.packId}" id="spOpen">Open</a><button type="button" class="icon-btn sm" id="spClose" aria-label="Dismiss">✕</button>`;
       host.querySelector('#spOpen')?.addEventListener('click', () => { readyBanner = null; renderPill(); });
       host.querySelector('#spClose')?.addEventListener('click', () => { readyBanner = null; renderPill(); });
     }
@@ -760,8 +761,8 @@ window.StudyJobs = (() => {
         const pk = packById(lastDone.packId);
         status.innerHTML = `<div class="gen-card gen-ready-card" style="padding:14px 16px;border-radius:16px;background:var(--surface-2);border:1px solid var(--green)">
           <div class="row-between" style="gap:12px">
-            <div class="grow" style="min-width:0"><span class="tag tag-good">${Ico.check()} Pack Ready</span><b class="block ellipsis" style="margin-top:4px;font-size:15px">${U.esc(pk.title)}</b><small class="muted">${pk.cards.length} progressive cards · ${pk.questions?.length || 0} questions</small></div>
-            <div class="btn-row"><a class="btn btn-primary btn-sm" href="#/study/pack/${pk.id}" id="openReadyPack">Study Now</a><button type="button" class="icon-btn sm" id="dismissReadyPack" aria-label="Dismiss">${Ico.x()}</button></div>
+            <div class="grow" style="min-width:0"><span class="tag tag-good">✓ Pack Ready</span><b class="block ellipsis" style="margin-top:4px;font-size:15px">${U.esc(pk.title)}</b><small class="muted">${pk.cards.length} progressive cards · ${pk.questions?.length || 0} questions</small></div>
+            <div class="btn-row"><a class="btn btn-primary btn-sm" href="#/study/pack/${pk.id}" id="openReadyPack">Study Now</a><button type="button" class="icon-btn sm" id="dismissReadyPack" aria-label="Dismiss">✕</button></div>
           </div>
         </div>`;
         status.querySelector('#openReadyPack')?.addEventListener('click', () => { readyBanner = null; window.BgStudy?.clearLastCompleted?.(); });
@@ -801,7 +802,7 @@ window.StudyJobs = (() => {
     status.innerHTML = `<div class="gen-card wiz-loader hero-flare" data-gen-live="1">
       <div class="row-between" style="align-items:center;gap:12px">
         <div class="row gap grow" style="min-width:0;align-items:center">
-          <div class="wiz-orb" aria-hidden="true">${Ico.wand()}</div>
+          <div class="wiz-orb" aria-hidden="true">${Ico.wand()}<i>✦</i><i>✧</i></div>
           <div class="grow" style="min-width:0">
             <b id="genStage" style="font-size:15px;line-height:1.25;display:block">${U.esc(stageTxt)}</b>
             <small id="genMeta" class="muted block ellipsis" style="margin-top:2px">${U.esc(metaTxt)}</small>
@@ -910,15 +911,13 @@ window.StudyJobs = (() => {
       return 'done';
     }
     if (d.status === 'error' || d.status === 'cancelled') {
+      const errMsg = d.error || 'Generation cancelled.';
       const wasErr = d.status === 'error';
-      const errMsg = wasErr
-        ? U.friendlyError({ status: 500, payload: d, path: '/api/study/job/status', fallback: 'Study pack generation stopped unexpectedly. Try again or paste your notes directly.' })
-        : 'Generation cancelled.';
       active = null; saveStored(null); stopTimers(); renderPill();
       const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
       if (btn) btn.disabled = false;
       if (status) status.innerHTML = wasErr ? `<div class="err-box">${U.esc(errMsg)}</div>` : '<div class="making"><span class="muted small">Generation cancelled.</span></div>';
-      if (wasErr) UI.toast(U.esc(errMsg), 'error', 4800);
+      if (wasErr) UI.toast(U.esc(errMsg), 'error', 4200);
       return d.status;
     }
     return 'retry';
@@ -1166,8 +1165,8 @@ const Creator = {
     const subPrompt = lvl === 'elementary'
       ? 'Notes or photo → instant flashcards.'
       : 'YouTube, file, or notes → flashcards & quiz.';
-    return `<div class="card creator hero-living hero-flare" id="creator">
-      <div class="card-head" data-parallax="0.04">
+    return `<div class="card creator hero-living hero-flare" id="creator">${UI.heroStars()}
+      <div class="card-head">
         <div>
           <h3>${Ico.wand()} Study Pack</h3>
           <small class="muted block" style="margin-top:2px">${subPrompt}</small>
@@ -1203,18 +1202,7 @@ const Creator = {
     };
     el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); this.tab = b.dataset.tab; el.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b)); el.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== this.tab); syncEst(); window.LiquidGlass?.syncLenses(false); });
     const fileIn = el.querySelector('#fileIn'), dz = el.querySelector('#dropzone');
-    const setFile = f => {
-      if (!f) return;
-      if (f.size > 15 * 1024 * 1024) {
-        fileIn.value = '';
-        const mb = (f.size / (1024 * 1024)).toFixed(1);
-        const msg = `“${f.name}” is ${mb} MB — the limit is 15 MB. Upload a smaller file or paste the key notes under the Notes tab.`;
-        const stEl = el.querySelector('#makeStatus');
-        if (stEl) stEl.innerHTML = `<div class="err-box">${U.esc(msg)}</div>`;
-        return UI.toast(U.esc(msg), 'error', 4600);
-      }
-      this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has'); syncEst();
-    };
+    const setFile = f => { if (!f) return; if (f.size > 15 * 1024 * 1024) { fileIn.value = ''; return UI.toast('File exceeds 15 MB.', 'error'); } this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has'); syncEst(); };
     fileIn.onchange = () => { setFile(fileIn.files[0]); fileIn.value = ''; };
     ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
@@ -1231,33 +1219,12 @@ const Creator = {
     const lockedId = btn.dataset.folder || '';
     const hint = (el.querySelector('#srcHint')?.value || '').trim();
     let body;
-    const showInputErr = msg => {
-      SFX.bad();
-      if (status) status.innerHTML = `<div class="err-box">${U.esc(msg)}</div>`;
-      UI.toast(U.esc(msg), 'error', 4200);
-    };
-    if (this.tab === 'youtube') {
-      const url = el.querySelector('#ytUrl').value.trim();
-      if (!url) return showInputErr('Paste a YouTube video link (youtube.com/watch?v=… or youtu.be/…) first.');
-      if (!/(?:youtube\.com\/(?:watch|shorts|live|embed)|youtu\.be\/)/i.test(url)) {
-        return showInputErr('That does not look like a valid YouTube link. Copy a youtube.com/watch?v=… or youtu.be/… URL and try again.');
-      }
-      body = { kind: 'youtube', url };
-    }
+    if (this.tab === 'youtube') { const url = el.querySelector('#ytUrl').value.trim(); if (!url) return UI.toast('Paste a YouTube link first.', 'error'); body = { kind: 'youtube', url }; }
     else if (this.tab === 'file') {
-      if (!this.file) return showInputErr('Choose or drop a file first (PDF, Word, PowerPoint, image, audio, or TXT under 15 MB).');
-      let data;
-      try {
-        data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(new Error('Could not read that file from your device. Try selecting it again.')); r.readAsDataURL(this.file); });
-      } catch (readErr) {
-        return showInputErr(readErr.message);
-      }
+      if (!this.file) return UI.toast('Choose a file first.', 'error');
+      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(this.file); });
       body = { kind: 'file', name: this.file.name, mime: this.file.type, data };
-    } else {
-      const text = el.querySelector('#srcText').value.trim();
-      if (text.length < 20) return showInputErr(`Paste at least 20 characters of notes or study material (currently ${text.length}) so DeetWiz can build accurate cards.`);
-      body = { kind: 'text', text };
-    }
+    } else { const text = el.querySelector('#srcText').value.trim(); if (text.length < 20) return UI.toast('Paste a bit more text.', 'error'); body = { kind: 'text', text }; }
 
     const folder = lockedId ? folderById(lockedId) : null;
     const metaMap = (window.App && App.SUBJECT_META) || SUBJECT_FALLBACK_META;
@@ -1284,9 +1251,8 @@ const Creator = {
       this.file = null; const fi = el.querySelector('#fileIn'); if (fi) fi.value = '';
     } catch (e) {
       btn.disabled = false;
-      const errMsg = e?.message || U.friendlyError({ path: '/api/study/jobs' });
       const fallback = body.kind === 'text' && parseLines(body.text).length >= 3;
-      status.innerHTML = `<div class="err-box">${U.esc(errMsg)}${fallback ? '<br><button class="btn btn-sm btn-secondary" id="localMake" style="margin-top:8px">Build from “term – definition” lines instead</button>' : ''}</div>`;
+      status.innerHTML = `<div class="err-box">${U.esc(e.message)}${fallback ? '<br><button class="btn btn-sm btn-secondary" id="localMake" style="margin-top:8px">Build from “term – definition” lines instead</button>' : ''}</div>`;
       status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || '' }, folder, src, sourceSample));
     }
   },
@@ -1376,7 +1342,7 @@ Views.study = {
         : 'Start Smart Study';
 
     return `
-    ${(due || fresh || s.packs.length) ? `<a class="card review-bar hero-living hero-flare" href="#/study/smart/all" data-parallax="0.03">
+    ${(due || fresh || s.packs.length) ? `<a class="card review-bar hero-living hero-flare" href="#/study/smart/all">
       ${UI.appIcon('study', 'blue')}
       <div class="grow">
         <b class="block">${U.esc(ctaTitle)}</b>
@@ -1418,9 +1384,9 @@ Views.study = {
     const qCounts = tierCounts(p.questions || []);
     const visCount = (p.cards || []).filter(c => c.visual).length + (p.questions || []).filter(q => q.visual).length;
     return `<a class="back-link" href="#/study/folder/${p.folderId}">${Ico.back()} ${f ? U.esc(f.name) : 'Study'}</a>
-    <div class="card pack-banner hero-living hero-flare">
-      <div data-parallax="-0.06">${UI.ring(st.pct, 92, 8, 'var(--accent)', `<b>${st.pct}%</b><small>Mastery</small>`)}</div>
-      <div class="grow" data-parallax="0.03">
+    <div class="card pack-banner hero-living hero-flare">${UI.heroStars()}
+      ${UI.ring(st.pct, 92, 8, 'var(--accent)', `<b>${st.pct}%</b><small>Mastery</small>`)}
+      <div class="grow">
         <input class="title-in" value="${U.esc(p.title)}" data-a="rename" aria-label="Pack name"/>
         <p class="muted small">${st.total} cards · ${qCounts.all} quiz${p.source?.url ? ` · <a class="text-link" href="${U.esc(p.source.url)}" target="_blank" rel="noopener">Source ${Ico.ext()}</a>` : ''}</p>
         <div class="mode-row">
@@ -1661,7 +1627,7 @@ const Smart = {
             <small class="muted">Mastered (${st.masteredTotal}/${totalTarget})</small>
           </div>
           <div class="row" style="gap:8px;flex-wrap:wrap">
-            ${st.streak >= 2 ? `<span class="combo-pill" id="smartCombo">${Ico.flame()} ${st.streak} in a row</span>` : ''}
+            ${st.streak >= 2 ? `<span class="combo-pill" id="smartCombo">🔥 ${st.streak} in a row</span>` : ''}
             <span class="xp-pill" id="smartXp">+${st.xp} XP</span>
           </div>
         </div>
@@ -1673,7 +1639,7 @@ const Smart = {
             const isLocked = idx > st.unlockedIdx;
             const stateCls = isDone ? 'done' : isActive ? 'active' : 'locked';
             return `<div class="ladder-step ${stateCls} ${sg.cls}" role="listitem">
-              <span class="ls-badge" style="font-weight:700">${isDone ? Ico.check() : isLocked ? Ico.lock() : sg.level}</span>
+              <span class="ls-badge" style="font-weight:700">${isDone ? '✓' : isLocked ? '🔒' : sg.level}</span>
               <div style="min-width:0"><b class="block ellipsis" style="font-size:12.5px">Lv ${sg.level} · ${sg.name}</b><small class="muted block" style="font-size:11px">${sg.label} · ${sg.mastered}/${sg.initialCount}</small></div>
             </div>`;
           }).join('')}
@@ -1731,7 +1697,7 @@ const Smart = {
       el.innerHTML = `${renderHud()}
       <div class="card center session-card hero-flare">
         <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
-          <span class="tag ${clearedStage.cls}">${Ico.check()} Level ${clearedStage.level} Cleared</span>
+          <span class="tag ${clearedStage.cls}">✓ Level ${clearedStage.level} Cleared!</span>
           <span class="xp-pill">+${bonus} XP Bonus</span>
         </div>
         <h2>${clearedStage.name} Complete!</h2>
@@ -1764,9 +1730,9 @@ const Smart = {
 
       el.innerHTML = `<div class="card center session-card hero-flare">
         <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
-          <span class="tag tag-good">${Ico.trophy()} Mastery Ladder Complete</span>
+          <span class="tag tag-good">🏆 Mastery Ladder Complete</span>
           <span class="xp-pill">+${st.xp} XP Total</span>
-          <span class="streak-pill">${Ico.flame()} ${sStats.streak}d Streak</span>
+          <span class="streak-pill">🔥 ${sStats.streak}d Streak</span>
         </div>
         <b class="big-num" style="margin:6px 0 0">100%</b>
         <h2 style="margin-top:2px">Boss Mastery Unlocked!</h2>
@@ -1832,9 +1798,9 @@ const Smart = {
       <div class="card session-card">
         <div class="row-between" style="gap:8px;flex-wrap:wrap">
           <div class="row gap">${tierBadge(stage.id)}<span class="tag">Level ${stage.level} · ${stage.name}</span>${item.retry ? '<span class="tag tag-warn">↻ Retry</span>' : ''}</div>
-          <button type="button" class="btn btn-sm btn-secondary" id="hintBtn">${Ico.bulb()} Hint</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="hintBtn">💡 Hint</button>
         </div>
-        ${item.retry ? `<div class="explain" id="hintBox"><b>${Ico.bulb()} Hint:</b> ${U.esc(hintTxt)}</div>` : `<div class="explain" id="hintBox" hidden><b>${Ico.bulb()} Hint:</b> ${U.esc(hintTxt)}</div>`}
+        ${item.retry ? `<div class="explain" id="hintBox"><b>💡 Hint:</b> ${U.esc(hintTxt)}</div>` : `<div class="explain" id="hintBox" hidden><b>💡 Hint:</b> ${U.esc(hintTxt)}</div>`}
         <div class="prompt ${promptTxt.length > 90 ? 'sm' : ''}">${fmt(promptTxt)}</div>
         <div class="mc-grid ${opts.some(o => o.length > 48) ? 'one' : ''}">${opts.map((o, i) => `<button class="mc-opt" data-i="${i}"><span class="mc-k">${letters[i]}</span><span>${fmt(o)}</span></button>`).join('')}</div>
         <button class="btn btn-text dunno">Not sure — show answer</button>
@@ -1882,11 +1848,11 @@ const Smart = {
         <div class="row-between" style="gap:8px;flex-wrap:wrap">
           <div class="row gap">${tierBadge(stage.id)}<span class="tag">Boss Recall</span>${item.retry ? '<span class="tag tag-warn">↻ Retry</span>' : ''}</div>
           <div class="btn-row">
-            <button type="button" class="btn btn-sm btn-secondary" id="hintBtn">${Ico.bulb()} Hint</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="hintBtn">💡 Hint</button>
             ${canSwitchMc ? '<button type="button" class="btn btn-sm btn-secondary" id="toMcBtn">Choices</button>' : ''}
           </div>
         </div>
-        <div class="explain" id="hintBox" ${item.retry ? '' : 'hidden'}><b>${Ico.bulb()} Hint:</b> ${U.esc(hintTxt)}</div>
+        <div class="explain" id="hintBox" ${item.retry ? '' : 'hidden'}><b>💡 Hint:</b> ${U.esc(hintTxt)}</div>
         <div class="prompt ${item.promptText.length > 90 ? 'sm' : ''}">${fmt(item.promptText)}</div>
         <form class="typed"><input id="ty" autocomplete="off" autocapitalize="off" placeholder="Type your answer from memory…"/><button class="btn btn-primary">Check</button></form>
         <button class="btn btn-text dunno">Reveal Answer</button>
@@ -2043,7 +2009,7 @@ const Flash = {
       <div class="session-top">
         <div class="grow">${UI.bar((i / cards.length) * 100, 'var(--accent)')}</div>
         <small class="muted nowrap">${i + 1} of ${cards.length}</small>
-        ${streak >= 2 ? `<span class="combo-pill">${Ico.flame()} ${streak}</span>` : ''}
+        ${streak >= 2 ? `<span class="combo-pill">🔥 ${streak}</span>` : ''}
         ${xp ? `<span class="xp-pill">+${xp} XP</span>` : ''}
         <button class="btn btn-sm btn-secondary" id="shuf">Shuffle</button>
       </div>
@@ -2093,7 +2059,7 @@ const Flash = {
       Store.saveNow();
       el.innerHTML = `${filterBar()}<div class="card center session-card hero-flare">
         <span class="xp-pill" style="align-self:center">+${xp} XP</span>
-        <h2>${rest.length ? 'Round Complete' : 'All Cards Mastered'}</h2>
+        <h2>${rest.length ? 'Round Complete!' : 'All Cards Crushed! 🎉'}</h2>
         <div class="metrics-3"><div><b class="good">${know.size}</b><small>Known</small></div><div><b class="warn">${learn.size}</b><small>Review Again</small></div></div>
         <div class="btn-row center">${rest.length ? `<button class="btn btn-primary" id="redo">Review ${rest.length} Remaining</button>` : ''}<button class="btn btn-secondary" id="restart">Flip Again</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div>
       </div>`;
@@ -2179,7 +2145,7 @@ const Quiz = {
       <div class="session-top">
         <div class="grow">${UI.bar((i / qs.length) * 100, 'var(--accent)')}</div>
         <small class="muted nowrap">${i + 1} / ${qs.length}</small>
-        ${streak >= 2 ? `<span class="combo-pill">${Ico.flame()} ${streak}</span>` : ''}
+        ${streak >= 2 ? `<span class="combo-pill">🔥 ${streak}</span>` : ''}
         ${xp ? `<span class="xp-pill">+${xp} XP</span>` : ''}
       </div>
       <div class="card session-card">
@@ -2274,7 +2240,7 @@ const Match = {
         el.innerHTML = `<div class="card center session-card hero-flare">
           <span class="xp-pill" style="align-self:center">+${gained} XP</span>
           <b class="big-num">${time.toFixed(1)}s</b>
-          <p class="muted">${isBest ? `${Ico.trophy()} New personal best` : `Best ${best.toFixed(1)}s`}</p>
+          <p class="muted">${isBest ? '🏆 New personal best!' : `Best ${best.toFixed(1)}s`}</p>
           <div class="btn-row center"><button class="btn btn-primary" id="again">Play Again</button><a class="btn btn-secondary" href="${scopeBack(scope)}">Done</a></div>
         </div>`;
         el.querySelector('#again').onclick = () => this.start(el, scope);
@@ -2364,13 +2330,13 @@ Views.calendar = {
     const daysToBreak = nextBreak ? U.daysBetween(new Date(), U.parseDate(nextBreak.date)) : null;
 
     return `
-    <div class="card att-strip hero-living hero-flare" data-parallax="0.03">
+    <div class="card att-strip hero-living hero-flare">${UI.heroStars()}
       <div class="att-stat"><b>${totalAbs}</b><small>Absences</small></div>
       <div class="att-stat"><b class="${unrep.length ? 'danger' : 'good'}">${unrep.length}</b><small>Unreported</small></div>
       <div class="att-stat"><b>${att.tardies || 0}</b><small>Tardies</small></div>
       ${unrep.length
         ? `<button class="btn btn-sm btn-danger att-cta" data-a="report" data-date="${U.esc(unrep[0].date || sel)}">Report Absence</button>`
-        : `<div class="att-cta row" style="gap:8px;flex-wrap:wrap"><span class="tag tag-good">${Ico.check()} All Clear</span>${daysToBreak != null && daysToBreak > 0 ? `<span class="tag tag-blue">${daysToBreak}d to ${U.esc(nextBreak.title.split('—')[0].trim())}</span>` : ''}</div>`}
+        : `<div class="att-cta row" style="gap:8px;flex-wrap:wrap"><span class="tag tag-good">All Clear ✓</span>${daysToBreak != null && daysToBreak > 0 ? `<span class="tag tag-blue">${daysToBreak}d to ${U.esc(nextBreak.title.split('—')[0].trim())}</span>` : ''}</div>`}
     </div>
 
     <div class="cal-split">

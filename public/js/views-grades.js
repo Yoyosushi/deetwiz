@@ -1,6 +1,7 @@
 /* =========================================================================
-   DeetWiz v14.0 — Today Dashboard, Adaptive K-12 Grades & Progress,
-   What-If Calculator, Smart Teacher Email & FISD 6.0 GPA / Rank Views
+   DeetWiz v12.1 — Retention Big Numbers, Playful K-12 Experience
+   (Elementary / Middle / High School), Customizable Today, Smart Teacher
+   Email, Adaptive Grades & Progress, and Multi-Year STAAR & EOC Portal UI
    ========================================================================= */
 window.Views = window.Views || {};
 
@@ -518,9 +519,10 @@ Views.home = {
     const gradeLbl = s.profile.grade != null && s.profile.grade !== '' ? `Grade ${s.profile.grade}` : '';
     const penIco = Ico.pen ? Ico.pen() : Ico.note();
     const layout = this.getLayout(s);
+    const seasonPill = seasonBadgeHtml(s);
 
     // 1-second Hero Big Number spotlight per school level
-    let heroVal = '—', heroCountAttr = '', heroSub = '', heroHref = '#/gpa';
+    let heroVal = '—', heroDec = 0, heroCountAttr = '', heroSub = '', heroHref = '#/gpa';
     if (level === 'high') {
       heroVal = U.fix(gpa.weighted, 3);
       if (gpa.weighted != null) { heroCountAttr = `data-count="${gpa.weighted}" data-dec="3"`; }
@@ -535,7 +537,7 @@ Views.home = {
       if (overallAvg != null) {
         heroVal = `${Math.round(overallAvg)}%`;
         heroCountAttr = `data-count="${Math.round(overallAvg)}" data-dec="0" data-suffix="%"`;
-        heroSub = `${greatCount}/${gradedCount} Excelling`;
+        heroSub = `${greatCount}/${gradedCount} Excelling!`;
       } else if (gradedCount) {
         const topMark = greatCount >= Math.ceil(gradedCount * 0.6) ? 'E' : 'S';
         heroVal = topMark;
@@ -549,8 +551,16 @@ Views.home = {
 
     const cardsLeft = Math.max(0, 15 - xpInfo.cardsToday);
     const ringNudge = cardsLeft === 0
-      ? 'Study ring closed today.'
+      ? 'Study ring closed today — awesome momentum!'
       : `${cardsLeft} more card${cardsLeft === 1 ? '' : 's'} to close today’s Study ring.`;
+    const allClear = unrep.length === 0 && missing.length === 0;
+    const urgencyPill = unrep.length > 0
+      ? `<a class="tag tag-bad" href="#/calendar">⚠️ ${unrep.length} Unreported</a>`
+      : dueSoonCount > 0
+        ? `<a class="tag tag-warn" href="#/calendar">⏰ ${dueSoonCount} Due Soon</a>`
+        : breakChip
+          ? `<a class="tag tag-good" href="#/calendar">🎉 ${U.esc(breakChip)}</a>`
+          : `<span class="tag tag-good">✓ All Caught Up</span>`;
 
     const hasContent = {
       hero: true,
@@ -563,7 +573,7 @@ Views.home = {
     };
 
     const serviceCta = level === 'elementary'
-      ? `Badges · ${Math.round(hrs)}`
+      ? `Badges · ${Math.round(hrs)} ⭐`
       : level === 'middle'
         ? `Service · ${U.fix(hrs, hrs % 1 ? 1 : 0)}/20h`
         : `Service · ${U.fix(hrs, hrs % 1 ? 1 : 0)}h`;
@@ -598,8 +608,8 @@ Views.home = {
     const weekCard = `<a class="metric card" href="#/calendar"><div class="m-top">${UI.appIcon('calendar', 'orange', 'sm')}<span class="m-label">This Week</span></div><b class="m-val big-num-sm">${upcoming.length}</b><span class="m-sub">${dueSoonCount ? `${dueSoonCount} due by tomorrow` : upcoming.length ? 'Nothing due tomorrow' : 'Nothing due'}</span></a>`;
 
     const widgets = {
-      hero: () => `<div class="card hero-apple hero-living hero-flare">${seasonEdge}
-        <div class="hero-copy" data-parallax="0.04">
+      hero: () => `<div class="card hero-apple hero-living hero-flare">${seasonEdge}${UI.heroStars()}
+        <div class="hero-copy">
           <p class="subhead" style="margin:0">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}</p>
           <h2>${level === 'elementary' ? `Hi ${U.esc(s.profile.firstName || 'there')}!` : `${greet}, ${U.esc(s.profile.firstName || 'there')}.`}</h2>
           <a class="hero-metric" href="${heroHref}">
@@ -612,7 +622,7 @@ Views.home = {
             ${level === 'high' ? `<a class="btn btn-secondary" href="#/gpa/rank">${Ico.wizard()} Rank</a>` : `<a class="btn btn-secondary" href="#/service">${U.esc(serviceCta)}</a>`}
           </div>
         </div>
-        <div class="hero-rings" data-parallax="-0.08">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 128)}</div>
+        <div class="hero-rings">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 128)}</div>
       </div>`,
 
       absences: () => `<div class="card alert-card">
@@ -626,26 +636,26 @@ Views.home = {
       metrics: () => {
         if (level === 'elementary') {
           const stars = Math.round(hrs);
-          return `<div class="metrics-4 apple-metrics" data-parallax="0.025">
+          return `<div class="metrics-4 apple-metrics">
             ${weekCard}
-            <a class="metric card" href="#/study"><div class="m-top">${UI.appIcon('study', 'blue', 'sm')}<span class="m-label">Study Packs</span></div><b class="m-val big-num-sm">${(s.packs || []).length}</b><span class="m-sub">${Ico.flame()} ${xpInfo.streak}d streak</span></a>
+            <a class="metric card" href="#/study"><div class="m-top">${UI.appIcon('study', 'blue', 'sm')}<span class="m-label">Study Packs</span></div><b class="m-val big-num-sm">${(s.packs || []).length}</b><span class="m-sub">🔥 ${xpInfo.streak}d streak</span></a>
             <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'teal', 'sm')}<span class="m-label">Classes</span></div><b class="m-val big-num-sm">${activeClasses.length}</b><span class="m-sub">Active this quarter</span></a>
-            <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">Badges</span></div><b class="m-val big-num-sm">${stars}</b><span class="m-sub">Kindness &amp; Reading</span></a>
+            <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">Badges</span></div><b class="m-val big-num-sm">${stars}<small> ⭐</small></b><span class="m-sub">Kindness &amp; Reading</span></a>
           </div>`;
         }
         if (level === 'middle') {
-          return `<div class="metrics-4 apple-metrics" data-parallax="0.025">
+          return `<div class="metrics-4 apple-metrics">
             ${weekCard}
-            <a class="metric card" href="#/study"><div class="m-top">${UI.appIcon('study', 'blue', 'sm')}<span class="m-label">Study Packs</span></div><b class="m-val big-num-sm">${(s.packs || []).length}</b><span class="m-sub">${Ico.flame()} ${xpInfo.streak}d streak</span></a>
+            <a class="metric card" href="#/study"><div class="m-top">${UI.appIcon('study', 'blue', 'sm')}<span class="m-label">Study Packs</span></div><b class="m-val big-num-sm">${(s.packs || []).length}</b><span class="m-sub">🔥 ${xpInfo.streak}d streak</span></a>
             <a class="metric card" href="#/gpa"><div class="m-top">${UI.appIcon('gpa', 'teal', 'sm')}<span class="m-label">${hsCreditCount ? 'HS Credits' : 'Classes'}</span></div><b class="m-val big-num-sm">${hsCreditCount || activeClasses.length}</b><span class="m-sub">${hsCreditCount ? 'Active HS courses' : 'This quarter'}</span></a>
-            <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">NJHS Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>/20h</small></b><span class="m-sub">${hrs >= 20 ? 'Goal reached' : `${U.fix(20 - hrs, 1)}h to go`}</span></a>
+            <a class="metric card" href="#/service"><div class="m-top">${UI.appIcon('service', 'pink', 'sm')}<span class="m-label">NJHS Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>/20h</small></b><span class="m-sub">${hrs >= 20 ? 'Goal hit! 🎉' : `${U.fix(20 - hrs, 1)}h to go`}</span></a>
           </div>`;
         }
-        return `<div class="metrics-4 apple-metrics quick-grid" data-parallax="0.025">
+        return `<div class="metrics-4 apple-metrics quick-grid">
           <a class="metric card quick-tile" href="#/grades"><div class="m-top"><span class="m-label">Grades</span></div><b class="m-val big-num-sm">${overallAvg != null ? U.fix(overallAvg, 1) : '—'}</b><span class="m-sub">${gradedCount ? `${greatCount}/${gradedCount} A’s` : 'Gradebook'}</span></a>
           <a class="metric card quick-tile" href="#/gpa"><div class="m-top"><span class="m-label">${Ico.wand()} GPA 4.0</span></div><b class="m-val big-num-sm">${U.fix(gpa.unweighted, 2)}</b><span class="m-sub">${U.fix(creds.total.earned, 1)} cr earned</span></a>
           <a class="metric card quick-tile" href="#/calendar"><div class="m-top"><span class="m-label">This Week</span></div><b class="m-val big-num-sm">${upcoming.length}</b><span class="m-sub">${dueSoonCount ? `${dueSoonCount} soon` : 'All clear'}</span></a>
-          <a class="metric card quick-tile" href="#/service"><div class="m-top"><span class="m-label">Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>h</small></b><span class="m-sub">${hrs >= 100 ? 'Cord earned' : `${U.fix(Math.max(0, 100 - hrs), 0)}h left`}</span></a>
+          <a class="metric card quick-tile" href="#/service"><div class="m-top"><span class="m-label">Service</span></div><b class="m-val big-num-sm">${U.fix(hrs, hrs % 1 ? 1 : 0)}<small>h</small></b><span class="m-sub">${hrs >= 100 ? 'Cord earned!' : `${U.fix(Math.max(0, 100 - hrs), 0)}h left`}</span></a>
         </div>`;
       },
 
@@ -681,7 +691,7 @@ Views.home = {
           ${!s.canvas.connected ? '<p class="tiny muted" style="margin-top:10px"><a class="text-link tiny" href="#/account">Connect Canvas ›</a> to sync due dates.</p>' : ''}`
         : (!s.canvas.connected
           ? `<div class="inset-list"><a class="list-row" href="#/account">${UI.appIcon('calendar', 'orange', 'sm')}<div class="grow"><b class="block">No local reminders</b><small class="muted block">Connect Canvas to check assignments</small></div>${Ico.chev()}</a></div>`
-          : `<p class="muted small">Clear for the next 7 days.</p>`)}
+          : `<p class="muted small">Clear for the next 7 days — enjoy the breathing room! ✨</p>`)}
       </div>`,
 
       announcements: () => `<div class="card"><div class="card-head"><h3>Announcements</h3></div>
@@ -721,8 +731,8 @@ Views.home = {
               </div>
             </div>
             <div class="row gap">
-              <button type="button" class="icon-btn sm" data-a="moveHome" data-k="${k}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Move ${U.esc(meta.label)} up" title="Move up">${Ico.arrowUp()}</button>
-              <button type="button" class="icon-btn sm" data-a="moveHome" data-k="${k}" data-dir="1" ${idx === layout.order.length - 1 ? 'disabled' : ''} aria-label="Move ${U.esc(meta.label)} down" title="Move down">${Ico.arrowDown()}</button>
+              <button type="button" class="icon-btn sm" data-a="moveHome" data-k="${k}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Move ${U.esc(meta.label)} up" title="Move up">↑</button>
+              <button type="button" class="icon-btn sm" data-a="moveHome" data-k="${k}" data-dir="1" ${idx === layout.order.length - 1 ? 'disabled' : ''} aria-label="Move ${U.esc(meta.label)} down" title="Move down">↓</button>
               <label class="switch" aria-label="Toggle ${U.esc(meta.label)}">
                 <input type="checkbox" data-a="toggleHome" data-k="${k}" ${!isHidden ? 'checked' : ''}/><span></span>
               </label>
@@ -770,7 +780,7 @@ Views.home = {
             e.done = true; e.updatedAt = Date.now();
             SFX.good(); Game.logCheck(); Game.addXP?.(10);
             triggerCelebrate(t, true);
-            UI.toast('Completed · +10 XP', 'success', 2200);
+            UI.toast('Nice! +10 XP ✨', 'success', 2200);
             Store.saveNow(); App.refresh();
           }
         },
@@ -914,13 +924,13 @@ Views.grades = {
     let whatIfMilestone = '';
     if (this.whatIf && shown != null) {
       if (shown < 90) whatIfMilestone = `<span class="tag tag-blue">${U.fix(90 - shown, 1)} pts to an A (90.0)</span>`;
-      else if (hasOv && (real == null || real < 90)) whatIfMilestone = `<span class="tag tag-good">${Ico.check()} A Average Unlocked</span>`;
+      else if (hasOv && (real == null || real < 90)) whatIfMilestone = `<span class="tag tag-good">🎉 A Average Unlocked!</span>`;
     }
 
     return `
     <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} ${backLbl}</a><div class="btn-row"><button type="button" class="text-link" data-a="mailTeacher" data-id="${c.id}" data-q="${q}">${Ico.mail()} Email Teacher</button>${c.canvasUrl ? `<a class="text-link" href="${U.esc(c.canvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}</div></div>
-    <div class="card class-banner hero-living hero-flare">
-      <div class="grow" data-parallax="0.03">
+    <div class="card class-banner hero-living hero-flare">${UI.heroStars()}
+      <div class="grow">
         <div class="row gap wrap-row">
           ${hsCourse ? tierTag(c.tier, c.dual, c.isWaiver) : (level === 'middle' ? '<span class="tag">Middle School</span>' : '<span class="tag tag-good">Elementary</span>')}
           ${level === 'middle' && isHsCreditCourse(c) ? '<span class="tag tag-blue">HS Credit</span>' : ''}
@@ -936,7 +946,7 @@ Views.grades = {
             : `<button type="button" role="tab" disabled title="Available when ${x.name} opens">${x.name}</button>`;
         }).join('')}</div>
       </div>
-      <div class="banner-grade" data-parallax="-0.06">
+      <div class="banner-grade">
         ${UI.ring(toneMeterPct(shownMk), 114, 9, c.isWaiver ? 'var(--sep-strong)' : toneColor(shownMk.tone), `<b class="${shownMk.gradeClass}">${U.esc(shownMk.display)}</b><small>${hasOv ? 'WHAT-IF' : q.toUpperCase()}</small>`)}
         ${hasOv && shown != null && real != null ? `<small class="warn">Actual ${U.fix(real, 1)} (${shown - real >= 0 ? '+' : ''}${U.fix(shown - real, 1)})</small>`
         : clsDelta ? `<div class="banner-delta">${deltaPill(clsDelta.delta)}<small class="muted ellipsis">${U.esc(clsDelta.label)}</small></div>` : ''}
@@ -966,7 +976,7 @@ Views.grades = {
             <span class="asg-pct ${U.gradeClass(pct)}">${pct == null ? '' : U.fix(pct, 0) + '%'}</span>
             ${deltaPill(imp, 'Impact on quarter average')}
             ${!a.hypo ? `<button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" data-asg="${a.i}" aria-label="Email teacher about ${U.esc(a.name)}" title="Email teacher about ${U.esc(a.name)}">${Ico.mail()}</button>` : ''}
-            ${this.whatIf ? (a.hypo ? `<button type="button" class="icon-btn sm" data-a="delHypo" data-i="${a.i}" aria-label="Delete ${U.esc(a.name)}">${Ico.x()}</button>` : `<button type="button" class="icon-btn sm" data-a="drop" data-i="${a.i}" aria-label="${a.dropped ? 'Restore' : 'Exclude'} ${U.esc(a.name)}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? Ico.undo() : Ico.ban()}</button>`) : ''}
+            ${this.whatIf ? (a.hypo ? `<button type="button" class="icon-btn sm" data-a="delHypo" data-i="${a.i}" aria-label="Delete ${U.esc(a.name)}">✕</button>` : `<button type="button" class="icon-btn sm" data-a="drop" data-i="${a.i}" aria-label="${a.dropped ? 'Restore' : 'Exclude'} ${U.esc(a.name)}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? '↩' : '⊘'}</button>`) : ''}
           </div>`; }).join('') : `<p class="muted center small" style="padding:16px">${U.esc(emptyAsgMsg)}</p>`}</div>
       </div>
       <div class="card"><h3>Categories</h3>
@@ -1052,7 +1062,7 @@ Views.grades = {
       if (typeof nextAvg === 'number' && nextAvg >= 90 && (prevAvg == null || prevAvg < 90)) {
         SFX.ring();
         triggerCelebrate(el, true);
-        UI.toast('What-If reached an A average (90+).', 'success', 3200);
+        UI.toast('🎉 What-If hit an A average (90+)!', 'success', 3200);
       }
     };
     UI.delegate(root, {
@@ -1138,20 +1148,20 @@ Views.gpa = {
     const starGoal = stars < 10 ? 10 : stars < 25 ? 25 : 50;
 
     return `
-    <div class="card hero-apple hero-living hero-flare">
-      <div class="hero-copy" data-parallax="0.04">
+    <div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
+      <div class="hero-copy">
         <p class="subhead">My Progress${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:6px 0">
           <b class="big-num" ${avg != null ? `data-count="${Math.round(avg)}" data-dec="0" data-suffix="%"` : ''}>${U.esc(heroNum)}</b>
-          <span class="muted">${graded ? `${excelling} of ${graded} classes Excelling` : 'Keep going strong'}</span>
+          <span class="muted">${graded ? `${excelling} of ${graded} classes Excelling!` : 'Keep going strong!'}</span>
         </div>
         <div class="hero-stats-grid">
-          <a class="stat-pop" href="#/study"><b>${(s.packs || []).length}</b><small>${Ico.study()} Study Packs</small></a>
-          <a class="stat-pop" href="#/study"><b>${Ico.flame()} ${xpInfo.streak}d</b><small>Study Streak</small></a>
-          <a class="stat-pop" href="#/service"><b>${Ico.star()} ${stars}</b><small>Badges &amp; Stars</small></a>
+          <a class="stat-pop" href="#/study"><b>${(s.packs || []).length}</b><small>📚 Study Packs</small></a>
+          <a class="stat-pop" href="#/study"><b>🔥 ${xpInfo.streak}d</b><small>Study Streak</small></a>
+          <a class="stat-pop" href="#/service"><b>⭐ ${stars}</b><small>Badges &amp; Stars</small></a>
         </div>
       </div>
-      <div class="hero-rings" data-parallax="-0.08">${UI.ring(Math.min(100, Math.round(stars / starGoal * 100)), 116, 9, 'var(--accent)', `<b>${stars}/${starGoal}</b><small>Stars</small>`)}</div>
+      <div class="hero-rings">${UI.ring(Math.min(100, Math.round(stars / starGoal * 100)), 116, 9, 'var(--accent)', `<b>${stars}/${starGoal}</b><small>Stars</small>`)}</div>
     </div>
 
     <div class="grid-2">
@@ -1160,10 +1170,10 @@ Views.gpa = {
         <div class="cat-block">
           <div class="row-between"><span>Today’s Study Goal</span><b>${xpInfo.cardsToday} / 15 cards</b></div>
           ${UI.bar(Math.min(100, Math.round(xpInfo.cardsToday / 15 * 100)), 'var(--accent)')}
-          <small class="muted">Play flashcards &amp; quizzes to close your daily Study ring.</small>
+          <small class="muted">Play flashcards &amp; quizzes to close your daily Study ring!</small>
         </div>
         <div class="cat-block" style="margin-top:12px">
-          <div class="row-between"><span>Reading &amp; Kindness Stars</span><b>${stars} / ${starGoal}</b></div>
+          <div class="row-between"><span>Reading &amp; Kindness Stars</span><b>${stars} / ${starGoal} ⭐</b></div>
           ${UI.bar(Math.min(100, Math.round(stars / starGoal * 100)), 'var(--green)')}
           <small class="muted"><a class="text-link tiny" href="#/service">Log a book or kind act ›</a></small>
         </div>
@@ -1194,21 +1204,21 @@ Views.gpa = {
     const hrs = U.sum((s.service || []).map(x => Number(x.hours) || 0));
 
     return `
-    <div class="card hero-apple hero-living hero-flare">
-      <div class="hero-copy" data-parallax="0.04">
+    <div class="card hero-apple hero-living hero-flare">${UI.heroStars()}
+      <div class="hero-copy">
         <p class="subhead">Middle School Progress${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:6px 0">
           <b class="big-num" ${avg != null ? `data-count="${avg}" data-dec="1"` : ''}>${avg != null ? U.fix(avg, 1) : '—'}</b>
           <span class="muted">${nums.length ? `Overall Avg · ${aCount}/${nums.length} A’s` : 'Quarter Progress'}</span>
         </div>
         <div class="hero-stats-grid">
-          <a class="stat-pop" href="#/study"><b>${Ico.flame()} ${xpInfo.streak}d</b><small>Study Streak</small></a>
-          <a class="stat-pop" href="#/study"><b>${(s.packs || []).length}</b><small>${Ico.study()} Study Packs</small></a>
-          ${hsActive.length ? `<div class="stat-pop"><b>${Ico.cap()} ${hsActive.length}</b><small>HS Credit${hsActive.length === 1 ? '' : 's'}</small></div>` : ''}
-          <a class="stat-pop" href="#/service"><b>${U.fix(hrs, hrs % 1 ? 1 : 0)}/20h</b><small>${Ico.service()} NJHS Service</small></a>
+          <a class="stat-pop" href="#/study"><b>🔥 ${xpInfo.streak}d</b><small>Study Streak</small></a>
+          <a class="stat-pop" href="#/study"><b>${(s.packs || []).length}</b><small>📚 Study Packs</small></a>
+          ${hsActive.length ? `<div class="stat-pop"><b>🎓 ${hsActive.length}</b><small>HS Credit${hsActive.length === 1 ? '' : 's'}</small></div>` : ''}
+          <a class="stat-pop" href="#/service"><b>${U.fix(hrs, hrs % 1 ? 1 : 0)}/20h</b><small>🤝 NJHS Service</small></a>
         </div>
       </div>
-      <div class="hero-rings" data-parallax="-0.08">${UI.ring(avg ?? 0, 116, 9, U.gradeColor(avg), `<b class="${U.gradeClass(avg)}">${avg != null ? U.fix(avg, 0) : '—'}</b><small>${cq.toUpperCase()} Avg</small>`)}</div>
+      <div class="hero-rings">${UI.ring(avg ?? 0, 116, 9, U.gradeColor(avg), `<b class="${U.gradeClass(avg)}">${avg != null ? U.fix(avg, 0) : '—'}</b><small>${cq.toUpperCase()} Avg</small>`)}</div>
     </div>
 
     ${hsActive.length || hsDone.length ? `<div class="card">
@@ -1318,7 +1328,7 @@ Views.gpa = {
       const crAmt = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : ((Number(c.credits) || 0.5) * (c.fullYear === false ? 1 : (c.s1 != null && c.s2 != null ? 2 : (isCbe ? 2 : 1))));
       const scoreChip = (lbl, val, cls, sub) => `<span class="tx-score ${cls}"><small>${lbl}</small><b>${val}</b>${sub ? `<em>${sub}</em>` : ''}</span>`;
       const actions = isManual
-        ? `<button type="button" class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit ${U.esc(c.name)}">${Ico.pen()}</button><button type="button" class="icon-btn sm" data-a="del" data-id="${c.id}" aria-label="Delete ${U.esc(c.name)}">${Ico.trash()}</button>`
+        ? `<button type="button" class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit ${U.esc(c.name)}">✎</button><button type="button" class="icon-btn sm" data-a="del" data-id="${c.id}" aria-label="Delete ${U.esc(c.name)}">${Ico.trash()}</button>`
         : `<button type="button" class="btn btn-sm btn-secondary" data-a="toggleCbe" data-id="${c.id}" title="${isCbe ? 'Switch back to graded course' : 'Mark as Credit by Exam (CBE) — earns credit with 0 GPA impact'}">${isCbe ? 'Unmark CBE' : 'CBE'}</button>`;
       if (isCbe) {
         const s1Disp = c.s1 != null ? `${c.s1}` : 'CBE';
@@ -1371,8 +1381,8 @@ Views.gpa = {
       </div>
     </div>` : ''}
 
-    <div class="card gpa-unified hero-living hero-flare">
-      <div class="gpa-pair" data-parallax="0.04">
+    <div class="card gpa-unified hero-living hero-flare">${UI.heroStars()}
+      <div class="gpa-pair">
         <div class="gpa-col">
           <span class="m-label">Weighted GPA${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</span>
           <b class="gpa-big big-num" ${gpa.weighted != null ? `data-count="${gpa.weighted}" data-dec="3"` : ''}>${U.fix(gpa.weighted, 3)}</b>
@@ -1436,7 +1446,7 @@ Views.gpa = {
       </div>
       <div class="cbe-banner">
         ${cbeCourses.length
-          ? `<span class="tag tag-cbe">${Ico.check()} ${cbeCourses.length} CBE</span><span class="small muted grow"><b>+${U.fix(cbeCreds, 1)} graduation credit${cbeCreds === 1 ? '' : 's'}</b> earned · Excluded from FISD GPA.</span>`
+          ? `<span class="tag tag-cbe">✓ ${cbeCourses.length} CBE</span><span class="small muted grow"><b>+${U.fix(cbeCreds, 1)} graduation credit${cbeCreds === 1 ? '' : 's'}</b> earned · Excluded from FISD GPA.</span>`
           : `<span class="tag tag-cbe">CBE Ready</span><span class="small muted grow">Took a Frisco ISD Credit by Exam (Spanish, Algebra I, Health, etc.)? Tap <b>Add CBE</b> — counts for graduation credit with 0 GPA impact.</span>`}
       </div>
       ${Object.keys(byGroup).length ? Object.entries(byGroup).sort((a, b) => (a[0].startsWith('CBE') ? -1 : b[0].startsWith('CBE') ? 1 : a[0].localeCompare(b[0]))).map(([y, cs]) => {
@@ -1507,7 +1517,7 @@ Views.gpa = {
   renderForecastTab(traj, selPt, est, s, grade, curGpa, showingSim) {
     const pts = traj.points || [];
     if (curGpa == null || pts.length < 2) {
-      return `<div class="card hero-flare" id="forecastCard">${UI.empty('', 'Sync grades to unlock Forecast', 'Once you have semester grades, DeetWiz maps your GPA path and standing to 12th grade.')}</div>`;
+      return `<div class="card hero-flare" id="forecastCard">${UI.heroStars()}${UI.empty('', 'Sync grades to unlock Forecast', 'Once you have semester grades, DeetWiz maps your GPA path and standing to 12th grade.')}</div>`;
     }
     const school = s.profile.schoolName || 'Frisco ISD High School';
     const shortSchool = school.replace(/\s+High\s+School$/i, '');
@@ -1582,17 +1592,17 @@ Views.gpa = {
     }
     const modes = [['current', 'Steady'], ['boost', '+APs'], ['high95', '95+']];
 
-    return `<div class="card forecast-card hero-living hero-flare" id="cohortRankCard">
+    return `<div class="card forecast-card hero-living hero-flare" id="cohortRankCard">${UI.heroStars()}
       <div class="card-head fc-head">
         <div class="row gap wrap-row" style="align-items:center">
           <h3>${Ico.wand()} Hypothetical Rank${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</h3>
           <span class="muted small">${U.esc(shortSchool)}</span>
           ${gradeSel}
         </div>
-        <span class="tag ${qTagCls}">${U.esc(qLabel)}</span>
+        <span class="tag ${qTagCls}">✦ ${U.esc(qLabel)}</span>
       </div>
 
-      <div class="fc-stats" data-parallax="0.03">
+      <div class="fc-stats">
         <div class="fc-stat">
           <small class="muted">Now (${grade}th ${String(traj.currentSem || 's1').toUpperCase()})</small>
           <b class="big-num-sm">${est ? `Top ${U.fix(est.topPct, 1)}%` : '—'}</b>
@@ -1608,11 +1618,17 @@ Views.gpa = {
 
       <div id="trajInspector">${this.renderInspectorInner(selCoord, traj, est)}</div>
 
-      <div class="traj-svg-box" id="trajChartBox" data-parallax="-0.06">
+      <div class="traj-svg-box" id="trajChartBox">
         <svg viewBox="0 0 ${W} ${H}" class="traj-svg" role="img" aria-label="Interactive Hypothetical Rank and GPA chart">
+          <defs>
+            <linearGradient id="gpaActFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/>
+              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>
+            </linearGradient>
+          </defs>
           ${ticks}
           ${top10Rule}
-          ${actArea ? `<path d="${actArea}" fill="var(--accent)" fill-opacity="0.08"/>` : ''}
+          ${actArea ? `<path d="${actArea}" fill="url(#gpaActFill)"/>` : ''}
           ${actPath ? `<path d="${actPath}" class="gpa-draw-path" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
           ${projPath ? `<path d="${projPath}" class="gpa-draw-path is-projected" fill="none" stroke="var(--violet)" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
           <line id="trajGuide" x1="${selCoord.x.toFixed(1)}" y1="${padT}" x2="${selCoord.x.toFixed(1)}" y2="${padT + plotH}" stroke="${selCoord.isProjected ? 'var(--violet)' : 'var(--accent)'}" stroke-width="1.3" stroke-opacity="0.48"/>
@@ -1739,8 +1755,8 @@ Views.gpa = {
         if (bestId) selectPt(bestId, true);
       };
       let dragging = false;
-      chartBox.addEventListener('pointerdown', e => { dragging = true; pickNearest(e.clientX); });
-      chartBox.addEventListener('pointermove', e => { if (dragging) { pickNearest(e.clientX); } });
+      chartBox.addEventListener('pointerdown', e => { dragging = true; pickNearest(e.clientX); window.LiquidGlass?.castDust?.(e.clientX, e.clientY); });
+      chartBox.addEventListener('pointermove', e => { if (dragging) { pickNearest(e.clientX); window.LiquidGlass?.castDust?.(e.clientX, e.clientY); } });
       const stopDrag = () => { dragging = false; };
       chartBox.addEventListener('pointerup', stopDrag);
       chartBox.addEventListener('pointercancel', stopDrag);

@@ -1,7 +1,7 @@
 /* =========================================================================
-   DeetWiz v14.0 — Adaptive K-12 Shell, Smooth Zero-Jump Routing, Seasonal
-   Theme Bridge, Multi-User Account Switcher, Background Study Pill, Clear
-   Error Mapping, Spotlight (⌘K), Pull-to-Sync & Auto-Connect HAC/Canvas
+   DeetWiz v12.1 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
+   Account Switcher, Global Background Study Pill (#bgJobPill), STAAR/EOC
+   Sync, Spotlight (⌘K), Pull-to-Sync & Auto-Connect HAC/Canvas
    ========================================================================= */
 window.Views = window.Views || {};
 
@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.0';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.1';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -86,19 +86,6 @@ window.App = (() => {
   }
 
   /* ---------------- Routing ---------------- */
-  function lensScopeFor(routeId, routeParams) {
-    if (routeId === 'gpa') return 'gpa';
-    if (routeId === 'grades' && routeParams?.[0]) return `grades/${routeParams[0]}`;
-    return `${routeId}/${routeParams?.[0] || ''}`;
-  }
-  function isSameScreenSubtab(prevKey, nextKey) {
-    if (!prevKey || prevKey === nextKey) return false;
-    const [pRoute, p0] = prevKey.split('/');
-    const [nRoute, n0] = nextKey.split('/');
-    if (pRoute === 'gpa' && nRoute === 'gpa') return true;
-    if (pRoute === 'grades' && nRoute === 'grades' && p0 && p0 === n0) return true;
-    return false;
-  }
   function route() {
     UI.close();
     let [id, ...rest] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
@@ -113,24 +100,8 @@ window.App = (() => {
     current = allRoutes.find(r => r.id === id) ? id : 'home';
     params = rest.map(decodeURIComponent);
     const key = `${current}/${params.join('/')}`;
-    const changed = key !== lastKey;
-    const subtabSwitch = isSameScreenSubtab(lastKey, key);
-    if (subtabSwitch) {
-      const view = document.getElementById('view');
-      const y = scrollY, prevH = view ? Math.max(view.offsetHeight, parseFloat(view.style.minHeight) || 0) : 0;
-      if (view && prevH > 0) view.style.minHeight = `${prevH}px`;
-      render(false);
-      if (scrollY !== y) scrollTo({ top: y, behavior: 'instant' });
-      requestAnimationFrame(() => {
-        if (view) view.style.minHeight = '';
-        if (Math.abs(scrollY - y) > 2) scrollTo({ top: y, behavior: 'instant' });
-        window.Parallax?.refresh?.();
-      });
-    } else {
-      render(changed);
-      if (changed) scrollTo({ top: 0, behavior: 'instant' });
-      window.Parallax?.refresh?.();
-    }
+    render(key !== lastKey);
+    if (key !== lastKey) scrollTo({ top: 0, behavior: 'instant' });
     lastKey = key;
   }
   function render(animate = false) {
@@ -141,7 +112,7 @@ window.App = (() => {
     if (level !== lastNavLevel) buildNav(level);
     const view = document.getElementById('view'), r = getAllRoutes(level).find(x => x.id === current) || getAllRoutes(level)[0];
     view.onclick = view.onchange = view.oninput = view.onsubmit = view.ondragover = view.ondragleave = view.ondrop = null;
-    view.classList.remove('page-drop', 'enter');
+    view.classList.remove('page-drop');
     const subMap = {
       home: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase(),
       grades: `${Book.currentQuarter().toUpperCase()} · ${U.schoolYear()}`,
@@ -156,16 +127,15 @@ window.App = (() => {
     document.getElementById('pageTitle').textContent = r.label;
     document.title = `${r.label} — DeetWiz`;
     document.querySelectorAll('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === current));
-    const scopeKey = lensScopeFor(current, params);
+    const scopeKey = `${current}/${params[0] || ''}`;
     if (!animate) window.LiquidGlass?.snapshotLenses(scopeKey);
+    view.classList.remove('enter');
     prevView = current;
     try { view.innerHTML = Views[current].render(params); Views[current].bind?.(view, params); }
-    catch (e) { console.error(e); view.innerHTML = `<div class="card"><h3>Unable to display this view</h3><p class="muted">${U.esc(e.message || 'Refresh the page or switch tabs and try again.')}</p></div>`; }
-    // No .view.enter fade-in cascade on every step; only smooth SVG ring/line draw-in on top-level view change
-    if (animate) window.LiquidGlass?.animateEntry(view);
+    catch (e) { console.error(e); view.innerHTML = `<div class="card"><h3>Unable to display this view</h3><p class="muted">${U.esc(e.message)}</p></div>`; }
+    if (animate) { void view.offsetWidth; view.classList.add('enter'); window.LiquidGlass?.animateEntry(view); }
     updateChrome();
     window.LiquidGlass?.syncLenses(false, scopeKey);
-    window.Parallax?.refresh?.();
     window.StudyJobs?.syncView();
     syncBgJobPill();
     // Auto-pull cross-device cloud updates (service hours, packs, CBE courses) smoothly on navigation
@@ -175,15 +145,13 @@ window.App = (() => {
   }
   function refresh() {
     const view = document.getElementById('view');
-    const y = scrollY;
-    const prevH = view ? Math.max(view.offsetHeight, parseFloat(view.style.minHeight) || 0) : 0;
-    if (view && prevH > 0) view.style.minHeight = `${prevH}px`;
+    const y = scrollY, prevH = view ? view.offsetHeight : 0;
+    if (view && prevH) view.style.minHeight = prevH + 'px';
     render(false);
     if (scrollY !== y) scrollTo({ top: y, behavior: 'instant' });
     requestAnimationFrame(() => {
       if (view) view.style.minHeight = '';
-      if (Math.abs(scrollY - y) > 2) scrollTo({ top: y, behavior: 'instant' });
-      window.Parallax?.refresh?.();
+      if (Math.abs(scrollY - y) > 4) scrollTo({ top: y, behavior: 'instant' });
     });
   }
 
@@ -275,7 +243,7 @@ window.App = (() => {
       host.classList.remove('is-done');
       host.innerHTML = `<a href="#/study" class="bg-job-link" style="display:flex;flex-direction:column;gap:4px;width:100%;color:inherit">
         <div class="row-between" style="gap:10px">
-          <b class="ellipsis" style="font-size:13px;display:inline-flex;align-items:center;gap:6px">${Ico.wand()} Generating Study Pack · ${pct}%</b>
+          <b class="ellipsis" style="font-size:13px">✨ Generating Study Pack · ${pct}%</b>
           <small class="muted nowrap">${job.etaSec ? `~${Math.max(1, Math.round(job.etaSec))}s` : 'Live'}</small>
         </div>
         <div class="gen-bar"><div class="gen-bar-fill" style="width:${pct}%"></div></div>
@@ -285,10 +253,10 @@ window.App = (() => {
       host.classList.add('is-done');
       host.innerHTML = `<div class="row gap" style="width:100%;align-items:center">
         <a href="#/study/pack/${U.esc(lastDone.packId)}" id="bgJobOpen" class="grow" style="min-width:0;color:inherit">
-          <b class="ellipsis" style="font-size:13px;display:inline-flex;align-items:center;gap:6px">${Ico.check()} Study Pack Ready</b>
+          <b class="block ellipsis" style="font-size:13px">🎉 Study Pack Ready</b>
           <small class="tiny muted block ellipsis">${U.esc(lastDone.title || 'Tap to start studying')}</small>
         </a>
-        <button type="button" class="icon-btn sm" id="bgJobDismiss" aria-label="Dismiss study pack notice">${Ico.x()}</button>
+        <button type="button" class="icon-btn sm" id="bgJobDismiss" aria-label="Dismiss study pack notice">✕</button>
       </div>`;
       host.querySelector('#bgJobOpen')?.addEventListener('click', () => { window.BgStudy?.clearLastCompleted?.(); syncBgJobPill(); });
       host.querySelector('#bgJobDismiss')?.addEventListener('click', e => { e.stopPropagation(); window.BgStudy?.clearLastCompleted?.(); syncBgJobPill(); });
@@ -590,22 +558,38 @@ window.App = (() => {
 
   /* ---------------- Auth, Multi-User Switching & Sync API ---------------- */
   let syncing = false;
-  async function api(path, body, opts = {}) {
-    return window.api(path, body, opts);
+  async function api(path, body, { signal, timeoutMs } = {}) {
+    const ms = timeoutMs || (path.includes('/study/generate') ? 95000 : 35000);
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const to = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
+    const onCallerAbort = () => ctrl.abort();
+    if (signal) {
+      if (signal.aborted) { clearTimeout(to); throw new DOMException('Aborted', 'AbortError'); }
+      signal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+    let res;
+    try { res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal }); }
+    catch (err) {
+      if (timedOut) throw new Error('Request timed out — HAC or the server took too long. Please try again.');
+      if (err?.name === 'AbortError') throw err;
+      throw new Error('Unable to connect to DeetWiz. Check your connection.');
+    } finally {
+      clearTimeout(to);
+      if (signal) signal.removeEventListener('abort', onCallerAbort);
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || `Error ${res.status}`), { relogin: data.relogin, status: res.status });
+    return data;
   }
   async function signIn(username, password) {
-    const cleanU = String(username || '').trim();
-    const cleanP = String(password || '');
-    if (!cleanU || !cleanP) {
-      throw new Error('Enter both your Frisco ISD Student ID and HAC password to sign in.');
-    }
     const myEpoch = ++syncEpoch;
     syncing = false;
-    const r = await api('/api/auth/login', { username: cleanU, password: cleanP });
+    const r = await api('/api/auth/login', { username, password });
     if (myEpoch !== syncEpoch) return { isNew: false, restored: false, canvasConnected: false, notes: [] };
     resetViewsState();
     window.SESSION_ID = U.uid();
-    Store.startFreshForAccount(r.accountId, cleanU, r.token);
+    Store.startFreshForAccount(r.accountId, username, r.token);
     if (r.account) { Store.hydrateFromCloud(r.account); applyTheme(); }
     const notes = applySyncedData(r.data, r.canvas);
     Telemetry.ping('heartbeat');
@@ -702,7 +686,7 @@ window.App = (() => {
         Game.markActive(); SFX.ring(); UI.close();
         UI.toast(`Signed in as ${U.esc(Store.s.profile.firstName)}.`, 'success');
         location.hash = '#/home'; route();
-      } catch (err) { SFX.bad(); msg.textContent = err?.message || 'Could not sign in to Frisco ISD HAC. Check your Student ID and password and try again.'; b.disabled = false; b.textContent = 'Sign In & Switch'; }
+      } catch (err) { SFX.bad(); msg.textContent = err.message; b.disabled = false; b.textContent = 'Sign In & Switch'; }
     };
   }
   function accountSwitcher() {
@@ -741,7 +725,7 @@ window.App = (() => {
     m.querySelector('#rl').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target), b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Signing in…';
       try { await signIn(f.get('u').trim(), f.get('p')); UI.close(); SFX.good(); UI.toast('Reconnected.', 'success'); refresh(); }
-      catch (err) { SFX.bad(); m.querySelector('#rl-msg').textContent = err?.message || 'Could not reconnect to Frisco ISD HAC. Verify your password and try again.'; b.disabled = false; b.textContent = 'Continue'; }
+      catch (err) { m.querySelector('#rl-msg').textContent = err.message; b.disabled = false; b.textContent = 'Continue'; }
     };
   }
 
@@ -756,7 +740,7 @@ window.App = (() => {
             <span class="dot" style="background:${n.kind === 'absence' || n.kind === 'grade-down' ? 'var(--red)' : n.kind === 'grade-up' ? 'var(--green)' : n.kind === 'canvas' ? 'var(--orange)' : 'var(--blue)'}"></span>
             <div class="grow"><b class="block">${U.esc(n.title)}</b><small class="muted block">${U.esc(n.body)}</small><small class="tiny muted">${U.ago(n.at)}</small></div>
           </button>
-          <button type="button" class="icon-btn sm" data-ndis="${n.id}" aria-label="Dismiss notification" title="Dismiss">${Ico.x()}</button>
+          <button type="button" class="icon-btn sm" data-ndis="${n.id}" aria-label="Dismiss notification" title="Dismiss">✕</button>
         </div>`).join('')}</div>`
       : `<div class="empty" style="padding:24px 8px"><h3>All caught up</h3><p>New grades, unreported absences, and Canvas deadlines appear here.</p></div>`}`, { wide: true });
     Notif.markAllRead();
@@ -893,7 +877,7 @@ window.App = (() => {
         <section class="lp-stage" id="signin">
           <div class="lp-pitch" id="why">
             <div class="lp-emblem-wrap" aria-hidden="true">
-              <span class="lp-emblem-sq" data-parallax="-0.06"><img src="logo.jpg" alt="" class="lp-emblem-img" /></span>
+              <span class="lp-emblem-sq"><img src="logo.jpg" alt="" class="lp-emblem-img" /></span>
             </div>
 
             <h1 class="lp-kinetic">
@@ -903,7 +887,7 @@ window.App = (() => {
 
             <p class="lp-lead">Live grades, exact 6.0 GPA, service hours, and attendance in one fast app.</p>
 
-            <div class="lp-bento" data-parallax="0.03" aria-label="DeetWiz features">
+            <div class="lp-bento" aria-label="DeetWiz features">
               <div class="lp-bcard" style="--bi:0">
                 <span class="lp-bcard-lbl">${Ico.grades()}<span>Rank</span></span>
                 <b class="lp-bcard-val">Top 2%</b>
@@ -927,7 +911,7 @@ window.App = (() => {
             </div>
           </div>
 
-          <form class="card gate-card lp-signin-card" id="hacForm" novalidate>
+          <form class="card gate-card lp-signin-card" id="hacForm">
             <div class="lp-form-head">
               <h2>Sign in with HAC</h2>
               <p class="muted small">Same login as Frisco ISD Home Access Center</p>
@@ -984,23 +968,15 @@ window.App = (() => {
     view.querySelector('#hacForm').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target), btn = view.querySelector('#hacGo'), msg = view.querySelector('#hacMsg');
       const txt = btn.querySelector('.lp-go-txt');
-      const u = String(f.get('u') || '').trim(), p = String(f.get('p') || '');
-      if (!u) { SFX.bad(); msg.textContent = 'Enter your Frisco ISD Student ID (e.g. 123456) to continue.'; msg.hidden = false; view.querySelector('#hac-u')?.focus(); return; }
-      if (!p) { SFX.bad(); msg.textContent = 'Enter your Frisco ISD HAC password to continue.'; msg.hidden = false; view.querySelector('#hac-p')?.focus(); return; }
       btn.disabled = true; msg.hidden = true; msg.textContent = ''; if (txt) txt.textContent = 'Signing in…';
       try {
-        const res = await signIn(u, p);
+        const res = await signIn(f.get('u').trim(), f.get('p'));
         Game.markActive(); SFX.good();
         UI.toast(`Welcome${res.restored ? ' back' : ''}, ${U.esc(Store.s.profile.firstName)}.`, 'success');
         location.hash = '#/home'; route();
         if (shouldAutoInstallGuide()) setTimeout(() => installGuide({ manual: false, enforceWait: false }), 550);
-      } catch (err) {
-        SFX.bad();
-        msg.textContent = err?.message || 'Could not sign in to Frisco ISD HAC. Double-check your Student ID and password and try again.';
-        msg.hidden = false; btn.disabled = false; if (txt) txt.textContent = 'Continue with HAC';
-      }
+      } catch (err) { SFX.bad(); msg.textContent = err.message; msg.hidden = false; btn.disabled = false; if (txt) txt.textContent = 'Continue with HAC'; }
     };
-    window.Parallax?.refresh?.();
   }
 
   /* ---------------- GPA (with Live What-If!) & Expandable Credit Breakdown ---------------- */
@@ -1340,8 +1316,8 @@ window.App = (() => {
     wrap.innerHTML = `
       <div class="iab-pointer ${iab.corner === 'bottom-right' ? 'bottom' : ''}" aria-hidden="true">
         <span class="iab-ptr-pill">Tap <b>${U.esc(iab.menuIcon)}</b> ${iab.corner === 'bottom-right' ? 'below' : 'above'}</span>
-        <svg class="iab-ptr-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M6 18 18 6"/><path d="M10 6h8v8"/>
+        <svg class="iab-ptr-arrow" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 28 L27 9"/><path d="M14 9 H27 V22"/>
         </svg>
       </div>
       <div class="iab-shell">
