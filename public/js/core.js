@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v13.5';
+window.DEETWIZ_VERSION = 'v13.6';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(

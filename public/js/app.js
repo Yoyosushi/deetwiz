@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.5';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v13.6';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -852,11 +852,11 @@ window.App = (() => {
     }
   }
 
-  /* ---------------- Calm Apple-Grade First Launch (Zero Clutter · Instant Sign-In Above the Fold) ---------------- */
+  /* ---------------- Spacious Zero-Scroll Human Sign-In Screen (First Impression = Best Impression) ---------------- */
   function welcome() {
     document.body.classList.add('gate');
     syncInstallBar();
-    document.title = 'DeetWiz™ — Built for Frisco ISD Students';
+    document.title = 'DeetWiz™ — Frisco ISD Grades & 6.0 GPA';
     const view = document.getElementById('view');
     const ver = appVersion();
     const showMobInstall = isMobile() && !isStandalone() && !U.detectInAppBrowser(navigator.userAgent, isStandalone());
@@ -866,7 +866,7 @@ window.App = (() => {
         <header class="lp-nav">
           <a class="lp-brand" href="#top" id="lpTop">
             <span class="brand-mark"><img src="logo.jpg" alt="DeetWiz" class="brand-logo" /></span>
-            <span><b>DeetWiz</b><small>For Frisco ISD</small></span>
+            <b>DeetWiz</b>
           </a>
           <div class="lp-nav-cta">
             ${showMobInstall ? `<button type="button" class="btn btn-sm btn-primary lp-install-pill" id="lpInstallBtn">Install App</button>` : ''}
@@ -875,21 +875,27 @@ window.App = (() => {
         </header>
 
         <section class="lp-stage" id="signin">
-          <div class="lp-pitch">
-            <span class="lp-kicker">${Ico.wand()} Frisco ISD · K–12</span>
-            <h1>Frisco ISD,<br/>upgraded.</h1>
-            <p class="lp-lead">Live HAC grades, exact 6.0 GPA, and smart study — sign in once and stay logged in.</p>
-            <ul class="lp-points" id="why">
-              <li><span class="lp-dot blue" aria-hidden="true"></span><span><b>Exact 6.0 FISD GPA</b> · What-If &amp; rank forecast</span></li>
-              <li><span class="lp-dot green" aria-hidden="true"></span><span><b>Instant Sync</b> · HAC grades, attendance &amp; Canvas</span></li>
-              <li><span class="lp-dot violet" aria-hidden="true"></span><span><b>Smart Study</b> · Flashcards &amp; quizzes from any notes</span></li>
-            </ul>
+          <div class="lp-pitch" id="why">
+            <h1>Your FISD grades,<br/><span class="lp-accent">without HAC.</span></h1>
+            <p class="lp-lead">Live grades, exact 6.0 GPA, and flashcards in one fast app. Sign in once and stay logged in.</p>
+
+            <div class="lp-proof" aria-label="Sample Frisco ISD view">
+              <div class="lp-proof-gpa">
+                <small>FISD 6.0 GPA</small>
+                <b>5.240</b>
+              </div>
+              <div class="lp-proof-sep" aria-hidden="true"></div>
+              <div class="lp-proof-pills">
+                <span class="lp-mini-row"><span>AP Chemistry</span><b class="g-a">94.8</b></span>
+                <span class="lp-mini-row"><span>Algebra II Adv</span><b class="g-a">95.4</b></span>
+              </div>
+            </div>
           </div>
 
-          <form class="card gate-card lp-signin-card hero-flare" id="hacForm">${UI.heroStars()}
+          <form class="card gate-card lp-signin-card" id="hacForm">
             <div class="lp-form-head">
               <h2>Sign in with HAC</h2>
-              <p class="muted small">Use your Frisco ISD Student ID &amp; HAC password.</p>
+              <p class="muted small">Same login as Frisco ISD Home Access Center.</p>
             </div>
             <div class="gate-field">
               <label for="hac-u">Student ID</label>
@@ -897,44 +903,19 @@ window.App = (() => {
             </div>
             <div class="gate-field">
               <label for="hac-p">HAC Password</label>
-              <div class="pw-wrap"><input id="hac-p" name="p" type="password" placeholder="HAC password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="pwEye" aria-label="Show password">Show</button></div>
+              <div class="pw-wrap"><input id="hac-p" name="p" type="password" placeholder="Enter HAC password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="pwEye" aria-label="Show password">Show</button></div>
             </div>
-            <button class="btn btn-primary btn-lg btn-block" id="hacGo">${Ico.wand()} Sign In</button>
-            <p class="tiny danger center" id="hacMsg" role="alert"></p>
+            <button class="btn btn-primary btn-lg btn-block lp-go-btn" id="hacGo">Continue with HAC</button>
+            <p class="tiny danger center" id="hacMsg" role="alert" hidden></p>
             <p class="tiny muted center gate-note" id="security">${Ico.lock()} Password never saved · 100% Free · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Privacy Policy</button></p>
           </form>
         </section>
 
-        <section class="lp-peek" aria-label="Preview of DeetWiz">
-          <div class="lp-peek-head">
-            <span class="tiny muted lp-peek-lbl">WHAT YOU GET</span>
-            <span class="tiny muted">Built by Tejas, a Frisco ISD student</span>
-          </div>
-          <div class="card lp-peek-card">
-            <div class="lp-prev-head">
-              <div><small class="muted block">FISD Weighted GPA</small><b class="lp-prev-gpa">5.240</b></div>
-              <span class="tag tag-good">Live What-If</span>
-            </div>
-            <div class="lp-prev-rows">
-              <div class="lp-prev-row"><span class="period-dot g-a">1</span><div class="grow"><b>AP Chemistry</b><small class="muted block">Tier III · +1.6</small></div><span class="stock-pill g-a">94.8</span></div>
-              <div class="lp-prev-row"><span class="period-dot g-a">2</span><div class="grow"><b>Algebra II Advanced</b><small class="muted block">Tier II</small></div><span class="stock-pill g-a">95.4</span></div>
-              <div class="lp-prev-row"><span class="period-dot g-b">3</span><div class="grow"><b>English II Advanced</b><small class="muted block">Tier II</small></div><span class="stock-pill g-b">88.6</span></div>
-            </div>
-            <div class="lp-peek-boxes" aria-label="Included features">
-              <div class="lp-fbox"><span class="lp-fbox-ico c-green">${Ico.grades()}</span><b>Grades</b></div>
-              <div class="lp-fbox"><span class="lp-fbox-ico c-blue">${Ico.gpa()}</span><b>6.0 GPA</b></div>
-              <div class="lp-fbox"><span class="lp-fbox-ico c-violet">${Ico.study()}</span><b>Study</b></div>
-              <div class="lp-fbox"><span class="lp-fbox-ico c-red">${Ico.calendar()}</span><b>Absences</b></div>
-              <div class="lp-fbox"><span class="lp-fbox-ico c-teal">${Ico.service()}</span><b>Service</b></div>
-            </div>
-          </div>
-        </section>
-
         <footer class="lp-foot">
-          <small class="muted">DeetWiz™ · © 2026 Tejas · All Rights Reserved · Independent &amp; not affiliated with Frisco ISD · ${U.esc(ver)}</small>
-          <div class="btn-row">
-            <button type="button" class="text-link tiny" id="lpFootPriv">Privacy Policy</button>
-            <button type="button" class="text-link tiny" id="lpFootTerms">Terms</button>
+          <small class="muted">Built by Tejas, a Frisco ISD student · Independent &amp; not affiliated with Frisco ISD · ${U.esc(ver)}</small>
+          <div class="lp-foot-links">
+            <small class="muted">© 2026 Tejas · DeetWiz™ · All Rights Reserved</small>
+            <span class="lp-foot-pair"><button type="button" class="text-link tiny" id="lpFootPriv">Privacy</button><span class="app-legal-sep" aria-hidden="true">·</span><button type="button" class="text-link tiny" id="lpFootTerms">Terms</button></span>
           </div>
         </footer>
       </div>`;
@@ -949,14 +930,14 @@ window.App = (() => {
     view.querySelector('#pwEye').onclick = e => { const i = view.querySelector('#hac-p'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; e.target.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
     view.querySelector('#hacForm').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target), btn = view.querySelector('#hacGo'), msg = view.querySelector('#hacMsg');
-      btn.disabled = true; msg.textContent = ''; btn.textContent = 'Signing in…';
+      btn.disabled = true; msg.hidden = true; msg.textContent = ''; btn.textContent = 'Signing in…';
       try {
         const res = await signIn(f.get('u').trim(), f.get('p'));
         Game.markActive(); SFX.good();
         UI.toast(`Welcome${res.restored ? ' back' : ''}, ${U.esc(Store.s.profile.firstName)}.`, 'success');
         location.hash = '#/home'; route();
         if (shouldAutoInstallGuide()) setTimeout(() => installGuide({ manual: false, enforceWait: false }), 550);
-      } catch (err) { SFX.bad(); msg.textContent = err.message; btn.disabled = false; btn.innerHTML = `${Ico.wand()} Sign In`; }
+      } catch (err) { SFX.bad(); msg.textContent = err.message; msg.hidden = false; btn.disabled = false; btn.textContent = 'Continue with HAC'; }
     };
   }
 
