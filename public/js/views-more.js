@@ -60,14 +60,26 @@ function moreCelebrate(el = null, big = true) {
 
 /* =========================== COMMUNITY SERVICE / NJHS / ELEMENTARY BADGES =========================== */
 Views.service = {
+  maintenanceSticky() {
+    if (U.dateKey() > '2027-01-06') return '';
+    return `<aside class="svc-sticky" role="note" aria-label="Service maintenance notice">
+      <span class="svc-sticky-tape" aria-hidden="true"></span>
+      <div class="svc-sticky-head">
+        <span class="svc-sticky-pin" aria-hidden="true">📌</span>
+        <b>Heads up!</b>
+      </div>
+      <p class="svc-sticky-body">Service is <b>under maintenance till January 6th</b> while we polish Xello sync &amp; logging. Your saved hours are safe — see you back at 100% on Jan 6!</p>
+    </aside>`;
+  },
   render() {
     const s = Store.s, level = moreSchoolLevel(s);
+    const sticky = this.maintenanceSticky();
     const syncBanner = s.auth?.cloudNeedsRelogin
       ? `<div class="card alert-card" style="padding:12px 16px"><div class="row-between gap"><div><b>Cloud Sync paused on this device</b><small class="muted block">Sign in once so service hours sync between phone &amp; computer.</small></div><button class="btn btn-sm btn-primary" data-a="relogin">Reconnect</button></div></div>`
       : '';
-    if (level === 'elementary') return syncBanner + this.renderElementary(s);
-    if (level === 'middle') return syncBanner + this.renderMiddle(s);
-    return syncBanner + this.renderHigh(s);
+    if (level === 'elementary') return sticky + syncBanner + this.renderElementary(s);
+    if (level === 'middle') return sticky + syncBanner + this.renderMiddle(s);
+    return sticky + syncBanner + this.renderHigh(s);
   },
 
   renderElementary(s) {

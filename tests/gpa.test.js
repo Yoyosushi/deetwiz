@@ -579,23 +579,23 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.6 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.6');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.6');
+t('v14.7 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.7');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.7');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.6.0');
+  assert.equal(pkg.version, '14.7.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.6'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.6');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.7'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.7');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.6'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.6 and cache fisd-catalog.js, intro.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.7'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.7 and cache fisd-catalog.js, intro.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -779,7 +779,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.6') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.6, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.7') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.7, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1863,6 +1863,26 @@ t('v14.6 UI.close(false) invokes onClose callback cleanly without double-firing'
   uiCtx.UI.modal('<p>Forced</p>', { onClose: () => { forcedCount++; } });
   assert.equal(uiCtx.UI.close(true), true);
   assert.equal(forcedCount, 0, 'UI.close(true) forced close must not invoke onClose');
+});
+t('v14.7 Service maintenance sticky note (till Jan 6), 1-button -> 3-button Study creator, zero folder creator & Calendar wizardry cutout', () => {
+  // 1. Service maintenance sticky note appears with natural tape & Jan 6 message
+  const vmSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-more.js'), 'utf8');
+  assert.ok(vmSrc.includes('maintenanceSticky()') && vmSrc.includes('svc-sticky') && vmSrc.includes('svc-sticky-tape') && /under maintenance till January 6th/i.test(vmSrc) && vmSrc.includes('2027-01-06'), 'Service sticky note must show maintenance notice till January 6th');
+
+  // 2. Study Creator starts as single Create Study Pack button, expands into YouTube / File Drop / Notes buttons, and is REMOVED from folderView
+  Views.study.Creator.open = false;
+  Views.study.Creator.mode = null;
+  const hubCreator = Views.study.Creator.html();
+  assert.ok(hubCreator.includes('id="openCreator"') && hubCreator.includes('Create Study Pack'), 'Study Creator must render 1-tap Create Study Pack trigger');
+  assert.ok(hubCreator.includes('id="creatorPanel" hidden') && hubCreator.includes('id="creatorBody" hidden'), 'Creator 3-button picker and input body must stay collapsed until clicked');
+  assert.ok(hubCreator.includes('data-tab="youtube"') && hubCreator.includes('data-tab="file"') && hubCreator.includes('data-tab="text"'), 'Creator must expose YouTube, File Drop, and Notes buttons');
+  const f = ctx.App.ensureFolder('english');
+  const folderHtml = Views.study.folderView(f.id);
+  assert.ok(!folderHtml.includes('id="creator"') && !folderHtml.includes('id="openCreator"'), 'Study folders must NOT render the Study Pack creator');
+
+  // 3. Calendar inverted-L open cutout alcove includes transparent wizardry wand & sparkle background SVG
+  const calHtml = Views.calendar.render([]);
+  assert.ok(calHtml.includes('class="att-wiz-alcove"') && calHtml.includes('class="att-wiz-svg"') && calHtml.includes('att-wiz-wand'), 'Calendar inverted-L open background pocket must render wizardry wand & sparkles');
 });
 (async () => {
   try {

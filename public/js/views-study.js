@@ -1164,9 +1164,9 @@ window.StudyJobs = (() => {
   return { start, cancel, resume, syncView, isRunning, autoMatchFolder, absorbCompletedPack };
 })();
 
-/* ---------- Study Pack Creator (YouTube · File Drop · Notes + Background Generation) ---------- */
+/* ---------- Study Pack Creator (1-Tap Launch -> YouTube · File Drop · Notes + Background Generation) ---------- */
 const Creator = {
-  tab: 'youtube', file: null, folderCtx: '',
+  open: false, mode: null, tab: 'youtube', file: null, folderCtx: '',
   estRange(tab = this.tab, file = this.file) {
     const cfg = window.App?.studyEtaConfig?.();
     if (tab === 'youtube') {
@@ -1187,46 +1187,118 @@ const Creator = {
   html(folderId) {
     this.reset(folderId);
     const locked = folderId ? folderById(folderId) : null;
+    const running = !!window.StudyJobs?.isRunning?.();
+    const isOpen = this.open || running;
+    const activeMode = this.mode;
     const lvl = getSchoolLevel();
     const subPrompt = lvl === 'elementary'
-      ? 'Notes or photo → instant flashcards.'
-      : 'YouTube, file, or notes → flashcards & quiz.';
-    return `<div class="card creator hero-living hero-flare" id="creator">${UI.heroStars()}
-      <div class="card-head">
-        <div>
-          <h3>${Ico.wand()} Study Pack</h3>
-          <small class="muted block" style="margin-top:2px">${subPrompt}</small>
+      ? 'Pick YouTube, a file, or notes to make flashcards.'
+      : 'Pick a source below — subject auto-detected.';
+    return `<div class="creator-wrap" id="creator">
+      <button type="button" class="card creator-launch hero-living hero-flare" id="openCreator" ${isOpen ? 'hidden' : ''} aria-expanded="${isOpen}">
+        ${UI.heroStars()}
+        <span class="creator-launch-ico" aria-hidden="true">${Ico.wand()}</span>
+        <span class="grow" style="text-align:left;min-width:0">
+          <b class="block">Create Study Pack</b>
+          <small class="muted block ellipsis">YouTube, File Drop, or Notes</small>
+        </span>
+        <span class="btn btn-primary btn-sm creator-launch-btn" aria-hidden="true">${Ico.plus()} Create</span>
+      </button>
+
+      <div class="card creator hero-living hero-flare" id="creatorPanel" ${isOpen ? '' : 'hidden'}>${UI.heroStars()}
+        <div class="card-head">
+          <div>
+            <h3>${Ico.wand()} Create Study Pack</h3>
+            <small class="muted block" style="margin-top:2px">${subPrompt}</small>
+          </div>
+          <div class="row" style="gap:8px;align-items:center">
+            ${activeMode ? `<span class="est-badge" id="estBadge">${this.estRange(activeMode)}</span>` : '<span class="est-badge" id="estBadge" hidden></span>'}
+            <button type="button" class="icon-btn sm" id="closeCreator" aria-label="Close study pack creator">✕</button>
+          </div>
         </div>
-        <span class="est-badge" id="estBadge">${this.estRange()}</span>
-      </div>
-      <div class="segmented full" role="tablist">
-        <button role="tab" class="${this.tab === 'youtube' ? 'active' : ''}" data-tab="youtube">${Ico.video()} YouTube</button>
-        <button role="tab" class="${this.tab === 'file' ? 'active' : ''}" data-tab="file">${Ico.file()} File Drop</button>
-        <button role="tab" class="${this.tab === 'text' ? 'active' : ''}" data-tab="text">${Ico.note()} Notes</button>
-      </div>
-      <div class="src-body">
-        <div data-pane="youtube" ${this.tab !== 'youtube' ? 'hidden' : ''}><input id="ytUrl" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" aria-label="YouTube link" /></div>
-        <div data-pane="file" ${this.tab !== 'file' ? 'hidden' : ''}>
-          <label class="dropzone ${this.file ? 'has' : ''}" id="dropzone"><input type="file" id="fileIn" accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,.heic,.mp3,.m4a,.wav" hidden/>
-            ${Ico.file()}<b id="dzLabel">${this.file ? U.esc(this.file.name) : 'Drop a file or tap to browse'}</b><small class="muted">PDF, Word, PowerPoint, photos of notes, audio, or text (max 15 MB)</small></label>
+
+        <div class="creator-pick-grid" role="tablist" aria-label="Choose study source">
+          <button type="button" role="tab" aria-selected="${activeMode === 'youtube'}" class="creator-pick-btn ${activeMode === 'youtube' ? 'active' : ''}" data-tab="youtube">
+            <span class="creator-pick-ico">${Ico.video()}</span>
+            <b>YouTube</b>
+            <small class="muted">Video link</small>
+          </button>
+          <button type="button" role="tab" aria-selected="${activeMode === 'file'}" class="creator-pick-btn ${activeMode === 'file' ? 'active' : ''}" data-tab="file">
+            <span class="creator-pick-ico">${Ico.file()}</span>
+            <b>File Drop</b>
+            <small class="muted">PDF, slides, photo</small>
+          </button>
+          <button type="button" role="tab" aria-selected="${activeMode === 'text'}" class="creator-pick-btn ${activeMode === 'text' ? 'active' : ''}" data-tab="text">
+            <span class="creator-pick-ico">${Ico.note()}</span>
+            <b>Notes</b>
+            <small class="muted">Paste text</small>
+          </button>
         </div>
-        <div data-pane="text" ${this.tab !== 'text' ? 'hidden' : ''}><textarea id="srcText" rows="5" placeholder="Paste lecture notes, study guides, or term – definition lines…" aria-label="Study notes"></textarea></div>
-        ${locked
-          ? `<div class="saving-row"><span class="saving-pill"><span class="dot" style="background:${locked.color || 'var(--accent)'}"></span>Saving into <b>${U.esc(locked.name)}</b></span><label class="grow" style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`
-          : `<label style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test — subject auto-detected"/></label>`}
-        <button class="btn btn-primary btn-block" id="makePack" data-folder="${locked ? locked.id : ''}">${Ico.wand()} Generate Pack · <span id="estBtn">${this.estRange()}</span></button>
+
+        <div class="src-body" id="creatorBody" ${activeMode ? '' : 'hidden'}>
+          <div data-pane="youtube" ${activeMode !== 'youtube' ? 'hidden' : ''}><input id="ytUrl" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" aria-label="YouTube link" /></div>
+          <div data-pane="file" ${activeMode !== 'file' ? 'hidden' : ''}>
+            <label class="dropzone ${this.file ? 'has' : ''}" id="dropzone"><input type="file" id="fileIn" accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,.heic,.mp3,.m4a,.wav" hidden/>
+              ${Ico.file()}<b id="dzLabel">${this.file ? U.esc(this.file.name) : 'Drop a file or tap to browse'}</b><small class="muted">PDF, Word, PowerPoint, photos of notes, audio, or text (max 15 MB)</small></label>
+          </div>
+          <div data-pane="text" ${activeMode !== 'text' ? 'hidden' : ''}><textarea id="srcText" rows="5" placeholder="Paste lecture notes, study guides, or term – definition lines…" aria-label="Study notes"></textarea></div>
+          ${locked
+            ? `<div class="saving-row"><span class="saving-pill"><span class="dot" style="background:${locked.color || 'var(--accent)'}"></span>Saving into <b>${U.esc(locked.name)}</b></span><label class="grow" style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test"/></label></div>`
+            : `<label style="margin:0">Focus (optional)<input id="srcHint" placeholder="e.g. Chapter 4 or Unit 3 Test — subject auto-detected"/></label>`}
+          <button class="btn btn-primary btn-block" id="makePack" data-folder="${locked ? locked.id : ''}">${Ico.wand()} Generate Pack · <span id="estBtn">${this.estRange(activeMode || this.tab)}</span></button>
+        </div>
         <div id="makeStatus"></div>
-      </div></div>`;
+      </div>
+    </div>`;
   },
   bind(root) {
     const el = root.querySelector('#creator'); if (!el) return;
+    const launchBtn = el.querySelector('#openCreator');
+    const panel = el.querySelector('#creatorPanel');
+    const closeBtn = el.querySelector('#closeCreator');
+    const bodyEl = el.querySelector('#creatorBody');
+    const badge = el.querySelector('#estBadge');
     const syncEst = () => {
-      const r = this.estRange();
-      const b = el.querySelector('#estBadge'), b2 = el.querySelector('#estBtn');
-      if (b) b.textContent = `Est. ${r}`;
+      const r = this.estRange(this.mode || this.tab);
+      const b2 = el.querySelector('#estBtn');
+      if (badge) { badge.textContent = r; badge.hidden = !this.mode; }
       if (b2) b2.textContent = r;
     };
-    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); this.tab = b.dataset.tab; el.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b)); el.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== this.tab); syncEst(); window.LiquidGlass?.syncLenses(false); });
+    const showPanel = (openState) => {
+      this.open = openState;
+      if (!openState) this.mode = null;
+      if (launchBtn) { launchBtn.hidden = openState; launchBtn.setAttribute('aria-expanded', String(openState)); }
+      if (panel) panel.hidden = !openState;
+      if (bodyEl) bodyEl.hidden = !this.mode;
+      el.querySelectorAll('[data-tab]').forEach(x => {
+        const on = x.dataset.tab === this.mode;
+        x.classList.toggle('active', on);
+        x.setAttribute('aria-selected', String(on));
+      });
+      syncEst();
+    };
+    const pickMode = (m) => {
+      this.open = true;
+      this.mode = m;
+      this.tab = m;
+      if (launchBtn) { launchBtn.hidden = true; launchBtn.setAttribute('aria-expanded', 'true'); }
+      if (panel) panel.hidden = false;
+      if (bodyEl) bodyEl.hidden = false;
+      el.querySelectorAll('[data-tab]').forEach(x => {
+        const on = x.dataset.tab === m;
+        x.classList.toggle('active', on);
+        x.setAttribute('aria-selected', String(on));
+      });
+      el.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== m);
+      syncEst();
+      if (m === 'youtube') el.querySelector('#ytUrl')?.focus?.();
+      else if (m === 'text') el.querySelector('#srcText')?.focus?.();
+    };
+
+    if (launchBtn) launchBtn.onclick = () => { SFX.tap(); showPanel(true); };
+    if (closeBtn) closeBtn.onclick = () => { SFX.tap(); showPanel(false); };
+    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); pickMode(b.dataset.tab); });
+
     const fileIn = el.querySelector('#fileIn'), dz = el.querySelector('#dropzone');
     const setFile = f => { if (!f) return; if (f.size > 15 * 1024 * 1024) { fileIn.value = ''; return UI.toast('File exceeds 15 MB.', 'error'); } this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has'); syncEst(); };
     fileIn.onchange = () => { setFile(fileIn.files[0]); fileIn.value = ''; };
@@ -1235,7 +1307,7 @@ const Creator = {
     dz.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
     root.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); root.classList.add('page-drop'); } };
     root.ondragleave = e => { if (e.target === root || !root.contains(e.relatedTarget)) root.classList.remove('page-drop'); };
-    root.ondrop = e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); root.classList.remove('page-drop'); el.querySelector('[data-tab="file"]').click(); setFile(e.dataTransfer.files[0]); };
+    root.ondrop = e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); root.classList.remove('page-drop'); pickMode('file'); setFile(e.dataTransfer.files[0]); };
     el.querySelector('#makePack').onclick = () => this.make(el);
     window.StudyJobs?.syncView();
   },
@@ -1310,6 +1382,8 @@ Views.study = {
   cleanup() {
     keys(null);
     if (_matchTimer) { clearInterval(_matchTimer); _matchTimer = null; }
+    Creator.open = false;
+    Creator.mode = null;
   },
   render(p) {
     const [mode, id] = p;
@@ -1425,11 +1499,6 @@ Views.study = {
           App.refresh();
         }
       },
-      scrollCreator: () => {
-        SFX.tap();
-        root.querySelector('.creator')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        root.querySelector('.creator textarea, .creator input')?.focus?.();
-      },
     } });
   },
   hub() {
@@ -1471,7 +1540,7 @@ Views.study = {
         ${st.total ? UI.bar(st.pct, f.color) : ''}
       </a>`;
     }).join('')}</div>
-    ${recent.length ? `<div class="card"><div class="card-head"><h3>Recent Packs</h3><span class="muted small">${s.packs.length} total</span></div><div class="inset-list">${recent.map(packRow).join('')}</div></div>` : ''}`;
+    ${recent.length ? `<div class="card"><div class="card-head"><h3>Recent Packs</h3><span class="muted small">${s.packs.length} total</span></div><div class="inset-list">${recent.map(p => packRow(p)).join('')}</div></div>` : ''}`;
   },
   folderView(id) {
     const f = folderById(id); if (!f) return UI.empty('', 'Folder not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
@@ -1488,7 +1557,7 @@ Views.study = {
         ${st.total ? `<div class="folder-hero-bar">${UI.bar(st.pct, f.color)}</div>` : ''}
       </div>
       <div class="folder-hero-actions btn-row">
-        ${st.total ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">${Ico.wand()} Smart Study</a>` : `<button type="button" class="btn btn-primary btn-sm" data-a="scrollCreator">${Ico.plus()} Add Pack</button>`}
+        ${st.total ? `<a class="btn btn-primary btn-sm" href="#/study/smart/f:${f.id}">${Ico.wand()} Smart Study</a>` : ''}
         <button type="button" class="btn btn-secondary btn-sm" data-a="renameFolder" data-id="${f.id}">Rename</button>
         <button type="button" class="btn btn-danger btn-sm" data-a="delFolder" data-id="${f.id}">Delete</button>
       </div>
@@ -1500,8 +1569,7 @@ Views.study = {
       </div>
       <div class="inset-list">${ps.map(p => packRow(p, { manage: true, hideFolderName: true })).join('')}</div>
       <p id="folderSearchEmpty" class="muted small center" style="padding:14px 0 4px" hidden>No packs match that filter.</p>
-    </div>` : `<div class="card">${UI.empty('', `No ${U.esc(f.name)} packs yet`, 'Drop notes, a file, or a YouTube video below — it saves straight into this folder!')}</div>`}
-    ${Creator.html(f.id)}`;
+    </div>` : `<div class="card">${UI.empty('', `No ${U.esc(f.name)} packs yet`, 'Create a study pack from the Study tab and DeetWiz will sort it right here automatically.', `<a class="btn btn-primary" href="#/study">${Ico.wand()} Create Study Pack</a>`)}</div>`}`;
   },
   packView(id) {
     const p = packById(id); if (!p) return UI.empty('', 'Pack not found', '', '<a class="btn btn-primary" href="#/study">Back</a>');
@@ -2548,6 +2616,23 @@ Views.calendar = {
         <div class="att-stat"><b>${att.tardies || 0}</b><small>Tardies</small></div>
       </div>
       <div class="att-sculpt-tail-row">
+        <div class="att-wiz-alcove" aria-hidden="true">
+          <svg class="att-wiz-svg" viewBox="0 0 184 48" fill="none" focusable="false">
+            <g class="att-wiz-wand">
+              <line x1="18" y1="39" x2="46" y2="15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity="0.88"/>
+              <line x1="40" y1="20" x2="46" y2="15" stroke="var(--accent)" stroke-width="3.2" stroke-linecap="round"/>
+              <path d="M51 7 L52.7 11.3 L57 13 L52.7 14.7 L51 19 L49.3 14.7 L45 13 L49.3 11.3 Z" fill="var(--accent)"/>
+            </g>
+            <path class="att-wiz-arc" d="M58 14 C78 6, 98 30, 122 22 C136 17, 148 11, 162 17" stroke="var(--accent)" stroke-width="1.35" stroke-dasharray="3 4.5" stroke-linecap="round" opacity="0.58"/>
+            <path class="att-wiz-star s1" d="M84 11 L85.3 14.2 L88.5 15.5 L85.3 16.8 L84 20 L82.7 16.8 L79.5 15.5 L82.7 14.2 Z" fill="var(--violet, #7C6CF0)"/>
+            <path class="att-wiz-star s2" d="M119 25 L120.5 28.5 L124 30 L120.5 31.5 L119 35 L117.5 31.5 L114 30 L117.5 28.5 Z" fill="var(--accent)"/>
+            <path class="att-wiz-star s3" d="M150 9 L151.1 11.7 L153.8 12.8 L151.1 13.9 L150 16.6 L148.9 13.9 L146.2 12.8 L148.9 11.7 Z" fill="var(--violet, #7C6CF0)"/>
+            <path class="att-wiz-moon" d="M167 24 A7 7 0 1 0 175 33 A5.3 5.3 0 1 1 167 24 Z" fill="var(--accent)" opacity="0.78"/>
+            <circle class="att-wiz-dot d1" cx="70" cy="23" r="1.7" fill="var(--accent)"/>
+            <circle class="att-wiz-dot d2" cx="101" cy="18" r="1.5" fill="var(--violet, #7C6CF0)"/>
+            <circle class="att-wiz-dot d3" cx="136" cy="24" r="1.6" fill="var(--accent)"/>
+          </svg>
+        </div>
         <div class="att-sculpt-tail">
           ${unrep.length
             ? `<button class="btn btn-sm btn-danger att-cta" data-a="report" data-date="${U.esc(unrep[0].date || sel)}">Report Absence</button>`

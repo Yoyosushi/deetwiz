@@ -1,19 +1,19 @@
-/* DeetWiz v14.6 PWA Service Worker — static shell caching, background study sync & notification routing */
-const CACHE = 'deetwiz-v14.6';
+/* DeetWiz v14.7 PWA Service Worker — static shell caching, background study sync & notification routing */
+const CACHE = 'deetwiz-v14.7';
 const CORE_ASSETS = [
   '/',
   '/index.html',
   '/privacy.html',
-  '/css/styles.css?v=14.6',
-  '/js/fisd-catalog.js?v=14.6',
-  '/js/data.js?v=14.6',
-  '/js/core.js?v=14.6',
-  '/js/intro.js?v=14.6',
-  '/js/app.js?v=14.6',
-  '/js/views-grades.js?v=14.6',
-  '/js/views-study.js?v=14.6',
-  '/js/views-more.js?v=14.6',
-  '/manifest.webmanifest?v=14.6',
+  '/css/styles.css?v=14.7',
+  '/js/fisd-catalog.js?v=14.7',
+  '/js/data.js?v=14.7',
+  '/js/core.js?v=14.7',
+  '/js/intro.js?v=14.7',
+  '/js/app.js?v=14.7',
+  '/js/views-grades.js?v=14.7',
+  '/js/views-study.js?v=14.7',
+  '/js/views-more.js?v=14.7',
+  '/manifest.webmanifest?v=14.7',
 ];
 const OPTIONAL_ASSETS = [
   '/logo.jpg',
