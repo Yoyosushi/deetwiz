@@ -60,8 +60,18 @@ function moreCelebrate(el = null, big = true) {
 
 /* =========================== COMMUNITY SERVICE / NJHS / ELEMENTARY BADGES =========================== */
 Views.service = {
-  isUnderMaintenance() {
-    return U.dateKey() <= '2027-01-06';
+  isUnderMaintenance(now = new Date()) {
+    // Active through January 5, 2027 at 11:59:59 PM America/Chicago (unlocks automatically at 12:00 AM Jan 6, 2027)
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit',
+      }).formatToParts(now);
+      const y = parts.find(p => p.type === 'year')?.value;
+      const m = parts.find(p => p.type === 'month')?.value;
+      const d = parts.find(p => p.type === 'day')?.value;
+      if (y && m && d) return `${y}-${m}-${d}` <= '2027-01-05';
+    } catch { }
+    return U.dateKey(now) <= '2027-01-05';
   },
   maintenanceSticky() {
     if (!this.isUnderMaintenance()) return '';
@@ -437,28 +447,48 @@ Views.service = {
   },
 
   bind(root) {
+    const maint = this.isUnderMaintenance();
+    if (maint) {
+      root.querySelectorAll('.svc-maint-under button, .svc-maint-under a').forEach(el => {
+        if (el.tagName === 'BUTTON') el.disabled = true;
+        if (el.tagName === 'A') {
+          el.removeAttribute('href');
+          el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+        }
+        el.setAttribute('aria-disabled', 'true');
+        el.setAttribute('tabindex', '-1');
+      });
+    }
+    const guard = fn => (...args) => {
+      if (this.isUnderMaintenance()) {
+        SFX.tap();
+        UI.toast('Service is under maintenance until Jan 6.', 'info', 2400);
+        return;
+      }
+      return fn(...args);
+    };
     UI.delegate(root, {
       click: {
-        add: () => this.addModal(),
-        quickStar: t => {
+        add: guard(() => this.addModal()),
+        quickStar: guard(t => {
           const kind = t.dataset.kind || 'Kindness', title = t.dataset.title || 'Great job today!';
           Store.s.service.push({ id: U.uid(), kind, org: kind, activity: title, hours: 1, date: U.dateKey(), desc: '', xello: true, updatedAt: Date.now() });
           Game.markActive(); Game.addXP?.(15); SFX.ring(); moreCelebrate(t, true); Store.saveNow();
           UI.toast(`+1 ⭐ logged (${U.esc(title)})!`, 'success', 2600);
           App.refresh();
-        },
-        toggleVerify: t => {
+        }),
+        toggleVerify: guard(t => {
           const x = Store.s.service.find(e => e.id === t.dataset.id);
           if (x) { x.xello = !x.xello; x.updatedAt = Date.now(); if (!x.xello) delete x.xelloAt; SFX.good(); if (x.xello) moreCelebrate(t, false); Store.saveNow(); App.refresh(); }
-        },
-        xello: t => { const x = Store.s.service.find(e => e.id === t.dataset.id); if (x) this.xelloSheet(x); },
+        }),
+        xello: guard(t => { const x = Store.s.service.find(e => e.id === t.dataset.id); if (x) this.xelloSheet(x); }),
         relogin: () => App.reloginModal('Reconnect your DeetWiz account to sync service hours across devices.'),
-        del: async t => {
+        del: guard(async t => {
           const isElem = moreSchoolLevel() === 'elementary';
           const ok = await UI.confirm({ title: isElem ? 'Remove Activity?' : 'Remove Service Entry?', message: 'This entry will be removed from your log.', confirmText: 'Remove', danger: true });
           if (ok) { Store.markDeleted('service', t.dataset.id); Store.s.service = Store.s.service.filter(e => e.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); }
-        },
-        print: () => this.exportSheet(),
+        }),
+        print: guard(() => this.exportSheet()),
       },
     });
   },

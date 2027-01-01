@@ -6471,8 +6471,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 }
 .svc-sticky-big {
   position: absolute;
-  top: 134px;
-  left: 11%;
+  top: 158px;
+  left: 7%;
   width: min(64%, 440px);
   min-height: 246px;
   margin: 0;
@@ -6562,11 +6562,17 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
   font-weight: 800;
   color: #5c4004;
 }
+.svc-maint-stage .svc-maint-under button:disabled,
+.svc-maint-stage .svc-maint-under a[aria-disabled="true"] {
+  opacity: 0.72;
+  cursor: not-allowed;
+  pointer-events: none;
+}
 @media (max-width: 640px) {
   .svc-sticky-big {
-    top: 236px;
-    left: auto;
-    right: 6px;
+    top: 266px;
+    left: 10px;
+    right: auto;
     width: 86%;
     min-height: 256px;
     padding: 24px 20px 18px;

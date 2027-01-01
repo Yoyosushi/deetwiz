@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.9 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
+   DeetWiz v14.10 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
    Account Switcher, Global Background Study Pill (#bgJobPill), STAAR/EOC
    Sync, Spotlight (⌘K), Pull-to-Sync & Auto-Connect HAC/Canvas
    ========================================================================= */
@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.9';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.10';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');

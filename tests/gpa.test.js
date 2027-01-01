@@ -579,23 +579,23 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.9 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.9');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.9');
+t('v14.10 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.10');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.10');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.9.0');
+  assert.equal(pkg.version, '14.10.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.9'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.9');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.10'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.10');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.9'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.9 and cache fisd-catalog.js, intro.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.10'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.10 and cache fisd-catalog.js, intro.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -779,7 +779,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.9') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.9, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.10') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.10, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1865,9 +1865,15 @@ t('v14.6 UI.close(false) invokes onClose callback cleanly without double-firing'
   assert.equal(forcedCount, 0, 'UI.close(true) forced close must not invoke onClose');
 });
 t('v14.7 Service maintenance sticky note (till Jan 6), 1-button -> 3-button Study creator, zero folder creator & Calendar wizardry cutout', () => {
-  // 1. Service maintenance sticky note appears with natural tape & Jan 6 message
+  // 1. Service maintenance sticky note appears with natural tape & Jan 6 message (active strictly through Jan 5 11:59 PM CST)
   const vmSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-more.js'), 'utf8');
-  assert.ok(vmSrc.includes('maintenanceSticky()') && vmSrc.includes('svc-sticky') && vmSrc.includes('svc-sticky-tape') && /under maintenance till January 6th/i.test(vmSrc) && vmSrc.includes('2027-01-06'), 'Service sticky note must show maintenance notice till January 6th');
+  assert.ok(vmSrc.includes('maintenanceSticky()') && vmSrc.includes('svc-sticky') && vmSrc.includes('svc-sticky-tape') && /under maintenance till January 6th/i.test(vmSrc) && vmSrc.includes('2027-01-05'), 'Service sticky note must show maintenance notice active through Jan 5 11:59 PM CST');
+  const moreCtx = { window: {}, Intl, Date, FISD: ctx.FISD, U: ctx.U, Store: ctx.Store, UI: ctx.UI, Ico: ctx.Ico, SFX: ctx.SFX, Game: ctx.Game, Notif: ctx.Notif, App: ctx.App };
+  moreCtx.window = moreCtx;
+  vm.createContext(moreCtx);
+  vm.runInContext(vmSrc, moreCtx);
+  assert.equal(moreCtx.Views.service.isUnderMaintenance(new Date('2027-01-06T05:59:00Z')), true, 'Jan 5 11:59 PM CST (Jan 6 05:59 UTC) must still be under maintenance');
+  assert.equal(moreCtx.Views.service.isUnderMaintenance(new Date('2027-01-06T06:00:00Z')), false, 'Jan 6 12:00 AM CST (Jan 6 06:00 UTC) must automatically unlock Service');
 
   // 2. Study Creator starts as single Create Study Pack button, expands into YouTube / File Drop / Notes buttons, and is REMOVED from folderView
   Views.study.Creator.open = false;
