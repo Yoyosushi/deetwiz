@@ -1292,10 +1292,11 @@ Views.gpa = {
     const defaultSel = pts.find(p => p.isLatestActual) || pts[pts.length - 1] || null;
     const selPt = pts.find(p => p.id === this.selectedPtId) || defaultSel;
     const detectedGrade = traj.currentGrade || GPA.detectGrade(s.profile, doneAll, s.classes);
-    const rankKey = `${s.auth.accountId || 'acct'}|${s.profile.schoolName || ''}|${detectedGrade}|${U.fix(gpa.weighted, 3)}|${U.fix(traj.projectedFinal, 3)}|${this.paceMode}`;
+    const activeCampus = this.campusOverride || s.profile.schoolName || 'Frisco ISD High School';
+    const rankKey = `${s.auth.accountId || 'acct'}|${activeCampus}|${detectedGrade}|${U.fix(gpa.weighted, 3)}|${U.fix(traj.projectedFinal, 3)}|${this.paceMode}`;
     // Instant deterministic FISD estimate eliminates flicker & random rank drift across sessions!
     const localEst = (gpa.weighted != null && typeof GPA.estimateRank === 'function')
-      ? GPA.estimateRank({ gpa: gpa.weighted, projectedGpa: traj.projectedFinal, schoolName: s.profile.schoolName || 'Frisco ISD High School', grade: detectedGrade })
+      ? GPA.estimateRank({ gpa: gpa.weighted, projectedGpa: traj.projectedFinal, schoolName: activeCampus, grade: detectedGrade })
       : null;
     const rankEst = this.rankCache[rankKey] || localEst;
     this._lastTraj = traj;
@@ -1304,7 +1305,7 @@ Views.gpa = {
       key: rankKey,
       gpa: gpa.weighted,
       projectedGpa: traj.projectedFinal,
-      schoolName: s.profile.schoolName || 'Frisco ISD High School',
+      schoolName: activeCampus,
       grade: detectedGrade,
       gradYear: yr,
       classes: (s.classes || []).map(c => ({ code: c.code || '', name: c.name || '', isWaiver: !!c.isWaiver })),
@@ -1503,35 +1504,49 @@ Views.gpa = {
     if (!pt) return '';
     const st = this.estimateStandingAtPoint(pt, est);
     const tag = pt.isProjected ? '<span class="tag tier-hard">Projected</span>' : pt.isLatestActual ? '<span class="tag tag-good">Now</span>' : '';
+    const deltaHtml = pt.delta != null && Math.abs(pt.delta) >= 0.001
+      ? `<span class="${pt.delta >= 0 ? 'good' : 'danger'} tiny">${pt.delta >= 0 ? '+' : ''}${U.fix(pt.delta, 3)}</span>`
+      : '';
+    const subBits = [];
+    if (pt.termWeighted != null) subBits.push(`Term ${U.fix(pt.termWeighted, 3)}`);
+    if (pt.isProjected && pt.rigorNote) subBits.push(pt.rigorNote);
+    else if (pt.courseCount) subBits.push(`${pt.courseCount} weighted ${pt.courseCount === 1 ? 'course' : 'courses'}`);
     return `<div class="fc-readout">
-      <div class="row gap" style="align-items:center;min-width:0">
-        <b>${U.esc(pt.shortLabel)}</b>${tag}
+      <div class="fc-readout-top">
+        <div class="row gap" style="align-items:center;min-width:0">
+          <b>${U.esc(pt.shortLabel)}</b>${tag}${deltaHtml}
+        </div>
+        <div class="fc-readout-vals">
+          <span><b>${U.fix(pt.cumWeighted, 3)}</b> GPA</span>
+          ${st ? `<span class="muted">·</span><span class="${st.topPct <= 10 ? 'good' : 'blue'}"><b>Top ${U.fix(st.topPct, 1)}%</b> <small class="muted">(~#${st.rank})</small></span>` : ''}
+        </div>
       </div>
-      <div class="fc-readout-vals">
-        <span><b>${U.fix(pt.cumWeighted, 3)}</b> GPA</span>
-        ${st ? `<span class="muted">·</span><span class="${st.topPct <= 10 ? 'good' : 'blue'}"><b>Top ${U.fix(st.topPct, 1)}%</b> <small class="muted">(~#${st.rank})</small></span>` : ''}
-      </div>
+      ${subBits.length ? `<div class="fc-insp-sub tiny muted">${U.esc(subBits.join(' · '))}</div>` : ''}
     </div>`;
   },
 
   renderForecastTab(traj, selPt, est, s, grade, curGpa, showingSim) {
     const pts = traj.points || [];
-    if (curGpa == null || pts.length < 2) {
-      return `<div class="card hero-flare" id="forecastCard">${UI.heroStars()}${UI.empty('', 'Sync grades to unlock Forecast', 'Once you have semester grades, DeetWiz maps your GPA path and standing to 12th grade.')}</div>`;
+    if (curGpa == null || !pts.length) {
+      return `<div class="card hero-flare" id="forecastCard">${UI.heroStars()}${UI.empty('', 'Sync grades to unlock Rank', 'Once you have semester grades, DeetWiz maps your GPA path and standing through 12th grade.')}</div>`;
     }
-    const school = s.profile.schoolName || 'Frisco ISD High School';
-    const shortSchool = school.replace(/\s+High\s+School$/i, '');
+    const school = this.campusOverride || s.profile.schoolName || 'Frisco ISD High School';
+    const campusList = Object.values(GPA.CAMPUSES || {}).map(c => c.name);
+    const matchedCampus = campusList.find(n => n.toLowerCase() === (est?.schoolName || school).toLowerCase()) || '';
+    const campusSel = `<select class="grade-chip-sel fc-campus-sel" data-a="setCampus" aria-label="Frisco ISD high school campus">${!matchedCampus ? `<option value="" selected>${U.esc(school.replace(/\s+High\s+School$/i, ''))}</option>` : ''}${campusList.map(n => `<option value="${U.esc(n)}" ${n === matchedCampus ? 'selected' : ''}>${U.esc(n.replace(/\s+High\s+School$/i, ''))}</option>`).join('')}</select>`;
     const gradeSel = `<select class="grade-chip-sel" data-a="setGrade" aria-label="Grade level">${[9, 10, 11, 12].map(g => `<option value="${g}" ${g === grade ? 'selected' : ''}>${g}th</option>`).join('')}</select>`;
     const qTagCls = est ? (est.topPct <= 10 ? 'tag-good' : est.topPct <= 25 ? 'tag-blue' : 'tier-hard') : 'tier-hard';
-    const qLabel = est ? est.quartileLabel : 'Loading…';
+    const qLabel = est ? est.quartileLabel : 'Estimating…';
 
-    const W = 620, H = 180, padL = 40, padR = 18, padT = 18, padB = 28;
+    const W = 620, H = 186, padL = 42, padR = 18, padT = 18, padB = 28;
     const plotW = W - padL - padR, plotH = H - padT - padB;
-    const refTop10 = est?.seniorTop10Cutoff ?? est?.top10Cutoff ?? null;
+    const hasProj = pts.some(p => p.isProjected);
+    const refTop10 = hasProj ? (est?.seniorTop10Cutoff ?? est?.top10Cutoff ?? null) : (est?.top10Cutoff ?? null);
+    const refLabel = hasProj ? `12th Top 10% (~${refTop10?.toFixed(2)})` : `${grade}th Top 10% (~${refTop10?.toFixed(2)})`;
     const vals = pts.flatMap(p => [p.cumWeighted, p.bandLow, p.bandHigh].filter(v => v != null && Number.isFinite(v)));
-    if (refTop10 != null && Math.abs(refTop10 - (pts[pts.length - 1]?.cumWeighted || 5)) < 0.65) vals.push(refTop10);
+    if (refTop10 != null && Math.abs(refTop10 - (pts[pts.length - 1]?.cumWeighted || 5)) < 0.72) vals.push(refTop10);
     let minV = Math.min(...vals), maxV = Math.max(...vals);
-    const pad = Math.max(0.16, (maxV - minV) * 0.25);
+    const pad = Math.max(0.16, (maxV - minV) * 0.24);
     minV = Math.max(1.5, Math.floor((minV - pad) * 10) / 10);
     maxV = Math.min(6.05, Math.ceil((maxV + pad) * 10) / 10);
     if (maxV - minV < 0.4) { minV = Math.max(1.5, minV - 0.2); maxV = Math.min(6.05, maxV + 0.2); }
@@ -1559,6 +1574,13 @@ Views.gpa = {
       : '';
     const projSeries = lastAct && projCoords.length ? [lastAct, ...projCoords] : projCoords;
     const projPath = smoothPath(projSeries);
+    // Subtle projected confidence cone (bandHigh -> bandLow) so forecast range is clear at a glance
+    let bandPoly = '';
+    if (lastAct && projCoords.length >= 2) {
+      const hiPts = [{ x: lastAct.x, y: lastAct.y }, ...projCoords.map(c => ({ x: c.x, y: sy(c.bandHigh ?? c.cumWeighted) }))];
+      const loPts = [{ x: lastAct.x, y: lastAct.y }, ...projCoords.map(c => ({ x: c.x, y: sy(c.bandLow ?? c.cumWeighted) }))].reverse();
+      bandPoly = [...hiPts, ...loPts].map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    }
 
     const ticks = [0, 0.5, 1].map(f => {
       const v = maxV - (maxV - minV) * f, y = padT + plotH * f;
@@ -1568,7 +1590,7 @@ Views.gpa = {
     let top10Rule = '', top10Pill = '';
     if (refTop10 != null && refTop10 >= minV && refTop10 <= maxV) {
       const ty = sy(refTop10);
-      const pillW = 94, pillH = 16;
+      const pillW = 114, pillH = 17;
       const clearanceAt = (xMin, xMax, cy) => coords
         .filter(c => c.x >= xMin - 24 && c.x <= xMax + 24)
         .reduce((minD, c) => Math.min(minD, Math.abs(c.y - cy)), 999);
@@ -1587,19 +1609,33 @@ Views.gpa = {
       top10Rule = `<line x1="${padL}" y1="${ty.toFixed(1)}" x2="${W - padR}" y2="${ty.toFixed(1)}" stroke="var(--green)" stroke-opacity="0.45" stroke-dasharray="4 4" stroke-width="1.2"/>`;
       top10Pill = `<g class="traj-top10-pill" aria-hidden="true">
           <rect x="${best.x.toFixed(1)}" y="${best.y.toFixed(1)}" width="${pillW}" height="${pillH}" rx="5" fill="var(--surface-solid)" fill-opacity="0.94" stroke="var(--green)" stroke-opacity="0.34" stroke-width="1"/>
-          <text x="${(best.x + pillW / 2).toFixed(1)}" y="${(best.y + 11.2).toFixed(1)}" text-anchor="middle" fill="var(--green-text)" font-size="9.5" font-weight="700">Top 10% (~${refTop10.toFixed(2)})</text>
+          <text x="${(best.x + pillW / 2).toFixed(1)}" y="${(best.y + 11.6).toFixed(1)}" text-anchor="middle" fill="var(--green-text)" font-size="9.2" font-weight="700">${U.esc(refLabel)}</text>
         </g>`;
     }
+
+    const compactAxisLbl = lbl => {
+      if (coords.length < 7) return lbl;
+      const m = String(lbl).match(/^(\d+)(?:st|nd|rd|th)\s+S([12])$/i);
+      return m ? `${m[1]}·${m[2]}` : lbl;
+    };
+    const curGap = est?.gapToTop10;
+    const inTop10Now = curGap != null && curGap <= 0;
+    const top10Strip = est ? `<div class="fc-top10-bar ${inTop10Now ? 'is-in' : ''}">
+      <span class="${inTop10Now ? 'good' : 'blue'}"><b>${inTop10Now ? `✓ In ${grade}th Top 10%` : `${U.fix(curGap, 3)} GPA to ${grade}th Top 10%`}</b></span>
+      <span class="tiny muted">${inTop10Now ? `+${U.fix(Math.abs(curGap), 3)} above ~${U.fix(est.top10Cutoff, 2)} cutoff` : `Est. cutoff ~${U.fix(est.top10Cutoff, 2)}${hasProj ? ` · 12th ~${U.fix(est.seniorTop10Cutoff, 2)}` : ''}`}</span>
+    </div>` : '';
     const modes = [['current', 'Steady'], ['boost', '+APs'], ['high95', '95+']];
 
     return `<div class="card forecast-card hero-living hero-flare" id="cohortRankCard">${UI.heroStars()}
-      <div class="card-head fc-head">
-        <div class="row gap wrap-row" style="align-items:center">
+      <div class="fc-hdr-stack">
+        <div class="card-head fc-head">
           <h3>${Ico.wand()} Hypothetical Rank${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</h3>
-          <span class="muted small">${U.esc(shortSchool)}</span>
+          <span class="tag ${qTagCls}">✦ ${U.esc(qLabel)}</span>
+        </div>
+        <div class="fc-controls-row">
+          ${campusSel}
           ${gradeSel}
         </div>
-        <span class="tag ${qTagCls}">✦ ${U.esc(qLabel)}</span>
       </div>
 
       <div class="fc-stats">
@@ -1609,12 +1645,18 @@ Views.gpa = {
           <span class="tiny muted">${est ? `~#${est.estimatedRank} of ~${est.estimatedClassSize}` : 'Estimating…'}</span>
         </div>
         <div class="fc-div" aria-hidden="true"></div>
-        <div class="fc-stat">
+        ${hasProj ? `<div class="fc-stat">
           <small class="muted">12th Grade Est.</small>
           <b class="big-num-sm">${est?.projectedTopPct != null ? `Top ${U.fix(est.projectedTopPct, 1)}%` : (traj.projectedFinal != null ? U.fix(traj.projectedFinal, 2) : U.fix(curGpa, 2))}</b>
           <span class="tiny muted">${traj.projectedFinal != null ? `${U.fix(traj.projectedFinal, 2)} GPA` : ''}${est?.projectedRank != null ? ` · ~#${est.projectedRank}` : ''}</span>
-        </div>
+        </div>` : `<div class="fc-stat">
+          <small class="muted">Top 10% Cutoff</small>
+          <b class="big-num-sm">${est?.top10Cutoff != null ? `~${U.fix(est.top10Cutoff, 2)}` : '—'}</b>
+          <span class="tiny muted">${inTop10Now ? `+${U.fix(Math.abs(curGap), 3)} cushion` : `${U.fix(curGap, 3)} GPA gap`}</span>
+        </div>`}
       </div>
+
+      ${top10Strip}
 
       <div id="trajInspector">${this.renderInspectorInner(selCoord, traj, est)}</div>
 
@@ -1622,12 +1664,13 @@ Views.gpa = {
         <svg viewBox="0 0 ${W} ${H}" class="traj-svg" role="img" aria-label="Interactive Hypothetical Rank and GPA chart">
           <defs>
             <linearGradient id="gpaActFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/>
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.24"/>
               <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>
             </linearGradient>
           </defs>
           ${ticks}
           ${top10Rule}
+          ${bandPoly ? `<polygon points="${bandPoly}" fill="var(--violet)" fill-opacity="0.09"/>` : ''}
           ${actArea ? `<path d="${actArea}" fill="url(#gpaActFill)"/>` : ''}
           ${actPath ? `<path d="${actPath}" class="gpa-draw-path" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
           ${projPath ? `<path d="${projPath}" class="gpa-draw-path is-projected" fill="none" stroke="var(--violet)" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
@@ -1640,7 +1683,7 @@ Views.gpa = {
             return `<g class="traj-pt ${isSel ? 'is-sel' : ''}" data-pt-id="${c.id}" data-x="${c.x.toFixed(1)}" data-y="${c.y.toFixed(1)}" data-proj="${c.isProjected ? '1' : '0'}" tabindex="0" role="button" aria-label="${U.esc(c.shortLabel)}: ${U.fix(c.cumWeighted, 3)}">
               <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="18" fill="transparent" class="traj-hit"/>
               <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${isSel ? 5.8 : 4.2}" fill="${c.isProjected ? 'var(--surface-solid)' : col}" stroke="${col}" stroke-width="${isSel ? 2.6 : 2.1}" class="traj-dot"/>
-              <text x="${c.x.toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${isSel ? 'var(--text)' : 'var(--muted)'}" font-size="${isSel ? '10.5' : '9.5'}" font-weight="${isSel ? '700' : '500'}" class="traj-lbl">${U.esc(c.shortLabel)}</text>
+              <text x="${c.x.toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${isSel ? 'var(--text)' : 'var(--muted)'}" font-size="${isSel ? '10.5' : '9.5'}" font-weight="${isSel ? '700' : '500'}" class="traj-lbl">${U.esc(compactAxisLbl(c.shortLabel))}</text>
             </g>`;
           }).join('')}
         </svg>
@@ -1653,7 +1696,7 @@ Views.gpa = {
         </div>
       </div>` : ''}
 
-      <p class="tiny muted fc-note">Tap or drag the line · Estimate only — official rank via Frisco ISD.</p>
+      <p class="tiny muted fc-note">Tap or drag across any semester · Unofficial campus estimate (official rank via Frisco ISD).</p>
     </div>`;
   },
 
@@ -1721,10 +1764,7 @@ Views.gpa = {
         this.selectedPtId = pt.id;
         if (playTap) SFX.tap();
         const insp = root.querySelector('#trajInspector');
-        if (insp) {
-          insp.innerHTML = this.renderInspectorInner(pt, traj, est);
-          window.FX?.pop?.(insp);
-        }
+        if (insp) insp.innerHTML = this.renderInspectorInner(pt, traj, est);
         const guide = chartBox.querySelector('#trajGuide');
         const halo = chartBox.querySelector('#trajHalo');
         chartBox.querySelectorAll('.traj-pt').forEach(g => {
@@ -1732,7 +1772,7 @@ Views.gpa = {
           g.classList.toggle('is-sel', on);
           const dot = g.querySelector('.traj-dot');
           const lbl = g.querySelector('.traj-lbl');
-          if (dot) { dot.setAttribute('r', on ? '5.6' : '4.2'); dot.setAttribute('stroke-width', on ? '2.6' : '2.1'); }
+          if (dot) { dot.setAttribute('r', on ? '5.8' : '4.2'); dot.setAttribute('stroke-width', on ? '2.6' : '2.1'); }
           if (lbl) { lbl.setAttribute('fill', on ? 'var(--text)' : 'var(--muted)'); lbl.setAttribute('font-weight', on ? '700' : '500'); }
           if (on) {
             const cx = g.dataset.x, cy = g.dataset.y, col = g.dataset.proj === '1' ? 'var(--violet)' : 'var(--accent)';
@@ -1754,16 +1794,36 @@ Views.gpa = {
         });
         if (bestId) selectPt(bestId, true);
       };
-      let dragging = false;
-      chartBox.addEventListener('pointerdown', e => { dragging = true; pickNearest(e.clientX); window.LiquidGlass?.castDust?.(e.clientX, e.clientY); });
-      chartBox.addEventListener('pointermove', e => { if (dragging) { pickNearest(e.clientX); window.LiquidGlass?.castDust?.(e.clientX, e.clientY); } });
-      const stopDrag = () => { dragging = false; };
+      let dragging = false, activePid = null;
+      chartBox.addEventListener('pointerdown', e => {
+        dragging = true;
+        activePid = e.pointerId;
+        try { chartBox.setPointerCapture?.(e.pointerId); } catch {}
+        pickNearest(e.clientX);
+      });
+      chartBox.addEventListener('pointermove', e => {
+        if (!dragging || (activePid != null && e.pointerId !== activePid)) return;
+        pickNearest(e.clientX);
+      });
+      const stopDrag = e => {
+        if (activePid != null && e?.pointerId === activePid) {
+          try { if (chartBox.hasPointerCapture?.(activePid)) chartBox.releasePointerCapture(activePid); } catch {}
+        }
+        dragging = false;
+        activePid = null;
+      };
       chartBox.addEventListener('pointerup', stopDrag);
       chartBox.addEventListener('pointercancel', stopDrag);
-      chartBox.addEventListener('pointerleave', stopDrag);
       chartBox.addEventListener('keydown', e => {
         const g = e.target.closest('.traj-pt');
-        if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectPt(g.dataset.ptId, true); }
+        if (!g) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectPt(g.dataset.ptId, true); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const idx = traj.points.findIndex(p => p.id === (this.selectedPtId || g.dataset.ptId));
+          const next = traj.points[idx + (e.key === 'ArrowRight' ? 1 : -1)];
+          if (next) selectPt(next.id, true);
+        }
       });
     }
     this.loadCohortRank(root);
@@ -1812,6 +1872,12 @@ Views.gpa = {
         tb: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.checked; if (t.dataset.k === 'dual') c.tierSet = true; c.updatedAt = Date.now(); save(); },
         incl: t => { s.settings.includeCurrent = t.checked; this.selectedPtId = null; save(); },
         setGrade: t => this.applyGradeOverride(Number(t.value)),
+        setCampus: t => {
+          this.campusOverride = t.value || '';
+          this.rankCache = {};
+          SFX.tap();
+          App.refresh();
+        },
         setCreditSub: t => {
           const list = t.dataset.kind === 'class' ? s.classes : s.transcript;
           const item = (list || []).find(x => x.id === t.dataset.id);

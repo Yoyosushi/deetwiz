@@ -27,7 +27,7 @@ const zlib = require('zlib');
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved.
  * Proprietary software. Unauthorized copying, cloning, or redistribution is prohibited.
  * See LICENSE for full terms. */
-const APP_VERSION = 'v14.2';
+const APP_VERSION = 'v14.3';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -4883,8 +4883,25 @@ const server = http.createServer(async (req, res) => {
         };
         if (STORAGE_MODE === 'upstash') {
           try {
-            const keys = await upstashCmd(['KEYS', 'deetwiz:*']);
-            report.keys = Array.isArray(keys) ? keys.sort() : [];
+            const keySet = new Set();
+            try {
+              let cursor = '0';
+              for (let iter = 0; iter < 25; iter++) {
+                const res = await upstashCmd(['SCAN', cursor, 'MATCH', 'deetwiz:*', 'COUNT', '200']);
+                if (!Array.isArray(res) || res.length < 2) break;
+                cursor = String(res[0] ?? '0');
+                for (const k of Array.isArray(res[1]) ? res[1] : []) keySet.add(k);
+                if (cursor === '0') break;
+              }
+            } catch {
+              const keys = await upstashCmd(['KEYS', 'deetwiz:*']).catch(() => []);
+              for (const k of Array.isArray(keys) ? keys : []) keySet.add(k);
+            }
+            for (const known of [UPSTASH_HASH, UPSTASH_ARCHIVE_HASH, UPSTASH_TEL_KEY, UPSTASH_TEL_BACKUP]) {
+              const exists = await upstashCmd(['EXISTS', known]).catch(() => 0);
+              if (Number(exists) > 0) keySet.add(known);
+            }
+            report.keys = [...keySet].sort();
             report.primaryAccounts = Number(await upstashCmd(['HLEN', UPSTASH_HASH])) || 0;
             report.archiveAccounts = Number(await upstashCmd(['HLEN', UPSTASH_ARCHIVE_HASH])) || 0;
             // Scan all daily snapshots & telemetry backups and merge any historical data monotonically!
@@ -4895,8 +4912,23 @@ const server = http.createServer(async (req, res) => {
               const parsed = raw ? unseal(raw) : null;
               if (parsed) { st = mergeTelemetry(parsed, st); report.recoveredSnapshots++; }
             }
+            // Also restore any archived accounts missing from primary hash & backfill signup totals
+            const recoveredAccts = await listAccounts().catch(() => []);
+            if (recoveredAccts.length) {
+              st.totals.signups = Math.max(st.totals.signups || 0, recoveredAccts.length);
+              st.totals.uniqueVisitors = Math.max(st.totals.uniqueVisitors || 0, recoveredAccts.length);
+              const earliest = Math.min(...recoveredAccts.map(a => a.createdAt || a.updatedAt || Date.now()).filter(n => n > 1e12));
+              if (Number.isFinite(earliest)) st.createdAt = Math.min(st.createdAt || earliest, earliest);
+              for (const a of recoveredAccts) {
+                const rawArc = await upstashCmd(['HGET', UPSTASH_HASH, a.id]).catch(() => null);
+                if (!rawArc) {
+                  const fromArc = await upstashCmd(['HGET', UPSTASH_ARCHIVE_HASH, a.id]).catch(() => null);
+                  if (fromArc) await upstashCmd(['HSET', UPSTASH_HASH, a.id, fromArc]).catch(() => {});
+                }
+              }
+            }
             telState = st;
-            if (report.recoveredSnapshots > 0) await flushTelemetry();
+            if (report.recoveredSnapshots > 0 || recoveredAccts.length > 0) await flushTelemetry();
           } catch (e) { report.error = e.message; report.verified = false; }
         } else {
           try {

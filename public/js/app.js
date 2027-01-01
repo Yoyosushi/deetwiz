@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.2';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.3';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -80,7 +80,7 @@ window.App = (() => {
     whatIfMap = {};
     lastKey = '';
     if (Views.grades) { Views.grades.q = null; Views.grades.tab = 'asg'; Views.grades.whatIf = false; }
-    if (Views.gpa) { Views.gpa.tab = 'overview'; Views.gpa.compareActual = false; Views.gpa.paceMode = 'current'; Views.gpa.selectedPtId = null; Views.gpa.rankCache = {}; Views.gpa.rankFetching = ''; }
+    if (Views.gpa) { Views.gpa.tab = 'overview'; Views.gpa.compareActual = false; Views.gpa.paceMode = 'current'; Views.gpa.selectedPtId = null; Views.gpa.campusOverride = ''; Views.gpa.rankCache = {}; Views.gpa.rankFetching = ''; }
     if (Views.calendar) { Views.calendar.month = null; Views.calendar.selected = null; Views.calendar._lastAbsenceParam = null; }
     if (Views.study?.cleanup) Views.study.cleanup();
   }

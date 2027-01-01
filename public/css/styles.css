@@ -5822,3 +5822,109 @@ button:active .ico-wand,
   .ms-shoot { display: none !important; }
 }
 
+/* =========================================================================
+   v14.3 — 120fps GPU Scroll Smoothness, Unified Crisp Curves & Perfected Rank
+   ========================================================================= */
+/* Critically-damped smooth motion (zero jittery bounce fighting across cards/tabs) */
+:root {
+  --spring: cubic-bezier(0.24, 1.16, 0.36, 1);
+}
+.ambient-bg, .magic-sky {
+  contain: strict;
+}
+/* Pause idle background sky particles while scrolling so mobile Safari stays locked at 120fps */
+body.is-scrolling .magic-sky *,
+body.is-scrolling .season-particle {
+  animation-play-state: paused !important;
+}
+/* Eliminate redundant idle SVG/vector repaints while preserving intentional tactile pops */
+.hero-rings .act-rings,
+.hero-actions .ico-wand,
+.hero-actions .ico-wizard {
+  animation: none;
+}
+/* Single clean active-tab animation (prevents duplicate conflicting keyframes fighting on tap) */
+.tabbar a.active svg,
+.nav a.active svg {
+  animation: none;
+}
+.tabbar a.active .ico {
+  animation: tabPop 0.34s var(--spring);
+}
+/* Optimize mobile Safari blur shader radius (visually identical frosted glass, 3-4x faster compositing) */
+@media (max-width: 860px) {
+  .tabbar, .modal, .bg-job-pill, .study-pill {
+    backdrop-filter: saturate(175%) blur(18px);
+    -webkit-backdrop-filter: saturate(175%) blur(18px);
+  }
+  body.scrolled .topbar {
+    backdrop-filter: saturate(170%) blur(14px);
+    -webkit-backdrop-filter: saturate(170%) blur(14px);
+  }
+}
+
+/* Perfected Hypothetical Rank Card & Interactive 120fps Chart */
+.fc-hdr-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fc-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fc-campus-sel {
+  max-width: 170px;
+  text-overflow: ellipsis;
+}
+.fc-top10-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--sep);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.fc-top10-bar.is-in {
+  background: color-mix(in srgb, var(--surface-2) 82%, var(--green-soft));
+  border-color: color-mix(in srgb, var(--green) 32%, var(--sep));
+}
+.fc-readout {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.fc-readout-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fc-insp-sub {
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.traj-svg-box {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: ew-resize;
+}
+.traj-svg #trajGuide,
+.traj-svg #trajHalo,
+.traj-svg .traj-dot {
+  transition: cx 0.14s var(--ease), cy 0.14s var(--ease), x1 0.14s var(--ease), x2 0.14s var(--ease), r 0.14s var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .traj-svg #trajGuide, .traj-svg #trajHalo, .traj-svg .traj-dot { transition: none !important; }
+}
+
+

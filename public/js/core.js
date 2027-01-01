@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.2';
+window.DEETWIZ_VERSION = 'v14.3';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -1005,8 +1005,10 @@ window.GPA = (() => {
 
     const semBuckets = new Map();
     const normCourseKey = c => {
-      const code = String(c.code || '').replace(/\s*-\s*\d+$/, '').trim().toUpperCase();
-      return code || U.normalize(U.cleanClassName(c.name || ''));
+      const code = String(c.code || '').trim().split(/[\s\-._/]/)[0].toUpperCase()
+        .replace(/(?:Y[12]|YR|HY|HA|HB|SM|[SF][12]|[AB][12]|[YSABHP12])$/, '');
+      const nm = U.normalize(U.cleanClassName(c.name || ''));
+      return { code, nm };
     };
     const pushBucket = (key, meta, course, semKey, isFromCur = false) => {
       if (!course || course.passfail || course.cbe || course.isWaiver || Number(course.credits) === 0) return;
@@ -1021,16 +1023,17 @@ window.GPA = (() => {
       }
       // Keep 100% of completed transcript semesters (matching GPA.calc identically),
       // while guarding active currentCourses against double-counting a semester already on transcript!
-      const cKey = normCourseKey(course);
-      const dedupKey = cKey ? `${cKey}|${semKey}` : '';
+      const { code: ckCode, nm: ckNm } = normCourseKey(course);
+      const keys = [ckCode ? `c:${ckCode}|${semKey}` : '', ckNm ? `n:${ckNm}|${semKey}` : ''].filter(Boolean);
       if (isFromCur) {
-        if (dedupKey && b.doneKeys.has(dedupKey)) {
+        const hitKey = keys.find(k => b.doneKeys.has(k));
+        if (hitKey) {
           if (!course.simulated) return;
-          const idx = b.entries.findIndex(e => e._dedupKey === dedupKey);
+          const idx = b.entries.findIndex(e => (e._dedupKeys || []).includes(hitKey));
           if (idx >= 0) b.entries.splice(idx, 1);
         }
-      } else if (dedupKey) {
-        b.doneKeys.add(dedupKey);
+      } else {
+        for (const k of keys) b.doneKeys.add(k);
       }
       const tier = effectiveTier(course, gradYear);
       const mult = Math.max(1, Math.round((Number(course.credits) || 0.5) / 0.5));
@@ -1038,7 +1041,7 @@ window.GPA = (() => {
       const wp = weightedPoints(grade, tier);
       const up = unweightedPoints(grade);
       b.entries.push({
-        _dedupKey: dedupKey,
+        _dedupKeys: keys,
         name: U.cleanClassName(course.name || 'Course'),
         grade, tier, mult,
         inWeighted: !course.passfail && !course.cbe && !course.optOut,
@@ -1178,11 +1181,20 @@ window.GPA = (() => {
     };
 
     const futureSlots = [];
-    const lastGL = lastActual ? Math.max(detectedGrade, lastActual.gradeLevel >= 9 ? lastActual.gradeLevel : detectedGrade) : detectedGrade;
-    const lastSem = lastActual?.gradeLevel === lastGL && lastActual?.sem === 's2' ? 's2' : (lastActual?.gradeLevel === lastGL && lastActual?.sem === 's1' ? 's1' : (currentSem === 's2' ? 's2' : 's1'));
-    let g = lastGL, sm = lastSem;
-    while (g < 12 || (g === 12 && sm === 's1')) {
-      if (sm === 's1') sm = 's2';
+    let g, sm;
+    if (lastActual && lastActual.gradeLevel >= 9 && (lastActual.sem === 's1' || lastActual.sem === 's2')) {
+      g = lastActual.gradeLevel;
+      sm = lastActual.sem;
+    } else if (lastActual && lastActual.gradeLevel <= 8) {
+      g = detectedGrade;
+      sm = 'pre';
+    } else {
+      g = detectedGrade;
+      sm = currentSem === 's2' ? 's2' : 's1';
+    }
+    while (g < 12 || (g === 12 && sm !== 's2')) {
+      if (sm === 'pre') sm = 's1';
+      else if (sm === 's1') sm = 's2';
       else { g++; sm = 's1'; }
       if (g <= 12) futureSlots.push({ gradeLevel: g, sem: sm, label: `${g}th Grade · Sem ${sm === 's1' ? '1' : '2'} (Projected)`, shortLabel: `${g}th ${sm.toUpperCase()}` });
     }
@@ -1192,22 +1204,22 @@ window.GPA = (() => {
       let pWSum = cumWSum, pWN = cumWN, pUSum = cumUSum, pUN = cumUN, pCreds = cumCredits;
       let prevW = lastActual?.cumWeighted ?? basePace;
       const baseUW = U.clamp(lastActual?.cumUnweighted ?? 3.8, 2.0, 4.0);
-      const base95 = Math.max(basePace + 0.06, avgCurCeil - 0.35);
+      const base96 = Math.max(basePace + 0.04, avgCurCeil - 0.30);
 
       futureSlots.forEach((slot, idx) => {
         const step = idx + 1;
         const lift = gradeLift(slot.gradeLevel, paceMode);
-        let termW = basePace;
-        if (paceMode === 'current') termW = U.clamp(basePace + lift + momentum * Math.min(step, 2), 2.0, 5.95);
-        else if (paceMode === 'boost') termW = U.clamp(basePace + lift, 2.0, 5.98);
-        else if (paceMode === 'high95') termW = U.clamp(base95 + lift, Math.min(5.9, basePace + 0.05), 5.98);
+        const steadyTerm = U.clamp(basePace + gradeLift(slot.gradeLevel, 'current') + momentum * Math.min(step, 2), 2.0, 5.95);
+        let termW = steadyTerm;
+        if (paceMode === 'boost') termW = Math.max(steadyTerm + 0.05, U.clamp(basePace + lift, 2.0, 5.98));
+        else if (paceMode === 'high95') termW = Math.max(steadyTerm + 0.04, U.clamp(base96 + lift, Math.min(5.92, basePace + 0.04), 5.98));
 
         const estAp = Math.min(semLoad - 1, Math.max(apCount, Math.round(apCount + Math.max(0, slot.gradeLevel - detectedGrade) * (paceMode === 'boost' ? 1.5 : highRigorShare >= 0.5 ? 1.0 : 0.4))));
         const rigorNote = paceMode === 'high95'
-          ? `95+ grades across ~${estAp} AP/DC + Adv`
+          ? `95+ avg across ~${estAp} AP/DC + Adv`
           : paceMode === 'boost'
             ? `~${estAp} AP/DC step-up at ~${Math.round(avgCurGrade)} avg`
-            : `FISD ${slot.gradeLevel}th progression (~${estAp} AP/DC at ~${Math.round(avgCurGrade)} avg)`;
+            : `Steady ${slot.gradeLevel}th pace (~${estAp} AP/DC at ~${Math.round(avgCurGrade)} avg)`;
 
         const termU = paceMode === 'high95' ? 4.0 : paceMode === 'boost' ? Math.min(4.0, baseUW + 0.06) : baseUW;
         pWSum += termW * semLoad;
@@ -1310,27 +1322,35 @@ window.GPA = (() => {
     const projNum = Number(projectedGpa);
     const proj = Number.isFinite(projNum) && projNum > 0 ? calcAt(projNum, gLvl < 12) : null;
     const top10Cutoff = Math.min(5.75, Math.round((med + 1.2816 * sdUp) * 1000) / 1000);
+    const q1Cutoff = Math.min(5.55, Math.round((med + 0.6745 * sdUp) * 1000) / 1000);
     const seniorTop10Cutoff = Math.min(5.80, Math.round((camp.med12 + 1.2816 * camp.sdUp) * 1000) / 1000);
+    const campusEntry = Object.entries(CAMPUS_PROFILES).find(([, v]) => v === camp);
     return {
       schoolName: camp.name,
+      campusKey: campusEntry ? campusEntry[0] : (normCamp || 'fisd'),
       grade: gLvl,
+      gradeLabel: `${gLvl}th Grade`,
       gpa: U.round(numGpa, 3),
       estimatedRank: cur.rank,
       estimatedClassSize: camp.size,
       topPct: cur.topPct,
       quartileLabel: cur.quartile,
       top10Cutoff,
+      q1Cutoff,
       seniorTop10Cutoff,
+      gapToTop10: U.round(top10Cutoff - numGpa, 3),
+      seniorGapToTop10: proj ? U.round(seniorTop10Cutoff - projNum, 3) : U.round(seniorTop10Cutoff - numGpa, 3),
       projectedGpa: proj ? U.round(projNum, 3) : null,
       projectedRank: proj ? proj.rank : null,
       projectedTopPct: proj ? proj.topPct : null,
       projectedQuartile: proj ? proj.quartile : null,
+      rankDelta: proj ? cur.rank - proj.rank : 0,
       curve: { med12: camp.med12, sdUp12: camp.sdUp, sdLo12: camp.sdLo, classSize: camp.size },
       hypothetical: true,
     };
   }
 
-  return { TIER_MAX, effectiveTier, weightedPoints, unweightedPoints, entries, calc, averagePass, avgQuarters, inferGradeFromSchedule, detectGrade, buildTrajectory, estimateRank };
+  return { TIER_MAX, CAMPUSES: CAMPUS_PROFILES, effectiveTier, weightedPoints, unweightedPoints, entries, calc, averagePass, avgQuarters, inferGradeFromSchedule, detectGrade, buildTrajectory, estimateRank };
 })();
 
 /* --------------------------- Gradebook engine --------------------------- */
@@ -2225,6 +2245,14 @@ window.LiquidGlass = (() => {
       if (!lensResizeRaf) lensResizeRaf = requestAnimationFrame(() => { lensResizeRaf = 0; syncLenses(true); });
     }, { passive: true });
     addEventListener('orientationchange', () => setTimeout(() => syncLenses(true), 120), { passive: true });
+
+    // Pause idle background sky animations during active scroll so mobile Safari stays locked at 120fps
+    let scrollPauseTimer = 0;
+    addEventListener('scroll', () => {
+      if (!document.body.classList.contains('is-scrolling')) document.body.classList.add('is-scrolling');
+      clearTimeout(scrollPauseTimer);
+      scrollPauseTimer = setTimeout(() => document.body.classList.remove('is-scrolling'), 140);
+    }, { passive: true });
 
     // Pre-unlock Web Audio on the very first user gesture so the first tap plays with zero latency
     document.addEventListener('pointerdown', () => SFX.unlock(), { once: true, capture: true, passive: true });
