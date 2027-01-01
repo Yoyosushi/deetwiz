@@ -1862,9 +1862,9 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
   transition: transform 0.22s var(--spring);
 }
 .stock-pill.lg { min-width: 60px; padding: 5px 11px; font-size: 15.5px; border-radius: 10px; }
-.stock-pill.g-a { background: linear-gradient(180deg, #32d74b 0%, #24b93c 100%); color: #051b09; }
-.stock-pill.g-b { background: linear-gradient(180deg, #0971df 0%, #005bc4 100%); color: #ffffff; }
-.stock-pill.g-c { background: linear-gradient(180deg, #ffaa1f 0%, #e88900 100%); color: #1f1000; }
+.stock-pill.g-a { background: linear-gradient(180deg, #32d74b 0%, #24b93c 100%); color: #ffffff; }
+.stock-pill.g-b { background: linear-gradient(180deg, #2b9bff 0%, #007aff 100%); color: #ffffff; }
+.stock-pill.g-c { background: linear-gradient(180deg, #ffaa1f 0%, #e88900 100%); color: #ffffff; }
 .stock-pill.g-f { background: linear-gradient(180deg, #ff5349 0%, #e32d24 100%); color: #ffffff; }
 .stock-pill.g-none { background: var(--surface-2); color: var(--muted); box-shadow: none; }
 
