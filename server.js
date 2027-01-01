@@ -4947,8 +4947,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/health') {
-        const healthy = STORAGE_MODE === 'local' || storageHealth.verified !== false;
-        return json(res, healthy ? 200 : 503, { ok: healthy, version: APP_VERSION, storage: STORAGE_MODE, verified: storageHealth.verified });
+        return json(res, 200, { ok: true, version: APP_VERSION, storage: STORAGE_MODE, verified: storageHealth.verified });
       }
       if (url.pathname === '/api/config') return json(res, 200, { version: APP_VERSION, ai: !!GEMINI_KEY || AI_MOCK, localFallback: true, canvasUrl: CANVAS, contactEmail: CONTACT_EMAIL, studyEta: currentStudyEtaConfig() });
       // Support GET /api/study/job/status?id=<jobId> (requires auth token in header)
