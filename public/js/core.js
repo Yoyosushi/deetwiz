@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.1';
+window.DEETWIZ_VERSION = 'v14.2';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -126,12 +126,17 @@ window.U = (() => {
       dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     return 1 - dp[m][n] / Math.max(m, n);
   }
-  const titleCase = s => String(s || '').toLowerCase().replace(/\b[\w']+/g, w => /^(ap|ib|ii|iii|iv|gt|dc|cte|pltw|us|ctec)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).replace(/\bAdv\b/, 'Advanced');
+  const titleCase = s => String(s || '').toLowerCase()
+    .replace(/\b[\w']+/g, w => /^(ap|ib|ii|iii|iv|gt|dc|cte|pltw|us|ctec|ism|ipc|aqr|asl|pe|jrotc|avid|pals|bim|pit|uav|emt|cbe|pap|unt|whap|apush|aphg|aphug|apcsa|apcsp|apes|hs|jv|staar|eoc|sat|act|psat|njhs|nhs|fisd|hac)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))
+    .replace(/\bPre-Ap\b/gi, 'Pre-AP')
+    .replace(/\bAdv\b/g, 'Advanced');
   const cleanClassName = s => {
     const cleaned = String(s || '')
       .replace(/\s*\b[SF]\d+\s*@[A-Za-z0-9_-]+\b/gi, '')
       .replace(/\s*@[A-Za-z0-9_-]+\b/g, '')
-      .replace(/\s+\bS[12]\b(?=\s*$)/i, '')
+      .replace(/\s*[-–]\s*\b(?:YR|SEM)\b(?=\s*$)/i, '')
+      .replace(/\s+\b(?:HS|LC|NC)\s+YR\b(?=\s*$)/i, '')
+      .replace(/\s+\b(?:YR|SEM|SM|S[12])\b(?=\s*$)/i, '')
       .replace(/\s{2,}/g, ' ')
       .trim();
     return cleaned || String(s || '').trim();
@@ -1914,15 +1919,14 @@ window.Game = (() => {
   function logCheck() { ensureToday().checksToday++; markActive(); Store.save(); }
   function addXP(n) { Store.s.game.xp += n; syncStats(); Store.save(); App?.updateChrome?.(); }
   const LINES = [
-    'Take it one class at a time today.',
-    'Ten quiet minutes of review goes further than a midnight cram.',
-    'You’ve got this — small wins add up fast.',
-    'Check what’s due, close a ring, and enjoy the rest of your day.',
-    'A calm plan beats last-minute stress every time.',
-    'Every quarter adds another brick to your transcript.',
+    'All your classes, grades, and GPA in one spot.',
+    'Check what is due today and stay ahead this week.',
+    'Quick review sessions beat last-minute cramming.',
+    'Tap any class to test What-If scores on upcoming tests.',
+    'Keep an eye on attendance and upcoming assignments.',
   ];
   function dailyLine(todayKey, activeBreak) {
-    if (activeBreak) return 'Enjoy the break — your classes and progress will be right here when you’re back.';
+    if (activeBreak) return 'Enjoy the break. Your grades and classes will be ready when school resumes.';
     return LINES[U.hashStr(todayKey) % LINES.length];
   }
   return { rings, markActive, logCard, logCheck, addXP, syncStats, LINES, dailyLine };

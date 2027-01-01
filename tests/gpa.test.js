@@ -579,15 +579,15 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.1 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.1');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.1');
+t('v14.2 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.2');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.2');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.1.0');
+  assert.equal(pkg.version, '14.2.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
@@ -595,7 +595,7 @@ t('v14.1 version markers match across server, client, package.json & service wor
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™'), 'Signed-in app must show visible copyright & privacy bar');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.1'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.1 and cache fisd-catalog.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.2'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.2 and cache fisd-catalog.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -779,7 +779,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.1') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.1, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.2') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.2, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1447,6 +1447,43 @@ t('v13 App-wide SFX navigation sounds + 9th S1 summer-credit Hypothetical Rank r
   // 3. Non-overlapping Top 10% SVG pill renders in Forecast card
   const vgSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-grades.js'), 'utf8');
   assert.ok(vgSrc.includes('traj-top10-pill'), 'Top 10% reference label must render in non-overlapping pill');
+});
+
+t('v14.2 Past transcript course tier detection (Pre-AP, PAP, H, WHAP, APUSH, historical FISD codes, semester suffixes) & zero logo glow', () => {
+  // 1. Pre-AP / PAP / Honors H / truncated AD must map to Tier 2 (never Tier 1 on-level or Tier 3 AP!)
+  for (const title of ['ENGLISH 1 PAP', 'Biology PAP', 'ALG II PAP', 'CHEMISTRY PAP', 'Pre-AP English I', 'Pre-AP Biology', 'ENGLISH 2 H', 'Spanish 3 H', 'GT HUM I/ENG I AD', 'ALGEBRA 2 HONORS', 'Pre-Calculus Adv']) {
+    const g = ctx.FISD.guessCourse(title, '');
+    assert.equal(g.tier, 2, `Expected Tier II for "${title}", got Tier ${g.tier} (${g.ruleSource})`);
+  }
+  // 2. Abbreviated AP names + CS III Adv must map to Tier 3
+  for (const title of ['WHAP', 'APUSH', 'APHG', 'APHUG', 'APCSA', 'APCSP', 'APES', 'AP Bio', 'AP Chem', 'AP Calc BC', 'AP Stats', 'Computer Sci 3 Adv YR']) {
+    const g = ctx.FISD.guessCourse(title, '');
+    assert.equal(g.tier, 3, `Expected Tier III for "${title}", got Tier ${g.tier} (${g.ruleSource})`);
+  }
+  // 3. Historical FISD codes & semester/section code suffixes resolve accurately even with plain generic titles
+  assert.equal(ctx.FISD.guessCourse('Pre-Calculus', 'MTH34200Y').tier, 2, 'Historical MTH34200Y must map to Tier II');
+  assert.equal(ctx.FISD.guessCourse('World Geography', 'SST11200A').tier, 2, 'Historical SST11200A must map to Tier II');
+  assert.equal(ctx.FISD.guessCourse('English I', 'ELA112001').tier, 2, 'Semester suffix ELA112001 must map to Tier II');
+  assert.equal(ctx.FISD.guessCourse('Algebra II', 'MTH12200Y1').tier, 2, 'Semester suffix MTH12200Y1 must map to Tier II');
+  assert.equal(ctx.FISD.guessCourse('Algebra I', 'MTH11200HY').tier, 2, 'MS suffix MTH11200HY must map to Tier II');
+  assert.equal(ctx.FISD.guessCourse('AP World History', 'SST22300.1').tier, 3, 'Dot section suffix SST22300.1 must map to Tier III');
+  assert.equal(ctx.FISD.guessCourse('Statistics 2Pd S1@UNT', '').dual, true, '@UNT Dual Credit marker must detect dual credit');
+  assert.equal(ctx.FISD.guessCourse('Adv Quantitative Reason YR', '').tier, 1, 'AQR must remain Tier I on-level');
+  assert.equal(ctx.FISD.guessCourse('Algebra 2 YR@VL', 'VMTH12100Y').tier, 1, 'VMTH12100Y is on-level Algebra II @VL');
+  // 4. Clean class names strip ugly HAC trailing YR/HS YR suffixes and preserve FISD acronyms
+  assert.equal(ctx.U.cleanClassName(ctx.U.titleCase('BIOLOGY ADV YR')), 'Biology Advanced');
+  assert.equal(ctx.U.cleanClassName(ctx.U.titleCase('ALGEBRA 1 ADV HS YR')), 'Algebra 1 Advanced');
+  assert.equal(ctx.U.titleCase('PRE-AP BIOLOGY'), 'Pre-AP Biology');
+  assert.equal(ctx.U.titleCase('WHAP'), 'WHAP');
+  assert.equal(ctx.U.titleCase('ISM 1'), 'ISM 1');
+  // 5. Server parseTranscript parses "Course Code" headers and optional "Level" column
+  const sampleTxHtml = `<td class="sg-transcript-group"><span id="lblYearValue">2024-2025</span><span id="lblGradeValue">09</span><table id="Courses"><thead><tr><th>Course Code</th><th>Course Title</th><th>Level</th><th>Sem 1</th><th>Sem 2</th><th>Credit</th></tr></thead><tbody><tr><td>ELA11200A</td><td>ENGLISH I</td><td>ADV</td><td>95</td><td>97</td><td>1.0</td></tr></tbody></table></td>`;
+  const parsed = srv.parseTranscript(sampleTxHtml);
+  assert.equal(parsed.years[0].courses[0].code, 'ELA11200A');
+  assert.equal(parsed.years[0].courses[0].level, 'ADV');
+  // 6. Sign-In logo squircle has zero glow/box-shadow
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
+  assert.ok(/\.lp-emblem-sq\s*\{[^}]*box-shadow:\s*none/i.test(cssSrc), 'Sign-In app logo must have zero glow/shadow behind it');
 });
 (async () => {
   try {

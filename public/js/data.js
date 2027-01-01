@@ -217,14 +217,48 @@ window.FISD = (() => {
       if (kHac && !OFFICIAL_BY_TEXT[kHac]) OFFICIAL_BY_TEXT[kHac] = e;
     }
   }
+  // Historical & pre-2025 Frisco ISD course codes (retired or renamed courses still appearing on Juniors'/Seniors' HAC transcripts!)
+  const HISTORICAL_FISD_CODES = {
+    MTH34200: { name: 'Pre-Calculus Advanced', tier: 2, subject: 'math', credits: 0.5, totalCredits: 1 },
+    MTH21200: { name: 'Geometry Advanced', tier: 2, subject: 'math', credits: 0.5, totalCredits: 1 },
+    MTH21100: { name: 'Geometry', tier: 1, subject: 'math', credits: 0.5, totalCredits: 1 },
+    SST11200: { name: 'World Geography Advanced', tier: 2, subject: 'social', credits: 0.5, totalCredits: 1 },
+    SST22200: { name: 'World History Advanced', tier: 2, subject: 'social', credits: 0.5, totalCredits: 1 },
+    SST23200: { name: 'US History Advanced', tier: 2, subject: 'social', credits: 0.5, totalCredits: 1 },
+    SCI33200: { name: 'Physics Advanced', tier: 2, subject: 'science', credits: 0.5, totalCredits: 1 },
+    ELA13200: { name: 'English III Advanced', tier: 2, subject: 'english', credits: 0.5, totalCredits: 1 },
+    ELA14200: { name: 'English IV Advanced', tier: 2, subject: 'english', credits: 0.5, totalCredits: 1 },
+    FLG11200: { name: 'French I Advanced', tier: 2, subject: 'lote', credits: 0.5, totalCredits: 1 },
+    FLG12200: { name: 'French II Advanced', tier: 2, subject: 'lote', credits: 0.5, totalCredits: 1 },
+    FLG21200: { name: 'Spanish I Advanced', tier: 2, subject: 'lote', credits: 0.5, totalCredits: 1 },
+    FLG22200: { name: 'Spanish II Advanced', tier: 2, subject: 'lote', credits: 0.5, totalCredits: 1 },
+    FLG61200: { name: 'Chinese I Advanced', tier: 2, subject: 'lote', credits: 0.5, totalCredits: 1 },
+    FLG62200: { name: 'Chinese II Advanced', tier: 2, subject: 'lote', credits: 0.5, totalCredits: 1 },
+  };
+
+  function stripCodeSuffixes(cleanCode) {
+    // Strip longest FISD / eSchoolPlus semester, section, and honors suffixes first so `HY`, `Y1`, `S1`, `HA` never leave stray letters
+    const s1 = cleanCode.replace(/(?:Y[12]|YR|HY|HA|HB|SM|[SF][12]|[AB][12]|[YSABHP12])$/, '');
+    const mBase = cleanCode.match(/^(V?(?:CATE|COLA|COLE|COLM|SUBA|PELF|PELR|PESB|VCTE|VHPE|VPEL|ELA|MTH|SCI|SST|FLG|WLG|FNA|TEC|ELC|HPE|COL|UNT|CMR|CMB|IB)\d{4,5})/);
+    return [...new Set([cleanCode, s1, s1.replace(/[HP]$/, ''), mBase ? mBase[1] : ''].filter(x => x.length >= 6))];
+  }
+
   function lookupOfficialCatalog(rawName, cleanCode) {
     if (cleanCode) {
       if (OFFICIAL_BY_CODE[cleanCode]) return OFFICIAL_BY_CODE[cleanCode];
-      // Match semester/section variants like PELR1001A / PELR1001S1 / FNA25101A / CATE03742A
-      const stem = cleanCode.replace(/(?:[YSAB]|[SF][12]|YR|SM|HY)$/, '');
-      if (stem.length >= 7) {
-        const hit = OFFICIAL_BY_CODE[`${stem}Y`] || OFFICIAL_BY_CODE[`${stem}YR`] || OFFICIAL_BY_CODE[`${stem}HY`] || OFFICIAL_BY_CODE[`${stem}SM`] || OFFICIAL_BY_CODE[`${stem}S`] || OFFICIAL_BY_CODE[stem];
+      for (const stem of stripCodeSuffixes(cleanCode)) {
+        const hit = OFFICIAL_BY_CODE[stem]
+          || OFFICIAL_BY_CODE[`${stem}Y`]
+          || OFFICIAL_BY_CODE[`${stem}YR`]
+          || OFFICIAL_BY_CODE[`${stem}HY`]
+          || OFFICIAL_BY_CODE[`${stem}SM`]
+          || OFFICIAL_BY_CODE[`${stem}S`]
+          || OFFICIAL_BY_CODE[`${stem}A`]
+          || OFFICIAL_BY_CODE[`${stem}B`];
         if (hit) return hit;
+        const noV = stem.startsWith('V') && stem.length >= 8 ? stem.slice(1) : '';
+        if (noV && HISTORICAL_FISD_CODES[noV]) return { dual: false, passfail: false, optOutEligible: false, ...HISTORICAL_FISD_CODES[noV], code: cleanCode, ruleSource: `FISD Historical Code (${cleanCode})` };
+        if (HISTORICAL_FISD_CODES[stem]) return { dual: false, passfail: false, optOutEligible: false, ...HISTORICAL_FISD_CODES[stem], code: cleanCode, ruleSource: `FISD Historical Code (${cleanCode})` };
       }
       // Campus Band / Choir / Orchestra / Athletics prefix codes
       if (/^FNA25101|^FNA25201/.test(cleanCode) && OFFICIAL_BY_CODE.FNA25101) return OFFICIAL_BY_CODE.FNA25101;
@@ -238,10 +272,59 @@ window.FISD = (() => {
     return null;
   }
 
+  /** Infer FISD weighted tier from official department course-code numbering when a retired/variant code isn't in the current year's 576-course list */
+  function inferTierFromFisdCode(cleanCode) {
+    if (!cleanCode) return null;
+    if (/^IB\d/.test(cleanCode)) return { tier: 3, dual: false };
+    if (/^(?:COL|COLA|COLE|COLM|UNT)\d/.test(cleanCode)) {
+      const isCalc3OrDiffEq = /^(?:COLM0450|COLM0460)/.test(cleanCode);
+      return { tier: isCalc3OrDiffEq ? 3 : 2, dual: true };
+    }
+    if (/^V?MTH11100H/.test(cleanCode)) return { tier: 2, dual: false };
+    if (/^V?TEC222\d\d/.test(cleanCode)) return { tier: 3, dual: false };
+    if (/^V?ELA71\d\d\d/.test(cleanCode)) return { tier: 3, dual: false };
+    if (/^V?ELA115\d\d/.test(cleanCode)) return { tier: 2, dual: false };
+    if (/^V?SCI3[4-5]\d\d\d/.test(cleanCode)) return { tier: 3, dual: false };
+    if (/^V?SST(?:115|224|2341|344|455)/.test(cleanCode)) return { tier: 3, dual: false };
+    if (/^V?(?:ELA1[3-4]|ELA85|MTH[3-4]\d|SCI[1-4]\d|SST[1-4]\d|SST85|FLG\d\d|WLG\d\d|TEC21)3\d\d/.test(cleanCode)) return { tier: 3, dual: false };
+    if (/^V?(?:ELA1[1-4]|MTH[1-4]\d|SCI[1-3]\d|SST[1-3]\d|FLG\d\d|WLG\d\d|TEC21)2\d\d/.test(cleanCode)) return { tier: 2, dual: false };
+    return null;
+  }
+
   function expandHacTitle(raw) {
     return String(raw || '')
       .replace(/\s*\b[SF]\d+\s*@[A-Za-z0-9_-]+\b/gi, '')
       .replace(/\s*@[A-Za-z0-9_-]+\b/gi, '')
+      .replace(/\bpre[-\s]?ap\b|\bpap\b/gi, 'Advanced')
+      .replace(/\bwhap\b/gi, 'AP World History')
+      .replace(/\bapush\b/gi, 'AP US History')
+      .replace(/\baphu?g\b/gi, 'AP Human Geography')
+      .replace(/\bapcsa\b/gi, 'AP Computer Science A')
+      .replace(/\bapcsp\b/gi, 'AP Computer Science Principles')
+      .replace(/\bapes\b/gi, 'AP Environmental Science')
+      .replace(/\bapeuro\b/gi, 'AP European History')
+      .replace(/\bapgov\b/gi, 'AP Government')
+      .replace(/\bap(?:macro|econ)\b/gi, 'AP Macroeconomics')
+      .replace(/\baplang\b/gi, 'AP English Language')
+      .replace(/\baplit\b/gi, 'AP English Literature')
+      .replace(/\bapbio\b/gi, 'AP Biology')
+      .replace(/\bapchem\b/gi, 'AP Chemistry')
+      .replace(/\bapcalc\b/gi, 'AP Calculus')
+      .replace(/\bapstats?\b/gi, 'AP Statistics')
+      .replace(/\bapphys(?:ics)?\b/gi, 'AP Physics')
+      .replace(/\bappsych\b/gi, 'AP Psychology')
+      .replace(/\bapsem\b/gi, 'AP Seminar')
+      .replace(/\bapres\b/gi, 'AP Research')
+      .replace(/\beng(?!lish|r)\b/gi, 'English')
+      .replace(/\balg(?!ebra)\b/gi, 'Algebra')
+      .replace(/\bgeom(?!etry)\b/gi, 'Geometry')
+      .replace(/\bpre[-\s]?calc?(?:ulus)?\b/gi, 'PreCalculus')
+      .replace(/\bbio(?!logy)\b/gi, 'Biology')
+      .replace(/\bchem(?!istry)\b/gi, 'Chemistry')
+      .replace(/\bphys(?!ics)\b/gi, 'Physics')
+      .replace(/\bspan(?!ish)\b/gi, 'Spanish')
+      .replace(/\bfren(?!ch)\b/gi, 'French')
+      .replace(/\bchin(?!ese)\b/gi, 'Chinese')
       .replace(/\bengr\b/gi, 'Engineering')
       .replace(/\bdes\b/gi, 'Design')
       .replace(/\banim\b/gi, 'Animation')
@@ -253,6 +336,7 @@ window.FISD = (() => {
       .replace(/\brec\b/gi, 'Recreation')
       .replace(/\bintro\b/gi, 'Introduction')
       .replace(/\badv\b/gi, 'Advanced')
+      .replace(/\bhon\b/gi, 'Honors')
       .replace(/\b1\b/g, 'I').replace(/\b2\b/g, 'II').replace(/\b3\b/g, 'III').replace(/\b4\b/g, 'IV')
       .replace(/\s+/g, ' ')
       .trim();
@@ -260,7 +344,7 @@ window.FISD = (() => {
 
   function guessCourse(name, code = '') {
     const rawName = String(name || '').trim();
-    const cleanCode = String(code || '').trim().split(/\s|-/)[0].toUpperCase();
+    const cleanCode = String(code || '').trim().split(/[\s\-._/]/)[0].toUpperCase();
 
     // 0. Zero-credit district waivers (e.g., "Tech Waiver- Sem 1") never add credits or GPA weight
     if (/\bwaiver\b/i.test(rawName)) {
@@ -271,7 +355,7 @@ window.FISD = (() => {
       };
     }
 
-    // 1. Official Frisco ISD 576-Course Catalog Database (exact code -> HAC desc -> official name!)
+    // 1. Official Frisco ISD 576-Course Catalog Database (exact code -> suffix-stripped code -> historical code -> HAC desc -> official name!)
     const official = lookupOfficialCatalog(rawName, cleanCode);
     if (official) return { ...official };
 
@@ -285,21 +369,35 @@ window.FISD = (() => {
     const n = expanded.toLowerCase();
 
     // 3. Strict FISD Tier Rules (2026-27 Academic Guide pp. 35-37)
+    const isTier1NamedAdv = /\baqr\b|quant(itative)?\s*reason|public\s*speak|animal\s*sci|dance\s*(iv|4)/i.test(expanded);
     const isUpperPLTW = /civil\s*eng|aerospace\s*eng|digital\s*elec|engineering\s*design\s*(&|and)\s*dev|\b(cea|edd)\b/i.test(expanded);
     const isIntroPLTW = /intro(duction)?\s*(to\s*)?eng(ineering)?\s*des|\bied\b|principles\s*of\s*eng(ineering)?|\bpoe\b/i.test(expanded);
-    let hTier = 1, hDual = false;
-    if (/\bap\b|\bib\b|calc(ulus)?\s*iii|multivariable|2415|2320|computer\s*science\s*iii/i.test(expanded)) hTier = 3;
-    else if (!isIntroPLTW && (/\badvanced\b|\bgt\b|\bhonors\b|acad(emic)?\s*dec|mentorship|\bism\b/i.test(expanded) || isUpperPLTW)) hTier = 2;
-    if (/\bdc\b|\bdual\b/i.test(expanded)) { hDual = true; if (hTier < 2) hTier = 2; }
+    const isPreAp = /\bpre[-\s]?ap\b|\bpap\b/i.test(rawName);
+    const isTruncatedAdv = !/\bpub\s*ad\b|\bhealth\b|\bmed\b|\bgov\s*pub\s*ad\b/i.test(rawName)
+      && (/(?:^|[\s/(-])(?:adv|ad)(?:$|[\s/)-]|\s+yr\b|\s+hs\b)/i.test(rawName)
+        || /(?:^|[\s/(-])h(?:\)|$|\s+yr\b|\s+hs\b)/i.test(rawName.replace(/\bhealth\b/gi, '')));
+    const isDualRaw = /\bdc\b|\bdual\b|\bcollin\b|\bmcol\b|@(?:unt|ce|ca)\b|^\s*col\s+/i.test(rawName)
+      || /\b(?:engl|hist|govt|econ|math|biol|spch|arts|psyc|soci|busi)\s*(?:130[012]|131[14]|1325|1342|140[6789]|230[256]|232[012]|233[23]|241[235])\b/i.test(rawName);
+    const codeTier = inferTierFromFisdCode(cleanCode);
 
-    // 4. Built-in Catalog name match (using expanded HAC title)
+    let hTier = 1, hDual = isDualRaw || !!codeTier?.dual;
+    if ((!isPreAp && /\bap\b/i.test(expanded)) || /\bib\b|calc(ulus)?\s*iii|multivariable|\b2415\b|\b2320\b|comp(uter)?\s*sci(ence)?\s*(iii|3)/i.test(expanded)) {
+      hTier = 3;
+    } else if (!isIntroPLTW && !isTier1NamedAdv && (isPreAp || isTruncatedAdv || /\badvanced\b|\bgt\b|\bhonors\b|acad(emic)?\s*dec|mentorship|\bism\b/i.test(expanded) || isUpperPLTW)) {
+      hTier = 2;
+    }
+    if (hDual && hTier < 2) hTier = 2;
+    if (codeTier && codeTier.tier > hTier) hTier = codeTier.tier;
+
+    // 4. Built-in Catalog name match (using expanded HAC title; match exact hTier when known so Tier II never jumps to Tier III AP!)
     const exact = CATALOG.find(c => c.name.toLowerCase() === n);
-    if (exact) return { ...exact, totalCredits: exact.credits >= 1 ? 2 : (exact.subject === 'health' || exact.subject === 'speech' ? 0.5 : 1), techWaiverEligible: /3d modeling/i.test(exact.name), ruleSource: 'FISD Catalog' };
+    if (exact) return { ...exact, tier: isIntroPLTW || isTier1NamedAdv ? 1 : (isPreAp ? 2 : Math.max(exact.tier, hTier)), dual: exact.dual || hDual, totalCredits: exact.credits >= 1 ? 2 : (exact.subject === 'health' || exact.subject === 'speech' ? 0.5 : 1), techWaiverEligible: /3d modeling/i.test(exact.name), ruleSource: 'FISD Catalog' };
     if (n.length > 3) {
-      const contained = CATALOG.filter(c => c.name.toLowerCase().includes(n) && (isIntroPLTW ? c.tier === 1 : c.tier >= hTier)).sort((a, b) => a.name.length - b.name.length)[0];
-      if (contained) return { ...contained, tier: isIntroPLTW ? 1 : Math.max(contained.tier, hTier), dual: contained.dual || hDual, totalCredits: contained.credits >= 1 ? 2 : (contained.subject === 'health' || contained.subject === 'speech' ? 0.5 : 1), techWaiverEligible: /3d modeling/i.test(contained.name), ruleSource: 'FISD Catalog' };
-      const sub = CATALOG.filter(c => n.includes(c.name.toLowerCase()) && (isIntroPLTW ? c.tier === 1 : c.tier >= hTier)).sort((a, b) => b.name.length - a.name.length)[0];
-      if (sub) return { ...sub, tier: isIntroPLTW ? 1 : Math.max(sub.tier, hTier), dual: sub.dual || hDual, totalCredits: sub.credits >= 1 ? 2 : (sub.subject === 'health' || sub.subject === 'speech' ? 0.5 : 1), techWaiverEligible: /3d modeling/i.test(sub.name), ruleSource: 'FISD Catalog' };
+      const tierOk = c => (isIntroPLTW || isTier1NamedAdv) ? c.tier === 1 : (hTier > 1 ? c.tier === hTier : c.tier >= 1);
+      const contained = CATALOG.filter(c => c.name.toLowerCase().includes(n) && tierOk(c)).sort((a, b) => a.name.length - b.name.length)[0];
+      if (contained) return { ...contained, tier: isIntroPLTW || isTier1NamedAdv ? 1 : (hTier > 1 ? hTier : contained.tier), dual: contained.dual || hDual, totalCredits: contained.credits >= 1 ? 2 : (contained.subject === 'health' || contained.subject === 'speech' ? 0.5 : 1), techWaiverEligible: /3d modeling/i.test(contained.name), ruleSource: 'FISD Catalog' };
+      const sub = CATALOG.filter(c => n.includes(c.name.toLowerCase()) && tierOk(c)).sort((a, b) => b.name.length - a.name.length)[0];
+      if (sub) return { ...sub, tier: isIntroPLTW || isTier1NamedAdv ? 1 : (hTier > 1 ? hTier : sub.tier), dual: sub.dual || hDual, totalCredits: sub.credits >= 1 ? 2 : (sub.subject === 'health' || sub.subject === 'speech' ? 0.5 : 1), techWaiverEligible: /3d modeling/i.test(sub.name), ruleSource: 'FISD Catalog' };
     }
 
     // 5. Official FISD Code-Prefix & Subject Rules (Health, PE/Outdoor, Speech, Tech, Fine Arts, Core)

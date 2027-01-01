@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.1';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.2';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -414,14 +414,18 @@ window.App = (() => {
           const raw1 = String(tc.s1 || '').trim(), raw2 = String(tc.s2 || '').trim();
           const n1 = /^\d/.test(raw1) ? Number(raw1) : null, n2 = /^\d/.test(raw2) ? Number(raw2) : null;
           const sems = [n1, n2].filter(v => v != null).length || 1;
-          const name = U.cleanClassName(U.titleCase(tc.title)), g = FISD.guessCourse(name, tc.code);
-          const prev = s.transcript.find(t => t.source === 'hac' && t.code === tc.code && t.year === y.year);
-          const isCbeMark = /^(?:CBE|EA|TX|CR)$/i.test(raw1) || /^(?:CBE|EA|TX|CR)$/i.test(raw2) || /\bcbe\b|credit\s*by\s*exam/i.test(`${tc.title} ${tc.code}`);
+          const rawTitle = String(tc.title || '').trim();
+          const titleWithLevel = tc.level && !rawTitle.toLowerCase().includes(tc.level.toLowerCase()) ? `${rawTitle} ${tc.level}` : rawTitle;
+          const name = U.cleanClassName(U.titleCase(rawTitle));
+          const g = FISD.guessCourse(titleWithLevel, tc.code);
+          const normNm = U.normalize(name);
+          const prev = s.transcript.find(t => t.source === 'hac' && t.year === y.year && (tc.code ? t.code === tc.code : U.normalize(t.name) === normNm));
+          const isCbeMark = /^(?:CBE|EA|TX|CR)$/i.test(raw1) || /^(?:CBE|EA|TX|CR)$/i.test(raw2) || /\bcbe\b|credit\s*by\s*exam/i.test(`${rawTitle} ${tc.code}`);
           const isPfMark = /^(?:P|PASS|S|CR|CBE|EA|TX)$/i.test(raw1) || /^(?:P|PASS|S|CR|CBE|EA|TX)$/i.test(raw2);
           const isCbe = prev?.cbe !== undefined ? !!prev.cbe : isCbeMark;
           const isPf = isCbe || isPfMark || g.passfail;
           const earnedCredits = tc.credit > 0 ? Number(tc.credit) : null;
-          rows.push({ id: prev?.id || U.uid(), source: 'hac', code: tc.code, year: y.year, name, gradeLevel: y.grade || null, s1: n1, s2: n2,
+          rows.push({ id: prev?.id || U.uid(), source: 'hac', code: tc.code, year: y.year, name, rawTitle: titleWithLevel, gradeLevel: y.grade || null, s1: n1, s2: n2,
             rawS1: raw1, rawS2: raw2,
             credits: g.isWaiver || tc.credit === 0 ? 0 : (tc.credit ? Math.max(0.5, tc.credit / (isCbe && !n1 && !n2 ? (tc.credit >= 1 ? 2 : 1) : sems)) : 0.5),
             earnedCredits: isCbe || isPf ? (earnedCredits || (n1 != null && n2 != null ? 1 : 0.5)) : earnedCredits,
@@ -492,8 +496,12 @@ window.App = (() => {
     }
     for (const t of s.transcript || []) {
       if (!t) continue;
-      const g = FISD.guessCourse(t.name, t.code);
+      const g = FISD.guessCourse(t.rawTitle || t.name, t.code);
       if (!g) continue;
+      if (t.source !== 'manual' && t.name) {
+        const cleaned = U.cleanClassName(U.titleCase(t.name));
+        if (cleaned && cleaned !== t.name) { t.name = cleaned; changed = true; }
+      }
       if (t.source === 'manual') {
         // Auto-upgrade legacy manual/CBE courses stuck on 'elective' (including old Health CBE preset that wrote subjectSet:true!)
         if (!t.creditAreaEdited && g.subject && g.subject !== 'elective' && (t.subject === 'elective' || (!t.subjectSet && t.subject !== g.subject))) {

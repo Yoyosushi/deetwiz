@@ -27,7 +27,7 @@ const zlib = require('zlib');
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved.
  * Proprietary software. Unauthorized copying, cloning, or redistribution is prohibited.
  * See LICENSE for full terms. */
-const APP_VERSION = 'v14.1';
+const APP_VERSION = 'v14.2';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -464,7 +464,11 @@ async function upstashCmd(args, retries = 1) {
         headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(args),
       });
-      if (!r.ok) throw new Error(`Upstash HTTP ${r.status}`);
+      if (!r.ok) {
+        let detail = '';
+        try { const errBody = await r.text(); const parsed = JSON.parse(errBody); detail = parsed?.error || errBody; } catch {}
+        throw new Error(`Upstash HTTP ${r.status}${detail ? `: ${String(detail).slice(0, 180)}` : ''}`);
+      }
       const d = await r.json();
       if (d.error) throw new Error(d.error);
       storageHealth.verified = true;
@@ -1406,13 +1410,26 @@ function parseIPR(html) {
 
 function parseTranscript(html) {
   const years = [];
-  const groups = String(html).split(/<td[^>]*class="sg-transcript-group"[^>]*>/i).slice(1);
+  const groups = String(html).split(/<(?:td|div)[^>]*class="[^"]*sg-transcript-group[^"]*"[^>]*>/i).slice(1);
   for (const g of groups) {
     const year = byId(g, 'lblYearValue'), grade = num(byId(g, 'lblGradeValue')), building = byId(g, 'lblBuildingValue');
-    const t = tables(g, /Courses/i).find(x => x.headers.length) || tables(g).find(x => x.headers.some(h => /description/i.test(h)));
+    const t = tables(g, /Courses/i).find(x => x.headers.length) || tables(g).find(x => x.headers.some(h => /description|course\s*(name|title)/i.test(h)));
     if (!t) continue;
-    const H = t.headers; const iC = col(H, /^course$/i), iD = col(H, /description/i), i1 = col(H, /sem ?1|^s1$/i), i2 = col(H, /sem ?2|^s2$/i), iCr = col(H, /credit/i);
-    const courses = t.rows.map(r => ({ code: text(r[iC]), title: text(r[iD]), s1: i1 >= 0 ? text(r[i1]) : '', s2: i2 >= 0 ? text(r[i2]) : '', credit: iCr >= 0 ? num(text(r[iCr])) : null })).filter(c => c.title && !/total/i.test(c.code + c.title.slice(0, 6)));
+    const H = t.headers;
+    const iC = col(H, /^course$/i, /course\s*(code|#|id|num)/i, /^code$/i);
+    const iD = col(H, /description/i, /course\s*(name|title)/i, /^title$/i);
+    const iL = col(H, /^(level|weight|tier|honors|type|attr)$/i, /course\s*(level|type|weight)/i);
+    const i1 = col(H, /sem\s*1|^s1$|1st\s*sem|term\s*1/i);
+    const i2 = col(H, /sem\s*2|^s2$|2nd\s*sem|term\s*2/i);
+    const iCr = col(H, /credit/i);
+    const courses = t.rows.map(r => ({
+      code: iC >= 0 ? text(r[iC]) : '',
+      title: iD >= 0 ? text(r[iD]) : '',
+      level: iL >= 0 ? text(r[iL]) : '',
+      s1: i1 >= 0 ? text(r[i1]) : '',
+      s2: i2 >= 0 ? text(r[i2]) : '',
+      credit: iCr >= 0 ? num(text(r[iCr])) : null,
+    })).filter(c => c.title && !/total/i.test(c.code + c.title.slice(0, 6)));
     years.push({ year, grade, building, courses });
   }
   const gpa = {};
