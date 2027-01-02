@@ -45,17 +45,17 @@ window.App = (() => {
   const ALIAS = { planner: 'calendar', grad: 'gpa', college: 'gpa', resources: 'gpa', roadmap: 'gpa', progress: 'gpa', classes: 'grades', badges: 'service', activities: 'service', me: 'account', focus: 'study' };
 
   const SUBJECT_META = {
-    science: { name: 'Science', color: '#16A34A' }, math: { name: 'Math', color: '#1D4ED8' },
-    english: { name: 'English', color: '#D97706' }, social: { name: 'Social Studies', color: '#DC2626' },
-    lote: { name: 'World Language', color: '#0284C7' }, tech: { name: 'Tech & Engineering', color: '#0D9488' },
-    finearts: { name: 'Fine Arts', color: '#E11D48' }, other: { name: 'Other', color: '#475569' },
+    science: { name: 'Science', color: '#14D65C' }, math: { name: 'Math', color: '#0066FF' },
+    english: { name: 'English', color: '#FFB800' }, social: { name: 'Social Studies', color: '#FF3B30' },
+    lote: { name: 'World Language', color: '#00A3FF' }, tech: { name: 'Tech & Engineering', color: '#00C4B4' },
+    finearts: { name: 'Fine Arts', color: '#FF2D55' }, other: { name: 'Other', color: '#4B6698' },
   };
   const folderKey = subject => SUBJECT_META[subject] ? subject : 'other';
-  const COLORS = ['#1D4ED8', '#16A34A', '#0284C7', '#D97706', '#DC2626', '#0D9488', '#475569'];
+  const COLORS = ['#0066FF', '#14D65C', '#00A3FF', '#FFB800', '#FF3B30', '#00C4B4', '#2B86FF'];
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '', lastBaseSub = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15.1';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15.2';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const ver = appVersion();
@@ -116,6 +116,7 @@ window.App = (() => {
     lastKey = key;
   }
   function render(animate = false) {
+    if (animate) window.FX?.clearConfetti?.();
     if (prevView && Views[prevView]?.cleanup) Views[prevView].cleanup();
     if (!Store.s.auth.token || !Store.s.profile.onboarded) { prevView = null; syncBgJobPill(); return welcome(); }
     document.body.classList.remove('gate');
@@ -321,7 +322,7 @@ window.App = (() => {
     document.documentElement.dataset.edition = pal?.id || (dark ? 'midnight' : 'daylight');
     const hr = new Date().getHours();
     document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
-    const col = pal?.themeColor || (dark ? '#090C14' : '#F2F4F8');
+    const col = pal?.themeColor || (dark ? '#040C24' : '#EDF4FF');
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
     const tb = document.getElementById('themeBtn');
     if (tb) tb.innerHTML = dark ? Ico.sun() : Ico.moon();
@@ -733,14 +734,17 @@ window.App = (() => {
     for (const f of s?.folders || []) {
       if (!f) continue;
       const lc = String(f.color || '').toLowerCase();
-      if (f.key === 'math' && (lc === '#f5f5f7' || lc === '#0a84ff')) {
-        f.color = '#1D4ED8';
+      if (f.key === 'math' && (lc === '#f5f5f7' || lc === '#0a84ff' || lc === '#1d4ed8')) {
+        f.color = '#0066FF';
         changed = true;
-      } else if (f.key === 'lote' && (lc === '#bf5af2' || lc === '#5e5ce6')) {
-        f.color = '#0284C7';
+      } else if (f.key === 'lote' && (lc === '#bf5af2' || lc === '#5e5ce6' || lc === '#0284c7')) {
+        f.color = '#00A3FF';
         changed = true;
-      } else if (f.key === 'social' && lc === '#fa243c') {
-        f.color = '#DC2626';
+      } else if (f.key === 'science' && (lc === '#15803d' || lc === '#16a34a')) {
+        f.color = '#14D65C';
+        changed = true;
+      } else if (f.key === 'social' && (lc === '#fa243c' || lc === '#dc2626')) {
+        f.color = '#FF3B30';
         changed = true;
       }
     }
@@ -749,7 +753,7 @@ window.App = (() => {
   function ensureFolder(key) {
     const s = Store.s; let f = s.folders.find(x => x.key === key);
     if (!f) { const m = SUBJECT_META[key] || SUBJECT_META.other; f = { id: U.uid(), key, name: m.name, color: m.color }; s.folders.push(f); }
-    else if (f.key === 'math' && ['#f5f5f7', '#0a84ff'].includes(String(f.color || '').toLowerCase())) { f.color = '#1D4ED8'; }
+    else if (f.key === 'math' && ['#f5f5f7', '#0a84ff', '#1d4ed8'].includes(String(f.color || '').toLowerCase())) { f.color = '#0066FF'; }
     return f;
   }
   const folderClasses = f => Store.s.classes.filter(c => !c.isWaiver && folderKey(c.subject) === f.key).map(c => c.name);

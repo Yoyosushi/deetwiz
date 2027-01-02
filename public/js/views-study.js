@@ -484,10 +484,10 @@ function renderAnswerBreakdown(q, pickedIdx) {
 
 /* ---------- Automatic Subject & Folder Detection (Zero Manual Picker Needed) ---------- */
 const SUBJECT_FALLBACK_META = {
-  science: { name: 'Science', color: '#16A34A' }, math: { name: 'Math', color: '#1D4ED8' },
-  english: { name: 'English', color: '#D97706' }, social: { name: 'Social Studies', color: '#DC2626' },
-  lote: { name: 'World Language', color: '#0284C7' }, tech: { name: 'Tech & Engineering', color: '#0D9488' },
-  finearts: { name: 'Fine Arts', color: '#E11D48' }, other: { name: 'Other', color: '#475569' },
+  science: { name: 'Science', color: '#14D65C' }, math: { name: 'Math', color: '#0066FF' },
+  english: { name: 'English', color: '#FFB800' }, social: { name: 'Social Studies', color: '#FF3B30' },
+  lote: { name: 'World Language', color: '#00A3FF' }, tech: { name: 'Tech & Engineering', color: '#00C4B4' },
+  finearts: { name: 'Fine Arts', color: '#FF2D55' }, other: { name: 'Other', color: '#4B6698' },
 };
 const SUBJECT_PATTERNS = [
   ['science', /\b(sciences?|bio|biology|ap\s*bio|chem|chemistry|ap\s*chem|physics|anatomy|physiology|astronomy|enviro|environmental|ecology|forensics?|genetics?|cells?|cellular|mitosis|meiosis|photosynthesis|respiration|ribosomes?|mitochondria|enzymes?|dna|rna|evolution|atoms?|atomic|molecules?|molecular|periodic\s+table|stoichiometry|covalent|ionic|thermodynamics|acids?|molar|moles?|kinematics|newton|velocity|acceleration|momentum|electromagnetism|optics|tectonics?|lithosphere|homeostasis|organelles?)\b/gi],
@@ -2831,7 +2831,7 @@ Views.calendar = {
       <svg class="att-sculpt-svg" aria-hidden="true" focusable="false">
         <path class="att-sculpt-shape" d=""/>
         <path class="att-sculpt-rim" d=""/>
-        <line class="att-sculpt-flare" x1="16" y1="1.2" x2="300" y2="1.2" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="1.8" stroke-linecap="round"/>
+        <line class="att-sculpt-flare" x1="16" y1="1.2" x2="300" y2="1.2" stroke="var(--accent-2)" stroke-opacity="0.88" stroke-width="2" stroke-linecap="round"/>
       </svg>
       <div class="att-sculpt-top">
         <div class="att-stat"><b>${totalAbs}</b><small>Absences</small></div>
@@ -3186,7 +3186,7 @@ Views.calendar = {
             spread: 68,
             duration: 1100,
             shape: 'star',
-            colors: window.Theme?.palette?.().confetti || ['#1D4ED8', '#2563EB', '#FACC15', '#16A34A', '#60A5FA'],
+            colors: window.Theme?.palette?.().confetti || ['#0066FF', '#FFE11A', '#FFFFFF', '#14D65C', '#38C8FF'],
           });
           window.LiquidGlass?.sparkle?.(t);
           this._spellT = setTimeout(() => {

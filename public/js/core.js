@@ -7,12 +7,12 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v15.1';
+window.DEETWIZ_VERSION = 'v15.2';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
       '%cDeetWiz™ · © 2026 Tejas · All Rights Reserved',
-      'font-size:15px;font-weight:800;color:#1D4ED8;',
+      'font-size:15px;font-weight:800;color:#0066FF;',
       '\nProprietary software. Unauthorized copying, cloning, scraping, or redistribution of DeetWiz™ code, UI, or brand assets is strictly prohibited.'
     );
   } catch { }
@@ -2699,12 +2699,12 @@ window.LiquidGlass = (() => {
       if (e.target?.closest?.(SCRUB_CONTAINERS)) e.preventDefault();
     });
 
-    // Suppress accidental native click immediately following a horizontal scrub gesture
+    // Suppress accidental native click immediately following a fast tap or horizontal scrub gesture
     document.addEventListener('click', e => {
       if (activatingScrub) return;
       if (performance.now() < suppressClickUntil) {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         suppressClickUntil = 0;
       }
     }, true);
@@ -2858,31 +2858,36 @@ window.LiquidGlass = (() => {
 
     const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // Desktop Fine-Pointer Magnetic Pull (Reel 5 #3)
+    // Desktop Fine-Pointer Magnetic Pull (Reel 5 #3 — cleared cleanly on scroll/resize so rect never goes stale)
     if (typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches && !reducedMotion) {
       const MAG_SEL = '.btn-primary:not(.btn-block), .topbar .icon-btn, .hero-pen-btn';
       let magEl = null, magRect = null;
+      const resetMag = () => {
+        if (!magEl) return;
+        magEl.style.removeProperty('--mag-x');
+        magEl.style.removeProperty('--mag-y');
+        magEl = null; magRect = null;
+      };
       document.addEventListener('pointerover', e => {
         const hit = e.target?.closest?.(MAG_SEL);
         if (!hit || hit.disabled || hit === magEl) return;
+        resetMag();
         magEl = hit;
         magRect = hit.getBoundingClientRect();
       }, { passive: true });
       document.addEventListener('pointermove', e => {
-        if (!magEl || !magRect || !magEl.isConnected) { magEl = null; magRect = null; return; }
-        if (!magEl.matches(':hover')) { magEl.style.removeProperty('--mag-x'); magEl.style.removeProperty('--mag-y'); magEl = null; magRect = null; return; }
+        if (!magEl || !magRect || !magEl.isConnected) { resetMag(); return; }
+        if (!magEl.matches(':hover')) { resetMag(); return; }
         const dx = U.clamp(((e.clientX - (magRect.left + magRect.width / 2)) / Math.max(1, magRect.width / 2)) * 3.5, -3.5, 3.5);
         const dy = U.clamp(((e.clientY - (magRect.top + magRect.height / 2)) / Math.max(1, magRect.height / 2)) * 3.5, -3.5, 3.5);
         magEl.style.setProperty('--mag-x', `${dx.toFixed(1)}px`);
         magEl.style.setProperty('--mag-y', `${dy.toFixed(1)}px`);
       }, { passive: true });
       document.addEventListener('pointerout', e => {
-        if (magEl && !magEl.contains(e.relatedTarget)) {
-          magEl.style.removeProperty('--mag-x');
-          magEl.style.removeProperty('--mag-y');
-          magEl = null; magRect = null;
-        }
+        if (magEl && !magEl.contains(e.relatedTarget)) resetMag();
       }, { passive: true });
+      addEventListener('scroll', resetMag, { passive: true });
+      addEventListener('resize', resetMag, { passive: true });
     }
 
     // Mobile PWA Active Touch-Contact Magnetism + Touch Specular Sheens (100% Parity with Desktop!)
@@ -2938,7 +2943,7 @@ window.LiquidGlass = (() => {
     const el = document.createElement('i');
     el.className = 'wand-dust';
     el.setAttribute('aria-hidden', 'true');
-    const cols = window.Theme?.palette?.()?.dust || ['#3B82F6', '#60A5FA', '#FACC15', '#34D399'];
+    const cols = window.Theme?.palette?.()?.dust || ['#0066FF', '#FFE11A', '#FFFFFF', '#14D65C'];
     el.style.left = `${cx}px`;
     el.style.top = `${cy}px`;
     el.style.color = cols[Math.floor(Math.random() * cols.length)];
@@ -3075,31 +3080,31 @@ window.Theme = (() => {
   const EDITIONS = {
     daylight: {
       id: 'daylight',
-      name: 'Alpine Daylight',
+      name: 'Blue & White',
       isDark: false,
-      themeColor: '#F2F4F8',
-      accent: '#1D4ED8',
-      accent2: '#FACC15',
-      accent2Text: '#9A5B00',
-      green: '#15803D',
-      cyan: '#0369A1',
-      dust: ['#1D4ED8', '#3B82F6', '#EAB308', '#15803D'],
-      spark: ['#1D4ED8', '#2563EB', '#EAB308', '#60A5FA'],
-      confetti: ['#1D4ED8', '#2563EB', '#FACC15', '#16A34A', '#60A5FA'],
+      themeColor: '#EDF4FF',
+      accent: '#0066FF',
+      accent2: '#FFE11A',
+      accent2Text: '#9A6700',
+      green: '#14D65C',
+      cyan: '#00A3FF',
+      dust: ['#0066FF', '#2B86FF', '#FFE11A', '#14D65C'],
+      spark: ['#0066FF', '#2B86FF', '#FFE11A', '#14D65C'],
+      confetti: ['#0066FF', '#2B86FF', '#FFE11A', '#14D65C', '#FFFFFF'],
     },
     midnight: {
       id: 'midnight',
-      name: 'Midnight Cobalt',
+      name: 'Midnight Blue',
       isDark: true,
-      themeColor: '#090C14',
-      accent: '#2563EB',
-      accent2: '#FACC15',
-      accent2Text: '#FACC15',
-      green: '#34D399',
-      cyan: '#38BDF8',
-      dust: ['#3B82F6', '#60A5FA', '#FACC15', '#34D399'],
-      spark: ['#60A5FA', '#93C5FD', '#FACC15', '#FFFFFF'],
-      confetti: ['#3B82F6', '#60A5FA', '#FACC15', '#34D399', '#93C5FD'],
+      themeColor: '#040C24',
+      accent: '#1A7BFF',
+      accent2: '#FFE11A',
+      accent2Text: '#FFE11A',
+      green: '#1CE064',
+      cyan: '#38C8FF',
+      dust: ['#1A7BFF', '#66B2FF', '#FFE11A', '#FFFFFF'],
+      spark: ['#66B2FF', '#FFFFFF', '#FFE11A', '#1CE064'],
+      confetti: ['#1A7BFF', '#66B2FF', '#FFE11A', '#1CE064', '#FFFFFF'],
     },
   };
 
@@ -3119,7 +3124,7 @@ window.Theme = (() => {
     if (typeof window.getActiveSeason === 'function') return window.getActiveSeason(date, ov, bday);
     return {
       id: 'classic', name: 'DeetWiz Signature', shortName: 'Signature', badge: 'Signature', icon: '✦',
-      flareA: '#2563EB', flareB: '#FACC15', flareC: '#F5F9FF',
+      flareA: '#0066FF', flareB: '#FFE11A', flareC: '#FFFFFF',
       glow1: 'rgba(37, 99, 235, 0.22)', glow2: 'rgba(250, 204, 21, 0.15)',
       glowLight1: 'rgba(29, 78, 216, 0.14)', glowLight2: 'rgba(234, 179, 8, 0.12)',
       particleKind: 'none', particleCount: 0,
@@ -3271,7 +3276,7 @@ window.FX = (() => {
     const themeShape = opts.shape || season?.confettiShape || 'classic';
     const useSeasonal = season && season.id !== 'classic' && Array.isArray(season.confettiColors);
     const palette = opts.colors || (useSeasonal ? season.confettiColors : null) || themePal?.confetti || [
-      '#3B82F6', '#60A5FA', '#FACC15', '#34D399', '#93C5FD',
+      '#0066FF', '#FFE11A', '#FFFFFF', '#14D65C', '#38C8FF',
     ];
     const count = U.clamp(Number(opts.count || opts.particleCount) || 44, 12, 90);
     const duration = U.clamp(Number(opts.duration) || 1350, 500, 2600);
@@ -3280,6 +3285,7 @@ window.FX = (() => {
     const spreadRad = ((Number(opts.spread) || 76) * Math.PI) / 180;
 
     const canvas = document.createElement('canvas');
+    canvas.className = 'fx-confetti-canvas';
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999;';
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -3385,7 +3391,12 @@ window.FX = (() => {
     setTimeout(() => { if (el.isConnected) el.classList.remove('fx-flash'); }, 520);
   }
 
-  return { confetti, pop, shake, flash };
+  function clearConfetti() {
+    if (typeof document === 'undefined' || !document.querySelectorAll) return;
+    document.querySelectorAll('.fx-confetti-canvas').forEach(el => el.remove());
+  }
+
+  return { confetti, clearConfetti, pop, shake, flash };
 })();
 
 /* ------------------- Background PWA Study Job Sync (BgStudy) ------------------- */
@@ -3799,7 +3810,7 @@ window.RubberBand = (() => {
     document.addEventListener('touchstart', e => {
       if (reducedMotion() || e.touches.length !== 1) { tState = null; return; }
       const target = e.target;
-      if (target?.closest?.('input[type="range"], .segmented, #tabbar, .table-wrap, .flipper, #trajChartBox')) { tState = null; return; }
+      if (target?.closest?.('input[type="range"], .segmented, #tabbar, .table-wrap, .flipper, #trajChartBox, .c-grid, .home-jiggle-stage')) { tState = null; return; }
 
       const modal = document.getElementById('modal');
       if (modal && document.body.classList.contains('modal-open')) {

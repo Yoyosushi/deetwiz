@@ -755,11 +755,11 @@ window.FISD = (() => {
     {
       id: 'newyears', name: "New Year's Celebration", shortName: "New Year's", badge: "New Year's", icon: '✨',
       range: 'Dec 30 – Jan 3',
-      flareA: '#2563EB', flareB: '#FACC15', flareC: '#F5F9FF',
-      glow1: 'rgba(37, 99, 235, 0.24)', glow2: 'rgba(250, 204, 21, 0.18)',
-      glowLight1: 'rgba(29, 78, 216, 0.16)', glowLight2: 'rgba(234, 179, 8, 0.14)',
+      flareA: '#0066FF', flareB: '#FFE11A', flareC: '#FFFFFF',
+      glow1: 'rgba(0, 102, 255, 0.26)', glow2: 'rgba(255, 225, 26, 0.22)',
+      glowLight1: 'rgba(0, 102, 255, 0.18)', glowLight2: 'rgba(255, 225, 26, 0.16)',
       particleKind: 'spark', particleCount: 12,
-      confettiColors: ['#2563EB', '#FACC15', '#F5F9FF', '#60A5FA', '#38BDF8'],
+      confettiColors: ['#0066FF', '#FFE11A', '#FFFFFF', '#14D65C', '#38C8FF'],
       confettiShape: 'star',
     },
     {
@@ -875,11 +875,11 @@ window.FISD = (() => {
     {
       id: 'classic', name: 'DeetWiz Signature', shortName: 'Signature', badge: 'Signature', icon: '✦',
       range: 'Always available',
-      flareA: '#1D4ED8', flareB: '#FACC15', flareC: '#F5F9FF',
-      glow1: 'rgba(37, 99, 235, 0.22)', glow2: 'rgba(250, 204, 21, 0.16)',
-      glowLight1: 'rgba(29, 78, 216, 0.16)', glowLight2: 'rgba(234, 179, 8, 0.12)',
+      flareA: '#0066FF', flareB: '#FFE11A', flareC: '#FFFFFF',
+      glow1: 'rgba(0, 102, 255, 0.26)', glow2: 'rgba(255, 225, 26, 0.20)',
+      glowLight1: 'rgba(0, 102, 255, 0.18)', glowLight2: 'rgba(255, 225, 26, 0.16)',
       particleKind: 'none', particleCount: 0,
-      confettiColors: ['#1D4ED8', '#2563EB', '#FACC15', '#34D399', '#60A5FA'],
+      confettiColors: ['#0066FF', '#FFE11A', '#FFFFFF', '#14D65C', '#38C8FF'],
       confettiShape: 'classic',
     },
   ];

@@ -900,31 +900,11 @@ Views.home = {
       </div>`,
     };
 
-    const editPreviewOf = k => {
-      if (k === 'hero') return `${heroVal} · ${ringSlots.map(r => r.short || r.name).join(' · ')}`;
-      if (k === 'absences') return `${unrep.length} unreported absence${unrep.length === 1 ? '' : 's'}`;
-      if (k === 'metrics') return overallAvg != null ? `Avg ${U.fix(overallAvg, 1)} · ${upcoming.length} this week` : `${upcoming.length} this week`;
-      if (k === 'missing') return `${missing.length} missing in Canvas`;
-      if (k === 'classes') return `${s.classes.length} classes · ${cq.toUpperCase()}`;
-      if (k === 'upcoming') return `${upcoming.length} upcoming item${upcoming.length === 1 ? '' : 's'}`;
-      if (k === 'announcements') return `${anns.length} announcement${anns.length === 1 ? '' : 's'}`;
-      if (k === 'rank') return 'Class standing & Top 10% estimate';
-      if (k === 'gpa') return level === 'high' ? `W ${U.fix(gpa.weighted, 3)} · UW ${U.fix(gpa.unweighted, 3)}` : `Avg ${U.fix(overallAvg, 1)}`;
-      if (k === 'credits') return `${U.fix(creds.total?.earned || 0, 1)} / 26 credits earned`;
-      if (k === 'courses') return `${(s.transcript || []).filter(t => t.status !== 'planned').length} transcript courses`;
-      if (k === 'study') return `${(s.packs || []).length} study packs · ${due} due`;
-      if (k === 'calendar') return breakChip || `${s.hac?.attendance?.absences || 0} absences`;
-      if (k === 'service') return serviceCta;
-      if (k === 'email') return `${activeClasses.length} teachers ready`;
-      return HOME_SECTIONS[k]?.desc || '';
-    };
-
     if (this.editing) {
       const allKeys = [...HOME_DEFAULT_ORDER, ...HOME_EXTRA_KEYS];
       const activeEditKeys = layout.order.filter(k => !layout.hidden[k] && hasContent[k]);
       const addableCount = allKeys.filter(k => !layout.order.includes(k) || !!layout.hidden[k]).length;
       const minusIco = Ico.minus ? Ico.minus() : '−';
-      const gripIco = Ico.grip ? Ico.grip() : '⋮⋮';
       return `
       <div class="home-edit-dock" role="toolbar" aria-label="Edit Today widgets">
         <button type="button" class="btn btn-sm btn-secondary home-add-pill" data-a="addWidgetSheet">
@@ -935,24 +915,17 @@ Views.home = {
           <button type="button" class="btn btn-sm btn-primary" data-a="editHome">Done</button>
         </div>
       </div>
-      <p class="home-edit-hint muted tiny center">Drag to reorder · Tap − to remove</p>
+      <p class="home-edit-hint muted tiny center">Hold &amp; drag your real cards to reorder · Tap − to remove</p>
       <div class="home-jiggle-stage" id="homeWidgetStage">
         ${activeEditKeys.length ? activeEditKeys.map((k, idx) => {
           const meta = HOME_SECTIONS[k];
           return `<div class="home-jiggle-slot ${idx % 2 === 0 ? 'jiggle-a' : 'jiggle-b'} ${k === 'hero' ? 'has-ring-pill' : ''}" data-widget="${k}">
             <button type="button" class="widget-del-badge" data-a="hideHome" data-k="${k}" aria-label="Remove ${U.esc(meta.label)}" title="Remove widget">${minusIco}</button>
-            <div class="card widget-compact-tile">
-              ${UI.appIcon(meta.icon, meta.tone)}
-              <div class="grow" style="min-width:0">
-                <b class="block ellipsis widget-tile-title">${U.esc(meta.label)}</b>
-                <small class="muted block ellipsis">${U.esc(editPreviewOf(k))}</small>
-              </div>
-              ${k === 'hero' ? `<button type="button" class="btn btn-sm btn-primary widget-tile-rings" data-a="editRings">${Ico.spark()} Rings</button>` : ''}
-              <span class="widget-tile-grip" aria-hidden="true">${gripIco}</span>
-            </div>
+            ${k === 'hero' ? `<button type="button" class="btn btn-sm widget-rings-badge" data-a="editRings">${Ico.spark()} Edit Rings</button>` : ''}
+            <div class="home-jiggle-body">${widgets[k]()}</div>
           </div>`;
         }).join('')
-        : `<div class="card">${UI.empty('', 'No widgets on Today', 'Tap + Add above to add any DeetWiz feature onto Today.', `<button type="button" class="btn btn-primary" data-a="addWidgetSheet">${Ico.plus()} Add Widgets</button>`)}</div>`}
+        : `<div class="card">${UI.empty('', 'No widgets on Today', 'Tap + Add above to place your DeetWiz cards back on Today.', `<button type="button" class="btn btn-primary" data-a="addWidgetSheet">${Ico.plus()} Add Widgets</button>`)}</div>`}
       </div>`;
     }
 
@@ -1058,18 +1031,18 @@ Views.home = {
     const visibleSet = new Set(layout.order.filter(k => !layout.hidden[k]));
     const visibleKeys = layout.order.filter(k => visibleSet.has(k));
     const addableKeys = allKeys.filter(k => !visibleSet.has(k));
-    const m = UI.modal(`<h2>Today Widgets</h2>
-      <p class="muted small">Add any DeetWiz feature right onto your Today screen.</p>
-      ${addableKeys.length ? `<p class="tiny muted" style="margin:12px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Add to Today</p>
-      <div class="inset-list" style="margin-bottom:14px">${addableKeys.map(k => {
+    const m = UI.modal(`<h2>Widget Gallery</h2>
+      <p class="muted small">Tap any card to add it to Today — just like iPhone Home Screen.</p>
+      ${addableKeys.length ? `<p class="tiny muted" style="margin:12px 0 8px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Available Widgets</p>
+      <div class="wg-grid" style="margin-bottom:14px">${addableKeys.map(k => {
         const meta = HOME_SECTIONS[k];
-        return `<div class="list-row">
-          ${UI.appIcon(meta.icon, meta.tone, 'sm')}
-          <div class="grow"><b class="block ellipsis">${U.esc(meta.label)}</b><small class="muted block ellipsis">${U.esc(meta.desc)}</small></div>
-          <button type="button" class="btn btn-sm btn-primary" data-add-w="${k}">${Ico.plus()} Add</button>
-        </div>`;
+        return `<button type="button" class="wg-card" data-add-w="${k}">
+          <div class="wg-card-top">${UI.appIcon(meta.icon, meta.tone, 'sm')}<span class="wg-plus" aria-hidden="true">${Ico.plus()}</span></div>
+          <b class="wg-title">${U.esc(meta.label)}</b>
+          <small class="muted wg-desc">${U.esc(meta.desc)}</small>
+        </button>`;
       }).join('')}</div>` : ''}
-      ${visibleKeys.length ? `<p class="tiny muted" style="margin:12px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">On Today</p>
+      ${visibleKeys.length ? `<p class="tiny muted" style="margin:12px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">On Your Today Screen</p>
       <div class="inset-list" style="margin-bottom:14px">${visibleKeys.map(k => {
         const meta = HOME_SECTIONS[k];
         return `<div class="list-row">
@@ -1079,7 +1052,7 @@ Views.home = {
           <button type="button" class="btn btn-sm btn-secondary" data-rm-w="${k}">Remove</button>
         </div>`;
       }).join('')}</div>` : ''}
-      <button type="button" class="btn btn-secondary btn-block" data-close>Done</button>`);
+      <button type="button" class="btn btn-secondary btn-block" data-close>Done</button>`, { wide: true });
     m.querySelectorAll('[data-add-w]').forEach(btn => {
       btn.onclick = () => {
         const k = btn.dataset.addW;
@@ -1176,16 +1149,21 @@ Views.home = {
       if (!drag.active) {
         if (Math.abs(dy) < 5 && Math.abs(e.clientX - drag.startX) < 5) return;
         drag.active = true;
-        // Spawn a crisp lifted floating clone tracking finger 1:1 while the real slot turns into a dashed drop placeholder!
+        // Spawn a crisp lifted Apple-style floating clone of the real widget (capped cleanly if tall so it never blocks the viewport!)
         const ghost = drag.el.cloneNode(true);
         ghost.className = 'home-drag-ghost';
+        const capH = Math.min(drag.rectH, 168);
+        drag.grabOffY = U.clamp(drag.grabOffY, 18, Math.max(24, capH - 22));
         ghost.style.left = `${drag.rectLeft}px`;
         ghost.style.top = '0px';
         ghost.style.width = `${drag.rectW}px`;
-        ghost.style.transform = `translate3d(0, ${(e.clientY - drag.grabOffY).toFixed(1)}px, 0) scale(1.03)`;
+        if (drag.rectH > 168) ghost.classList.add('is-tall');
+        ghost.style.transform = `translate3d(0, ${(e.clientY - drag.grabOffY).toFixed(1)}px, 0) scale(1.025)`;
         document.body.appendChild(ghost);
         drag.ghost = ghost;
-        drag.el.style.minHeight = `${drag.rectH}px`;
+        drag.el.style.minHeight = `${Math.min(drag.rectH, 132)}px`;
+        drag.el.style.maxHeight = `${Math.min(drag.rectH, 152)}px`;
+        drag.el.style.overflow = 'hidden';
         drag.el.classList.add('is-placeholder');
         stage.classList.add('is-dragging-any');
         SFX.tap();
@@ -1246,12 +1224,16 @@ Views.home = {
           if (d.el.isConnected) {
             d.el.classList.remove('is-placeholder');
             d.el.style.minHeight = '';
+            d.el.style.maxHeight = '';
+            d.el.style.overflow = '';
           }
         }, 210);
       } else {
         stage.classList.remove('is-dragging-any');
         d.el.classList.remove('is-placeholder');
         d.el.style.minHeight = '';
+        d.el.style.maxHeight = '';
+        d.el.style.overflow = '';
       }
       commitOrder();
       window.LiquidGlass?.sparkle?.(d.el);
@@ -1659,8 +1641,8 @@ Views.grades = {
     // Next-milestone motivation hook in What-If!
     let whatIfMilestone = '';
     if (this.whatIf && shown != null) {
-      if (shown < 90) whatIfMilestone = `<span class="tag tag-blue">${U.fix(90 - shown, 1)} away from an A</span>`;
-      else if (hasOv && (real == null || real < 90)) whatIfMilestone = `<span class="tag tag-good">A Average Unlocked</span>`;
+      if (shown < 90) whatIfMilestone = `<span class="tag tag-blue">${U.fix(90 - shown, 1)} to A</span>`;
+      else if (hasOv && (real == null || real < 90)) whatIfMilestone = `<span class="tag tag-good">A Unlocked</span>`;
     }
 
     const safeCanvasUrl = c.canvasUrl ? U.safeHref(c.canvasUrl) : '';
@@ -1934,8 +1916,8 @@ Views.grades = {
       });
       const msEl = root.querySelector('#wiMilestone');
       if (msEl) {
-        if (shownMk.numeric != null && shownMk.numeric < 90) msEl.innerHTML = `<span class="tag tag-blue">${U.fix(90 - shownMk.numeric, 1)} away from an A</span>`;
-        else if (hasSim && shownMk.numeric != null && shownMk.numeric >= 90 && (realMk.numeric == null || realMk.numeric < 90)) msEl.innerHTML = '<span class="tag tag-good">A Average Unlocked</span>';
+        if (shownMk.numeric != null && shownMk.numeric < 90) msEl.innerHTML = `<span class="tag tag-blue">${U.fix(90 - shownMk.numeric, 1)} to A</span>`;
+        else if (hasSim && shownMk.numeric != null && shownMk.numeric >= 90 && (realMk.numeric == null || realMk.numeric < 90)) msEl.innerHTML = '<span class="tag tag-good">A Unlocked</span>';
         else msEl.innerHTML = '';
       }
       const actBtns = root.querySelector('#wiActionBtns');

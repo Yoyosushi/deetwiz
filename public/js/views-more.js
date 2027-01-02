@@ -172,7 +172,7 @@ Views.service = {
           <button class="btn btn-secondary" data-a="quickStar" data-kind="Kindness" data-title="Helped someone today">💛 +1 Kindness</button>
         </div>
       </div>
-      <div class="hero-rings">${UI.ring(pct, 124, 10, 'var(--green)', `<b>${stars}/${nextGoal}</b><small>Stars</small>`)}</div>
+      <div class="hero-rings">${UI.ring(pct, 124, 10, 'var(--accent-2)', `<b>${stars}/${nextGoal}</b><small>Stars</small>`)}</div>
     </div>
 
     <div class="card">
@@ -228,7 +228,7 @@ Views.service = {
           ${list.length ? `<button class="btn btn-secondary" data-a="print">Export Log</button>` : ''}
         </div>
       </div>
-      <div class="hero-rings">${UI.ring(pct, 124, 10, 'var(--green)', `<b>${pct}%</b><small>NJHS</small>`)}</div>
+      <div class="hero-rings">${UI.ring(pct, 124, 10, 'var(--accent-2)', `<b>${pct}%</b><small>NJHS</small>`)}</div>
     </div>
 
     <div class="card">
@@ -279,7 +279,7 @@ Views.service = {
           ${list.length ? `<button class="btn btn-secondary" data-a="print">Export</button>` : ''}
         </div>
       </div>
-      <div class="hero-rings">${UI.ring(Math.min(100, total), 124, 10, 'var(--green)', `<b>${Math.min(100, Math.round(total))}%</b><small>Cord</small>`)}</div>
+      <div class="hero-rings">${UI.ring(Math.min(100, total), 124, 10, 'var(--accent-2)', `<b>${Math.min(100, Math.round(total))}%</b><small>Cord</small>`)}</div>
     </div>
 
     <div class="card">
