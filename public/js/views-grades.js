@@ -466,6 +466,38 @@ const HOME_SECTIONS = {
   email: { label: 'Email Teachers', desc: '1-tap email shortcuts for your classes', icon: 'mail', tone: 'indigo', extra: true },
 };
 
+const HERO_CONFIG_DEFAULT = {
+  metric: 'auto',
+  showDelta: true,
+  showRings: true,
+  showRingLegend: true,
+  showActions: true,
+  primaryAction: 'study',
+  secondaryAction: 'auto',
+};
+const HERO_METRIC_OPTS = [
+  { id: 'auto', name: 'Auto (Default)' },
+  { id: 'weighted', name: 'Weighted GPA (6.0)' },
+  { id: 'unweighted', name: 'Unweighted GPA (4.0)' },
+  { id: 'avg', name: 'Quarter Average (%)' },
+  { id: 'rank', name: 'Hypothetical Rank' },
+  { id: 'credits', name: 'Graduation Credits' },
+  { id: 'service', name: 'Service / Stars' },
+  { id: 'streak', name: 'Study Streak' },
+  { id: 'due', name: 'Cards Due Today' },
+  { id: 'none', name: 'Hidden' },
+];
+const HERO_ACTION_OPTS = [
+  { id: 'auto', name: 'Auto (Default)' },
+  { id: 'study', name: 'Smart Study' },
+  { id: 'rank', name: 'Hypothetical Rank' },
+  { id: 'grades', name: 'Grades' },
+  { id: 'gpa', name: 'GPA Overview' },
+  { id: 'calendar', name: 'Calendar & Absences' },
+  { id: 'service', name: 'Service & Badges' },
+  { id: 'none', name: 'None (Hide)' },
+];
+
 Views.home = {
   editing: false,
   upFilter: 'all',
@@ -485,6 +517,26 @@ Views.home = {
     this.editing = false;
     this.ringFocus = -1;
   },
+  getHeroConfig(s = Store.s) {
+    const raw = s?.settings?.heroConfig;
+    const validMetrics = new Set(HERO_METRIC_OPTS.map(x => x.id));
+    const validActs = new Set(HERO_ACTION_OPTS.map(x => x.id));
+    return {
+      metric: validMetrics.has(raw?.metric) ? raw.metric : HERO_CONFIG_DEFAULT.metric,
+      showDelta: raw?.showDelta !== false,
+      showRings: raw?.showRings !== false,
+      showRingLegend: raw?.showRingLegend !== false,
+      showActions: raw?.showActions !== false,
+      primaryAction: validActs.has(raw?.primaryAction) ? raw.primaryAction : HERO_CONFIG_DEFAULT.primaryAction,
+      secondaryAction: validActs.has(raw?.secondaryAction) ? raw.secondaryAction : HERO_CONFIG_DEFAULT.secondaryAction,
+    };
+  },
+  saveHeroConfig(cfg) {
+    const s = Store.s;
+    s.settings ||= {};
+    s.settings.heroConfig = { ...HERO_CONFIG_DEFAULT, ...cfg };
+    Store.saveNow();
+  },
   getLayout(s = Store.s) {
     const raw = s?.settings?.homeLayout;
     const seen = new Set(), order = [];
@@ -492,18 +544,22 @@ Views.home = {
       for (const k of raw.order) if (HOME_SECTIONS[k] && !seen.has(k)) { seen.add(k); order.push(k); }
     }
     for (const k of HOME_DEFAULT_ORDER) if (!seen.has(k)) { seen.add(k); order.push(k); }
+    if (!order.includes('hero')) order.unshift('hero');
     const hidden = {};
     if (raw?.hidden && typeof raw.hidden === 'object') {
-      for (const [k, v] of Object.entries(raw.hidden)) if (HOME_SECTIONS[k] && v) hidden[k] = true;
+      // Daily Summary & Rings ('hero') is permanently pinned and can NEVER be hidden
+      for (const [k, v] of Object.entries(raw.hidden)) if (HOME_SECTIONS[k] && k !== 'hero' && v) hidden[k] = true;
     }
     return { order, hidden };
   },
   saveLayout(layout) {
     const s = Store.s;
     s.settings ||= {};
+    const order = [...(layout.order || HOME_DEFAULT_ORDER)];
+    if (!order.includes('hero')) order.unshift('hero');
     const hidden = {};
-    for (const [k, v] of Object.entries(layout.hidden || {})) if (HOME_SECTIONS[k] && v) hidden[k] = true;
-    s.settings.homeLayout = { order: [...layout.order], hidden };
+    for (const [k, v] of Object.entries(layout.hidden || {})) if (HOME_SECTIONS[k] && k !== 'hero' && v) hidden[k] = true;
+    s.settings.homeLayout = { order, hidden };
     Store.saveNow();
   },
   render() {
@@ -664,14 +720,91 @@ Views.home = {
     const heroSummary = sumParts.join(' ');
 
     // Big-number delta (how the current year moved your GPA)
+    const hc = this.getHeroConfig(s);
+    const chosenMetric = hc.metric || 'auto';
+    if (chosenMetric !== 'auto' && chosenMetric !== 'none') {
+      heroCountAttr = '';
+      if (chosenMetric === 'weighted') {
+        heroVal = U.fix(gpa.weighted, 3);
+        heroHtml = gpa.weighted != null ? fmtDec(gpa.weighted, 3) : '—';
+        if (gpa.weighted != null) heroCountAttr = `data-count="${gpa.weighted}" data-dec="3" data-fmt-dec="1"`;
+        heroSub = simActive ? 'Weighted GPA · What-If' : 'Weighted GPA';
+        heroHref = '#/gpa';
+      } else if (chosenMetric === 'unweighted') {
+        heroVal = U.fix(gpa.unweighted, 3);
+        heroHtml = gpa.unweighted != null ? fmtDec(gpa.unweighted, 3) : '—';
+        if (gpa.unweighted != null) heroCountAttr = `data-count="${gpa.unweighted}" data-dec="3" data-fmt-dec="1"`;
+        heroSub = 'Unweighted GPA · 4.0 Scale';
+        heroHref = '#/gpa';
+      } else if (chosenMetric === 'avg') {
+        heroVal = overallAvg != null ? `${U.fix(overallAvg, 1)}%` : '—';
+        heroHtml = overallAvg != null ? `${fmtDec(overallAvg, 1)}%` : '—';
+        if (overallAvg != null) heroCountAttr = `data-count="${overallAvg}" data-dec="1" data-suffix="%" data-fmt-dec="1"`;
+        heroSub = gradedCount ? `${cq.toUpperCase()} Average · ${greatCount}/${gradedCount} A’s` : `${cq.toUpperCase()} Average`;
+        heroHref = '#/grades';
+      } else if (chosenMetric === 'rank') {
+        const gRank = GPA.detectGrade ? GPA.detectGrade(s.profile, (s.transcript || []).filter(t => t.status !== 'planned'), s.classes) : (Number(s.profile.grade) || 10);
+        const estH = (level === 'high' && gpa.weighted != null && typeof GPA.estimateRank === 'function')
+          ? GPA.estimateRank({ gpa: gpa.weighted, schoolName: s.profile.schoolName || 'Frisco ISD High School', grade: gRank })
+          : null;
+        heroVal = estH ? `Top ${U.fix(estH.topPct, 1)}%` : '—';
+        heroHtml = U.esc(heroVal);
+        heroSub = estH ? `~#${estH.estimatedRank} of ~${estH.estimatedClassSize} · ${estH.quartileLabel}` : 'Hypothetical Rank';
+        heroHref = '#/gpa/rank';
+      } else if (chosenMetric === 'credits') {
+        const earnedC = creds.total?.earned || 0;
+        heroVal = `${U.fix(earnedC, 1)} / 26`;
+        heroHtml = U.esc(heroVal);
+        heroSub = creds.total?.prog ? `+${U.fix(creds.total.prog, 1)} in progress · Graduation Plan` : 'Credits Earned';
+        heroHref = '#/gpa/credits';
+      } else if (chosenMetric === 'service') {
+        const goalH = level === 'elementary' ? (hrs < 5 ? 5 : hrs < 10 ? 10 : 20) : level === 'middle' ? 20 : 100;
+        heroVal = level === 'elementary' ? `${Math.round(hrs)} ⭐` : `${U.fix(hrs, hrs % 1 ? 1 : 0)}h`;
+        heroHtml = U.esc(heroVal);
+        heroSub = level === 'elementary' ? `of ${goalH} Stars` : `of ${goalH}-Hour Goal`;
+        heroHref = '#/service';
+      } else if (chosenMetric === 'streak') {
+        heroVal = `${xpInfo.streak}d`;
+        heroHtml = U.esc(heroVal);
+        heroSub = `Study Streak · ${xpInfo.cardsToday} cards today`;
+        heroHref = '#/study';
+      } else if (chosenMetric === 'due') {
+        heroVal = String(due);
+        heroHtml = U.esc(heroVal);
+        heroSub = due === 1 ? 'Card Due Today' : 'Cards Due Today';
+        heroHref = '#/study';
+      }
+    }
     let heroDelta = '';
-    if (level === 'high' && s.settings.includeCurrent && !simActive) {
+    const showGpaDelta = hc.showDelta && (chosenMetric === 'weighted' || (chosenMetric === 'auto' && level === 'high'));
+    if (showGpaDelta && level === 'high' && s.settings.includeCurrent && !simActive) {
       const prevW = App.gpaNow({ includeCurrent: false, useWhatIf: false }).weighted;
       if (prevW != null && gpa.weighted != null) {
         const d = gpa.weighted - prevW;
         if (Math.abs(d) >= 0.005) heroDelta = `<span class="delta-chip ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${U.fix(Math.abs(d), 3)}</span>`;
       }
     }
+    const buildHeroAction = (actId, isPrimary) => {
+      const resolved = actId === 'auto'
+        ? (isPrimary ? 'study' : (level === 'high' ? 'rank' : 'service'))
+        : actId;
+      if (!resolved || resolved === 'none') return '';
+      const cls = isPrimary ? 'btn btn-primary' : 'btn btn-secondary';
+      if (resolved === 'study') {
+        return due || fresh
+          ? `<a class="${cls}" href="#/study/smart/all">${Ico.wand()} ${due ? `Study ${due} Card${due > 1 ? 's' : ''}` : 'Start Studying'}</a>`
+          : `<a class="${cls}" href="#/study">${Ico.wand()} New Study Pack</a>`;
+      }
+      if (resolved === 'rank') return `<a class="${cls}" href="#/gpa/rank">${Ico.wizard()} Rank</a>`;
+      if (resolved === 'grades') return `<a class="${cls}" href="#/grades">${Ico.grades()} Grades</a>`;
+      if (resolved === 'gpa') return `<a class="${cls}" href="#/gpa">${Ico.gpa()} ${level === 'high' ? 'GPA' : 'Progress'}</a>`;
+      if (resolved === 'calendar') return `<a class="${cls}" href="#/calendar">${Ico.calendar()} Calendar</a>`;
+      if (resolved === 'service') return `<a class="${cls}" href="#/service">${U.esc(serviceCta)}</a>`;
+      return '';
+    };
+    const heroActHtml = hc.showActions
+      ? [buildHeroAction(hc.primaryAction, true), buildHeroAction(hc.secondaryAction, false)].filter(Boolean).join('')
+      : '';
     const seasonEdge = window.Theme?.edgeHtml?.() || '';
     const weekCard = `<a class="metric card" href="#/calendar"><div class="m-top">${UI.appIcon('calendar', 'orange', 'sm')}<span class="m-label">This Week</span></div><b class="m-val big-num-sm">${upcoming.length}</b><span class="m-sub">${dueSoonCount ? `${dueSoonCount} due by tomorrow` : upcoming.length ? 'Nothing due tomorrow' : 'Nothing due'}</span></a>`;
 
@@ -682,7 +815,7 @@ Views.home = {
           { id: 'grades', name: 'Class Grades', pct: rings.standing.pct, label: rings.standing.label, col: 'var(--ring-goals)' },
           { id: 'streak', name: 'Daily Streak', pct: rings.move.pct, label: rings.move.label, col: 'var(--ring-move)' },
         ];
-    const activeRing = this.ringFocus >= 0 ? ringSlots[this.ringFocus % ringSlots.length] : null;
+    const activeRing = hc.showRings && this.ringFocus >= 0 ? ringSlots[this.ringFocus % ringSlots.length] : null;
     const upFiltered = this.upFilter === 'soon'
       ? upcoming.filter(it => it.due === today || it.due === tmrw)
       : this.upFilter === 'personal'
@@ -691,15 +824,15 @@ Views.home = {
     const showUpFilter = upcoming.length >= 4 && new Set(upcoming.map(it => it.kind)).size > 1;
 
     const widgets = {
-      hero: () => `<div class="card hero-apple hero-today hero-living hero-flare">${seasonEdge}${UI.heroStars()}
+      hero: () => `<div class="card hero-apple hero-today hero-living hero-flare${hc.showRings ? '' : ' no-rings'}">${seasonEdge}${UI.heroStars()}
         ${!this.editing ? `<button type="button" class="icon-btn home-edit-btn hero-pen-btn" data-a="editHome" aria-label="Customize Today" title="Customize Today">${penIco}</button>` : ''}
         <div class="hero-copy">
           <p class="subhead" style="margin:0">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}</p>
           <h2>${level === 'elementary' ? `Hi ${U.esc(s.profile.firstName || 'there')}!` : `${greet}, ${U.esc(s.profile.firstName || 'there')}${greetPunct}`}</h2>
-          <a class="hero-metric" href="${heroHref}">
+          ${chosenMetric !== 'none' ? `<a class="hero-metric" href="${heroHref}">
             <b class="big-num" ${heroCountAttr}>${heroHtml}</b>
             <span class="hero-metric-meta">${heroDelta}<span>${U.esc(heroSub)}</span></span>
-          </a>
+          </a>` : ''}
           <p class="hero-summary">${U.esc(heroSummary)}</p>
           ${activeRing ? `<div class="ring-insight-row">
             <button type="button" class="ring-insight-pill rb-pop" data-a="ringTap" aria-label="Cycle ring insight">
@@ -708,17 +841,14 @@ Views.home = {
               <span class="muted">${U.esc(activeRing.label)}</span>
               <span class="ring-insight-pct" style="color:${activeRing.col}">${activeRing.pct}%</span>
             </button>
-            <button type="button" class="ring-edit-link" data-a="editRings" aria-label="Customize rings">Edit Rings</button>
+            <button type="button" class="ring-edit-link" data-a="editHero" aria-label="Customize Daily Summary card">Customize</button>
           </div>` : ''}
-          <div class="hero-actions">
-            ${due || fresh ? `<a class="btn btn-primary" href="#/study/smart/all">${Ico.wand()} ${due ? `Study ${due} Card${due > 1 ? 's' : ''}` : 'Start Studying'}</a>` : `<a class="btn btn-primary" href="#/study">${Ico.wand()} New Study Pack</a>`}
-            ${level === 'high' ? `<a class="btn btn-secondary" href="#/gpa/rank">${Ico.wizard()} Rank</a>` : `<a class="btn btn-secondary" href="#/service">${U.esc(serviceCta)}</a>`}
-          </div>
+          ${heroActHtml ? `<div class="hero-actions">${heroActHtml}</div>` : ''}
         </div>
-        <button type="button" class="hero-rings hero-rings-btn occ-${U.esc(occId)}" data-a="ringTap" aria-label="Daily progress rings — tap to inspect and celebrate" title="Tap to inspect rings">
+        ${hc.showRings ? `<button type="button" class="hero-rings hero-rings-btn occ-${U.esc(occId)}" data-a="ringTap" aria-label="Daily progress rings — tap to inspect and celebrate" title="Tap to inspect rings">
           ${UI.activityRings(ringSlots[0].pct, ringSlots[1].pct, ringSlots[2].pct, 128)}
-          <span class="ring-mini-legend" aria-hidden="true">${ringSlots.map(sl => `<span><i style="background:${sl.col}"></i>${U.esc(sl.short || sl.name.split(/\s+/)[0])}</span>`).join('')}</span>
-        </button>
+          ${hc.showRingLegend ? `<span class="ring-mini-legend" aria-hidden="true">${ringSlots.map(sl => `<span><i style="background:${sl.col}"></i>${U.esc(sl.short || sl.name.split(/\s+/)[0])}</span>`).join('')}</span>` : ''}
+        </button>` : ''}
       </div>`,
 
       absences: () => `<div class="card alert-card">
@@ -920,14 +1050,14 @@ Views.home = {
           <button type="button" class="btn btn-sm btn-primary" data-a="editHome">Done</button>
         </div>
       </div>
-      <p class="home-edit-hint muted tiny center">Hold &amp; drag any card (or pull its top bar) · Tap − to remove</p>
+      <p class="home-edit-hint muted tiny center">Hold anywhere on a card to drag · Swipe to scroll · Tap − to remove</p>
       <div class="home-jiggle-stage" id="homeWidgetStage">
         ${activeEditKeys.length ? activeEditKeys.map((k, idx) => {
           const meta = HOME_SECTIONS[k];
-          return `<div class="home-jiggle-slot ${idx % 2 === 0 ? 'jiggle-a' : 'jiggle-b'} ${k === 'hero' ? 'has-ring-pill' : ''}" data-widget="${k}">
-            <button type="button" class="widget-del-badge" data-a="hideHome" data-k="${k}" aria-label="Remove ${U.esc(meta.label)}" title="Remove widget">${minusIco}</button>
-            <div class="widget-drag-pill" aria-hidden="true" title="Drag to reorder"><span></span></div>
-            ${k === 'hero' ? `<button type="button" class="btn btn-sm widget-rings-badge" data-a="editRings">${Ico.spark()} Edit Rings</button>` : ''}
+          const isPinned = k === 'hero';
+          return `<div class="home-jiggle-slot ${idx % 2 === 0 ? 'jiggle-a' : 'jiggle-b'} ${isPinned ? 'has-ring-pill is-pinned' : ''}" data-widget="${k}">
+            ${isPinned ? '' : `<button type="button" class="widget-del-badge" data-a="hideHome" data-k="${k}" aria-label="Remove ${U.esc(meta.label)}" title="Remove widget">${minusIco}</button>`}
+            ${isPinned ? `<button type="button" class="btn btn-sm widget-rings-badge" data-a="editHero">${Ico.spark()} Customize</button>` : ''}
             <div class="home-jiggle-body">${widgets[k]()}</div>
           </div>`;
         }).join('')
@@ -955,20 +1085,13 @@ Views.home = {
       }
     }
 
-    // Pen button lives cleanly inside Daily Summary & Ring; if hero is deleted/hidden, render a compact fallback pen button
-    const fallbackBar = layout.hidden.hero
-      ? `<div class="home-cust-bar home-cust-fallback row-between">
-          <span class="muted small ellipsis">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</span>
-          <button type="button" class="icon-btn home-edit-btn" data-a="editHome" aria-label="Customize Today" title="Customize Today">${penIco}</button>
-        </div>`
-      : '';
-
-    return `${fallbackBar}
-    ${blocks.length ? blocks.join('\n') : `<div class="card">${UI.empty('', 'All Today widgets hidden', 'Tap the pen button to add widgets back or reset your layout.', `<button type="button" class="btn btn-primary" data-a="editHome">${penIco} Customize Today</button>`)}</div>`}`;
+    return blocks.join('\n');
   },
-  ringModal() {
+  ringModal() { return this.customizeHeroModal(); },
+  customizeHeroModal() {
     const opts = Game.RING_OPTIONS || [];
-    const cur = Game.getRingConfig ? Game.getRingConfig() : ['study', 'grades', 'streak'];
+    const curRings = Game.getRingConfig ? Game.getRingConfig() : ['study', 'grades', 'streak'];
+    const curHero = this.getHeroConfig();
     const ringsData = Game.rings();
     const byId = ringsData.byId || {};
     const slotMeta = [
@@ -976,58 +1099,132 @@ Views.home = {
       { idx: 1, title: 'Middle Ring', col: 'var(--ring-goals)', def: 'grades' },
       { idx: 2, title: 'Inner Ring', col: 'var(--ring-move)', def: 'streak' },
     ];
-    let draft = [...cur];
+    let ringDraft = [...curRings];
+    let heroDraft = { ...curHero };
+
     const previewHtml = () => {
-      const s0 = byId[draft[0]] || { pct: 0, name: 'Study', label: '' };
-      const s1 = byId[draft[1]] || { pct: 0, name: 'Grades', label: '' };
-      const s2 = byId[draft[2]] || { pct: 0, name: 'Streak', label: '' };
-      return `${UI.activityRings(s0.pct, s1.pct, s2.pct, 118)}
+      const s0 = byId[ringDraft[0]] || { pct: 0, name: 'Study', label: '' };
+      const s1 = byId[ringDraft[1]] || { pct: 0, name: 'Grades', label: '' };
+      const s2 = byId[ringDraft[2]] || { pct: 0, name: 'Streak', label: '' };
+      if (!heroDraft.showRings) {
+        return `<div class="center" style="width:100%;padding:6px 0"><b class="block" style="font-size:14.5px">Rings Hidden</b><small class="muted">Toggle "Show 3-Ring Tracker" below to bring them back anytime.</small></div>`;
+      }
+      return `${UI.activityRings(s0.pct, s1.pct, s2.pct, 108)}
         <div class="ring-prev-list">
           ${[s0, s1, s2].map((sl, i) => `<div class="ring-prev-item"><span class="ring-insight-dot" style="background:${slotMeta[i].col}"></span><b class="ellipsis">${U.esc(sl.name)}</b><span class="muted small">${U.esc(sl.label)}</span></div>`).join('')}
         </div>`;
     };
-    const m = UI.modal(`<h2>Customize Rings</h2>
-      <p class="muted small">Choose what each ring tracks on your Today card.</p>
+
+    const m = UI.modal(`<h2>Customize Daily Summary</h2>
+      <p class="muted small">Personalize your metric, rings, and quick buttons. School, grade level, greeting &amp; summary stay pinned.</p>
       <div class="ring-prev-box" id="ringPrevBox">${previewHtml()}</div>
-      <div class="inset-list" style="margin:12px 0">
-        ${slotMeta.map(sm => `<div class="list-row">
+
+      <p class="tiny muted" style="margin:14px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Spotlight Number</p>
+      <div class="inset-list" style="margin-bottom:12px">
+        <div class="list-row">
+          <div class="grow"><b>Big Number</b></div>
+          <select class="mini-sel" id="hcMetric" aria-label="Spotlight big number">
+            ${HERO_METRIC_OPTS.map(o => `<option value="${U.esc(o.id)}" ${heroDraft.metric === o.id ? 'selected' : ''}>${U.esc(o.name)}</option>`).join('')}
+          </select>
+        </div>
+        <label class="list-row" id="hcDeltaRow">
+          <div class="grow"><b>Change Badge (▲ / ▼)</b><small class="muted block">Shows how this year moved your GPA</small></div>
+          <span class="switch"><input type="checkbox" id="hcDelta" ${heroDraft.showDelta ? 'checked' : ''}/><span></span></span>
+        </label>
+      </div>
+
+      <p class="tiny muted" style="margin:12px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Activity Rings</p>
+      <div class="inset-list" style="margin-bottom:12px">
+        <label class="list-row">
+          <div class="grow"><b>Show 3-Ring Tracker</b></div>
+          <span class="switch"><input type="checkbox" id="hcShowRings" ${heroDraft.showRings ? 'checked' : ''}/><span></span></span>
+        </label>
+        <label class="list-row hc-ring-dep">
+          <div class="grow"><b>Show Ring Legend</b></div>
+          <span class="switch"><input type="checkbox" id="hcShowLegend" ${heroDraft.showRingLegend ? 'checked' : ''}/><span></span></span>
+        </label>
+        ${slotMeta.map(sm => `<div class="list-row hc-ring-dep">
           <span class="ring-slot-dot" style="background:${sm.col}" aria-hidden="true"></span>
           <div class="grow"><b>${sm.title}</b></div>
           <select class="mini-sel ring-slot-sel" data-slot="${sm.idx}" aria-label="${sm.title} metric">
-            ${opts.map(o => `<option value="${U.esc(o.id)}" ${draft[sm.idx] === o.id ? 'selected' : ''}>${U.esc(o.name)}</option>`).join('')}
+            ${opts.map(o => `<option value="${U.esc(o.id)}" ${ringDraft[sm.idx] === o.id ? 'selected' : ''}>${U.esc(o.name)}</option>`).join('')}
           </select>
         </div>`).join('')}
       </div>
+
+      <p class="tiny muted" style="margin:12px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Quick Buttons</p>
+      <div class="inset-list" style="margin-bottom:14px">
+        <label class="list-row">
+          <div class="grow"><b>Show Action Buttons</b></div>
+          <span class="switch"><input type="checkbox" id="hcShowActs" ${heroDraft.showActions ? 'checked' : ''}/><span></span></span>
+        </label>
+        <div class="list-row hc-act-dep">
+          <div class="grow"><b>Primary Button</b></div>
+          <select class="mini-sel" id="hcPriAct" aria-label="Primary hero button">
+            ${HERO_ACTION_OPTS.map(o => `<option value="${U.esc(o.id)}" ${heroDraft.primaryAction === o.id ? 'selected' : ''}>${U.esc(o.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="list-row hc-act-dep">
+          <div class="grow"><b>Secondary Button</b></div>
+          <select class="mini-sel" id="hcSecAct" aria-label="Secondary hero button">
+            ${HERO_ACTION_OPTS.map(o => `<option value="${U.esc(o.id)}" ${heroDraft.secondaryAction === o.id ? 'selected' : ''}>${U.esc(o.name)}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+
       <div class="sheet-actions">
-        <button type="button" class="btn btn-primary btn-lg btn-block" id="saveRings">Save Rings</button>
-        <button type="button" class="btn btn-secondary btn-block" id="resetRings">Reset Default</button>
-      </div>`);
-    const updatePrev = () => {
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="saveHeroCfg">Save Daily Summary</button>
+        <button type="button" class="btn btn-secondary btn-block" id="resetHeroCfg">Reset Default</button>
+      </div>`, { wide: true });
+
+    const syncDeps = () => {
       const box = m.querySelector('#ringPrevBox');
       if (box) box.innerHTML = previewHtml();
+      m.querySelectorAll('.hc-ring-dep').forEach(el => { el.style.display = heroDraft.showRings ? '' : 'none'; });
+      m.querySelectorAll('.hc-act-dep').forEach(el => { el.style.display = heroDraft.showActions ? '' : 'none'; });
+      const dRow = m.querySelector('#hcDeltaRow');
+      if (dRow) dRow.style.display = (heroDraft.metric === 'auto' || heroDraft.metric === 'weighted') ? '' : 'none';
     };
+    syncDeps();
+
+    m.querySelector('#hcMetric').onchange = e => { heroDraft.metric = e.target.value; SFX.tap(); syncDeps(); };
+    m.querySelector('#hcDelta').onchange = e => { heroDraft.showDelta = !!e.target.checked; SFX.tap(); };
+    m.querySelector('#hcShowRings').onchange = e => { heroDraft.showRings = !!e.target.checked; SFX.tap(); syncDeps(); };
+    m.querySelector('#hcShowLegend').onchange = e => { heroDraft.showRingLegend = !!e.target.checked; SFX.tap(); };
+    m.querySelector('#hcShowActs').onchange = e => { heroDraft.showActions = !!e.target.checked; SFX.tap(); syncDeps(); };
+    m.querySelector('#hcPriAct').onchange = e => { heroDraft.primaryAction = e.target.value; SFX.tap(); };
+    m.querySelector('#hcSecAct').onchange = e => { heroDraft.secondaryAction = e.target.value; SFX.tap(); };
     m.querySelectorAll('.ring-slot-sel').forEach(sel => {
       sel.onchange = () => {
-        draft[Number(sel.dataset.slot)] = sel.value;
+        ringDraft[Number(sel.dataset.slot)] = sel.value;
         SFX.tap();
-        updatePrev();
+        syncDeps();
       };
     });
-    m.querySelector('#resetRings').onclick = () => {
-      draft = [...(Game.RING_DEFAULT || ['study', 'grades', 'streak'])];
-      m.querySelectorAll('.ring-slot-sel').forEach(sel => { sel.value = draft[Number(sel.dataset.slot)]; });
+    m.querySelector('#resetHeroCfg').onclick = () => {
+      ringDraft = [...(Game.RING_DEFAULT || ['study', 'grades', 'streak'])];
+      heroDraft = { ...HERO_CONFIG_DEFAULT };
+      m.querySelector('#hcMetric').value = heroDraft.metric;
+      m.querySelector('#hcDelta').checked = heroDraft.showDelta;
+      m.querySelector('#hcShowRings').checked = heroDraft.showRings;
+      m.querySelector('#hcShowLegend').checked = heroDraft.showRingLegend;
+      m.querySelector('#hcShowActs').checked = heroDraft.showActions;
+      m.querySelector('#hcPriAct').value = heroDraft.primaryAction;
+      m.querySelector('#hcSecAct').value = heroDraft.secondaryAction;
+      m.querySelectorAll('.ring-slot-sel').forEach(sel => { sel.value = ringDraft[Number(sel.dataset.slot)]; });
       SFX.tap();
-      updatePrev();
+      syncDeps();
     };
-    m.querySelector('#saveRings').onclick = () => {
+    m.querySelector('#saveHeroCfg').onclick = () => {
       Store.s.settings ||= {};
-      Store.s.settings.ringConfig = [...draft];
-      this.ringFocus = 0;
+      Store.s.settings.ringConfig = [...ringDraft];
+      Store.s.settings.heroConfig = { ...HERO_CONFIG_DEFAULT, ...heroDraft };
+      if (!heroDraft.showRings) this.ringFocus = -1;
       SFX.ring();
       window.LiquidGlass?.sparkle?.();
       Store.saveNow();
       UI.close();
-      UI.toast('Rings updated!', 'success', 2200);
+      UI.toast('Daily Summary updated!', 'success', 2200);
       App.refresh();
     };
   },
@@ -1036,7 +1233,7 @@ Views.home = {
     const allKeys = [...HOME_DEFAULT_ORDER, ...HOME_EXTRA_KEYS];
     const visibleSet = new Set(layout.order.filter(k => !layout.hidden[k]));
     const visibleKeys = layout.order.filter(k => visibleSet.has(k));
-    const addableKeys = allKeys.filter(k => !visibleSet.has(k));
+    const addableKeys = allKeys.filter(k => k !== 'hero' && !visibleSet.has(k));
     const m = UI.modal(`<h2>Widget Gallery</h2>
       <p class="muted small">Tap any card to add it to Today — just like iPhone Home Screen.</p>
       ${addableKeys.length ? `<p class="tiny muted" style="margin:12px 0 8px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Available Widgets</p>
@@ -1053,9 +1250,10 @@ Views.home = {
         const meta = HOME_SECTIONS[k];
         return `<div class="list-row">
           ${UI.appIcon(meta.icon, meta.tone, 'sm')}
-          <div class="grow"><b class="block ellipsis">${U.esc(meta.label)}</b></div>
-          ${k === 'hero' ? '<button type="button" class="btn btn-sm btn-secondary" data-open-rings="1">Rings</button>' : ''}
-          <button type="button" class="btn btn-sm btn-secondary" data-rm-w="${k}">Remove</button>
+          <div class="grow"><b class="block ellipsis">${U.esc(meta.label)}</b>${k === 'hero' ? '<small class="tiny muted">Always pinned · Fully customizable</small>' : ''}</div>
+          ${k === 'hero'
+            ? '<button type="button" class="btn btn-sm btn-primary" data-open-hero="1">Customize</button>'
+            : `<button type="button" class="btn btn-sm btn-secondary" data-rm-w="${k}">Remove</button>`}
         </div>`;
       }).join('')}</div>` : ''}
       <button type="button" class="btn btn-secondary btn-block" data-close>Done</button>`, { wide: true });
@@ -1076,18 +1274,20 @@ Views.home = {
     });
     m.querySelectorAll('[data-rm-w]').forEach(btn => {
       btn.onclick = () => {
+        const rk = btn.dataset.rmW;
+        if (rk === 'hero') return;
         const lay = this.getLayout();
-        lay.hidden[btn.dataset.rmW] = true;
+        lay.hidden[rk] = true;
         SFX.tap();
         this.saveLayout(lay);
         UI.close();
         App.refresh();
       };
     });
-    m.querySelector('[data-open-rings]')?.addEventListener('click', () => {
+    m.querySelector('[data-open-hero]')?.addEventListener('click', () => {
       SFX.tap();
       UI.close(true);
-      this.ringModal();
+      this.customizeHeroModal();
     });
   },
   bindDragSort(root) {
@@ -1103,9 +1303,24 @@ Views.home = {
     const optNoPass = ac ? { signal: ac.signal, passive: false } : { passive: false };
     let drag = null;
     let rafId = 0;
+    let glideRaf = 0;
 
     const stopAutoScroll = () => {
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    };
+    const stopGlide = () => {
+      if (glideRaf) { cancelAnimationFrame(glideRaf); glideRaf = 0; }
+    };
+    const scrollDocBy = delta => {
+      if (!delta) return false;
+      const scEl = document.scrollingElement || document.documentElement;
+      const prevY = scEl ? scEl.scrollTop : scrollY;
+      const maxY = Math.max(0, (scEl ? scEl.scrollHeight : document.documentElement.scrollHeight) - innerHeight);
+      const nextY = U.clamp(prevY + delta, 0, maxY);
+      if (Math.abs(nextY - prevY) < 0.25) return false;
+      if (scEl) scEl.scrollTop = nextY;
+      try { window.scrollTo(0, nextY); } catch { }
+      return true;
     };
 
     const commitOrder = () => {
@@ -1140,7 +1355,7 @@ Views.home = {
     };
 
     const checkSwap = (scrollDir = 0) => {
-      if (!drag || !drag.active || !drag.el.isConnected) return;
+      if (!drag || drag.mode !== 'drag' || !drag.el.isConnected) return;
       const now = performance.now();
       if (now - drag.lastSwapAt < 85) return;
       const siblings = [...stage.querySelectorAll(':scope > .home-jiggle-slot')];
@@ -1183,7 +1398,7 @@ Views.home = {
 
     const tickAutoScroll = () => {
       rafId = 0;
-      if (!drag || !drag.active || !stage.isConnected) return;
+      if (!drag || drag.mode !== 'drag' || !stage.isConnected) return;
       const dock = root.querySelector('.home-edit-dock');
       const dockBot = dock ? dock.getBoundingClientRect().bottom : 86;
       const topZone = U.clamp(dockBot + 62, 130, Math.round(innerHeight * 0.25));
@@ -1196,16 +1411,8 @@ Views.home = {
         const ratio = U.clamp((topZone - drag.clientY) / Math.max(40, topZone - 44), 0.08, 1);
         delta = -Math.round(5 + 17 * ratio * ratio);
       }
-      if (delta !== 0) {
-        const scEl = document.scrollingElement || document.documentElement;
-        const prevY = scEl ? scEl.scrollTop : scrollY;
-        const maxY = Math.max(0, (scEl ? scEl.scrollHeight : document.documentElement.scrollHeight) - innerHeight);
-        const nextY = U.clamp(prevY + delta, 0, maxY);
-        if (nextY !== prevY) {
-          if (scEl) scEl.scrollTop = nextY;
-          try { window.scrollTo(0, nextY); } catch { }
-          checkSwap(Math.sign(delta));
-        }
+      if (delta !== 0 && scrollDocBy(delta)) {
+        checkSwap(Math.sign(delta));
       }
       drag.tilt *= 0.84;
       updateGhostPos(drag.tilt);
@@ -1213,9 +1420,10 @@ Views.home = {
     };
 
     const activateDrag = () => {
-      if (!drag || drag.active || !drag.el.isConnected) return;
+      if (!drag || drag.mode !== 'pending' || !drag.el.isConnected) return;
       if (drag.holdTimer) { clearTimeout(drag.holdTimer); drag.holdTimer = 0; }
-      drag.active = true;
+      drag.mode = 'drag';
+      drag.el.classList.remove('is-pressing');
       const r = drag.el.getBoundingClientRect();
       drag.rectLeft = r.left;
       drag.rectW = r.width;
@@ -1232,7 +1440,6 @@ Views.home = {
       drag.ghost = ghost;
       updateGhostPos(0);
 
-      // Keep placeholder at EXACT rendered height so NOTHING jumps on pickup!
       drag.el.style.height = `${Math.round(drag.rectH)}px`;
       drag.el.style.overflow = 'hidden';
       drag.el.classList.add('is-placeholder');
@@ -1243,16 +1450,34 @@ Views.home = {
       if (!rafId) rafId = requestAnimationFrame(tickAutoScroll);
     };
 
+    const startScrollGlide = initialVelPxPerFrame => {
+      let v = U.clamp(initialVelPxPerFrame, -48, 48);
+      if (Math.abs(v) < 1.5) return;
+      const step = () => {
+        glideRaf = 0;
+        if (!stage.isConnected || drag) return;
+        if (!scrollDocBy(v)) return;
+        v *= 0.92;
+        if (Math.abs(v) >= 0.7) glideRaf = requestAnimationFrame(step);
+      };
+      glideRaf = requestAnimationFrame(step);
+    };
+
     const endDrag = e => {
       if (!drag) return;
       if (e && e.pointerId != null && e.pointerId !== drag.pointerId) return;
       const d = drag;
       drag = null;
       if (d.holdTimer) { clearTimeout(d.holdTimer); d.holdTimer = 0; }
+      d.el.classList.remove('is-pressing');
       stopAutoScroll();
       document.body.classList.remove('home-dragging');
       try { if (d.el.hasPointerCapture?.(d.pointerId)) d.el.releasePointerCapture(d.pointerId); } catch { }
-      if (!d.active) return;
+      if (d.mode === 'scroll') {
+        startScrollGlide(d.scrollVel);
+        return;
+      }
+      if (d.mode !== 'drag') return;
 
       commitOrder();
       const targetRect = d.el.getBoundingClientRect();
@@ -1281,82 +1506,96 @@ Views.home = {
       window.LiquidGlass?.sparkle?.(d.el);
     };
 
+    // Hold ANYWHERE on ANY widget (130ms on touch, instant 5px on mouse) -> drag & auto-scroll!
+    // Quick vertical swipe on touch (<130ms) -> silky 1:1 scroll + momentum glide!
     stage.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.target.closest('button, a, input, select')) return;
       const slot = e.target.closest('.home-jiggle-slot');
       if (!slot || slot.parentElement !== stage) return;
+      stopGlide();
       if (drag) endDrag();
-      const onPill = !!e.target.closest('.widget-drag-pill');
-      const instant = (e.pointerType !== 'touch') || onPill;
+      const isTouch = e.pointerType === 'touch';
       drag = {
         el: slot,
         pointerId: e.pointerId,
-        pointerType: e.pointerType,
-        instant,
+        isTouch,
+        mode: 'pending',
         startY: e.clientY,
         startX: e.clientX,
         clientY: e.clientY,
         lastY: e.clientY,
         lastT: performance.now(),
         tilt: 0,
+        scrollVel: 0,
         grabOffY: 36,
         rectLeft: 0,
         rectW: 0,
         rectH: 0,
         ghost: null,
-        active: false,
         holdTimer: 0,
         lastSwapAt: 0,
         lastSwappedEl: null,
         lastSwapY: e.clientY,
       };
-      if (onPill && e.pointerType === 'touch') {
-        e.preventDefault();
-        activateDrag();
-      } else if (!instant) {
+      try { slot.setPointerCapture?.(e.pointerId); } catch { }
+      if (isTouch) {
+        slot.classList.add('is-pressing');
         drag.holdTimer = setTimeout(() => {
-          if (drag && !drag.active) activateDrag();
-        }, 150);
+          if (drag && drag.mode === 'pending') activateDrag();
+        }, 130);
       }
-      if (instant) {
-        try { slot.setPointerCapture?.(e.pointerId); } catch { }
-      }
-    }, optNoPass);
+    }, opt);
 
     window.addEventListener('pointermove', e => {
       if (!drag || e.pointerId !== drag.pointerId) return;
-      const dy = e.clientY - drag.startY;
-      const dx = e.clientX - drag.startX;
-      drag.clientY = e.clientY;
-      if (!drag.active) {
-        if (!drag.instant) {
-          // On touch outside the grabber pill, moving >10px before 150ms means normal page scroll!
-          if (Math.abs(dy) > 10 || Math.abs(dx) > 10) {
-            if (drag.holdTimer) clearTimeout(drag.holdTimer);
-            drag = null;
-          }
-          return;
-        }
-        if (Math.abs(dy) < 5 && Math.abs(dx) < 5) return;
-        activateDrag();
-      }
-      if (e.cancelable) e.preventDefault();
       const nowT = performance.now();
       const dt = Math.max(1, nowT - (drag.lastT || nowT));
-      const vy = (e.clientY - (drag.lastY ?? e.clientY)) / dt;
+      const stepY = e.clientY - (drag.lastY ?? e.clientY);
+      const totalDy = e.clientY - drag.startY;
+      const totalDx = e.clientX - drag.startX;
+      drag.clientY = e.clientY;
+
+      if (drag.mode === 'pending') {
+        if (drag.isTouch) {
+          // Quick vertical swipe before 130ms -> smooth 1:1 page scroll instead of accidental drag!
+          if (Math.abs(totalDy) > 12 || Math.abs(totalDx) > 14) {
+            if (drag.holdTimer) { clearTimeout(drag.holdTimer); drag.holdTimer = 0; }
+            drag.el.classList.remove('is-pressing');
+            drag.mode = 'scroll';
+            scrollDocBy(-stepY);
+            drag.scrollVel = (-stepY / dt) * 16;
+          }
+          drag.lastY = e.clientY;
+          drag.lastT = nowT;
+          return;
+        }
+        if (Math.abs(totalDy) < 5 && Math.abs(totalDx) < 5) return;
+        activateDrag();
+      }
+
+      if (drag.mode === 'scroll') {
+        if (e.cancelable) e.preventDefault();
+        scrollDocBy(-stepY);
+        drag.scrollVel = drag.scrollVel * 0.45 + ((-stepY / dt) * 16) * 0.55;
+        drag.lastY = e.clientY;
+        drag.lastT = nowT;
+        return;
+      }
+
+      if (e.cancelable) e.preventDefault();
       drag.lastY = e.clientY;
       drag.lastT = nowT;
-      drag.tilt = U.clamp(vy * 2.4, -3, 3);
+      drag.tilt = U.clamp((stepY / dt) * 2.4, -3, 3);
       updateGhostPos(drag.tilt);
       checkSwap(0);
     }, optNoPass);
 
-    // Non-passive touchmove guard while actively dragging so iOS Safari hands 100% control to our smooth rAF edge auto-scroll!
+    // Non-passive touchmove guard while holding/dragging/scrolling on a card so iOS Safari never hijacks or cancels!
     window.addEventListener('touchmove', e => {
-      if (!drag || !drag.active) return;
+      if (!drag) return;
       if (e.cancelable) e.preventDefault();
-      if (e.touches && e.touches[0]) {
+      if (drag.mode === 'drag' && e.touches && e.touches[0]) {
         const y = e.touches[0].clientY;
         const nowT = performance.now();
         const dt = Math.max(1, nowT - (drag.lastT || nowT));
@@ -1457,10 +1696,15 @@ Views.home = {
           if (this.ringFocus === 0) window.FX?.confetti?.({ count: 36, originX: ox, originY: oy, spread: 70 });
           App.refresh();
         },
+        editHero: (t, e) => {
+          e?.stopPropagation?.();
+          SFX.tap();
+          this.customizeHeroModal();
+        },
         editRings: (t, e) => {
           e?.stopPropagation?.();
           SFX.tap();
-          this.ringModal();
+          this.customizeHeroModal();
         },
         addWidgetSheet: () => {
           SFX.tap();
@@ -1469,7 +1713,7 @@ Views.home = {
         hideHome: (t, e) => {
           e?.stopPropagation?.();
           const k = t.dataset.k;
-          if (!HOME_SECTIONS[k]) return;
+          if (!HOME_SECTIONS[k] || k === 'hero') return;
           const slot = t.closest('.home-jiggle-slot');
           const layout = this.getLayout();
           layout.hidden[k] = true;
@@ -1513,6 +1757,7 @@ Views.home = {
           SFX.good();
           Store.s.settings ||= {};
           Store.s.settings.ringConfig = [...(Game.RING_DEFAULT || ['study', 'grades', 'streak'])];
+          Store.s.settings.heroConfig = { ...HERO_CONFIG_DEFAULT };
           this.saveLayout({ order: [...HOME_DEFAULT_ORDER], hidden: {} });
           UI.toast('Today reset to default.', 'info');
           App.refresh();
@@ -1520,6 +1765,7 @@ Views.home = {
       },
       change: {
         toggleHome: t => {
+          if (t.dataset.k === 'hero') return;
           const layout = this.getLayout();
           if (t.checked) delete layout.hidden[t.dataset.k];
           else layout.hidden[t.dataset.k] = true;

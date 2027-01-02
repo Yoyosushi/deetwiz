@@ -7985,10 +7985,18 @@ body.kb-open #bgJobPill {
 .home-jiggle-slot {
   position: relative;
   border-radius: 20px;
-  touch-action: pan-y;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
   cursor: grab;
   transform-origin: center center;
   transition: opacity 0.2s var(--ease), transform 0.24s var(--spring);
+}
+.home-jiggle-slot.is-pressing {
+  animation: none !important;
+  transform: scale(0.984);
+  transition: transform 0.11s var(--ease);
 }
 .home-jiggle-slot.jiggle-a {
   animation: iosJiggleA 0.31s ease-in-out infinite;
@@ -8532,34 +8540,24 @@ body.home-editing .hero-today > .hero-pen-btn { display: none !important; }
 .home-jiggle-slot[data-widget="hero"] .home-jiggle-body {
   max-height: none;
 }
+.hero-today.no-rings {
+  gap: 0;
+  padding-top: 36px;
+}
+.home-editing .hero-today.no-rings {
+  padding-top: 48px;
+}
+.hero-today.no-rings .hero-copy {
+  max-width: 100%;
+  flex: 1 1 100%;
+}
+.hero-today.no-rings .hero-copy > .subhead,
+.hero-today.no-rings .hero-copy > h2 {
+  padding-right: 44px;
+}
 .home-jiggle-body > .card,
 .home-jiggle-body > .metrics-4 {
   margin: 0 !important;
-}
-/* Sleek iOS top-center drag grabber pill — instant 0ms touch drag without blocking normal scroll! */
-.widget-drag-pill {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 21;
-  width: 72px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  touch-action: none;
-  cursor: grab;
-}
-.widget-drag-pill span {
-  display: block;
-  width: 36px;
-  height: 4px;
-  border-radius: 99px;
-  background: rgba(6, 21, 57, 0.22);
-}
-[data-theme="dark"] .widget-drag-pill span,
-.home-jiggle-slot[data-widget="hero"] .widget-drag-pill span {
-  background: rgba(255, 255, 255, 0.44);
 }
 .widget-del-badge {
   position: absolute;
@@ -8624,8 +8622,7 @@ body.home-editing .hero-today > .hero-pen-btn { display: none !important; }
   overflow: hidden;
 }
 .home-drag-ghost .widget-del-badge,
-.home-drag-ghost .widget-rings-badge,
-.home-drag-ghost .widget-drag-pill { opacity: 0; }
+.home-drag-ghost .widget-rings-badge { opacity: 0; }
 /* GPA Courses Header Wrap Guard & Tactile Light Mode Inputs / Quiz Options */
 .courses-head {
   flex-wrap: wrap !important;

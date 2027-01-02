@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v15.3';
+window.DEETWIZ_VERSION = 'v15.4';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -285,6 +285,7 @@ window.Store = (() => {
       seasonOverride: 'auto',
       homeLayout: { order: ['hero', 'absences', 'metrics', 'missing', 'classes', 'upcoming', 'announcements'], hidden: {} },
       ringConfig: ['study', 'grades', 'streak'],
+      heroConfig: { metric: 'auto', showDelta: true, showRings: true, showRingLegend: true, showActions: true, primaryAction: 'study', secondaryAction: 'auto' },
     },
     ring: { date: null, cardsToday: 0, checksToday: 0 },
     studyStats: { xp: 0, level: 1, cardsToday: 0, streak: 0 },
@@ -865,13 +866,17 @@ window.Store = (() => {
       if (cloudState.settings) {
         state.settings = deepMerge(structuredClone(state.settings), cloudState.settings);
         if (cloudState.settings.homeLayout) {
-          state.settings.homeLayout = {
-            order: Array.isArray(cloudState.settings.homeLayout.order) ? [...cloudState.settings.homeLayout.order] : defaults().settings.homeLayout.order,
-            hidden: { ...(cloudState.settings.homeLayout.hidden || {}) },
-          };
+          const mergedHidden = { ...(cloudState.settings.homeLayout.hidden || {}) };
+          delete mergedHidden.hero;
+          const mergedOrder = Array.isArray(cloudState.settings.homeLayout.order) ? [...cloudState.settings.homeLayout.order] : defaults().settings.homeLayout.order;
+          if (!mergedOrder.includes('hero')) mergedOrder.unshift('hero');
+          state.settings.homeLayout = { order: mergedOrder, hidden: mergedHidden };
         }
         if (Array.isArray(cloudState.settings.ringConfig) && cloudState.settings.ringConfig.length === 3) {
           state.settings.ringConfig = [...cloudState.settings.ringConfig];
+        }
+        if (cloudState.settings.heroConfig && typeof cloudState.settings.heroConfig === 'object') {
+          state.settings.heroConfig = { ...defaults().settings.heroConfig, ...cloudState.settings.heroConfig };
         }
       }
       state.meta = { ...(state.meta || {}), updatedAt: cloudUp };
