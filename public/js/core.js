@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.18';
+window.DEETWIZ_VERSION = 'v14.19';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -18,51 +18,55 @@ if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof 
   } catch { }
 }
 
-/* Crisp Apple SF-Symbol-inspired SVG icons */
+/* Crisp Apple SF-Symbol-inspired SVG icons (solid filled nav glyphs + clean balanced chrome) */
 window.Ico = (() => {
-  const s = (d, fill = false) => `<svg class="ico" viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const s = (d, fill = false) => `<svg class="ico" viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="${fill ? 'none' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const f = d => `<svg class="ico ico-fill" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">${d}</svg>`;
   return {
-    home: () => s('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9.5"/>'),
-    grades: () => s('<rect x="3" y="12" width="4" height="9" rx="1.2"/><rect x="10" y="7" width="4" height="14" rx="1.2"/><rect x="17" y="3" width="4" height="18" rx="1.2"/>'),
-    gpa: () => s('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>'),
-    study: () => s('<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>'),
-    calendar: () => s('<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
-    service: () => s('<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>'),
+    // Solid Apple SF-Symbol navigation icons (App Store / iOS 26 dock craftsmanship)
+    home: () => f('<path d="M11.26 2.84a1.2 1.2 0 0 1 1.48 0l8.6 6.84a1 1 0 0 1-.62 1.78H19.5V19a2.5 2.5 0 0 1-2.5 2.5h-2.5a.75.75 0 0 1-.75-.75V15.5a1.75 1.75 0 0 0-3.5 0v5.25a.75.75 0 0 1-.75.75H7A2.5 2.5 0 0 1 4.5 19v-7.54H3.28a1 1 0 0 1-.62-1.78l8.6-6.84Z"/>'),
+    grades: () => f('<rect x="3" y="12.5" width="4.6" height="8.5" rx="1.6"/><rect x="9.7" y="7.5" width="4.6" height="13.5" rx="1.6"/><rect x="16.4" y="3" width="4.6" height="18" rx="1.6"/>'),
+    gpa: () => f('<path fill-rule="evenodd" clip-rule="evenodd" d="M12 2.25a9.75 9.75 0 1 0 0 19.5 9.75 9.75 0 0 0 0-19.5ZM12 5.25a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5Zm0 2.5a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5Zm0 2.15a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z"/>'),
+    study: () => f('<path fill-rule="evenodd" clip-rule="evenodd" d="M6.75 2.5A2.75 2.75 0 0 0 4 5.25v13.5A2.75 2.75 0 0 0 6.75 21.5H19a1 1 0 0 0 1-1v-17a1 1 0 0 0-1-1H6.75Zm0 14.5A1.25 1.25 0 0 0 5.5 18.25c0 .69.56 1.25 1.25 1.25H18V17H6.75ZM8.5 6.5a.75.75 0 0 1 .75-.75h6.5a.75.75 0 0 1 0 1.5h-6.5a.75.75 0 0 1-.75-.75Zm0 3.25a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75Z"/>'),
+    calendar: () => f('<path fill-rule="evenodd" clip-rule="evenodd" d="M7.5 2a1 1 0 0 1 1 1v1h7V3a1 1 0 1 1 2 0v1h.75A3.25 3.25 0 0 1 21.5 7.25v11A3.25 3.25 0 0 1 18.25 21.5H5.75A3.25 3.25 0 0 1 2.5 18.25v-11A3.25 3.25 0 0 1 5.75 4h.75V3a1 1 0 0 1 1-1ZM4.75 9.75v8.5c0 .55.45 1 1 1h12.5c.55 0 1-.45 1-1v-8.5H4.75Zm3.5 2.5a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Zm3.75 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Zm3.75 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Zm-7.5 3.5a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Zm3.75 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Z"/>'),
+    service: () => f('<path d="M12 20.65a1.25 1.25 0 0 1-.76-.26C6.4 16.72 2.5 13.15 2.5 8.85A5.35 5.35 0 0 1 7.85 3.5c1.73 0 3.27.84 4.15 2.13A5.05 5.05 0 0 1 16.15 3.5a5.35 5.35 0 0 1 5.35 5.35c0 4.3-3.9 7.87-8.74 11.54a1.25 1.25 0 0 1-.76.26Z"/>'),
     sync: () => s('<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>'),
     sun: () => s('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'),
-    moon: () => s('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'),
-    flame: () => s('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'),
+    moon: () => f('<path d="M12.3 3.05a.75.75 0 0 0-.84.96 6.8 6.8 0 0 0 8.53 8.53.75.75 0 0 0 .96-.84A9.25 9.25 0 1 1 12.3 3.05Z"/>'),
+    flame: () => f('<path d="M12.46 2.38a.75.75 0 0 0-1.14.22c-.93 1.75-2.06 2.86-3.13 3.92C6.53 8.17 5 9.7 5 13.2a7 7 0 1 0 14 0c0-3.4-1.78-6.36-4.18-8.65-.77-.74-1.56-1.45-2.36-2.17ZM12 18.25a2.75 2.75 0 0 1-2.75-2.75c0-1.25.63-2.25 1.54-3.15.36-.36.74-.7 1.12-1.08.35.46.72.9 1.07 1.32.84 1.02 1.77 1.88 1.77 2.91A2.75 2.75 0 0 1 12 18.25Z"/>'),
     plus: () => s('<path d="M12 5v14M5 12h14"/>'),
+    minus: () => s('<path d="M5 12h14"/>'),
+    grip: () => f('<circle cx="9" cy="7" r="1.5"/><circle cx="15" cy="7" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="17" r="1.5"/><circle cx="15" cy="17" r="1.5"/>'),
     chev: () => s('<path d="m9 18 6-6-6-6"/>'),
     back: () => s('<path d="m15 18-6-6 6-6"/>'),
     check: () => s('<path d="M20 6 9 17l-5-5"/>'),
     ext: () => s('<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'),
-    video: () => s('<rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 15 12 10 15" fill="currentColor" stroke="none"/>'),
-    file: () => s('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),
+    video: () => f('<path fill-rule="evenodd" clip-rule="evenodd" d="M5 5a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3H5Zm5.5 4.25a.75.75 0 0 0-1.15.63v4.24a.75.75 0 0 0 1.15.63l3.48-2.12a.75.75 0 0 0 0-1.26L10.5 9.25Z"/>'),
+    file: () => f('<path d="M6.5 2.5A2.5 2.5 0 0 0 4 5v14a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 19V9.25a1 1 0 0 0-.3-.71l-5.24-5.24a1 1 0 0 0-.71-.3H6.5Zm7 2.25 4.25 4.25H14.5a1 1 0 0 1-1-1V4.75Z"/>'),
     note: () => s('<path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>'),
-    pen: () => s('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
-    folder: () => s('<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>'),
+    pen: () => f('<path d="M16.86 3.49a2.5 2.5 0 0 1 3.54 3.53l-9.9 9.9a2 2 0 0 1-.88.5l-4.26 1.18a.75.75 0 0 1-.92-.92l1.18-4.26a2 2 0 0 1 .5-.88l9.9-9.9.84.85Z"/><path d="M12.5 20.5a.75.75 0 0 1 .75-.75h7.25a.75.75 0 0 1 0 1.5h-7.25a.75.75 0 0 1-.75-.75Z"/>'),
+    folder: () => f('<path d="M4.5 4A2.5 2.5 0 0 0 2 6.5v11A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-8A2.5 2.5 0 0 0 19.5 7h-7.12a1.5 1.5 0 0 1-1.2-.6l-.76-1A2.5 2.5 0 0 0 8.42 4H4.5Z"/>'),
     trash: () => s('<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>'),
     copy: () => s('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
-    bell: () => s('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
-    spark: () => s('<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>'),
-    wand: () => '<svg class="ico ico-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5"/><path d="m3 21 9-9"/><path d="m12.2 11.8 2.8-2.8"/></svg>',
-    wizard: () => '<svg class="ico ico-wizard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19c3.5 1.5 14.5 1.5 18 0"/><path d="M6 18 11.2 4.6a.9.9 0 0 1 1.6 0L18 18"/><path d="M8.2 13.5c2.2.7 5.4.7 7.6 0"/><path d="M19 5v3M17.5 6.5h3"/></svg>',
-    alert: () => s('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
-    lock: () => s('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+    bell: () => f('<path d="M12 2.5a6.5 6.5 0 0 0-6.5 6.5c0 3.04-.72 4.7-1.45 5.65-.45.58-.04 1.35.7 1.35h14.5c.74 0 1.15-.77.7-1.35-.73-.95-1.45-2.61-1.45-5.65A6.5 6.5 0 0 0 12 2.5Zm-2.3 15.5a2.4 2.4 0 0 0 4.6 0H9.7Z"/>'),
+    spark: () => f('<path d="M12 2.2c.3 0 .56.2.65.48l1.75 5.45 5.45 1.75a.68.68 0 0 1 0 1.3l-5.45 1.75-1.75 5.45a.68.68 0 0 1-1.3 0l-1.75-5.45-5.45-1.75a.68.68 0 0 1 0-1.3l5.45-1.75 1.75-5.45c.09-.29.35-.48.65-.48Z"/>'),
+    wand: () => '<svg class="ico ico-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5"/><path d="m3 21 9-9"/><path d="m12.2 11.8 2.8-2.8"/></svg>',
+    wizard: () => '<svg class="ico ico-wizard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19c3.5 1.5 14.5 1.5 18 0"/><path d="M6 18 11.2 4.6a.9.9 0 0 1 1.6 0L18 18"/><path d="M8.2 13.5c2.2.7 5.4.7 7.6 0"/><path d="M19 5v3M17.5 6.5h3"/></svg>',
+    alert: () => f('<path fill-rule="evenodd" clip-rule="evenodd" d="M12 2.25a9.75 9.75 0 1 0 0 19.5 9.75 9.75 0 0 0 0-19.5Zm0 4.75a.9.9 0 0 1 .9.9v4.6a.9.9 0 1 1-1.8 0V7.9a.9.9 0 0 1 .9-.9Zm0 9.65a1.15 1.15 0 1 0 0-2.3 1.15 1.15 0 0 0 0 2.3Z"/>'),
+    lock: () => f('<path fill-rule="evenodd" clip-rule="evenodd" d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10h.75A2.75 2.75 0 0 1 20 12.75v6.5A2.75 2.75 0 0 1 17.25 22H6.75A2.75 2.75 0 0 1 4 19.25v-6.5A2.75 2.75 0 0 1 6.75 10h.75Zm2 0h5V7.5a2.5 2.5 0 0 0-5 0V10Z"/>'),
     search: () => s('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
     users: () => s('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
-    mail: () => s('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>'),
-    phone: () => s('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/>'),
-    star: () => s('<polygon points="12 2 15.09 8.26 22 9.27 17 14.15 18.18 21.02 12 17.77 5.82 21.02 7 14.15 2 9.27 8.91 8.26 12 2"/>'),
+    mail: () => f('<path d="M4.75 4.5A2.75 2.75 0 0 0 2 7.25v.6l10 5.55 10-5.55v-.6A2.75 2.75 0 0 0 19.25 4.5H4.75ZM22 9.65l-9.27 5.15a1.5 1.5 0 0 1-1.46 0L2 9.65v7.1a2.75 2.75 0 0 0 2.75 2.75h14.5A2.75 2.75 0 0 0 22 16.75v-7.1Z"/>'),
+    phone: () => f('<path fill-rule="evenodd" clip-rule="evenodd" d="M8.25 2A2.75 2.75 0 0 0 5.5 4.75v14.5A2.75 2.75 0 0 0 8.25 22h7.5a2.75 2.75 0 0 0 2.75-2.75V4.75A2.75 2.75 0 0 0 15.75 2h-7.5ZM12 18.75a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/>'),
+    star: () => f('<path d="M12 2.4c.38 0 .73.22.9.56l2.32 4.7 5.19.76a1 1 0 0 1 .55 1.7l-3.75 3.66.89 5.17a1 1 0 0 1-1.45 1.05L12 17.56l-4.65 2.44a1 1 0 0 1-1.45-1.05l.89-5.17L3.04 10.12a1 1 0 0 1 .55-1.7l5.19-.76 2.32-4.7c.17-.34.52-.56.9-.56Z"/>'),
     award: () => s('<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>'),
-    zap: () => s('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
+    zap: () => f('<path d="M13.6 2.15a.75.75 0 0 0-1.26-.29L3.65 12.5a.75.75 0 0 0 .58 1.23h6.6l-.83 7.64a.75.75 0 0 0 1.32.57l8.98-10.7a.75.75 0 0 0-.58-1.24h-6.5l.38-7.85Z"/>'),
     idCard: () => s('<rect x="2" y="5" width="20" height="14" rx="2.5"/><circle cx="8.5" cy="11.2" r="1.9"/><path d="M5.5 15.8c.6-1.3 1.7-2 3-2s2.4.7 3 2M14 10h4M14 14h3"/>'),
     key: () => s('<circle cx="7.5" cy="15.5" r="4.2"/><path d="m10.8 12.2 8.7-8.7M16.5 6.5 19 9M14 9l2 2"/>'),
     eye: () => s('<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/>'),
     eyeOff: () => s('<path d="M9.9 9.9a2.8 2.8 0 1 0 4.2 4.2M10.7 5.6A10.4 10.4 0 0 1 12 5.5c6.5 0 10 6.5 10 6.5a13 13 0 0 1-1.8 2.6M6.6 6.8A13.5 13.5 0 0 0 2 12s3.5 6.5 10 6.5a9.7 9.7 0 0 0 5.4-1.6M2.5 2.5l19 19"/>'),
     arrowRight: () => s('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
-    cap: () => s('<path d="m2 10 10-5 10 5-10 5-10-5Z"/><path d="M6 12v4.6c0 1.6 2.7 2.9 6 2.9s6-1.3 6-2.9V12"/>'),
+    cap: () => f('<path d="M11.6 3.1a1 1 0 0 1 .8 0l9.5 4.45a.75.75 0 0 1 0 1.36L12.4 13.36a1 1 0 0 1-.8 0L2.1 8.91a.75.75 0 0 1 0-1.36L11.6 3.1ZM5.5 12.2v4.3c0 1.9 2.9 3.5 6.5 3.5s6.5-1.6 6.5-3.5v-4.3l-5.7 2.67a2 2 0 0 1-1.6 0L5.5 12.2Z"/>'),
     clock: () => s('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   };
 })();
@@ -268,6 +272,7 @@ window.Store = (() => {
       schoolLevelOverride: 'auto',
       seasonOverride: 'auto',
       homeLayout: { order: ['hero', 'absences', 'metrics', 'missing', 'classes', 'upcoming', 'announcements'], hidden: {} },
+      ringConfig: ['study', 'grades', 'streak'],
     },
     ring: { date: null, cardsToday: 0, checksToday: 0 },
     studyStats: { xp: 0, level: 1, cardsToday: 0, streak: 0 },
@@ -531,6 +536,7 @@ window.Store = (() => {
       canvas: !!st.canvas?.connected + ':' + (st.canvas?.fetchedAt || '') + ':' + (st.canvas?.disconnectedAt || 0),
       profile: [st.profile?.name, st.profile?.schoolName, st.profile?.schoolEmail, st.profile?.grade, st.profile?.gradeOverride, st.profile?.gradYear, st.profile?.appearance, st.profile?.birthday || ''],
       homeLayout: st.settings?.homeLayout || null,
+      ringConfig: st.settings?.ringConfig || null,
       seasonOverride: st.settings?.seasonOverride || 'auto',
       schoolLevelOverride: st.settings?.schoolLevelOverride || 'auto',
       includeCurrent: st.settings?.includeCurrent,
@@ -827,6 +833,9 @@ window.Store = (() => {
             order: Array.isArray(cloudState.settings.homeLayout.order) ? [...cloudState.settings.homeLayout.order] : defaults().settings.homeLayout.order,
             hidden: { ...(cloudState.settings.homeLayout.hidden || {}) },
           };
+        }
+        if (Array.isArray(cloudState.settings.ringConfig) && cloudState.settings.ringConfig.length === 3) {
+          state.settings.ringConfig = [...cloudState.settings.ringConfig];
         }
       }
       state.meta = { ...(state.meta || {}), updatedAt: cloudUp };
@@ -2110,6 +2119,26 @@ window.Game = (() => {
     };
     return s.studyStats;
   }
+  const RING_OPTIONS = [
+    { id: 'study', name: 'Study Goal', short: 'Study', desc: 'Daily flashcards toward 15 cards' },
+    { id: 'grades', name: 'Class Grades', short: 'Grades', desc: 'Current quarter average & A’s' },
+    { id: 'streak', name: 'Daily Streak', short: 'Streak', desc: 'Daily activity & streak momentum' },
+    { id: 'gpa', name: 'GPA / Avg', short: 'GPA', desc: 'Weighted GPA (6.0) or overall average' },
+    { id: 'credits', name: 'Grad Credits', short: 'Credits', desc: 'Credits earned toward 26-credit goal' },
+    { id: 'service', name: 'Service Hours', short: 'Service', desc: 'Volunteer hours or stars progress' },
+    { id: 'attendance', name: 'Attendance', short: 'Attend', desc: 'Unreported absence status' },
+    { id: 'week', name: 'Week Progress', short: 'Week', desc: 'Reminders & Canvas items done' },
+  ];
+  const RING_DEFAULT = ['study', 'grades', 'streak'];
+  const RING_COLORS = ['var(--ring-study)', 'var(--ring-goals)', 'var(--ring-move)'];
+
+  function getRingConfig(s = Store.s) {
+    const raw = s?.settings?.ringConfig;
+    const validIds = new Set(RING_OPTIONS.map(o => o.id));
+    if (Array.isArray(raw) && raw.length === 3 && raw.every(k => validIds.has(k))) return [...raw];
+    return [...RING_DEFAULT];
+  }
+
   function rings() {
     const s = Store.s, r = ensureToday(), cq = Book.currentQuarter();
     const studyGoal = 15;
@@ -2128,10 +2157,62 @@ window.Game = (() => {
     const standPct = scoredCount ? Math.round(totalScore / scoredCount) : 0;
     const lvl = window.FISD?.getSchoolLevel ? FISD.getSchoolLevel(s.student?.grade ?? s.profile?.grade, s.student?.campus || s.profile?.schoolName, s.settings?.schoolLevelOverride) : 'high';
     const movePct = Math.min(100, Math.round(((r.cardsToday > 0 ? 40 : 0) + (r.checksToday > 0 ? 35 : 0) + (s.game.lastActive === U.dateKey() ? 25 : 0))));
+
+    // Compute additional customizable ring metrics cleanly
+    const gpaObj = window.App?.gpaNow ? App.gpaNow({ useWhatIf: App.hasAnyWhatIf?.() }) : null;
+    const gpaPct = lvl === 'high' && gpaObj?.weighted != null
+      ? U.clamp(Math.round((gpaObj.weighted / 6.0) * 100), 0, 100)
+      : standPct;
+    const gpaLbl = lvl === 'high' && gpaObj?.weighted != null
+      ? `${U.fix(gpaObj.weighted, 3)} / 6.0`
+      : (scoredCount ? `${standPct}% avg` : 'No grades yet');
+
+    const creds = window.App?.creditSummary ? App.creditSummary() : null;
+    const earnedCr = creds?.total?.earned || 0;
+    const credPct = lvl === 'high'
+      ? U.clamp(Math.round((earnedCr / 26) * 100), 0, 100)
+      : U.clamp(Math.round((strong / Math.max(1, scoredCount)) * 100), 0, 100);
+    const credLbl = lvl === 'high'
+      ? `${U.fix(earnedCr, 1)} / 26 cr`
+      : `${scoredCount} active classes`;
+
+    const hrs = U.sum((s.service || []).map(x => Number(x.hours) || 0));
+    const svcGoal = lvl === 'elementary' ? (hrs < 5 ? 5 : hrs < 10 ? 10 : 20) : lvl === 'middle' ? 20 : 100;
+    const svcPct = U.clamp(Math.round((hrs / svcGoal) * 100), 0, 100);
+    const svcLbl = lvl === 'elementary'
+      ? `${Math.round(hrs)} / ${svcGoal} ⭐`
+      : `${U.fix(hrs, hrs % 1 ? 1 : 0)} / ${svcGoal}h`;
+
+    const unrepCount = window.Notif?.unreportedAbsences ? Notif.unreportedAbsences().length : 0;
+    const attPct = unrepCount === 0 ? 100 : U.clamp(100 - unrepCount * 22, 12, 85);
+    const attLbl = unrepCount === 0 ? 'All clear' : `${unrepCount} unreported`;
+
+    const today = U.dateKey(), week = U.dateKey(new Date(Date.now() + 7 * 864e5));
+    const wkEvents = (s.events || []).filter(e => e.date && e.date >= today && e.date <= week);
+    const wkCanvas = (s.canvas?.items || []).filter(i => i.due && i.due >= today && i.due <= week);
+    const wkTotal = wkEvents.length + wkCanvas.length;
+    const wkDone = wkEvents.filter(e => e.done).length + wkCanvas.filter(i => i.submitted).length;
+    const wkPct = wkTotal ? Math.round((wkDone / wkTotal) * 100) : 100;
+    const wkLbl = wkTotal ? `${wkDone}/${wkTotal} done` : 'All clear this week';
+
+    const byId = {
+      study: { id: 'study', name: 'Study Goal', short: 'Study', pct: studyPct, label: `${r.cardsToday}/${studyGoal} cards` },
+      grades: { id: 'grades', name: 'Class Grades', short: 'Grades', pct: standPct, label: scoredCount ? `${strong}/${scoredCount} ${lvl === 'elementary' ? 'top marks' : 'A’s'}` : 'No grades yet' },
+      streak: { id: 'streak', name: 'Daily Streak', short: 'Streak', pct: movePct, label: `${s.game.streak || 0}-day streak` },
+      gpa: { id: 'gpa', name: lvl === 'high' ? 'Weighted GPA' : 'Overall Avg', short: lvl === 'high' ? 'GPA' : 'Avg', pct: gpaPct, label: gpaLbl },
+      credits: { id: 'credits', name: lvl === 'high' ? 'Grad Credits' : 'Classes', short: lvl === 'high' ? 'Credits' : 'Classes', pct: credPct, label: credLbl },
+      service: { id: 'service', name: lvl === 'elementary' ? 'Badges & Stars' : 'Service Hours', short: lvl === 'elementary' ? 'Stars' : 'Service', pct: svcPct, label: svcLbl },
+      attendance: { id: 'attendance', name: 'Attendance', short: 'Attend', pct: attPct, label: attLbl },
+      week: { id: 'week', name: 'Week Progress', short: 'Week', pct: wkPct, label: wkLbl },
+    };
+    const cfg = getRingConfig(s);
+    const slots = cfg.map((id, idx) => ({ ...(byId[id] || byId[RING_DEFAULT[idx]]), col: RING_COLORS[idx] }));
     return {
-      study: { pct: studyPct, label: `${r.cardsToday}/${studyGoal} cards` },
-      standing: { pct: standPct, label: scoredCount ? `${strong}/${scoredCount} ${lvl === 'elementary' ? 'top marks' : 'A’s'}` : 'No grades yet' },
-      move: { pct: movePct, label: `${s.game.streak || 0}-day streak` },
+      study: byId.study,
+      standing: byId.grades,
+      move: byId.streak,
+      slots,
+      byId,
     };
   }
   function markActive() {
@@ -2172,7 +2253,7 @@ window.Game = (() => {
     if (activeBreak) return 'Enjoy the break. Your grades and classes will be ready when school resumes.';
     return LINES[U.hashStr(todayKey) % LINES.length];
   }
-  return { rings, markActive, logCard, logCheck, addXP, syncStats, LINES, dailyLine };
+  return { rings, RING_OPTIONS, RING_DEFAULT, getRingConfig, markActive, logCard, logCheck, addXP, syncStats, LINES, dailyLine };
 })();
 
 /* ------------------- Zero-Lag 120fps Liquid Glass Scrubbing & Entry Engine -------------------
@@ -2244,6 +2325,14 @@ window.LiquidGlass = (() => {
     if (instant) { requestAnimationFrame(() => lens.classList.remove('no-anim')); }
     else if (wasScrubbed || (!isNaN(prevX) && Math.abs(prevX - x) > 1.5)) {
       lens.classList.remove('no-anim');
+      // iOS 26 App Store Liquid Bubble Leap on tab tap!
+      if (container.id === 'tabbar' && !wasScrubbed && !isNaN(prevX) && Math.abs(prevX - x) > 6) {
+        container.classList.remove('lg-hopping');
+        void container.offsetWidth;
+        container.classList.add('lg-hopping');
+        clearTimeout(container._hopT);
+        container._hopT = setTimeout(() => container.classList.remove('lg-hopping'), 360);
+      }
     }
   }
 
@@ -2331,15 +2420,23 @@ window.LiquidGlass = (() => {
   function scrubFrame() {
     if (!scrub || !scrub.active || !scrub.container.isConnected) { if (scrub) scrub.raf = 0; return; }
     const s = scrub;
+    const isTab = s.container.id === 'tabbar';
+    const prevX = s.curX;
     const dx = s.targetX - s.curX;
-    s.curX = Math.abs(dx) < 0.25 ? s.targetX : s.curX + dx * 0.42;
-    const stretch = Math.min(0.11, Math.abs(s.over || 0) / 110);
-    const sx = (1.05 + stretch).toFixed(3);
-    const sy = (1.05 - stretch * 0.45).toFixed(3);
-    s.lens.style.transform = `translate3d(${s.curX.toFixed(1)}px, ${s.curY}px, 0) scale(${sx}, ${sy})`;
+    s.curX = Math.abs(dx) < 0.25 ? s.targetX : s.curX + dx * (isTab ? 0.46 : 0.42);
+    const vel = Math.abs(s.curX - prevX);
+    const velStretch = isTab ? Math.min(0.14, vel * 0.0085) : Math.min(0.06, vel * 0.004);
+    const overStretch = Math.min(0.12, Math.abs(s.over || 0) / 100);
+    // Authentic iOS 26 App Store floating crystal magnifying droplet (tall, bulbous overhang on #tabbar!)
+    const baseSX = isTab ? 1.15 : 1.05;
+    const baseSY = isTab ? 1.28 : 1.05;
+    const sx = (baseSX + velStretch + overStretch).toFixed(3);
+    const sy = (baseSY - velStretch * 0.42 - overStretch * 0.35).toFixed(3);
+    const liftY = isTab ? (s.curY - 1) : s.curY;
+    s.lens.style.transform = `translate3d(${s.curX.toFixed(1)}px, ${liftY}px, 0) scale(${sx}, ${sy})`;
     s.lens.dataset.x = String(s.curX);
     s.lens.dataset.scrubbed = '1';
-    if (Math.abs(s.targetX - s.curX) >= 0.25) {
+    if (Math.abs(s.targetX - s.curX) >= 0.25 || vel >= 0.25) {
       s.raf = requestAnimationFrame(scrubFrame);
     } else {
       s.raf = 0;
@@ -2370,8 +2467,9 @@ window.LiquidGlass = (() => {
 
   function endScrub(commit) {
     if (!scrub) return;
-    const { container, pointerId, active, target, raf: sRaf } = scrub;
+    const { container, pointerId, active, target, raf: sRaf, holdTimer } = scrub;
     if (sRaf) cancelAnimationFrame(sRaf);
+    if (holdTimer) clearTimeout(holdTimer);
     scrub = null;
     if (!active) return;
     try { if (container.hasPointerCapture?.(pointerId)) container.releasePointerCapture(pointerId); } catch { }
@@ -2404,6 +2502,26 @@ window.LiquidGlass = (() => {
     }
   }
 
+  function engageScrub(pointerId, clientX) {
+    if (!scrub || scrub.active || !scrub.container.isConnected) return false;
+    const geo = measureScrubGeometry(scrub.container);
+    if (!geo) { scrub = null; return false; }
+    const lens = ensureScrubLens(scrub.container, geo.boxes[0].el);
+    const startBox = pickScrubBox(geo.boxes, (clientX - geo.rectLeft) + geo.scrollLeft);
+    scrub.active = true;
+    scrub.geo = geo;
+    scrub.lens = lens;
+    scrub.curX = Number(lens.dataset.x);
+    if (isNaN(scrub.curX)) scrub.curX = startBox.x;
+    scrub.curY = startBox.y;
+    scrub.targetX = scrub.curX;
+    lens.style.opacity = '1';
+    scrub.container.classList.add('lg-scrubbing');
+    try { scrub.container.setPointerCapture?.(pointerId); } catch { }
+    updateScrub(clientX);
+    return true;
+  }
+
   function init() {
     if (initialized || typeof document === 'undefined') return;
     initialized = true;
@@ -2423,7 +2541,7 @@ window.LiquidGlass = (() => {
       }
     }, true);
 
-    // iOS 26 120fps Press-and-Drag Liquid Glass Scrubbing on #tabbar & .segmented (Zero layout reflow per frame!)
+    // iOS 26 App Store 120fps Press-Hold & Drag Liquid Glass Magnifying Droplet on #tabbar & .segmented
     document.addEventListener('pointerdown', e => {
       suppressClickUntil = 0;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -2431,30 +2549,28 @@ window.LiquidGlass = (() => {
       if (!container) return;
       const items = scrubItems(container);
       if (!items.length) return;
-      scrub = { container, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, active: false, target: null, geo: null, lens: null, curX: 0, curY: 0, targetX: 0, raf: 0 };
+      const isTab = container.id === 'tabbar';
+      scrub = { container, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, active: false, target: null, geo: null, lens: null, curX: 0, curY: 0, targetX: 0, raf: 0, holdTimer: 0 };
+      // Press-and-hold bloom on #tabbar: blooms into the floating crystal droplet after 130ms just like iOS 26 App Store!
+      if (isTab) {
+        const pid = e.pointerId, cx = e.clientX;
+        scrub.holdTimer = setTimeout(() => {
+          if (scrub && !scrub.active && scrub.pointerId === pid) {
+            if (engageScrub(pid, cx)) SFX.tap();
+          }
+        }, 130);
+      }
     }, { passive: true });
 
     document.addEventListener('pointermove', e => {
       if (!scrub || e.pointerId !== scrub.pointerId) return;
-      if (!scrub.container.isConnected) { if (scrub.raf) cancelAnimationFrame(scrub.raf); scrub = null; return; }
+      if (!scrub.container.isConnected) { if (scrub.raf) cancelAnimationFrame(scrub.raf); if (scrub.holdTimer) clearTimeout(scrub.holdTimer); scrub = null; return; }
       const dx = e.clientX - scrub.startX, dy = e.clientY - scrub.startY;
       if (!scrub.active) {
-        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.3) { scrub = null; return; }
-        if (Math.abs(dx) <= 5) return;
-        const geo = measureScrubGeometry(scrub.container);
-        if (!geo) { scrub = null; return; }
-        const lens = ensureScrubLens(scrub.container, geo.boxes[0].el);
-        const startBox = pickScrubBox(geo.boxes, (scrub.startX - geo.rectLeft) + geo.scrollLeft);
-        scrub.active = true;
-        scrub.geo = geo;
-        scrub.lens = lens;
-        scrub.curX = Number(lens.dataset.x);
-        if (isNaN(scrub.curX)) scrub.curX = startBox.x;
-        scrub.curY = startBox.y;
-        scrub.targetX = scrub.curX;
-        lens.style.opacity = '1';
-        scrub.container.classList.add('lg-scrubbing');
-        try { scrub.container.setPointerCapture?.(e.pointerId); } catch { }
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.3) { if (scrub.holdTimer) clearTimeout(scrub.holdTimer); scrub = null; return; }
+        if (Math.abs(dx) <= 4) return;
+        if (scrub.holdTimer) { clearTimeout(scrub.holdTimer); scrub.holdTimer = 0; }
+        if (!engageScrub(e.pointerId, e.clientX)) return;
       }
       updateScrub(e.clientX);
       castDust(e.clientX, e.clientY);

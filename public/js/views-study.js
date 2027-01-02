@@ -1199,7 +1199,7 @@ const Creator = {
         ${UI.heroStars()}
         <span class="creator-launch-ico" aria-hidden="true">${Ico.wand()}</span>
         <b class="creator-launch-title">Create Study Pack</b>
-        <small class="creator-launch-sub muted">YouTube, File Drop, or Notes → instant flashcards &amp; quiz</small>
+        <small class="creator-launch-sub muted">Turn videos, files, or notes into flashcards &amp; quizzes</small>
         <span class="btn btn-primary creator-launch-btn" aria-hidden="true">${Ico.plus()} Create Pack</span>
       </button>
 

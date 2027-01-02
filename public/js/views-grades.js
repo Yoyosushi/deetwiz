@@ -636,20 +636,24 @@ Views.home = {
     const seasonEdge = window.Theme?.edgeHtml?.() || '';
     const weekCard = `<a class="metric card" href="#/calendar"><div class="m-top">${UI.appIcon('calendar', 'orange', 'sm')}<span class="m-label">This Week</span></div><b class="m-val big-num-sm">${upcoming.length}</b><span class="m-sub">${dueSoonCount ? `${dueSoonCount} due by tomorrow` : upcoming.length ? 'Nothing due tomorrow' : 'Nothing due'}</span></a>`;
 
-    const ringMeta = [
-      { key: 'study', name: 'Study Ring', pct: rings.study.pct, label: rings.study.label, col: 'var(--ring-study)' },
-      { key: 'standing', name: 'Grades Ring', pct: rings.standing.pct, label: rings.standing.label, col: 'var(--ring-goals)' },
-      { key: 'move', name: 'Daily Streak', pct: rings.move.pct, label: rings.move.label, col: 'var(--ring-move)' },
-    ];
-    const activeRing = this.ringFocus >= 0 ? ringMeta[this.ringFocus % ringMeta.length] : null;
+    const ringSlots = Array.isArray(rings.slots) && rings.slots.length === 3
+      ? rings.slots
+      : [
+          { id: 'study', name: 'Study Goal', pct: rings.study.pct, label: rings.study.label, col: 'var(--ring-study)' },
+          { id: 'grades', name: 'Class Grades', pct: rings.standing.pct, label: rings.standing.label, col: 'var(--ring-goals)' },
+          { id: 'streak', name: 'Daily Streak', pct: rings.move.pct, label: rings.move.label, col: 'var(--ring-move)' },
+        ];
+    const activeRing = this.ringFocus >= 0 ? ringSlots[this.ringFocus % ringSlots.length] : null;
     const upFiltered = this.upFilter === 'soon'
       ? upcoming.filter(it => it.due === today || it.due === tmrw)
       : this.upFilter === 'personal'
         ? upcoming.filter(it => it.kind === 'Personal')
         : upcoming;
+    const showUpFilter = upcoming.length >= 4 && new Set(upcoming.map(it => it.kind)).size > 1;
 
     const widgets = {
       hero: () => `<div class="card hero-apple hero-today hero-living hero-flare">${seasonEdge}${UI.heroStars()}
+        ${!this.editing ? `<button type="button" class="icon-btn home-edit-btn hero-pen-btn" data-a="editHome" aria-label="Customize Today" title="Customize Today">${penIco}</button>` : ''}
         <div class="hero-copy">
           <p class="subhead" style="margin:0">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}</p>
           <h2>${level === 'elementary' ? `Hi ${U.esc(s.profile.firstName || 'there')}!` : `${greet}, ${U.esc(s.profile.firstName || 'there')}${greetPunct}`}</h2>
@@ -658,18 +662,24 @@ Views.home = {
             <span class="hero-metric-meta">${heroDelta}<span>${U.esc(heroSub)}</span></span>
           </a>
           <p class="hero-summary">${U.esc(heroSummary)}</p>
-          ${activeRing ? `<button type="button" class="ring-insight-pill rb-pop" data-a="ringTap" aria-label="Cycle ring insight">
-            <span class="ring-insight-dot" style="background:${activeRing.col}"></span>
-            <b>${U.esc(activeRing.name)}</b>
-            <span class="muted">${U.esc(activeRing.label)}</span>
-            <span class="ring-insight-pct" style="color:${activeRing.col}">${activeRing.pct}%</span>
-          </button>` : ''}
+          ${activeRing ? `<div class="ring-insight-row">
+            <button type="button" class="ring-insight-pill rb-pop" data-a="ringTap" aria-label="Cycle ring insight">
+              <span class="ring-insight-dot" style="background:${activeRing.col}"></span>
+              <b>${U.esc(activeRing.name)}</b>
+              <span class="muted">${U.esc(activeRing.label)}</span>
+              <span class="ring-insight-pct" style="color:${activeRing.col}">${activeRing.pct}%</span>
+            </button>
+            <button type="button" class="ring-edit-link" data-a="editRings" aria-label="Customize rings">Edit Rings</button>
+          </div>` : ''}
           <div class="hero-actions">
             ${due || fresh ? `<a class="btn btn-primary" href="#/study/smart/all">${Ico.wand()} ${due ? `Study ${due} Card${due > 1 ? 's' : ''}` : 'Start Studying'}</a>` : `<a class="btn btn-primary" href="#/study">${Ico.wand()} New Study Pack</a>`}
             ${level === 'high' ? `<a class="btn btn-secondary" href="#/gpa/rank">${Ico.wizard()} Rank</a>` : `<a class="btn btn-secondary" href="#/service">${U.esc(serviceCta)}</a>`}
           </div>
         </div>
-        <button type="button" class="hero-rings hero-rings-btn occ-${U.esc(occId)}" data-a="ringTap" aria-label="Daily progress rings — tap to inspect and celebrate" title="Tap to inspect rings">${UI.activityRings(rings.study.pct, rings.standing.pct, rings.move.pct, 128)}</button>
+        <button type="button" class="hero-rings hero-rings-btn occ-${U.esc(occId)}" data-a="ringTap" aria-label="Daily progress rings — tap to inspect and celebrate" title="Tap to inspect rings">
+          ${UI.activityRings(ringSlots[0].pct, ringSlots[1].pct, ringSlots[2].pct, 128)}
+          <span class="ring-mini-legend" aria-hidden="true">${ringSlots.map(sl => `<span><i style="background:${sl.col}"></i>${U.esc(sl.short || sl.name.split(/\s+/)[0])}</span>`).join('')}</span>
+        </button>
       </div>`,
 
       absences: () => `<div class="card alert-card">
@@ -734,7 +744,7 @@ Views.home = {
 
       upcoming: () => `<div class="card">
         <div class="card-head"><h3>Up Next${dueSoonCount ? ` <span class="tag tag-warn">${dueSoonCount} soon</span>` : ''}</h3><a href="#/calendar" class="text-link">Calendar</a></div>
-        ${upcoming.length > 1 ? `<div class="segmented sm full" role="tablist" aria-label="Filter upcoming items" style="margin-bottom:10px">
+        ${showUpFilter ? `<div class="segmented sm full" role="tablist" aria-label="Filter upcoming items" style="margin-bottom:10px">
           <button type="button" role="tab" aria-selected="${this.upFilter === 'all'}" data-a="upFilter" data-f="all" class="${this.upFilter === 'all' ? 'active' : ''}">All (${upcoming.length})</button>
           <button type="button" role="tab" aria-selected="${this.upFilter === 'soon'}" data-a="upFilter" data-f="soon" class="${this.upFilter === 'soon' ? 'active' : ''}">Due Soon</button>
           <button type="button" role="tab" aria-selected="${this.upFilter === 'personal'}" data-a="upFilter" data-f="personal" class="${this.upFilter === 'personal' ? 'active' : ''}">Reminders</button>
@@ -766,47 +776,33 @@ Views.home = {
     };
 
     if (this.editing) {
+      const hiddenKeys = layout.order.filter(k => !!layout.hidden[k]);
+      const activeEditKeys = layout.order.filter(k => !layout.hidden[k] && hasContent[k]);
+      const minusIco = Ico.minus ? Ico.minus() : '−';
+      const gripIco = Ico.grip ? Ico.grip() : '⋮⋮';
       return `
-      <div class="card home-cust-bar is-editing row-between wrap-row" style="padding:12px 16px">
-        <div class="row gap grow" style="min-width:190px">
-          <span class="ios-ico ios-blue sm" aria-hidden="true">${penIco}</span>
-          <div class="grow">
-            <b class="block" style="font-size:14.5px">Editing Today</b>
-            <small class="muted block ellipsis">Reorder or hide widgets — saves automatically</small>
-          </div>
-        </div>
-        <div class="btn-row">
-          <button type="button" class="btn btn-sm btn-secondary" data-a="resetHome">Reset Default</button>
+      <div class="home-edit-dock" role="toolbar" aria-label="Edit Today widgets">
+        <button type="button" class="btn btn-sm btn-secondary home-add-pill" data-a="addWidgetSheet">
+          ${Ico.plus()} Add${hiddenKeys.length ? ` <span class="home-add-count">${hiddenKeys.length}</span>` : ''}
+        </button>
+        <span class="home-edit-hint muted tiny ellipsis">Drag to reorder · Tap − to remove</span>
+        <div class="row" style="gap:6px;flex-shrink:0">
+          <button type="button" class="btn btn-sm btn-secondary" data-a="resetHome">Reset</button>
           <button type="button" class="btn btn-sm btn-primary" data-a="editHome">Done</button>
         </div>
       </div>
-      ${layout.order.map((k, idx) => {
-        const meta = HOME_SECTIONS[k];
-        const isHidden = !!layout.hidden[k];
-        const isEmpty = !hasContent[k];
-        return `<div class="card widget-edit-card ${isHidden ? 'is-hidden' : ''}" data-widget="${k}" style="${isHidden ? 'opacity:0.68' : ''}">
-          <div class="row-between wrap-row" style="${!isHidden && !isEmpty ? 'margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--sep)' : ''}">
-            <div class="row gap grow" style="min-width:180px">
-              ${UI.appIcon(meta.icon, meta.tone, 'sm')}
-              <div class="grow">
-                <div class="row gap">
-                  <b class="ellipsis">${U.esc(meta.label)}</b>
-                  ${isHidden ? '<span class="tag">Hidden</span>' : isEmpty ? '<span class="tag">Empty · Auto-hidden</span>' : ''}
-                </div>
-                <small class="muted block ellipsis">${U.esc(meta.desc)}</small>
-              </div>
-            </div>
-            <div class="row gap">
-              <button type="button" class="icon-btn sm" data-a="moveHome" data-k="${k}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Move ${U.esc(meta.label)} up" title="Move up">↑</button>
-              <button type="button" class="icon-btn sm" data-a="moveHome" data-k="${k}" data-dir="1" ${idx === layout.order.length - 1 ? 'disabled' : ''} aria-label="Move ${U.esc(meta.label)} down" title="Move down">↓</button>
-              <label class="switch" aria-label="Toggle ${U.esc(meta.label)}">
-                <input type="checkbox" data-a="toggleHome" data-k="${k}" ${!isHidden ? 'checked' : ''}/><span></span>
-              </label>
-            </div>
-          </div>
-          ${!isHidden && !isEmpty ? `<div class="widget-edit-body">${widgets[k]()}</div>` : ''}
-        </div>`;
-      }).join('')}`;
+      <div class="home-jiggle-stage" id="homeWidgetStage">
+        ${activeEditKeys.length ? activeEditKeys.map((k, idx) => {
+          const meta = HOME_SECTIONS[k];
+          return `<div class="home-jiggle-slot ${idx % 2 === 0 ? 'jiggle-a' : 'jiggle-b'} ${k === 'hero' ? 'has-ring-pill' : ''}" data-widget="${k}">
+            <button type="button" class="widget-del-badge" data-a="hideHome" data-k="${k}" aria-label="Remove ${U.esc(meta.label)}" title="Remove widget">${minusIco}</button>
+            <div class="widget-drag-handle" aria-hidden="true">${gripIco}<span>${U.esc(k === 'hero' ? 'Daily Summary' : meta.label)}</span></div>
+            ${k === 'hero' ? `<button type="button" class="widget-ring-pill" data-a="editRings">${Ico.spark()} Edit Rings</button>` : ''}
+            <div class="widget-jiggle-inner">${widgets[k]()}</div>
+          </div>`;
+        }).join('')
+        : `<div class="card">${UI.empty('', 'No widgets on Today', 'Tap + Add above to bring back Daily Summary, Classes, or any widget.', `<button type="button" class="btn btn-primary" data-a="addWidgetSheet">${Ico.plus()} Add Widgets</button>`)}</div>`}
+      </div>`;
     }
 
     const visibleKeys = layout.order.filter(k => !layout.hidden[k] && hasContent[k]);
@@ -815,29 +811,294 @@ Views.home = {
       const k = visibleKeys[i], nxt = visibleKeys[i + 1], nxt2 = visibleKeys[i + 2];
       if (k === 'classes' && nxt === 'upcoming') {
         if (nxt2 === 'announcements') {
-          blocks.push(`<div class="grid-home">${widgets.classes()}<div class="stack">${widgets.upcoming()}${widgets.announcements()}</div></div>`);
+          blocks.push(`<div class="grid-home"><div data-home-w="classes">${widgets.classes()}</div><div class="stack"><div data-home-w="upcoming">${widgets.upcoming()}</div><div data-home-w="announcements">${widgets.announcements()}</div></div></div>`);
           i += 2;
         } else {
-          blocks.push(`<div class="grid-home">${widgets.classes()}${widgets.upcoming()}</div>`);
+          blocks.push(`<div class="grid-home"><div data-home-w="classes">${widgets.classes()}</div><div data-home-w="upcoming">${widgets.upcoming()}</div></div>`);
           i += 1;
         }
       } else if (k === 'upcoming' && nxt === 'classes') {
-        blocks.push(`<div class="grid-home">${widgets.upcoming()}${widgets.classes()}</div>`);
+        blocks.push(`<div class="grid-home"><div data-home-w="upcoming">${widgets.upcoming()}</div><div data-home-w="classes">${widgets.classes()}</div></div>`);
         i += 1;
       } else {
-        blocks.push(widgets[k]());
+        blocks.push(`<div data-home-w="${k}">${widgets[k]()}</div>`);
       }
     }
 
-    const topBar = `<div class="home-cust-bar row-between">
-      ${layout.hidden.hero ? `<span class="muted small ellipsis">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</span>` : '<span class="grow"></span>'}
-      <button type="button" class="icon-btn home-edit-btn" data-a="editHome" aria-label="Customize Today" title="Customize Today">${penIco}</button>
-    </div>`;
+    // Pen button lives cleanly inside Daily Summary & Ring; if hero is deleted/hidden, render a compact fallback pen button
+    const fallbackBar = layout.hidden.hero
+      ? `<div class="home-cust-bar home-cust-fallback row-between">
+          <span class="muted small ellipsis">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</span>
+          <button type="button" class="icon-btn home-edit-btn" data-a="editHome" aria-label="Customize Today" title="Customize Today">${penIco}</button>
+        </div>`
+      : '';
 
-    return `${topBar}
-    ${blocks.length ? blocks.join('\n') : `<div class="card">${UI.empty('', 'All Today widgets hidden', 'Tap Customize to turn sections back on or reset your layout.', `<button type="button" class="btn btn-primary" data-a="editHome">${penIco} Customize Today</button>`)}</div>`}`;
+    return `${fallbackBar}
+    ${blocks.length ? blocks.join('\n') : `<div class="card">${UI.empty('', 'All Today widgets hidden', 'Tap the pen button to add widgets back or reset your layout.', `<button type="button" class="btn btn-primary" data-a="editHome">${penIco} Customize Today</button>`)}</div>`}`;
+  },
+  ringModal() {
+    const opts = Game.RING_OPTIONS || [];
+    const cur = Game.getRingConfig ? Game.getRingConfig() : ['study', 'grades', 'streak'];
+    const ringsData = Game.rings();
+    const byId = ringsData.byId || {};
+    const slotMeta = [
+      { idx: 0, title: 'Outer Ring', col: 'var(--ring-study)', def: 'study' },
+      { idx: 1, title: 'Middle Ring', col: 'var(--ring-goals)', def: 'grades' },
+      { idx: 2, title: 'Inner Ring', col: 'var(--ring-move)', def: 'streak' },
+    ];
+    let draft = [...cur];
+    const previewHtml = () => {
+      const s0 = byId[draft[0]] || { pct: 0, name: 'Study', label: '' };
+      const s1 = byId[draft[1]] || { pct: 0, name: 'Grades', label: '' };
+      const s2 = byId[draft[2]] || { pct: 0, name: 'Streak', label: '' };
+      return `${UI.activityRings(s0.pct, s1.pct, s2.pct, 118)}
+        <div class="ring-prev-list">
+          ${[s0, s1, s2].map((sl, i) => `<div class="ring-prev-item"><span class="ring-insight-dot" style="background:${slotMeta[i].col}"></span><b class="ellipsis">${U.esc(sl.name)}</b><span class="muted small">${U.esc(sl.label)}</span></div>`).join('')}
+        </div>`;
+    };
+    const m = UI.modal(`<h2>Customize Rings</h2>
+      <p class="muted small">Choose what each ring tracks on your Today card.</p>
+      <div class="ring-prev-box" id="ringPrevBox">${previewHtml()}</div>
+      <div class="inset-list" style="margin:12px 0">
+        ${slotMeta.map(sm => `<div class="list-row">
+          <span class="ring-slot-dot" style="background:${sm.col}" aria-hidden="true"></span>
+          <div class="grow"><b>${sm.title}</b></div>
+          <select class="mini-sel ring-slot-sel" data-slot="${sm.idx}" aria-label="${sm.title} metric">
+            ${opts.map(o => `<option value="${U.esc(o.id)}" ${draft[sm.idx] === o.id ? 'selected' : ''}>${U.esc(o.name)}</option>`).join('')}
+          </select>
+        </div>`).join('')}
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="saveRings">Save Rings</button>
+        <button type="button" class="btn btn-secondary btn-block" id="resetRings">Reset Default</button>
+      </div>`);
+    const updatePrev = () => {
+      const box = m.querySelector('#ringPrevBox');
+      if (box) box.innerHTML = previewHtml();
+    };
+    m.querySelectorAll('.ring-slot-sel').forEach(sel => {
+      sel.onchange = () => {
+        draft[Number(sel.dataset.slot)] = sel.value;
+        SFX.tap();
+        updatePrev();
+      };
+    });
+    m.querySelector('#resetRings').onclick = () => {
+      draft = [...(Game.RING_DEFAULT || ['study', 'grades', 'streak'])];
+      m.querySelectorAll('.ring-slot-sel').forEach(sel => { sel.value = draft[Number(sel.dataset.slot)]; });
+      SFX.tap();
+      updatePrev();
+    };
+    m.querySelector('#saveRings').onclick = () => {
+      Store.s.settings ||= {};
+      Store.s.settings.ringConfig = [...draft];
+      this.ringFocus = 0;
+      SFX.ring();
+      window.LiquidGlass?.sparkle?.();
+      Store.saveNow();
+      UI.close();
+      UI.toast('Rings updated!', 'success', 2200);
+      App.refresh();
+    };
+  },
+  addWidgetModal() {
+    const layout = this.getLayout();
+    const hiddenKeys = layout.order.filter(k => !!layout.hidden[k]);
+    const visibleKeys = layout.order.filter(k => !layout.hidden[k]);
+    const m = UI.modal(`<h2>Today Widgets</h2>
+      <p class="muted small">${hiddenKeys.length ? 'Tap any widget to add it back to Today.' : 'All widgets are currently on your Today screen.'}</p>
+      ${hiddenKeys.length ? `<div class="inset-list" style="margin:12px 0">${hiddenKeys.map(k => {
+        const meta = HOME_SECTIONS[k];
+        return `<div class="list-row">
+          ${UI.appIcon(meta.icon, meta.tone, 'sm')}
+          <div class="grow"><b class="block ellipsis">${U.esc(meta.label)}</b><small class="muted block ellipsis">${U.esc(meta.desc)}</small></div>
+          <button type="button" class="btn btn-sm btn-primary" data-add-w="${k}">${Ico.plus()} Add</button>
+        </div>`;
+      }).join('')}</div>` : ''}
+      ${visibleKeys.length ? `<p class="tiny muted" style="margin:12px 0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.05em">On Today</p>
+      <div class="inset-list" style="margin-bottom:14px">${visibleKeys.map(k => {
+        const meta = HOME_SECTIONS[k];
+        return `<div class="list-row">
+          ${UI.appIcon(meta.icon, meta.tone, 'sm')}
+          <div class="grow"><b class="block ellipsis">${U.esc(meta.label)}</b></div>
+          ${k === 'hero' ? '<button type="button" class="btn btn-sm btn-secondary" data-open-rings="1">Rings</button>' : ''}
+          <button type="button" class="btn btn-sm btn-secondary" data-rm-w="${k}">Remove</button>
+        </div>`;
+      }).join('')}</div>` : ''}
+      <button type="button" class="btn btn-secondary btn-block" data-close>Close</button>`);
+    m.querySelectorAll('[data-add-w]').forEach(btn => {
+      btn.onclick = () => {
+        const lay = this.getLayout();
+        delete lay.hidden[btn.dataset.addW];
+        SFX.good();
+        this.saveLayout(lay);
+        UI.close();
+        App.refresh();
+      };
+    });
+    m.querySelectorAll('[data-rm-w]').forEach(btn => {
+      btn.onclick = () => {
+        const lay = this.getLayout();
+        lay.hidden[btn.dataset.rmW] = true;
+        SFX.tap();
+        this.saveLayout(lay);
+        UI.close();
+        App.refresh();
+      };
+    });
+    m.querySelector('[data-open-rings]')?.addEventListener('click', () => {
+      SFX.tap();
+      UI.close(true);
+      this.ringModal();
+    });
+  },
+  bindDragSort(root) {
+    const stage = root.querySelector('#homeWidgetStage');
+    if (!stage) return;
+    let drag = null;
+
+    const commitOrder = () => {
+      const domOrder = [...stage.querySelectorAll(':scope > .home-jiggle-slot')].map(el => el.dataset.widget).filter(Boolean);
+      if (!domOrder.length) return;
+      const layout = this.getLayout();
+      const visibleSet = new Set(domOrder);
+      let vi = 0;
+      const nextOrder = layout.order.map(k => (visibleSet.has(k) ? domOrder[vi++] : k));
+      layout.order = nextOrder;
+      this.saveLayout(layout);
+    };
+
+    const flipSwap = (movingEl, targetEl, before) => {
+      const siblings = [...stage.querySelectorAll(':scope > .home-jiggle-slot')].filter(el => el !== movingEl);
+      const firstRects = new Map(siblings.map(el => [el, el.getBoundingClientRect().top]));
+      if (before) stage.insertBefore(movingEl, targetEl);
+      else stage.insertBefore(movingEl, targetEl.nextSibling);
+      siblings.forEach(el => {
+        const dy = (firstRects.get(el) || 0) - el.getBoundingClientRect().top;
+        if (Math.abs(dy) > 1) {
+          el.style.transition = 'none';
+          el.style.transform = `translate3d(0, ${dy}px, 0)`;
+          void el.offsetWidth;
+          el.style.transition = 'transform 0.28s cubic-bezier(0.22, 1.24, 0.36, 1)';
+          el.style.transform = '';
+        }
+      });
+      SFX.tap();
+    };
+
+    stage.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest('button, a, input, select')) return;
+      const slot = e.target.closest('.home-jiggle-slot');
+      if (!slot || slot.parentElement !== stage) return;
+      drag = {
+        el: slot,
+        pointerId: e.pointerId,
+        startY: e.clientY,
+        startX: e.clientX,
+        lastTop: slot.getBoundingClientRect().top,
+        active: false,
+      };
+      try { slot.setPointerCapture?.(e.pointerId); } catch { }
+    });
+
+    stage.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const dy = e.clientY - drag.startY;
+      if (!drag.active) {
+        if (Math.abs(dy) < 6 && Math.abs(e.clientX - drag.startX) < 6) return;
+        drag.active = true;
+        drag.el.classList.add('is-dragging');
+        stage.classList.add('is-dragging-any');
+        SFX.tap();
+      }
+      e.preventDefault();
+      // Auto-scroll smoothly near viewport top/bottom edges
+      if (e.clientY < 110) scrollBy(0, -10);
+      else if (e.clientY > innerHeight - 110) scrollBy(0, 10);
+
+      const curOffset = e.clientY - drag.startY;
+      drag.el.style.transform = `translate3d(0, ${curOffset.toFixed(1)}px, 0) scale(1.03)`;
+
+      // Live swap with neighboring widgets using midpoint crossing
+      const dragRect = drag.el.getBoundingClientRect();
+      const dragMid = dragRect.top + dragRect.height / 2;
+      const siblings = [...stage.querySelectorAll(':scope > .home-jiggle-slot')];
+      const myIdx = siblings.indexOf(drag.el);
+      if (myIdx > 0) {
+        const prev = siblings[myIdx - 1];
+        const pr = prev.getBoundingClientRect();
+        if (dragMid < pr.top + pr.height * 0.55) {
+          const oldTop = drag.el.getBoundingClientRect().top;
+          flipSwap(drag.el, prev, true);
+          const newTop = drag.el.getBoundingClientRect().top;
+          drag.startY += (newTop - oldTop);
+          drag.el.style.transform = `translate3d(0, ${(e.clientY - drag.startY).toFixed(1)}px, 0) scale(1.03)`;
+          return;
+        }
+      }
+      if (myIdx >= 0 && myIdx < siblings.length - 1) {
+        const next = siblings[myIdx + 1];
+        const nr = next.getBoundingClientRect();
+        if (dragMid > nr.top + nr.height * 0.45) {
+          const oldTop = drag.el.getBoundingClientRect().top;
+          flipSwap(drag.el, next, false);
+          const newTop = drag.el.getBoundingClientRect().top;
+          drag.startY += (newTop - oldTop);
+          drag.el.style.transform = `translate3d(0, ${(e.clientY - drag.startY).toFixed(1)}px, 0) scale(1.03)`;
+        }
+      }
+    }, { passive: false });
+
+    const endDrag = e => {
+      if (!drag || (e && e.pointerId !== drag.pointerId)) return;
+      const d = drag;
+      drag = null;
+      try { if (d.el.hasPointerCapture?.(d.pointerId)) d.el.releasePointerCapture(d.pointerId); } catch { }
+      if (!d.active) return;
+      stage.classList.remove('is-dragging-any');
+      d.el.style.transition = 'transform 0.32s cubic-bezier(0.22, 1.38, 0.36, 1)';
+      d.el.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      setTimeout(() => {
+        if (d.el.isConnected) {
+          d.el.classList.remove('is-dragging');
+          d.el.style.transition = '';
+          d.el.style.transform = '';
+        }
+      }, 330);
+      commitOrder();
+      window.LiquidGlass?.sparkle?.(d.el);
+    };
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
   },
   bind(root) {
+    if (this.editing) this.bindDragSort(root);
+    else {
+      // Apple iPhone-style long-press (520ms) on any Today widget enters Jiggle Edit Mode!
+      let lpT = 0, lpX = 0, lpY = 0;
+      const cancelLp = () => { if (lpT) { clearTimeout(lpT); lpT = 0; } };
+      root.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.target.closest('button, a, input, select')) return;
+        if (!e.target.closest('[data-home-w]')) return;
+        lpX = e.clientX; lpY = e.clientY;
+        cancelLp();
+        lpT = setTimeout(() => {
+          lpT = 0;
+          if (!this.editing && root.isConnected) {
+            SFX.good();
+            this.editing = true;
+            App.refresh();
+          }
+        }, 520);
+      }, { passive: true });
+      root.addEventListener('pointermove', e => {
+        if (lpT && (Math.abs(e.clientX - lpX) > 9 || Math.abs(e.clientY - lpY) > 9)) cancelLp();
+      }, { passive: true });
+      root.addEventListener('pointerup', cancelLp, { passive: true });
+      root.addEventListener('pointercancel', cancelLp, { passive: true });
+    }
     UI.delegate(root, {
       click: {
         ringTap: t => {
@@ -849,6 +1110,31 @@ Views.home = {
           window.FX?.pop?.(t);
           if (this.ringFocus === 0) window.FX?.confetti?.({ count: 36, originX: ox, originY: oy, spread: 70 });
           App.refresh();
+        },
+        editRings: (t, e) => {
+          e?.stopPropagation?.();
+          SFX.tap();
+          this.ringModal();
+        },
+        addWidgetSheet: () => {
+          SFX.tap();
+          this.addWidgetModal();
+        },
+        hideHome: (t, e) => {
+          e?.stopPropagation?.();
+          const k = t.dataset.k;
+          if (!HOME_SECTIONS[k]) return;
+          const slot = t.closest('.home-jiggle-slot');
+          const layout = this.getLayout();
+          layout.hidden[k] = true;
+          SFX.tap();
+          this.saveLayout(layout);
+          if (slot) {
+            slot.classList.add('is-removing');
+            setTimeout(() => App.refresh(), 200);
+          } else {
+            App.refresh();
+          }
         },
         upFilter: t => {
           SFX.tap();
@@ -887,8 +1173,10 @@ Views.home = {
         },
         resetHome: () => {
           SFX.good();
+          Store.s.settings ||= {};
+          Store.s.settings.ringConfig = [...(Game.RING_DEFAULT || ['study', 'grades', 'streak'])];
           this.saveLayout({ order: [...HOME_DEFAULT_ORDER], hidden: {} });
-          UI.toast('Today layout reset to default.', 'info');
+          UI.toast('Today reset to default.', 'info');
           App.refresh();
         },
       },
@@ -1009,8 +1297,14 @@ Views.grades = {
   detail(id, qParam) {
     const s = Store.s, level = getSchoolLevel(s), c = s.classes.find(x => x.id === id);
     if (!c) return UI.empty('', 'Class not found', '', '<a class="btn btn-primary" href="#/grades">Back to Classes</a>');
-    if (this.lastClassId !== c.id) { this.lastClassId = c.id; this.asgFilter = 'all'; }
-    const cq = Book.currentQuarter(), q = qParam || cq, ov = App.getWhatIf(this.key(c, q));
+    const cq = Book.currentQuarter(), q = qParam || cq;
+    const rawOv = App.getWhatIf(this.key(c, q));
+    if (this.lastClassId !== `${c.id}:${q}`) {
+      this.lastClassId = `${c.id}:${q}`;
+      this.asgFilter = 'all';
+      this.whatIf = Book.hasOverlay(rawOv);
+    }
+    const ov = this.whatIf ? rawOv : null;
     const hasOv = Book.hasOverlay(ov);
     const tab = ['asg', 'cfg'].includes(this.tab) ? this.tab : 'asg';
     const data = Book.withOverlay(Book.qData(c, q), ov), { breakdown } = Book.average(data);
@@ -1143,12 +1437,12 @@ Views.grades = {
     </div>` : ''}
 
     ${this.whatIf ? `<div class="card asg-whatif-panel">
-      <div class="whatif-bar" style="margin-bottom:10px">
-        <div class="row gap wrap-row"><span class="small">Add a hypothetical score or tap any grade below to edit.</span><span id="wiMilestone">${whatIfMilestone}</span></div>
+      <div class="whatif-bar" style="margin-bottom:8px">
+        <div class="row gap wrap-row"><span class="small muted">Add a score or tap any grade below</span><span id="wiMilestone">${whatIfMilestone}</span></div>
         <div class="btn-row" id="wiActionBtns">${hasOv && level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}${hasOv ? '<button type="button" class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}</div>
       </div>
       <form class="add-asg" data-a="addAsg" autocomplete="off">
-        <input name="title" placeholder="Title (optional, e.g. Unit 4 Test)" aria-label="Assignment title" autocomplete="off" autocorrect="off" spellcheck="false"/>
+        <input name="title" placeholder="Name (optional)" aria-label="Assignment title" autocomplete="off" autocorrect="off" spellcheck="false"/>
         <select name="category" aria-label="Category">${addCats.map(k => `<option value="${U.esc(k.name)}">${U.esc(shortCatName(k.name))}${k.weight ? ` (${k.weight}%)` : ''}</option>`).join('')}</select>
         <input name="score" type="number" step="any" min="0" max="200" placeholder="Score" aria-label="Score" autocomplete="off" required inputmode="decimal"/>
         <input name="total" type="number" step="any" min="1" max="1000" value="100" placeholder="Out of" aria-label="Total points" autocomplete="off" required inputmode="decimal"/>
@@ -1408,7 +1702,12 @@ Views.grades = {
         editHypo: t => applyScoreEdit(t, false),
       },
       change: {
-        whatif: t => { SFX.tap(); this.whatIf = t.checked; App.refresh(); },
+        whatif: t => {
+          SFX.tap();
+          this.whatIf = t.checked;
+          if (!t.checked) App.clearWhatIf(k);
+          App.refresh();
+        },
         edit: t => applyScoreEdit(t, true),
         editHypo: t => applyScoreEdit(t, true),
         set: t => {
@@ -2052,7 +2351,7 @@ Views.gpa = {
         </div>
       </div>` : ''}
 
-      <p class="tiny muted fc-note">Tap or drag across any semester · Unofficial campus estimate (official rank via Frisco ISD).</p>
+      <p class="tiny muted fc-note">Tap or drag any semester · Unofficial estimate</p>
     </div>`;
   },
 

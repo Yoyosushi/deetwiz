@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.18';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.19';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -125,10 +125,10 @@ window.App = (() => {
       home: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase(),
       grades: `${Book.currentQuarter().toUpperCase()} · ${U.schoolYear()}`,
       gpa: level === 'elementary' ? 'MY PROGRESS & GOALS' : level === 'middle' ? 'PROGRESS & HS CREDITS' : 'FRISCO ISD',
-      study: 'FLASHCARDS & QUIZZES',
+      study: 'SMART STUDY',
       calendar: new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' }).toUpperCase(),
       service: level === 'elementary' ? 'STARS & BADGES' : level === 'middle' ? 'NJHS · 20H GOAL' : 'GRADUATION CORD · 100H',
-      account: 'PROFILE, THEME & SYNC',
+      account: 'SETTINGS & SYNC',
     };
     const subEl = document.getElementById('pageSub');
     if (subEl) subEl.textContent = subMap[current] || '';

@@ -2026,11 +2026,11 @@ a.list-row:active, button.list-row:active { transform: scale(0.986); }
 }
 .tabbar > .lg-scrub-over {
   color: var(--ios-blue) !important;
-  transform: scale(1.045);
+  transform: translateY(-1.5px) scale(1.13);
 }
 .tabbar > .lg-scrub-over .ico {
   color: var(--ios-blue) !important;
-  transform: translateY(-1px) scale(1.08);
+  transform: scale(1.08);
 }
 .segmented > a.disabled, .segmented > button:disabled { opacity: 0.38; cursor: not-allowed; pointer-events: none; }
 .segmented .ico { width: 14px; height: 14px; }
@@ -7584,6 +7584,404 @@ body.kb-open #bgJobPill {
   .modal h2 { padding-right: 36px; font-size: 20px; }
   .modal .modal-x { top: 14px; right: 14px; }
 }
+/* Final Standalone iOS/Android PWA Safe-Area Lock (MUST stay last so top title & buttons are NEVER cut off!) */
+/* =========================================================================
+   v14.19 — Authentic iOS 26 App Store Liquid Glass Floating Tabbar,
+   Apple Home-Screen Jiggle & Drag-to-Reorder Today, Integrated Hero Pen,
+   Customizable 3-Ring Data & Apple HIG Precision Formatting
+   ========================================================================= */
+/* Pen button cleanly integrated in top-right of Daily Summary & Ring hero */
+.hero-today > .hero-pen-btn {
+  position: absolute !important;
+  top: 14px !important;
+  right: 14px !important;
+  z-index: 8 !important;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  background: var(--glass-pill);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+  color: var(--accent);
+  transition: transform 0.22s var(--spring), background 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+.hero-today > .hero-pen-btn:active { transform: scale(0.88); }
+.hero-today > .hero-pen-btn .ico { width: 16px; height: 16px; }
+.hero-today > .hero-stars {
+  top: 14px;
+  left: 16px;
+  right: auto;
+}
+.home-cust-fallback {
+  margin-bottom: 0;
+  padding: 2px 2px;
+}
+
+/* Ring mini legend + insight row + ring customizer modal */
+.hero-rings-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.ring-mini-legend {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  border: 1px solid var(--sep);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.ring-mini-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ring-mini-legend i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.ring-insight-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ring-insight-row .ring-insight-pill { margin-top: 0; }
+.ring-edit-link {
+  padding: 5px 11px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  border: 1px solid var(--glass-border);
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--accent);
+  transition: transform 0.18s var(--spring), background 0.16s var(--ease);
+}
+.ring-edit-link:active { transform: scale(0.93); }
+.ring-prev-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 16px;
+  margin-top: 12px;
+  border-radius: 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--sep);
+}
+.ring-prev-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.ring-prev-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  min-width: 0;
+}
+.ring-prev-item b { font-weight: 700; white-space: nowrap; }
+.ring-prev-item .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ring-slot-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px var(--surface-3);
+}
+.ring-slot-sel { min-width: 146px; max-width: 180px; }
+
+/* Apple Home-Screen Jiggle & Drag-to-Reorder Today Customization */
+.home-edit-dock {
+  position: sticky;
+  top: calc(var(--topbar-h) + 6px);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 99px;
+  background: var(--glass-dock);
+  backdrop-filter: saturate(190%) blur(24px);
+  -webkit-backdrop-filter: saturate(190%) blur(24px);
+  border: 1px solid var(--dw-indigo-border);
+  box-shadow: var(--shadow-lg);
+}
+.home-add-pill {
+  border-radius: 99px !important;
+  gap: 5px;
+  font-weight: 700;
+}
+.home-add-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+.home-edit-hint { font-weight: 550; }
+@media (max-width: 480px) {
+  .home-edit-hint { display: none; }
+}
+.home-jiggle-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 10px 4px 8px;
+}
+.home-jiggle-slot {
+  position: relative;
+  border-radius: 22px;
+  touch-action: none;
+  cursor: grab;
+  transform-origin: center center;
+  will-change: transform;
+  transition: opacity 0.2s var(--ease), transform 0.24s var(--spring);
+}
+.home-jiggle-slot.jiggle-a {
+  animation: iosJiggleA 0.31s ease-in-out infinite;
+}
+.home-jiggle-slot.jiggle-b {
+  animation: iosJiggleB 0.34s ease-in-out -0.14s infinite;
+}
+@keyframes iosJiggleA {
+  0%, 100% { transform: rotate(-0.48deg) translate3d(0, -0.5px, 0); }
+  50% { transform: rotate(0.48deg) translate3d(0, 0.5px, 0); }
+}
+@keyframes iosJiggleB {
+  0%, 100% { transform: rotate(0.45deg) translate3d(0, 0.5px, 0); }
+  50% { transform: rotate(-0.45deg) translate3d(0, -0.5px, 0); }
+}
+.home-jiggle-stage.is-dragging-any .home-jiggle-slot:not(.is-dragging) {
+  opacity: 0.86;
+}
+.home-jiggle-slot.is-dragging {
+  animation: none !important;
+  z-index: 40;
+  cursor: grabbing;
+  filter: drop-shadow(0 20px 38px rgba(0, 0, 0, 0.42));
+}
+.home-jiggle-slot.is-dragging .widget-jiggle-inner > .card,
+.home-jiggle-slot.is-dragging .widget-jiggle-inner > .metrics-4 {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 20px;
+}
+.home-jiggle-slot.is-removing {
+  animation: none !important;
+  opacity: 0;
+  transform: scale(0.74);
+  pointer-events: none;
+}
+.widget-jiggle-inner {
+  pointer-events: none;
+}
+.widget-del-badge {
+  position: absolute;
+  top: -10px;
+  left: -8px;
+  z-index: 12;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  background: rgba(118, 124, 138, 0.94);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
+  transition: transform 0.18s var(--spring), background 0.15s var(--ease);
+}
+.widget-del-badge .ico { width: 15px; height: 15px; stroke-width: 2.8; }
+.widget-del-badge:active { transform: scale(0.84); background: var(--red); }
+.widget-drag-handle {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--surface-solid);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.widget-drag-handle .ico { width: 13px; height: 13px; color: var(--muted); }
+.home-jiggle-slot.has-ring-pill .widget-drag-handle {
+  left: 30px;
+  transform: none;
+}
+.widget-ring-pill {
+  position: absolute;
+  top: -11px;
+  right: 8px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(10, 132, 255, 0.36);
+  transition: transform 0.18s var(--spring);
+}
+.widget-ring-pill .ico { width: 12px; height: 12px; }
+.widget-ring-pill:active { transform: scale(0.92); }
+@media (prefers-reduced-motion: reduce) {
+  .home-jiggle-slot.jiggle-a,
+  .home-jiggle-slot.jiggle-b { animation: none !important; }
+}
+
+/* Authentic iOS 26 App Store Floating Liquid Glass Tabbar + Magnifying Droplet */
+@media (max-width: 860px) {
+  .tabbar {
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    padding: 5px 6px;
+    border-radius: 34px;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    overflow: visible !important;
+    contain: none !important;
+  }
+  .tabbar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: 34px;
+    background: rgba(20, 22, 29, 0.72);
+    backdrop-filter: saturate(200%) blur(26px);
+    -webkit-backdrop-filter: saturate(200%) blur(26px);
+    border: 1px solid rgba(255, 255, 255, 0.17);
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+      inset 0 -0.5px 0 rgba(255, 255, 255, 0.08),
+      0 18px 46px rgba(0, 0, 0, 0.46);
+    pointer-events: none;
+  }
+  [data-theme="light"] .tabbar::before {
+    background: rgba(248, 250, 255, 0.78);
+    border-color: rgba(15, 23, 42, 0.11);
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.98),
+      0 14px 36px rgba(15, 23, 42, 0.16);
+  }
+  .tabbar > .lg-lens {
+    z-index: 1;
+    border-radius: 28px;
+    background: rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    transition: transform 0.36s cubic-bezier(0.22, 1.24, 0.36, 1), width 0.28s var(--ease), height 0.28s var(--ease), background 0.18s var(--ease), border-color 0.18s var(--ease), box-shadow 0.2s var(--ease), opacity 0.14s var(--ease);
+  }
+  [data-theme="light"] .tabbar > .lg-lens {
+    background: rgba(0, 93, 200, 0.11);
+    border-color: rgba(0, 93, 200, 0.18);
+    box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.92), 0 3px 10px rgba(15, 23, 42, 0.08);
+  }
+  /* Raised floating crystal magnifying droplet during Press-Hold / Drag Scrubbing (App Store iOS 26 exact!) */
+  .tabbar.lg-scrubbing > .lg-lens {
+    z-index: 1;
+    border-radius: 34px;
+    background: rgba(255, 255, 255, 0.17);
+    border: 1.5px solid rgba(255, 255, 255, 0.66);
+    backdrop-filter: blur(2px) brightness(1.22) contrast(1.06) saturate(180%);
+    -webkit-backdrop-filter: blur(2px) brightness(1.22) contrast(1.06) saturate(180%);
+    box-shadow:
+      inset 0 2px 2px rgba(255, 255, 255, 0.84),
+      inset 0 -2px 5px rgba(10, 132, 255, 0.44),
+      inset 2px 0 3px rgba(255, 255, 255, 0.32),
+      inset -2px 0 3px rgba(255, 255, 255, 0.32),
+      0 14px 36px rgba(0, 0, 0, 0.45);
+    transition: width 0.16s var(--ease), height 0.16s var(--ease), background 0.14s var(--ease), border-color 0.14s var(--ease), box-shadow 0.16s var(--ease), opacity 0.12s var(--ease) !important;
+  }
+  [data-theme="light"] .tabbar.lg-scrubbing > .lg-lens {
+    background: rgba(255, 255, 255, 0.78);
+    border-color: rgba(255, 255, 255, 0.98);
+    box-shadow:
+      inset 0 2px 2px rgba(255, 255, 255, 1),
+      inset 0 -2px 5px rgba(0, 93, 200, 0.24),
+      0 14px 32px rgba(15, 23, 42, 0.20);
+  }
+  /* Brief liquid magnifying bubble swell when tapping another tab */
+  .tabbar.lg-hopping > .lg-lens {
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.56);
+    box-shadow:
+      inset 0 2px 1.5px rgba(255, 255, 255, 0.75),
+      inset 0 -1.5px 4px rgba(10, 132, 255, 0.38),
+      0 10px 26px rgba(0, 0, 0, 0.34);
+  }
+  .tabbar a {
+    z-index: 2;
+    padding: 7px 2px;
+    gap: 2.5px;
+    color: rgba(255, 255, 255, 0.88);
+    border-radius: 28px;
+  }
+  [data-theme="light"] .tabbar a {
+    color: rgba(15, 23, 42, 0.78);
+  }
+  .tabbar a.active {
+    color: var(--ios-blue);
+  }
+  .tabbar a.active small { font-weight: 700; }
+  .tabbar .ico { width: 22px; height: 22px; }
+  .tabbar small { font-size: 10px; font-weight: 600; letter-spacing: -0.01em; }
+  .tabbar > .lg-scrub-over {
+    color: var(--ios-blue) !important;
+    transform: translateY(-2px) scale(1.16);
+  }
+  .tabbar > .lg-scrub-over .ico {
+    color: var(--ios-blue) !important;
+    transform: scale(1.06);
+  }
+}
+
+/* Crisp Apple HIG Card & Typography Refinement */
+.card { border-radius: 20px; }
+.topbar .page-title { font-weight: 800; letter-spacing: -0.036em; }
+.topbar .page-sub { font-weight: 700; letter-spacing: 0.06em; opacity: 0.85; }
+.nav a .ico-fill { width: 19px; height: 19px; }
+
 /* Final Standalone iOS/Android PWA Safe-Area Lock (MUST stay last so top title & buttons are NEVER cut off!) */
 @media (display-mode: standalone), (display-mode: fullscreen) {
   .topbar {

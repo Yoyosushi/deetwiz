@@ -579,15 +579,16 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.18 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.18');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.18');
+t('v14.19 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.19');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.19');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
+  assert.ok(ctx.Ico.home().includes('ico-fill') && ctx.Ico.grades().includes('ico-fill') && ctx.Ico.service().includes('ico-fill'), 'Navigation icons must use solid SF-Symbol-style filled glyphs');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.18.0');
+  assert.equal(pkg.version, '14.19.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
@@ -595,9 +596,9 @@ t('v14.18 version markers match across server, client, package.json & service wo
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(!idxHtml.includes('id="magicBtn"'), 'Removed useless topbar magic wand button from index.html');
   assert.ok(idxHtml.includes('maximum-scale=1') && idxHtml.includes('user-scalable=no'), 'index.html must lock mobile viewport scale to prevent iOS zoom bugs');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.18'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.18');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.19'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.19');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.18'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.18 and cache fisd-catalog.js, intro.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.19'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.19 and cache fisd-catalog.js, intro.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -781,7 +782,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.18') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.18, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.19') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.19, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1958,6 +1959,36 @@ t('v14.18 Clean What-If (no playground), 0%-weight guard, keyboard tabbar hide, 
   assert.ok(todayBlockMatch && /radial-gradient\s*\(/i.test(todayBlockMatch[0]) && /linear-gradient\s*\(/i.test(todayBlockMatch[0]), 'Today Daily Summary & Ring hero (.hero-today) must restore its original radial + top-rim flare gradient');
   const cssOutsideTodayHero = cssSrc.replace(/\/\* HERO-TODAY-GRADIENT-START \*\/[\s\S]*?\/\* HERO-TODAY-GRADIENT-END \*\//, '');
   assert.ok(!/(?:linear|radial|conic)-gradient\s*\(/i.test(cssOutsideTodayHero), 'All CSS outside .hero-today must contain zero gradients');
+});
+t('v14.19 What-If off clears overlay, integrated hero pen, Apple jiggle-drag Today, customizable 3-ring data & iOS 26 tabbar', () => {
+  // 1. Pen button lives inside Daily Summary & Ring hero (no extra bar above hero when hero visible), AND hero can be removed in jiggle mode
+  Views.home.editing = false;
+  Store.s.settings.homeLayout = { order: ['hero', 'absences', 'metrics', 'missing', 'classes', 'upcoming', 'announcements'], hidden: {} };
+  const homeNormal = Views.home.render();
+  assert.ok(homeNormal.includes('hero-pen-btn') && !homeNormal.includes('home-cust-fallback'), 'Pen button must sit inside Daily Summary & Ring hero without an extra bar above it');
+  assert.ok(homeNormal.includes('ring-mini-legend'), 'Hero rings must display compact customizable ring legend');
+
+  // 2. Apple jiggle-drag Edit Mode renders floating delete badge on hero (deletable!) + Customize Rings button + drag handles
+  Views.home.editing = true;
+  const homeEdit = Views.home.render();
+  assert.ok(homeEdit.includes('home-edit-dock') && homeEdit.includes('home-jiggle-stage') && homeEdit.includes('data-a="hideHome" data-k="hero"') && homeEdit.includes('data-a="editRings"'), 'Apple jiggle edit mode must allow removing Daily Summary & Ring AND customizing its rings');
+  Views.home.editing = false;
+
+  // 3. Customizable 3-Ring Data (Game.RING_OPTIONS + Game.rings().slots + cloud merge)
+  assert.ok(Array.isArray(ctx.Game.RING_OPTIONS) && ctx.Game.RING_OPTIONS.length >= 6, 'Game.RING_OPTIONS must expose customizable ring metrics');
+  Store.s.settings.ringConfig = ['gpa', 'service', 'attendance'];
+  const customRings = ctx.Game.rings();
+  assert.deepEqual(customRings.slots.map(x => x.id), ['gpa', 'service', 'attendance'], 'Game.rings().slots must follow user ringConfig');
+  Store.s.settings.ringConfig = ['study', 'grades', 'streak'];
+
+  // 4. Turning What-If OFF clears overlay so What-If grade goes away completely
+  const vgSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-grades.js'), 'utf8');
+  assert.ok(vgSrc.includes('if (!t.checked) App.clearWhatIf(k);'), 'Toggling What-If OFF must clear App.clearWhatIf(k) immediately');
+  assert.ok(vgSrc.includes('const ov = this.whatIf ? rawOv : null;'), 'Class detail must not display simulated overlay when What-If mode is off');
+
+  // 5. iOS 26 App Store floating Liquid Glass tabbar rules present
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
+  assert.ok(cssSrc.includes('.tabbar::before') && cssSrc.includes('.tabbar.lg-scrubbing > .lg-lens') && cssSrc.includes('.tabbar.lg-hopping > .lg-lens'), 'Stylesheet must include iOS 26 floating dock + crystal magnifying droplet tabbar animation');
 });
 (async () => {
   try {
