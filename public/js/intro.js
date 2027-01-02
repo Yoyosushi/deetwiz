@@ -1,27 +1,29 @@
 /* =========================================================================
-   DeetWiz v15.6 — Apple-Motion Reel Intro (5s Full + 1.35s Cut Launch Boot)
-   Zero audio. Inspired by kinetic concentric-ring motion design:
-   - Full 5s post-sign-in intro (once for new users; replayable in Account):
-     3 neon orbs -> frosted squircle lockup -> 3D phone summary -> concentric
-     vortex tunnel + live rolling counters -> orbiting study cards -> ring
-     matrix + radial spike burst -> seamless zoom into the live app!
-   - Cut 1.35s launch boot intro (`playBoot`):
-     Plays once per fresh PWA launch while Render warms up in the background,
-     animating seamlessly into the already-rendered cached Today screen.
+   DeetWiz v15.7 — Pure Blue & White Kinetic Motion Intro
+   (5s Full Post-Sign-In Intro + 1.45s Cut Launch Boot Intro)
+   Zero audio. Zero yellow or green — strictly Electric Blue & Pure White.
+   Choreographed spatial motion (elements move from place to place + fly-through
+   camera transitions inspired by Apple motion design):
+   - Corner-to-center blue & white light ribbons -> concentric snap + burst
+   - Frosted DeetWiz squircle lands center, glides left as DeetWiz reveals right
+   - 3D iPhone swings in from off-screen right while "Live grades." glides left
+   - 3D Z-space cards fly past camera edges in a spinning blue/white Rank vortex
+   - Study cards erupt outward from center into an orbital halo
+   - Ring matrix implodes into center burst -> zooms seamlessly into live Today!
    ========================================================================= */
 window.Intro = (() => {
   const SEEN_PREFIX = 'deetwiz-intro-v14:';
   const BOOT_KEY = 'deetwiz-boot-played';
-  const BOOT_MS = 1350;
+  const BOOT_MS = 1450;
 
-  function makeSpikes(count = 18) {
-    const cols = ['#007AFF', '#14D65C', '#FFE11A', '#00D4FF'];
+  function makeSpikes(count = 20) {
+    const cols = ['#FFFFFF', '#5CB3FF', '#0066FF', '#CFE7FF'];
     let out = '';
     for (let i = 0; i < count; i++) {
       const ang = (i * 360) / count;
       const col = cols[i % cols.length];
-      const len = i % 3 === 0 ? 44 : i % 2 === 0 ? 32 : 24;
-      const del = ((i % 6) * 26);
+      const len = i % 3 === 0 ? 46 : i % 2 === 0 ? 34 : 24;
+      const del = (i % 5) * 22;
       out += `<span class="in-spike" style="--a:${ang}deg;--c:${col};--l:${len}px;--dl:${del}ms"></span>`;
     }
     return out;
@@ -31,22 +33,25 @@ window.Intro = (() => {
     let out = '';
     for (let i = 0; i < count; i++) {
       const ang = (i * 360) / count;
-      const col = i % 3 === 0 ? '#00D4FF' : i % 3 === 1 ? '#14D65C' : '#FFE11A';
       const major = i % 6 === 0;
-      out += `<line x1="110" y1="${major ? 10 : 14}" x2="110" y2="${major ? 24 : 21}" stroke="${col}" stroke-width="${major ? 3.2 : 2}" stroke-linecap="round" opacity="${major ? 0.95 : 0.62}" transform="rotate(${ang} 110 110)"/>`;
+      const col = major ? '#FFFFFF' : (i % 2 === 0 ? '#5CB3FF' : '#1A84FF');
+      out += `<line x1="110" y1="${major ? 8 : 14}" x2="110" y2="${major ? 24 : 21}" stroke="${col}" stroke-width="${major ? 3.2 : 2}" stroke-linecap="round" opacity="${major ? 0.96 : 0.62}" transform="rotate(${ang} 110 110)"/>`;
     }
     return out;
   }
 
-  function makeMiniMatrix(count = 24) {
+  function makeMiniMatrix(count = 18) {
     let out = '';
     for (let i = 0; i < count; i++) {
-      const dl = (i * 22) % 340;
-      out += `<svg class="in-mx-ring" style="--dl:${dl}ms" viewBox="0 0 36 36" aria-hidden="true">
-        <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(0,122,255,0.24)" stroke-width="3.2"/>
-        <circle cx="18" cy="18" r="14" fill="none" stroke="#007AFF" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="88" stroke-dashoffset="10" transform="rotate(-90 18 18)"/>
-        <circle cx="18" cy="18" r="9.6" fill="none" stroke="#14D65C" stroke-width="3" stroke-linecap="round" stroke-dasharray="60" stroke-dashoffset="8" transform="rotate(-90 18 18)"/>
-        <circle cx="18" cy="18" r="5.4" fill="none" stroke="#FFE11A" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="34" stroke-dashoffset="4" transform="rotate(-90 18 18)"/>
+      const colIdx = i % 6, rowIdx = Math.floor(i / 6);
+      const dx = (2.5 - colIdx) * 32;
+      const dy = (1 - rowIdx) * 32;
+      const dl = (i * 18) % 240;
+      out += `<svg class="in-mx-ring" style="--dl:${dl}ms;--dx:${dx}px;--dy:${dy}px" viewBox="0 0 36 36" aria-hidden="true">
+        <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(92,179,255,0.22)" stroke-width="3.2"/>
+        <circle cx="18" cy="18" r="14" fill="none" stroke="#0066FF" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="88" stroke-dashoffset="10" transform="rotate(-90 18 18)"/>
+        <circle cx="18" cy="18" r="9.6" fill="none" stroke="#66B8FF" stroke-width="3" stroke-linecap="round" stroke-dasharray="60" stroke-dashoffset="8" transform="rotate(-90 18 18)"/>
+        <circle cx="18" cy="18" r="5.4" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="34" stroke-dashoffset="4" transform="rotate(-90 18 18)"/>
       </svg>`;
     }
     return out;
@@ -56,76 +61,85 @@ window.Intro = (() => {
     {
       id: 'welcome',
       dur: 1000,
-      tone: 'blue',
       eyebrow: 'For Frisco ISD',
       title: 'Meet DeetWiz.',
-      sub: 'Three rings. Live grades, 6.0 GPA, rank & smart study.',
+      sub: 'Live grades, 6.0 GPA, rank & smart study — unified in blue.',
       visual: () => `<div class="in-hero-burst">
-        <div class="in-orb-swarm" aria-hidden="true">
-          <span class="in-orb o1"></span>
-          <span class="in-orb o2"></span>
-          <span class="in-orb o3"></span>
+        <div class="in-ribbons" aria-hidden="true">
+          <span class="in-ribbon rb1"></span>
+          <span class="in-ribbon rb2"></span>
+          <span class="in-ribbon rb3"></span>
         </div>
-        <div class="in-spikes" aria-hidden="true">${makeSpikes(18)}</div>
+        <div class="in-spikes" aria-hidden="true">${makeSpikes(20)}</div>
         <svg class="in-concentric" viewBox="0 0 240 240" aria-hidden="true">
-          <circle class="in-ring r1" cx="120" cy="120" r="102" fill="none" stroke="#007AFF" stroke-width="11" stroke-linecap="round"/>
-          <circle class="in-ring r2" cx="120" cy="120" r="82" fill="none" stroke="#14D65C" stroke-width="11" stroke-linecap="round"/>
-          <circle class="in-ring r3" cx="120" cy="120" r="62" fill="none" stroke="#FFE11A" stroke-width="11" stroke-linecap="round"/>
+          <circle class="in-ring r1" cx="120" cy="120" r="102" fill="none" stroke="#0066FF" stroke-width="11" stroke-linecap="round"/>
+          <circle class="in-ring r2" cx="120" cy="120" r="82" fill="none" stroke="#5CB3FF" stroke-width="11" stroke-linecap="round"/>
+          <circle class="in-ring r3" cx="120" cy="120" r="62" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/>
         </svg>
-        <div class="in-lockup">
-          <div class="in-squircle"><img src="logo.jpg" alt="DeetWiz" class="in-logo" /></div>
-          <span class="in-wordmark">DeetWiz</span>
+        <div class="in-lockup-glide">
+          <div class="in-squircle glide"><img src="logo.jpg" alt="DeetWiz" class="in-logo" /></div>
+          <span class="in-wordmark glide">DeetWiz</span>
         </div>
       </div>`,
     },
     {
       id: 'grades',
       dur: 1000,
-      tone: 'green',
-      eyebrow: '1 · Grades',
-      title: 'Three rings.',
-      sub: 'Instant HAC grades, deltas, teacher email & real What-If math.',
+      eyebrow: '1 · Live Grades',
+      title: 'Live grades.',
+      sub: 'Instant HAC averages, deltas, teacher email & real What-If math.',
       count: { sel: '.in-roll-num', from: 82.4, to: 96.4, dec: 1, suffix: ' AVG' },
-      visual: () => `<div class="in-phone-stage">
-        <svg class="in-giant-arcs" viewBox="0 0 280 220" aria-hidden="true">
-          <circle cx="140" cy="110" r="96" fill="none" stroke="#007AFF" stroke-width="14" opacity="0.45"/>
-          <circle cx="140" cy="110" r="76" fill="none" stroke="#14D65C" stroke-width="14" opacity="0.62"/>
-          <circle cx="140" cy="110" r="56" fill="none" stroke="#FFE11A" stroke-width="14" opacity="0.54"/>
+      visual: () => `<div class="in-split-stage">
+        <svg class="in-sweep-arcs" viewBox="0 0 300 220" aria-hidden="true">
+          <circle cx="52" cy="110" r="104" fill="none" stroke="#0066FF" stroke-width="14" opacity="0.58"/>
+          <circle cx="52" cy="110" r="82" fill="none" stroke="#5CB3FF" stroke-width="13" opacity="0.68"/>
+          <circle cx="52" cy="110" r="60" fill="none" stroke="#FFFFFF" stroke-width="11" opacity="0.55"/>
         </svg>
-        <div class="in-phone-3d">
+        <div class="in-split-left">
+          <span class="in-mini-kicker">THREE RINGS</span>
+          <b class="in-roll-num">96.4 AVG</b>
+          <span class="in-delta-white">+1.4 Q2</span>
+        </div>
+        <div class="in-phone-fly">
           <div class="in-phone-notch"></div>
-          <div class="in-phone-head"><span>Summary</span><span class="in-live-dot">9:41</span></div>
-          <div class="in-phone-metric"><b class="in-roll-num">96.4 AVG</b><span class="in-delta-up">+1.4</span></div>
-          <div class="in-g-row"><span>AP Chemistry</span><span class="g-bubble g-a">96.4</span></div>
-          <div class="in-bar"><i style="width:96%;background:#14D65C"></i></div>
-          <div class="in-g-row" style="margin-top:6px"><span>Algebra II Adv</span><span class="g-bubble g-a">94.0</span></div>
-          <div class="in-bar"><i style="width:94%;background:#007AFF"></i></div>
+          <div class="in-phone-head"><span>Grades</span><span>9:41</span></div>
+          <div class="in-g-row"><span>AP Chem</span><span class="in-score-chip">96.4</span></div>
+          <div class="in-bar"><i style="width:96%"></i></div>
+          <div class="in-g-row" style="margin-top:7px"><span>Alg II Adv</span><span class="in-score-chip dim">94.0</span></div>
+          <div class="in-bar"><i style="width:94%;background:#66B8FF"></i></div>
+          <div class="in-g-row" style="margin-top:7px"><span>APWH</span><span class="in-score-chip">97.2</span></div>
+          <div class="in-bar"><i style="width:97%"></i></div>
         </div>
       </div>`,
     },
     {
       id: 'rank',
       dur: 1000,
-      tone: 'cyan',
-      eyebrow: '2 · GPA & Rank',
+      eyebrow: '2 · GPA & Standing',
       title: 'Hypothetical Rank.',
-      sub: 'Exact 6.0 FISD tiers, trajectory curve & campus standing.',
+      sub: 'Exact 6.0 Frisco ISD tiers, trajectory curve & campus standing.',
       count: { sel: '.in-big-roll', from: 4.72, to: 5.24, dec: 3, suffix: '' },
       visual: () => `<div class="in-vortex-stage">
         <svg class="in-dial-svg" viewBox="0 0 220 220" aria-hidden="true">
           ${makeDialTicks(36)}
         </svg>
+        <div class="in-z-cards" aria-hidden="true">
+          <span class="in-z-card zc1">Tier III · 6.0</span>
+          <span class="in-z-card zc2">AP / DC</span>
+          <span class="in-z-card zc3">1st Quartile</span>
+          <span class="in-z-card zc4">FISD Scale</span>
+        </div>
         <div class="in-card in-rank">
           <div class="in-rank-top">
             <div><span class="m-label">Weighted GPA</span><b class="in-big in-big-roll">${window.U?.fmtDec ? U.fmtDec(5.24, 3) : '5.240'}</b></div>
             <span class="in-rank-pill">Top 6%</span>
           </div>
           <svg class="in-rank-spark" viewBox="0 0 220 52" fill="none" aria-hidden="true">
-            <path d="M8 42 C54 38, 86 28, 128 22 C164 17, 190 12, 212 9 L212 50 L8 50 Z" fill="var(--accent)" fill-opacity="0.14"/>
+            <path d="M8 42 C54 38, 86 28, 128 22 C164 17, 190 12, 212 9 L212 50 L8 50 Z" fill="var(--accent)" fill-opacity="0.16"/>
             <path class="in-spark-line" d="M8 42 C54 38, 86 28, 128 22" stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round"/>
             <path class="in-spark-proj" d="M128 22 C164 17, 190 12, 212 9" stroke="var(--accent-2)" stroke-width="2.6" stroke-dasharray="5 5" stroke-linecap="round"/>
-            <circle cx="128" cy="22" r="4.5" fill="var(--accent)" stroke="#061539" stroke-width="1.8"/>
-            <circle cx="212" cy="9" r="4.4" fill="var(--accent-2)" stroke="#061539" stroke-width="1.5"/>
+            <circle cx="128" cy="22" r="4.5" fill="var(--accent)" stroke="#FFFFFF" stroke-width="1.8"/>
+            <circle cx="212" cy="9" r="4.4" fill="var(--accent-2)" stroke="#0066FF" stroke-width="1.6"/>
           </svg>
         </div>
       </div>`,
@@ -133,17 +147,16 @@ window.Intro = (() => {
     {
       id: 'study',
       dur: 1000,
-      tone: 'yellow',
       eyebrow: '3 · Smart Study',
       title: 'Smart Study.',
       sub: 'Drop YouTube, files, or notes for instant flashcards & quizzes.',
       count: { sel: '.in-study-roll', from: 3, to: 15, dec: 0, suffix: '/15 CARDS' },
       visual: () => `<div class="in-orbit-stage">
-        <div class="in-orbit-cards" aria-hidden="true">
-          <span class="in-orb-chip oc1">Notes</span>
-          <span class="in-orb-chip oc2">YouTube</span>
-          <span class="in-orb-chip oc3">Files</span>
-          <span class="in-orb-chip oc4">Quiz</span>
+        <div class="in-halo-cards" aria-hidden="true">
+          <span class="in-halo-tile ht1">Notes</span>
+          <span class="in-halo-tile ht2">YouTube</span>
+          <span class="in-halo-tile ht3">Files</span>
+          <span class="in-halo-tile ht4">Quiz</span>
         </div>
         <div class="in-card in-study">
           <div class="in-flip">
@@ -159,16 +172,17 @@ window.Intro = (() => {
     {
       id: 'campus',
       dur: 1000,
-      tone: 'finale',
       eyebrow: '4 · Every Day',
       title: 'Close them every day.',
       sub: '1-tap Frisco ISD absences, 100h Xello service & daily rings.',
       visual: () => `<div class="in-finale-stage">
         <div class="in-matrix" aria-hidden="true">${makeMiniMatrix(18)}</div>
         <div class="in-finale-core">
-          <div class="in-spikes fast" aria-hidden="true">${makeSpikes(18)}</div>
-          <div class="in-squircle sm"><img src="logo.jpg" alt="DeetWiz" class="in-logo" /></div>
-          <span class="in-finale-badge">Ready for Today</span>
+          <div class="in-spikes fast" aria-hidden="true">${makeSpikes(20)}</div>
+          <div class="in-lockup-glide finale">
+            <div class="in-squircle sm glide"><img src="logo.jpg" alt="DeetWiz" class="in-logo" /></div>
+            <span class="in-wordmark sm glide">DeetWiz</span>
+          </div>
         </div>
       </div>`,
     },
@@ -209,13 +223,13 @@ window.Intro = (() => {
     appEl.classList.remove('intro-landing');
     void appEl.offsetWidth;
     appEl.classList.add('intro-landing');
-    setTimeout(() => { if (appEl.isConnected) appEl.classList.remove('intro-landing'); }, 440);
+    setTimeout(() => { if (appEl.isConnected) appEl.classList.remove('intro-landing'); }, 460);
   }
 
   function animateCounter(el, cfg, durMs, isCanceled) {
     if (!el || !cfg || typeof requestAnimationFrame !== 'function') return;
     const t0 = performance.now();
-    const runDur = Math.min(durMs * 0.72, 680);
+    const runDur = Math.min(durMs * 0.68, 640);
     const step = now => {
       if (isCanceled() || !el.isConnected) return;
       const p = Math.min(1, (now - t0) / runDur);
@@ -227,8 +241,9 @@ window.Intro = (() => {
     requestAnimationFrame(step);
   }
 
-  // Seamless Cut Launch Intro (~1.35s) — plays once per fresh app boot while Render wakes in background,
-  // then zooms smoothly straight into the already-mounted live Today view!
+  // Pure Blue & White Cut Launch Intro (~1.45s) — plays once per fresh PWA boot while Render warms up:
+  // Corner light ribbons converge -> concentric blue/white rings & spike burst -> squircle glides left
+  // as "DeetWiz" slides out right -> flies straight through into the live Today view!
   function playBoot({ force = false, onDone } = {}) {
     if (typeof document === 'undefined' || !document.body) { onDone?.(); return false; }
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -245,6 +260,7 @@ window.Intro = (() => {
     const wrap = document.createElement('div');
     wrap.id = 'deetwiz-intro';
     wrap.className = 'intro-overlay intro-boot';
+    wrap.dataset.scene = 'boot';
     wrap.setAttribute('aria-label', 'Launching DeetWiz');
     wrap.innerHTML = `<div class="intro-vortex-bg" aria-hidden="true">
       <span class="in-bg-ring br1"></span>
@@ -252,20 +268,20 @@ window.Intro = (() => {
       <span class="in-bg-ring br3"></span>
     </div>
     <div class="intro-boot-center">
-      <div class="in-orb-swarm" aria-hidden="true">
-        <span class="in-orb o1"></span>
-        <span class="in-orb o2"></span>
-        <span class="in-orb o3"></span>
+      <div class="in-ribbons" aria-hidden="true">
+        <span class="in-ribbon rb1"></span>
+        <span class="in-ribbon rb2"></span>
+        <span class="in-ribbon rb3"></span>
       </div>
       <div class="in-spikes" aria-hidden="true">${makeSpikes(20)}</div>
       <svg class="in-concentric boot" viewBox="0 0 240 240" aria-hidden="true">
-        <circle class="in-ring r1" cx="120" cy="120" r="102" fill="none" stroke="#007AFF" stroke-width="11" stroke-linecap="round"/>
-        <circle class="in-ring r2" cx="120" cy="120" r="82" fill="none" stroke="#14D65C" stroke-width="11" stroke-linecap="round"/>
-        <circle class="in-ring r3" cx="120" cy="120" r="62" fill="none" stroke="#FFE11A" stroke-width="11" stroke-linecap="round"/>
+        <circle class="in-ring r1" cx="120" cy="120" r="102" fill="none" stroke="#0066FF" stroke-width="11" stroke-linecap="round"/>
+        <circle class="in-ring r2" cx="120" cy="120" r="82" fill="none" stroke="#5CB3FF" stroke-width="11" stroke-linecap="round"/>
+        <circle class="in-ring r3" cx="120" cy="120" r="62" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/>
       </svg>
-      <div class="in-lockup boot">
-        <div class="in-squircle"><img src="logo.jpg" alt="DeetWiz" class="in-logo" /></div>
-        <span class="in-wordmark">DeetWiz</span>
+      <div class="in-lockup-glide boot">
+        <div class="in-squircle glide"><img src="logo.jpg" alt="DeetWiz" class="in-logo" /></div>
+        <span class="in-wordmark glide">DeetWiz</span>
       </div>
     </div>`;
     document.body.appendChild(wrap);
@@ -294,11 +310,11 @@ window.Intro = (() => {
       tExit = setTimeout(() => {
         wrap.remove();
         onDone?.();
-      }, reduced ? 0 : 340);
+      }, reduced ? 0 : 360);
     };
 
     wrap.onclick = () => finish();
-    tMain = setTimeout(finish, BOOT_MS - 340);
+    tMain = setTimeout(finish, BOOT_MS - 360);
     return true;
   }
 
@@ -334,7 +350,7 @@ window.Intro = (() => {
         </div>
         <div class="intro-stage" id="inStage" title="Tap for next"></div>
         <div class="intro-foot">
-          <button type="button" class="btn btn-primary btn-lg" id="inDone" hidden>Enter DeetWiz</button>
+          <button type="button" class="btn btn-primary btn-lg in-enter-btn" id="inDone" hidden>Enter DeetWiz</button>
         </div>
       </div>`;
     document.body.appendChild(wrap);
@@ -344,13 +360,14 @@ window.Intro = (() => {
       wrap.querySelector('#inSkip')?.focus({ preventScroll: true });
     });
 
-    let idx = 0, timer = null, closed = false;
+    let idx = 0, timer = null, exitTimer = null, closed = false;
 
     const cancel = () => {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
-      timer = null;
+      clearTimeout(exitTimer);
+      timer = null; exitTimer = null;
       removeEventListener('keydown', onKey);
       if (activeCancel === cancel) activeCancel = null;
       if (!document.getElementById('modal') && !document.getElementById('iab-gate')) {
@@ -365,7 +382,8 @@ window.Intro = (() => {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
-      timer = null;
+      clearTimeout(exitTimer);
+      timer = null; exitTimer = null;
       removeEventListener('keydown', onKey);
       if (activeCancel === cancel) activeCancel = null;
       markSeen();
@@ -381,7 +399,7 @@ window.Intro = (() => {
           try { prevFocus.focus({ preventScroll: true }); } catch { }
         }
         onDone?.();
-      }, reduced ? 0 : 340);
+      }, reduced ? 0 : 360);
     };
 
     const advance = () => {
@@ -400,8 +418,10 @@ window.Intro = (() => {
     const showScene = i => {
       if (closed) return;
       idx = i;
+      clearTimeout(timer);
+      clearTimeout(exitTimer);
       const sc = SCENES[i];
-      wrap.dataset.tone = sc.tone || 'blue';
+      wrap.dataset.scene = sc.id;
       const stage = wrap.querySelector('#inStage');
       const stepEl = wrap.querySelector('#inStep');
       if (stepEl) stepEl.textContent = `${i + 1} / ${SCENES.length}`;
@@ -435,8 +455,15 @@ window.Intro = (() => {
         doneBtn.hidden = !reduced && !isLast;
         doneBtn.textContent = isLast ? 'Enter DeetWiz' : 'Next';
       }
-      clearTimeout(timer);
-      timer = reduced ? null : setTimeout(advance, sc.dur);
+      if (!reduced) {
+        // Trigger Reel-style fly-through typography camera punch in final 170ms before cutting seamlessly to next beat!
+        if (i + 1 < SCENES.length) {
+          exitTimer = setTimeout(() => {
+            if (!closed && idx === i) stage.querySelector('.intro-scene')?.classList.add('is-fly-out');
+          }, Math.max(120, sc.dur - 170));
+        }
+        timer = setTimeout(advance, sc.dur);
+      }
     };
 
     wrap.querySelector('#inSkip').onclick = e => { e.stopPropagation(); window.SFX?.tap?.(); finish(); };
