@@ -2,24 +2,24 @@
 <html lang="en" data-theme="auto">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>DeetWiz™ — For Frisco ISD K–12</title>
   <meta name="author" content="Tejas" />
   <meta name="copyright" content="Copyright © 2026 Tejas. All Rights Reserved." />
   <meta name="description" content="DeetWiz™ brings Frisco ISD K–12 HAC grades, Canvas coursework, exact FISD weighted GPA, attendance & absence reporting, service hours, and Smart Study into one fast app." />
   <meta name="keywords" content="DeetWiz, Frisco ISD, FISD GPA calculator, HAC grades, Canvas Frisco ISD, Xello service hours, absence reporting, smart study" />
-  <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#060911" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#F2F4F8" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#090C14" media="(prefers-color-scheme: dark)" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="DeetWiz" />
   <meta property="og:title" content="DeetWiz™ — Built for Frisco ISD" />
   <meta property="og:description" content="HAC grades, Canvas, FISD weighted GPA, absence alerts, Xello service hours, and smart study." />
   <meta property="og:url" content="https://deetwiz.onrender.com/" />
   <meta property="og:image" content="https://deetwiz.onrender.com/logo.jpg" />
   <meta property="og:type" content="website" />
-  <link rel="manifest" href="manifest.webmanifest?v=15.0" />
+  <link rel="manifest" href="manifest.webmanifest?v=15.1" />
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
   <link rel="icon" href="logo.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
@@ -28,9 +28,9 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" />
   <script>
-  (function(){try{var a=localStorage.getItem('deetwiz-active-acct'),r=a?localStorage.getItem('deetwiz-v5:'+a):null;if(!r){var l=JSON.parse(localStorage.getItem('deetwiz-accounts-v1')||'[]');if(l&&l[0]&&l[0].accountId)r=localStorage.getItem('deetwiz-v5:'+l[0].accountId)}if(!r)r=localStorage.getItem('deetwiz-v3');var p=r&&JSON.parse(r),m=p&&p.profile&&p.profile.appearance||'auto';var d=m==='dark'||(m!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.setAttribute('data-edition',d?'midnight':'daylight')}catch(e){var d2=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',d2?'dark':'light');document.documentElement.setAttribute('data-edition',d2?'midnight':'daylight')}})();
+  (function(){var setMeta=function(d){var c=d?'#090C14':'#F2F4F8';document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.setAttribute('data-edition',d?'midnight':'daylight');var ms=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<ms.length;i++)ms[i].setAttribute('content',c)};try{var a=localStorage.getItem('deetwiz-active-acct'),r=a?localStorage.getItem('deetwiz-v5:'+a):null;if(!r){var l=JSON.parse(localStorage.getItem('deetwiz-accounts-v1')||'[]');if(l&&l[0]&&l[0].accountId)r=localStorage.getItem('deetwiz-v5:'+l[0].accountId)}if(!r)r=localStorage.getItem('deetwiz-v3');var p=r&&JSON.parse(r),m=p&&p.profile&&p.profile.appearance||'auto';var d=m==='dark'||(m!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);setMeta(d)}catch(e){setMeta(!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches))}})();
   </script>
-  <link rel="stylesheet" href="css/styles.css?v=15.0" />
+  <link rel="stylesheet" href="css/styles.css?v=15.1" />
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"WebApplication","name":"DeetWiz™","applicationCategory":"EducationalApplication","operatingSystem":"Any","copyrightHolder":{"@type":"Person","name":"Tejas"},"copyrightYear":2026,"description":"HAC grades, Canvas integration, FISD weighted GPA, attendance & absence reporting, community service, and smart studying for Frisco ISD students.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
   </script>
@@ -100,8 +100,8 @@
           <button class="icon-btn" id="searchBtn" title="Search (⌘K)" aria-label="Search"></button>
           <button class="icon-btn notif-btn" id="notifBtn" title="Notifications" aria-label="Notifications"></button>
           <button class="pill-btn sync-btn" id="syncBtn" title="Sync HAC & Canvas" aria-label="Sync"></button>
-          <button class="icon-btn hide-mob" id="themeBtn" title="Appearance" aria-label="Switch appearance"></button>
-          <button class="avatar-btn" id="acctBtn" type="button" aria-label="Account & Switch User"></button>
+          <button class="icon-btn" id="themeBtn" title="Appearance" aria-label="Switch appearance"></button>
+          <button class="avatar-btn" id="acctBtn" type="button" aria-label="Account & Switch User"><span class="acct-count-dot" id="acctCountDot" hidden></span></button>
         </div>
       </header>
       <section class="view" id="view"></section>
@@ -119,13 +119,13 @@
   <div id="toasts" class="toasts"></div>
   <noscript>DeetWiz requires JavaScript.</noscript>
 
-  <script src="js/fisd-catalog.js?v=15.0"></script>
-  <script src="js/data.js?v=15.0"></script>
-  <script src="js/core.js?v=15.0"></script>
-  <script src="js/intro.js?v=15.0"></script>
-  <script src="js/views-grades.js?v=15.0"></script>
-  <script src="js/views-study.js?v=15.0"></script>
-  <script src="js/views-more.js?v=15.0"></script>
-  <script src="js/app.js?v=15.0"></script>
+  <script src="js/fisd-catalog.js?v=15.1"></script>
+  <script src="js/data.js?v=15.1"></script>
+  <script src="js/core.js?v=15.1"></script>
+  <script src="js/intro.js?v=15.1"></script>
+  <script src="js/views-grades.js?v=15.1"></script>
+  <script src="js/views-study.js?v=15.1"></script>
+  <script src="js/views-more.js?v=15.1"></script>
+  <script src="js/app.js?v=15.1"></script>
 </body>
 </html>

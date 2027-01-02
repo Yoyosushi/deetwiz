@@ -7,12 +7,12 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v15';
+window.DEETWIZ_VERSION = 'v15.1';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
       '%cDeetWiz™ · © 2026 Tejas · All Rights Reserved',
-      'font-size:15px;font-weight:800;color:#0a84ff;',
+      'font-size:15px;font-weight:800;color:#1D4ED8;',
       '\nProprietary software. Unauthorized copying, cloning, scraping, or redistribution of DeetWiz™ code, UI, or brand assets is strictly prohibited.'
     );
   } catch { }
@@ -97,6 +97,16 @@ window.U = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
   const fix = (v, d = 2) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d);
+  /** Reel 12 Editorial Decimal Dimming: formats numeric value safely as 4<span class="dec-dim">.811</span> */
+  const fmtDec = (val, digits = 1) => {
+    if (val == null || val === '') return '—';
+    const n = Number(val);
+    if (!Number.isFinite(n)) return '—';
+    const s = n.toFixed(digits);
+    const dot = s.indexOf('.');
+    if (dot < 0) return esc(s);
+    return `${esc(s.slice(0, dot))}<span class="dec-dim">${esc(s.slice(dot))}</span>`;
+  };
   const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const sum = a => a.reduce((x, y) => x + y, 0);
   const _lvl = () => window.Store?.s?.profile?.schoolLevel || window.Store?.s?.student?.schoolLevel;
@@ -226,7 +236,7 @@ window.U = (() => {
       return `${u.protocol === 'http:' ? 'googlechrome' : 'googlechromes'}://${noProto}`;
     } catch { return String(href || ''); }
   }
-  return { uid, esc, safeHref, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince, detectInAppBrowser, externalBrowserUrl, chromeIOSUrl };
+  return { uid, esc, safeHref, pad, dateKey, parseDate, daysBetween, fmtDate, relDay, ago, clamp, round, fix, fmtDec, shuffle, sum, letter, gradeClass, gradeColor, hashStr, normalize, similarity, titleCase, cleanClassName, firstName, fullName, initials, schoolYear, schoolDaysSince, detectInAppBrowser, externalBrowserUrl, chromeIOSUrl };
 })();
 
 window.SESSION_ID = U.uid();
@@ -515,6 +525,12 @@ window.Store = (() => {
       if (bestSrs) merged.srs = bestSrs; else delete merged.srs;
       byId.set(cc.id, applyReset(merged));
     }
+    if (deletedCardIds && typeof deletedCardIds === 'object') {
+      for (const [id, c] of byId) {
+        const dTs = Number(deletedCardIds[id] || 0);
+        if (dTs > 0 && Number(c.updatedAt || 0) > dTs) delete deletedCardIds[id];
+      }
+    }
     return [...byId.values()];
   }
   function mergeFromCloud(cloudState) {
@@ -553,7 +569,12 @@ window.Store = (() => {
     const buckets = ['packs', 'folders', 'service', 'events', 'transcript'];
     state.deletedIds ||= { packs: {}, folders: {}, service: {}, events: {}, transcript: {} };
     for (const b of buckets) {
-      state.deletedIds[b] = { ...(state.deletedIds[b] || {}), ...(cloudState.deletedIds?.[b] || {}) };
+      const mergedDel = { ...(state.deletedIds[b] || {}) };
+      for (const [k, ts] of Object.entries(cloudState.deletedIds?.[b] || {})) {
+        const n = Number(ts || 0);
+        if (n > Number(mergedDel[k] || 0)) mergedDel[k] = n;
+      }
+      state.deletedIds[b] = mergedDel;
     }
     const del = state.deletedIds;
 
@@ -650,12 +671,25 @@ window.Store = (() => {
     // 4. Merge Service Hours, Calendar Reminders, HAC & Manual Courses, Reported Absences
     const mergeById = (loc = [], cld = [], delMap = {}) => {
       const m = new Map();
-      for (const x of loc) if (x?.id && !delMap[x.id]) m.set(x.id, structuredClone(x));
+      const itemTs = x => Number(x?.updatedAt || x?.xelloAt || 0);
+      const isDeleted = x => {
+        const dTs = Number(delMap?.[x.id] || 0);
+        return dTs > 0 && dTs >= itemTs(x);
+      };
+      for (const x of loc) {
+        if (!x?.id || isDeleted(x)) continue;
+        m.set(x.id, structuredClone(x));
+      }
       for (const x of cld) {
-        if (!x?.id || delMap[x.id]) continue;
+        if (!x?.id || isDeleted(x)) continue;
         const cur = m.get(x.id);
-        if (!cur) m.set(x.id, structuredClone(x));
-        else if (Number(x.updatedAt || x.xelloAt || 0) > Number(cur.updatedAt || cur.xelloAt || 0)) m.set(x.id, structuredClone(x));
+        if (!cur || itemTs(x) > itemTs(cur)) m.set(x.id, structuredClone(x));
+      }
+      if (delMap && typeof delMap === 'object') {
+        for (const [id, x] of m) {
+          const dTs = Number(delMap[id] || 0);
+          if (dTs > 0 && itemTs(x) > dTs) delete delMap[id];
+        }
       }
       return [...m.values()];
     };
@@ -1919,12 +1953,48 @@ window.SFX = (() => {
 /* ------------------------------ UI primitives ------------------------------ */
 window.UI = (() => {
   const decodeToastText = s => String(s ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/gi, "'").replace(/&amp;/g, '&');
-  function toast(msg, type = 'info', ms = 3000) {
+  function toast(msg, tone = 'info', opts = 3000) {
     const host = document.getElementById('toasts'); if (!host) return;
-    const t = document.createElement('div'); t.className = `toast toast-${type}`; t.textContent = decodeToastText(msg); t.setAttribute('role', 'status');
-    host.appendChild(t); requestAnimationFrame(() => t.classList.add('show'));
+    const isObj = opts && typeof opts === 'object';
+    const undoFn = isObj && typeof opts.undo === 'function' ? opts.undo : null;
+    const ms = typeof opts === 'number' ? opts : (Number(isObj ? (opts.duration ?? opts.ms) : null) || (undoFn ? 4200 : 3000));
+    const cls = tone === 'ok' ? 'success' : (tone || 'info');
+    const t = document.createElement('div');
+    t.className = `toast toast-${cls}${undoFn ? ' has-undo' : ''}`;
+    t.setAttribute('role', 'status');
+    const dismiss = () => {
+      if (t._gone) return;
+      t._gone = true;
+      clearTimeout(t._timer);
+      t.classList.remove('show');
+      setTimeout(() => t.remove(), 280);
+    };
+    if (undoFn) {
+      const span = document.createElement('span');
+      span.className = 'toast-msg';
+      span.textContent = decodeToastText(msg);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-undo';
+      btn.textContent = String(opts.undoLabel || 'Undo');
+      let undone = false;
+      btn.onclick = e => {
+        e.stopPropagation();
+        if (undone) return;
+        undone = true;
+        SFX.tap?.();
+        dismiss();
+        try { undoFn(); } catch { }
+      };
+      t.appendChild(span);
+      t.appendChild(btn);
+    } else {
+      t.textContent = decodeToastText(msg);
+    }
+    host.appendChild(t);
+    requestAnimationFrame(() => t.classList.add('show'));
     while (host.children.length > 2) host.firstChild.remove();
-    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 280); }, ms);
+    t._timer = setTimeout(dismiss, ms);
   }
   const FOCUSABLE_SEL = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
   let modalLocked = false, activeCleanup = null, activeOnClose = null, prevFocusEl = null, activeTrap = null, inertEls = [];
@@ -1954,7 +2024,7 @@ window.UI = (() => {
       inertEls = [];
     }
   }
-  function modal(html, { wide = false, locked = false, onClose, onCleanup } = {}) {
+  function modal(html, { wide = false, locked = false, autofocus = false, onClose, onCleanup } = {}) {
     const hadModal = !!document.getElementById('modal');
     if (!hadModal && document.activeElement && document.activeElement !== document.body && typeof document.activeElement.focus === 'function') {
       prevFocusEl = document.activeElement;
@@ -1967,7 +2037,7 @@ window.UI = (() => {
     if (typeof onCleanup === 'function') activeCleanup = onCleanup;
     if (typeof onClose === 'function') activeOnClose = onClose;
     const wrap = document.createElement('div'); wrap.className = 'modal-wrap'; wrap.id = 'modal';
-    wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close" ${modalLocked ? 'hidden' : ''}>✕</button>${html}</div>`;
+    wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close" title="Close (Esc)" ${modalLocked ? 'hidden' : ''}>✕</button>${html}</div>`;
     let downOnBackdrop = false;
     wrap.addEventListener('pointerdown', e => { downOnBackdrop = (e.target === wrap); });
     wrap.addEventListener('click', e => {
@@ -1976,9 +2046,15 @@ window.UI = (() => {
       downOnBackdrop = false;
     });
     const el = wrap.querySelector('.modal');
-    if (el && el.style && typeof el.style.setProperty === 'function' && Date.now() - lastOrigin.at < 900) {
-      el.style.setProperty('--modal-ox', `${lastOrigin.x}%`);
-      el.style.setProperty('--modal-oy', `${lastOrigin.y}%`);
+    const freshOrigin = Date.now() - lastOrigin.at < 900;
+    const oxNum = freshOrigin ? U.clamp(lastOrigin.x, 18, 82) : 50;
+    const oyNum = freshOrigin ? U.clamp(lastOrigin.y, 16, 84) : 50;
+    for (const node of [wrap, el]) {
+      if (node && node.style && typeof node.style.setProperty === 'function') {
+        node.style.setProperty('--modal-ox', `${oxNum}%`);
+        node.style.setProperty('--modal-ox-num', String(oxNum));
+        node.style.setProperty('--modal-oy', `${oyNum}%`);
+      }
     }
     activeTrap = e => {
       if (e.key !== 'Tab' || !wrap.isConnected) return;
@@ -1996,7 +2072,12 @@ window.UI = (() => {
     setBgInert(true);
     requestAnimationFrame(() => wrap.classList.add('show'));
     const isCoarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    if (!isCoarse) {
+    if (autofocus) {
+      const firstIn = wrap.querySelector('input:not([type=checkbox]):not([type=hidden]),select,textarea');
+      if (firstIn && typeof firstIn.focus === 'function') {
+        try { firstIn.focus({ preventScroll: true }); } catch { }
+      }
+    } else if (!isCoarse) {
       setTimeout(() => { if (wrap.isConnected) wrap.querySelector('input:not([type=checkbox]):not([type=hidden]),select,textarea')?.focus(); }, 60);
     }
     el._unlock = () => {
@@ -2122,10 +2203,11 @@ window.UI = (() => {
             <button type="submit" class="btn btn-primary btn-lg btn-block">${U.esc(confirmText)}</button>
             <button type="button" class="btn btn-secondary btn-lg btn-block" id="pfNo">Cancel</button>
           </div>
-        </form>`, { onClose: () => done(null) });
+        </form>`, { autofocus: true, onClose: () => done(null) });
       const inp = m.querySelector('#pfIn');
-      const isCoarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-      if (!isCoarse) setTimeout(() => { inp?.focus(); inp?.select(); }, 70);
+      if (inp) {
+        try { inp.focus({ preventScroll: true }); inp.select?.(); } catch { }
+      }
       m.querySelector('#pfNo').onclick = () => done(null);
       m.querySelector('#pf').onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (v) done(v); };
     });
@@ -2377,13 +2459,14 @@ window.LiquidGlass = (() => {
       lens.className = 'lg-lens';
       lens.setAttribute('aria-hidden', 'true');
       container.prepend(lens);
-      if (cached && (Math.abs(cached.x - x) > 1 || cached.scrubbed)) {
+      if (cached && (Math.abs(cached.x - x) > 1 || Math.abs(cached.y - y) > 1 || cached.scrubbed)) {
         lens.classList.add('no-anim');
         lens.style.opacity = '1';
         lens.style.width = `${cached.w}px`;
         lens.style.height = `${cached.h}px`;
         lens.style.transform = `translate3d(${cached.x}px, ${cached.y}px, 0)${cached.scrubbed ? ' scale(1.06)' : ''}`;
         lens.dataset.x = String(cached.x);
+        lens.dataset.y = String(cached.y);
         void lens.offsetWidth;
         lens.classList.remove('no-anim');
       } else {
@@ -2391,6 +2474,7 @@ window.LiquidGlass = (() => {
       }
     }
     const prevX = Number(lens.dataset.x);
+    const prevY = Number(lens.dataset.y);
     const wasScrubbed = lens.dataset.scrubbed === '1';
     delete lens.dataset.scrubbed;
     if (instant) lens.classList.add('no-anim');
@@ -2399,9 +2483,11 @@ window.LiquidGlass = (() => {
     if (lens.dataset.h !== String(h)) { lens.style.height = `${h}px`; lens.dataset.h = String(h); }
     lens.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     lens.dataset.x = String(x);
+    lens.dataset.y = String(y);
     if (cacheKey) segCache.set(cacheKey, { x, y, w, h, scrubbed: false });
+    const moved = (!isNaN(prevX) && Math.abs(prevX - x) > 1.5) || (!isNaN(prevY) && Math.abs(prevY - y) > 1.5);
     if (instant) { requestAnimationFrame(() => lens.classList.remove('no-anim')); }
-    else if (wasScrubbed || (!isNaN(prevX) && Math.abs(prevX - x) > 1.5)) {
+    else if (wasScrubbed || moved) {
       lens.classList.remove('no-anim');
       // iOS 26 App Store Liquid Bubble Leap on tab tap!
       if (container.id === 'tabbar' && !wasScrubbed && !isNaN(prevX) && Math.abs(prevX - x) > 6) {
@@ -2425,6 +2511,7 @@ window.LiquidGlass = (() => {
       const inst = pendingLensInstant, sc = pendingLensScope;
       pendingLensInstant = false; pendingLensScope = '';
       positionLens(document.getElementById('tabbar'), inst);
+      positionLens(document.getElementById('nav'), inst);
       const viewSegs = [...document.querySelectorAll('#view .segmented')];
       document.querySelectorAll('.segmented').forEach(seg => {
         const idx = viewSegs.indexOf(seg);
@@ -2631,7 +2718,7 @@ window.LiquidGlass = (() => {
       const items = scrubItems(container);
       if (!items.length) return;
       const isTab = container.id === 'tabbar';
-      scrub = { container, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, active: false, target: null, geo: null, lens: null, curX: 0, curY: 0, targetX: 0, raf: 0, holdTimer: 0 };
+      scrub = { container, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, startTarget: e.target, active: false, target: null, geo: null, lens: null, curX: 0, curY: 0, targetX: 0, raf: 0, holdTimer: 0 };
       // Press-and-hold bloom on #tabbar: blooms into the floating crystal droplet after 130ms just like iOS 26 App Store!
       if (isTab) {
         const pid = e.pointerId, cx = e.clientX;
@@ -2658,7 +2745,31 @@ window.LiquidGlass = (() => {
     }, { passive: true });
 
     document.addEventListener('pointerup', e => {
-      if (scrub && e.pointerId === scrub.pointerId) endScrub(true);
+      if (!scrub || e.pointerId !== scrub.pointerId) return;
+      // Mobile PWA Fast pointerup Tabbar Navigation: clean tap (<6px travel, !scrub.active) routes immediately (~80-120ms faster!)
+      if (!scrub.active && scrub.container.id === 'tabbar') {
+        const travel = Math.hypot(e.clientX - scrub.startX, e.clientY - scrub.startY);
+        const tapLink = scrub.startTarget?.closest?.('#tabbar > a[href^="#/"]');
+        const s = scrub;
+        if (s.holdTimer) clearTimeout(s.holdTimer);
+        if (s.raf) cancelAnimationFrame(s.raf);
+        scrub = null;
+        if (travel < 6 && tapLink && tapLink.isConnected) {
+          const href = tapLink.getAttribute('href');
+          suppressClickUntil = performance.now() + 340;
+          SFX.nav();
+          if (e.clientX || e.clientY) castSparkle(e.clientX, e.clientY, 6);
+          if (href && location.hash !== href) {
+            s.container.querySelectorAll(':scope > a').forEach(a => a.classList.toggle('active', a === tapLink));
+            positionLens(s.container, false);
+            if (window.App?.navigate) window.App.navigate(href);
+            else location.hash = href;
+          }
+          return;
+        }
+        return;
+      }
+      endScrub(true);
     }, { passive: true });
 
     document.addEventListener('pointercancel', e => {
@@ -2726,8 +2837,29 @@ window.LiquidGlass = (() => {
       } else if (t.matches?.('select')) SFX.tap();
     }, { capture: true, passive: true });
 
-    // Desktop Fine-Pointer Magnetic Pull (Reel 5 #3) + Fast Pointerdown Sidebar Nav (Reel 9 #9)
-    if (typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Fast Pointerdown Sidebar Nav on ALL pointer types (mouse, touch, pen — Reel 9 #10)
+    document.addEventListener('pointerdown', e => {
+      if ((e.pointerType === 'mouse' && e.button !== 0) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const navLink = e.target?.closest?.('#nav a[href^="#/"]');
+      if (!navLink) return;
+      const href = navLink.getAttribute('href');
+      if (href && location.hash !== href && window.App?.navigate) {
+        suppressClickUntil = performance.now() + 340;
+        const nav = document.getElementById('nav');
+        if (nav) {
+          nav.querySelectorAll(':scope > a').forEach(a => a.classList.toggle('active', a === navLink));
+          positionLens(nav, false);
+        }
+        SFX.nav();
+        if (e.clientX || e.clientY) castSparkle(e.clientX, e.clientY, 6);
+        window.App.navigate(href);
+      }
+    }, { passive: true });
+
+    const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Desktop Fine-Pointer Magnetic Pull (Reel 5 #3)
+    if (typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches && !reducedMotion) {
       const MAG_SEL = '.btn-primary:not(.btn-block), .topbar .icon-btn, .hero-pen-btn';
       let magEl = null, magRect = null;
       document.addEventListener('pointerover', e => {
@@ -2751,16 +2883,47 @@ window.LiquidGlass = (() => {
           magEl = null; magRect = null;
         }
       }, { passive: true });
+    }
+
+    // Mobile PWA Active Touch-Contact Magnetism + Touch Specular Sheens (100% Parity with Desktop!)
+    if (typeof matchMedia === 'function' && !reducedMotion) {
+      const TOUCH_MAG_SEL = '.btn-primary:not(.btn-block), .topbar .icon-btn, .hero-pen-btn, .quick-tile, .folder-card';
+      const SHEEN_SEL = '.btn-primary, .stock-pill.g-a, .quick-tile, .folder-card';
+      let activeTouchMag = null;
+      const clearTouchMag = () => {
+        if (!activeTouchMag) return;
+        const el = activeTouchMag;
+        activeTouchMag = null;
+        el.classList.remove('is-touch-mag');
+        el.style.removeProperty('--mag-x');
+        el.style.removeProperty('--mag-y');
+      };
       document.addEventListener('pointerdown', e => {
-        if (e.pointerType !== 'mouse' || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        const navLink = e.target?.closest?.('#nav a[href^="#/"]');
-        if (!navLink) return;
-        const href = navLink.getAttribute('href');
-        if (href && location.hash !== href && window.App?.navigate) {
-          SFX.nav();
-          window.App.navigate(href);
+        if (e.pointerType === 'mouse' && matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+        const sheenHit = e.target?.closest?.(SHEEN_SEL);
+        if (sheenHit && !sheenHit.disabled) {
+          sheenHit.classList.remove('is-sheening');
+          void sheenHit.offsetWidth;
+          sheenHit.classList.add('is-sheening');
+          clearTimeout(sheenHit._sheenT);
+          sheenHit._sheenT = setTimeout(() => { if (sheenHit.isConnected) sheenHit.classList.remove('is-sheening'); }, 580);
         }
+        const magHit = e.target?.closest?.(TOUCH_MAG_SEL);
+        if (!magHit || magHit.disabled) return;
+        clearTouchMag();
+        const r = magHit.getBoundingClientRect?.();
+        if (!r || !r.width || !r.height) return;
+        const dx = U.clamp(((e.clientX - (r.left + r.width / 2)) / Math.max(1, r.width / 2)) * 3, -3, 3);
+        const dy = U.clamp(((e.clientY - (r.top + r.height / 2)) / Math.max(1, r.height / 2)) * 3, -3, 3);
+        magHit.style.setProperty('--mag-x', `${dx.toFixed(1)}px`);
+        magHit.style.setProperty('--mag-y', `${dy.toFixed(1)}px`);
+        magHit.classList.add('is-touch-mag');
+        activeTouchMag = magHit;
       }, { passive: true });
+      document.addEventListener('pointerup', clearTouchMag, { passive: true });
+      document.addEventListener('pointercancel', clearTouchMag, { passive: true });
+      addEventListener('blur', clearTouchMag, { passive: true });
+      addEventListener('scroll', clearTouchMag, { passive: true });
     }
 
     window.RubberBand?.init?.();
@@ -2775,7 +2938,7 @@ window.LiquidGlass = (() => {
     const el = document.createElement('i');
     el.className = 'wand-dust';
     el.setAttribute('aria-hidden', 'true');
-    const cols = window.Theme?.palette?.()?.dust || ['#2e8bff', '#ff8a2b', '#64d2ff', '#eaf4ff'];
+    const cols = window.Theme?.palette?.()?.dust || ['#3B82F6', '#60A5FA', '#FACC15', '#34D399'];
     el.style.left = `${cx}px`;
     el.style.top = `${cy}px`;
     el.style.color = cols[Math.floor(Math.random() * cols.length)];
@@ -2786,13 +2949,13 @@ window.LiquidGlass = (() => {
 
   function castSparkle(cx, cy, count = 7) {
     if (typeof document === 'undefined' || !document.body || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (matchMedia('(pointer: coarse)').matches) count = Math.min(count, 5);
+    if (matchMedia('(pointer: coarse)').matches) count = Math.min(count, 7);
     const host = document.createElement('div');
     host.className = 'wand-burst';
     host.setAttribute('aria-hidden', 'true');
     host.style.left = `${cx}px`;
     host.style.top = `${cy}px`;
-    const cols = window.Theme?.palette?.()?.spark || ['#2e8bff', '#ff8a2b', '#64d2ff', '#32d74b', '#f6c453'];
+    const cols = window.Theme?.palette?.()?.spark || ['#60A5FA', '#93C5FD', '#FACC15', '#FFFFFF'];
     const glyphs = ['✦', '✧', '✦', '⋆', '✦', '✧', '✦', '⋆', '✦'];
     let html = '';
     for (let i = 0; i < count; i++) {
@@ -2819,7 +2982,7 @@ window.LiquidGlass = (() => {
     host.setAttribute('aria-hidden', 'true');
     host.style.left = `${cx}px`;
     host.style.top = `${cy}px`;
-    const cols = window.Theme?.palette?.()?.spark || ['#2e8bff', '#ff8a2b', '#64d2ff', '#32d74b', '#f6c453'];
+    const cols = window.Theme?.palette?.()?.spark || ['#60A5FA', '#93C5FD', '#FACC15', '#FFFFFF'];
     const dirs = [[-30, -24], [28, -26], [-36, 6], [34, 8], [-18, 28], [22, 26], [0, -36], [-24, -32]];
     host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 18}ms">✦</i>`).join('');
     document.body.appendChild(host);
@@ -2872,8 +3035,9 @@ window.LiquidGlass = (() => {
       const target = Number(el.dataset.count);
       const dec = Number(el.dataset.dec || 0);
       const suffix = el.dataset.suffix || '';
+      const useFmtDec = dec > 0 || el.dataset.fmtDec != null || !!el.querySelector?.('.dec-dim');
       if (isNaN(target) || target === 0) return;
-      counters.push({ el, start: target * 0.72, target, dec, suffix });
+      counters.push({ el, start: target * 0.72, target, dec, suffix, useFmtDec });
     });
     if (counters.length) {
       const dur = 380, t0 = performance.now();
@@ -2885,7 +3049,11 @@ window.LiquidGlass = (() => {
           if (!c.el.isConnected) continue;
           anyAlive = true;
           const val = p < 1 ? c.start + (c.target - c.start) * eased : c.target;
-          c.el.textContent = (c.dec > 0 ? val.toFixed(c.dec) : String(Math.round(val))) + c.suffix;
+          if (c.useFmtDec && c.dec > 0) {
+            c.el.innerHTML = U.fmtDec(val, c.dec) + U.esc(c.suffix);
+          } else {
+            c.el.textContent = (c.dec > 0 ? val.toFixed(c.dec) : String(Math.round(val))) + c.suffix;
+          }
         }
         if (p < 1 && anyAlive) requestAnimationFrame(step);
       };
@@ -2896,40 +3064,42 @@ window.LiquidGlass = (() => {
   return { init, snapshotLenses, syncLenses, positionLens, castDust, castSparkle, sparkle, animateEntry };
 })();
 
-/* ------------------- Dual-Edition Theme & Seasonal Engine (v15) -------------------
-   Two distinct bespoke PWA editions synchronized across CSS, SVGs & Canvas FX:
-   - Daylight Studio (Light Mode): Warm Alabaster + Cobalt Ink + Tangerine Focal Accent
-   - Midnight Observatory (Dark Mode): Deep Obsidian + Electric Sapphire + Warm Amber Accent
-   ----------------------------------------------------------------------------------- */
+/* ------------------- Dual-Edition Theme & Seasonal Engine (v15.1) -------------------
+   Alpine Cobalt & Solar Spark synchronized across CSS, SVGs & Canvas FX:
+   - Alpine Daylight (Light Mode): Cool Mist + Royal Cobalt + Solar Gold Spark
+   - Midnight Cobalt (Dark Mode): Obsidian-Navy + Cobalt Blue + Solar Gold Spark
+   ------------------------------------------------------------------------------------ */
 window.Theme = (() => {
   let renderedSeasonKey = '';
 
   const EDITIONS = {
     daylight: {
       id: 'daylight',
-      name: 'Daylight Studio',
+      name: 'Alpine Daylight',
       isDark: false,
-      themeColor: '#f4f1ea',
-      accent: '#155eef',
-      accent2: '#ea580c',
-      green: '#15803d',
-      cyan: '#0284c7',
-      dust: ['#155eef', '#ea580c', '#0284c7', '#15803d'],
-      spark: ['#155eef', '#ea580c', '#15803d', '#d97706', '#0284c7'],
-      confetti: ['#155eef', '#ea580c', '#15803d', '#0284c7', '#d97706', '#dc2626'],
+      themeColor: '#F2F4F8',
+      accent: '#1D4ED8',
+      accent2: '#FACC15',
+      accent2Text: '#9A5B00',
+      green: '#15803D',
+      cyan: '#0369A1',
+      dust: ['#1D4ED8', '#3B82F6', '#EAB308', '#15803D'],
+      spark: ['#1D4ED8', '#2563EB', '#EAB308', '#60A5FA'],
+      confetti: ['#1D4ED8', '#2563EB', '#FACC15', '#16A34A', '#60A5FA'],
     },
     midnight: {
       id: 'midnight',
-      name: 'Midnight Observatory',
+      name: 'Midnight Cobalt',
       isDark: true,
-      themeColor: '#060911',
-      accent: '#2e8bff',
-      accent2: '#ff8a2b',
-      green: '#32d74b',
-      cyan: '#5ac8fa',
-      dust: ['#2e8bff', '#ff8a2b', '#5ac8fa', '#eaf4ff'],
-      spark: ['#2e8bff', '#ff8a2b', '#5ac8fa', '#32d74b', '#ffd60a', '#eaf4ff'],
-      confetti: ['#2e8bff', '#ff8a2b', '#32d74b', '#5ac8fa', '#ffd60a', '#ff5c8d'],
+      themeColor: '#090C14',
+      accent: '#2563EB',
+      accent2: '#FACC15',
+      accent2Text: '#FACC15',
+      green: '#34D399',
+      cyan: '#38BDF8',
+      dust: ['#3B82F6', '#60A5FA', '#FACC15', '#34D399'],
+      spark: ['#60A5FA', '#93C5FD', '#FACC15', '#FFFFFF'],
+      confetti: ['#3B82F6', '#60A5FA', '#FACC15', '#34D399', '#93C5FD'],
     },
   };
 
@@ -2949,9 +3119,9 @@ window.Theme = (() => {
     if (typeof window.getActiveSeason === 'function') return window.getActiveSeason(date, ov, bday);
     return {
       id: 'classic', name: 'DeetWiz Signature', shortName: 'Signature', badge: 'Signature', icon: '✦',
-      flareA: '#2E8BFF', flareB: '#FF8A2B', flareC: '#F5F9FF',
-      glow1: 'rgba(46, 139, 255, 0.22)', glow2: 'rgba(255, 138, 43, 0.14)',
-      glowLight1: 'rgba(21, 94, 239, 0.14)', glowLight2: 'rgba(234, 88, 12, 0.10)',
+      flareA: '#2563EB', flareB: '#FACC15', flareC: '#F5F9FF',
+      glow1: 'rgba(37, 99, 235, 0.22)', glow2: 'rgba(250, 204, 21, 0.15)',
+      glowLight1: 'rgba(29, 78, 216, 0.14)', glowLight2: 'rgba(234, 179, 8, 0.12)',
       particleKind: 'none', particleCount: 0,
     };
   }
@@ -2994,7 +3164,7 @@ window.Theme = (() => {
     }
     const kind = season.particleKind || 'spark';
     layer.dataset.kind = kind;
-    const colors = [season.flareA || '#0A84FF', season.flareB || '#5E5CE6', season.flareC || '#F5F9FF'];
+    const colors = [season.flareA || 'var(--accent)', season.flareB || 'var(--accent-2)', season.flareC || '#F5F9FF'];
     let html = '';
     for (let i = 0; i < count; i++) {
       const left = ((i * 8.4 + ((i * 19) % 7) + 3) % 94).toFixed(1);
@@ -3101,7 +3271,7 @@ window.FX = (() => {
     const themeShape = opts.shape || season?.confettiShape || 'classic';
     const useSeasonal = season && season.id !== 'classic' && Array.isArray(season.confettiColors);
     const palette = opts.colors || (useSeasonal ? season.confettiColors : null) || themePal?.confetti || [
-      '#2E8BFF', '#FF8A2B', '#32D74B', '#5AC8FA', '#FFD60A', '#FF5C8D',
+      '#3B82F6', '#60A5FA', '#FACC15', '#34D399', '#93C5FD',
     ];
     const count = U.clamp(Number(opts.count || opts.particleCount) || 44, 12, 90);
     const duration = U.clamp(Number(opts.duration) || 1350, 500, 2600);
@@ -3315,7 +3485,7 @@ window.BgStudy = (() => {
     }
     if (window.App?.ensureFolder) return window.App.ensureFolder('other');
     if (s.folders?.length) return s.folders[0];
-    const fallback = { id: U.uid(), key: 'other', name: 'Other', color: '#8e8e93' };
+    const fallback = { id: U.uid(), key: 'other', name: 'Other', color: '#475569' };
     s.folders.push(fallback);
     return fallback;
   }

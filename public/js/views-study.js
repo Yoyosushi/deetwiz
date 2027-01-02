@@ -113,7 +113,7 @@ function getSchoolLevel() {
 }
 
 /* ---------- Conditional Visual Diagram Renderer (100% XSS-Safe, Data-Driven) ---------- */
-const VIS_PALETTE = ['var(--accent)', 'var(--accent-2)', 'var(--green)', 'var(--cyan)', 'var(--purple)', 'var(--red)'];
+const VIS_PALETTE = ['var(--accent)', 'var(--green)', 'var(--cyan)', 'var(--orange)', 'var(--purple)', 'var(--red)'];
 function svgTrunc(str, max) {
   const s = String(str || '').replace(/\s+/g, ' ').trim();
   return s.length > max ? s.slice(0, max - 1) + '…' : s;
@@ -159,7 +159,7 @@ function renderVisual(v) {
         ${steps.map((step, i) => {
           const col = VIS_PALETTE[i % VIS_PALETTE.length];
           return `<div class="sv-node" style="display:flex;align-items:flex-start;gap:7px;border-top:2.5px solid ${col}">
-            <span style="width:19px;height:19px;border-radius:50%;background:${col};color:#fff;font-size:10.5px;font-weight:700;display:grid;place-items:center;flex-shrink:0;margin-top:1px">${i + 1}</span>
+            <span style="width:20px;height:20px;border-radius:50%;background:var(--surface-2);border:1.5px solid ${col};color:var(--text);font-size:11px;font-weight:700;display:grid;place-items:center;flex-shrink:0;margin-top:1px">${i + 1}</span>
             <span style="font-size:12px;line-height:1.35;color:var(--text);min-width:0;overflow-wrap:break-word">${U.esc(step)}</span>
           </div>${i < steps.length - 1 ? `<span class="sv-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h9M9.5 4.5 13 8l-3.5 3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : ''}`;
         }).join('')}
@@ -170,11 +170,10 @@ function renderVisual(v) {
   if (type === 'cycle') {
     const steps = (Array.isArray(v.steps) ? v.steps : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6);
     if (steps.length < 3) return '';
-    const W = 460, H = 270, cx = 230, cy = 135, ringR = 72, nodeR = 104;
+    const W = 390, H = 256, cx = 195, cy = 128, ringR = 56, nodeR = 88;
     const n = steps.length;
     const angles = steps.map((_, i) => -Math.PI / 2 + (i * 2 * Math.PI) / n);
     const arcs = angles.map((a1, i) => {
-      const a2 = angles[(i + 1) % n];
       const delta = (2 * Math.PI) / n;
       const start = a1 + delta * 0.24;
       const end = a1 + delta * 0.76;
@@ -186,36 +185,36 @@ function renderVisual(v) {
       const ax1 = x2 - tx * 6 + nx * 3.8, ay1 = y2 - ty * 6 + ny * 3.8;
       const ax2 = x2 - tx * 6 - nx * 3.8, ay2 = y2 - ty * 6 - ny * 3.8;
       const col = VIS_PALETTE[i % VIS_PALETTE.length];
-      return `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${ringR} ${ringR} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${col}" stroke-width="2.2" stroke-opacity="0.72" stroke-linecap="round"/>
+      return `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${ringR} ${ringR} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${col}" stroke-width="2.2" stroke-opacity="0.78" stroke-linecap="round"/>
         <polygon points="${x2.toFixed(1)},${y2.toFixed(1)} ${ax1.toFixed(1)},${ay1.toFixed(1)} ${ax2.toFixed(1)},${ay2.toFixed(1)}" fill="${col}"/>`;
     }).join('');
 
     const nodes = steps.map((step, i) => {
       const a = angles[i];
-      const rx = nodeR + (Math.abs(Math.cos(a)) > 0.5 ? 42 : 0);
-      const ry = nodeR - 6;
-      const x = Math.max(70, Math.min(W - 70, cx + rx * Math.cos(a)));
-      const y = Math.max(28, Math.min(H - 28, cy + ry * Math.sin(a)));
-      const boxW = 128, boxH = 42;
+      const rx = nodeR + (Math.abs(Math.cos(a)) > 0.5 ? 36 : 0);
+      const ry = nodeR - 4;
+      const boxW = 132, boxH = 44;
+      const x = Math.max(boxW / 2 + 2, Math.min(W - boxW / 2 - 2, cx + rx * Math.cos(a)));
+      const y = Math.max(boxH / 2 + 2, Math.min(H - boxH / 2 - 2, cy + ry * Math.sin(a)));
       const col = VIS_PALETTE[i % VIS_PALETTE.length];
-      const lines = wrapSvgLines(step, 16, 2);
+      const lines = wrapSvgLines(step, 14, 2);
       const textSvg = lines.length === 1
-        ? `<text x="${(x + 8).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(lines[0])}</text>`
-        : `<text x="${(x + 8).toFixed(1)}" y="${(y - 3).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="10" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(lines[0])}</text>
-           <text x="${(x + 8).toFixed(1)}" y="${(y + 10).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(lines[1])}</text>`;
+        ? `<text x="${(x + 9).toFixed(1)}" y="${(y + 4.5).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(lines[0])}</text>`
+        : `<text x="${(x + 9).toFixed(1)}" y="${(y - 3).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(lines[0])}</text>
+           <text x="${(x + 9).toFixed(1)}" y="${(y + 12).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="500" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(lines[1])}</text>`;
       return `<g>
-        <rect x="${(x - boxW / 2).toFixed(1)}" y="${(y - boxH / 2).toFixed(1)}" width="${boxW}" height="${boxH}" rx="11" fill="var(--surface)" stroke="${col}" stroke-opacity="0.55" stroke-width="1.3"/>
-        <circle cx="${(x - boxW / 2 + 14).toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${col}"/>
-        <text x="${(x - boxW / 2 + 14).toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" fill="#fff" font-size="10" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${i + 1}</text>
+        <rect x="${(x - boxW / 2).toFixed(1)}" y="${(y - boxH / 2).toFixed(1)}" width="${boxW}" height="${boxH}" rx="11" fill="var(--surface)" stroke="${col}" stroke-opacity="0.6" stroke-width="1.35"/>
+        <circle cx="${(x - boxW / 2 + 14).toFixed(1)}" cy="${y.toFixed(1)}" r="10" fill="var(--surface-2)" stroke="${col}" stroke-width="1.6"/>
+        <text x="${(x - boxW / 2 + 14).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="700" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${i + 1}</text>
         ${textSvg}
       </g>`;
     }).join('');
 
     return `<div class="study-visual sv-cycle" style="display:flex;flex-direction:column;gap:8px" role="figure" aria-label="${U.esc(title || 'Cycle diagram')}">
       ${head('Cycle', 'Cycle Diagram')}
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:460px;height:auto;display:block;margin:0 auto">
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:440px;height:auto;display:block;margin:0 auto">
         <circle cx="${cx}" cy="${cy}" r="${ringR}" fill="none" stroke="var(--sep)" stroke-width="1.5" stroke-dasharray="4 4"/>
-        <text x="${cx}" y="${cy + 3}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(title || 'CYCLE', 16))}</text>
+        <text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="var(--muted)" font-size="12.5" font-weight="700" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(svgTrunc(title || 'CYCLE', 13))}</text>
         ${arcs}
         ${nodes}
       </svg>
@@ -295,7 +294,7 @@ function renderVisual(v) {
       .slice(0, 20);
     if (pts.length < 2) return '';
 
-    const W = 440, H = 224, padL = 48, padR = 24, padT = 22, padB = 38;
+    const W = 380, H = 228, padL = 48, padR = 20, padT = 24, padB = 42;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     let minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
     let minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
@@ -322,8 +321,8 @@ function renderVisual(v) {
       const vy = maxY - ((maxY - minY) * i) / 4;
       gridLines.push(`<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${padT + plotH}" stroke="var(--sep)" stroke-width="1"/>`);
       gridLines.push(`<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${padL + plotW}" y2="${gy.toFixed(1)}" stroke="var(--sep)" stroke-width="1"/>`);
-      gridLines.push(`<text x="${gx.toFixed(1)}" y="${(padT + plotH + 14).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(fmtTick(vx))}</text>`);
-      gridLines.push(`<text x="${(padL - 7).toFixed(1)}" y="${(gy + 3).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="9.5" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(fmtTick(vy))}</text>`);
+      gridLines.push(`<text x="${gx.toFixed(1)}" y="${(padT + plotH + 16).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="500" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(fmtTick(vx))}</text>`);
+      gridLines.push(`<text x="${(padL - 8).toFixed(1)}" y="${(gy + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="12" font-weight="500" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(fmtTick(vy))}</text>`);
     }
 
     const zeroAxes = [];
@@ -342,29 +341,29 @@ function renderVisual(v) {
     const xLabel = String(v.xLabel || 'x').trim();
     const yLabel = String(v.yLabel || 'y').trim();
 
-    const dots = coords.map((c, i) => {
+    const dots = coords.map(c => {
       const lbl = c.label || (coords.length <= 6 ? `(${fmtTick(c.x)}, ${fmtTick(c.y)})` : '');
-      const above = c.py > padT + 20;
-      const anchor = c.px > padL + plotW - 44 ? 'end' : c.px < padL + 44 ? 'start' : 'middle';
-      const ly = above ? c.py - 10 : c.py + 16;
+      const above = c.py > padT + 22;
+      const anchor = c.px > padL + plotW - 56 ? 'end' : c.px < padL + 56 ? 'start' : 'middle';
+      const ly = above ? c.py - 11 : c.py + 18;
       return `<g>
         <circle cx="${c.px.toFixed(1)}" cy="${c.py.toFixed(1)}" r="6.5" fill="var(--accent)" fill-opacity="0.18"/>
         <circle cx="${c.px.toFixed(1)}" cy="${c.py.toFixed(1)}" r="3.8" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5"/>
-        ${lbl ? `<text x="${c.px.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="var(--text)" font-size="9.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(lbl, 18))}</text>` : ''}
+        ${lbl ? `<text x="${c.px.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="var(--text)" font-size="12" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(svgTrunc(lbl, 15))}</text>` : ''}
       </g>`;
     }).join('');
 
     return `<div class="study-visual sv-graph" style="padding:14px 16px;background:var(--surface);border:1px solid var(--glass-border)" role="figure" aria-label="${U.esc(title || 'Coordinate graph')}">
       ${head('Graph', 'Coordinate Plot')}
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:460px;height:auto;display:block;margin:0 auto">
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:440px;height:auto;display:block;margin:0 auto">
         <rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" rx="6" fill="var(--surface)" fill-opacity="0.55" stroke="var(--sep-strong)" stroke-width="1"/>
         ${gridLines.join('')}
         ${zeroAxes.join('')}
         <polygon points="${areaPts}" fill="var(--accent)" fill-opacity="0.10"/>
         <polyline points="${polyPts}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
         ${dots}
-        <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(xLabel, 30))}</text>
-        <text x="13" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif" transform="rotate(-90 13 ${(padT + plotH / 2).toFixed(1)})">${U.esc(svgTrunc(yLabel, 24))}</text>
+        <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="12.5" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(svgTrunc(xLabel, 26))}</text>
+        <text x="14" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="12.5" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif" transform="rotate(-90 14 ${(padT + plotH / 2).toFixed(1)})">${U.esc(svgTrunc(yLabel, 20))}</text>
       </svg>
     </div>`;
   }
@@ -386,40 +385,55 @@ function renderConceptDiagram(p) {
   const cm = buildConceptMap(p);
   if (!cm) return '';
   const branches = cm.branches.slice(0, 6);
-  const cols = ['var(--accent)', 'var(--accent-2)', 'var(--green)', 'var(--cyan)', 'var(--purple)', 'var(--red)'];
+  const cols = VIS_PALETTE;
   const left = branches.filter((_, i) => i % 2 === 0);
   const right = branches.filter((_, i) => i % 2 === 1);
   const rows = Math.max(left.length, right.length, 1);
-  const W = 540, H = Math.max(200, rows * 76 + 28), cy = H / 2, cx = 270;
+  const W = 500, H = Math.max(216, rows * 84 + 28), cy = H / 2, cx = 250;
+  const isNarrow = typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth > 0 && window.innerWidth < 520;
 
   const drawSide = (items, isRight) => items.map((b, idx) => {
     const step = H / (items.length + 1);
     const y = Math.round(step * (idx + 1));
-    const xBox = isRight ? 358 : 4;
-    const xEdge = isRight ? 358 : 182;
-    const xMid = isRight ? 344 : 196;
-    const cEdge = isRight ? cx + 64 : cx - 64;
+    const xBox = isRight ? 330 : 4;
+    const xEdge = isRight ? 330 : 170;
+    const xMid = isRight ? 320 : 180;
+    const cEdge = isRight ? cx + 60 : cx - 60;
     const col = cols[(idx * 2 + (isRight ? 1 : 0)) % cols.length];
     return `
-      <path d="M ${cEdge} ${cy} C ${xMid} ${cy}, ${xMid} ${y}, ${xEdge} ${y}" fill="none" stroke="${col}" stroke-width="2" stroke-opacity="0.62"/>
+      <path d="M ${cEdge} ${cy} C ${xMid} ${cy}, ${xMid} ${y}, ${xEdge} ${y}" fill="none" stroke="${col}" stroke-width="2" stroke-opacity="0.65"/>
       <circle cx="${xEdge}" cy="${y}" r="3.5" fill="${col}"/>
-      <rect x="${xBox}" y="${y - 26}" width="178" height="52" rx="12" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-      <rect x="${xBox}" y="${y - 26}" width="4.5" height="52" rx="2" fill="${col}"/>
-      <text x="${xBox + 12}" y="${y - 5}" fill="var(--text)" font-size="12" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(b.label, 21))}</text>
-      <text x="${xBox + 12}" y="${y + 13}" fill="var(--muted)" font-size="10.5" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(b.detail, 24))}</text>`;
+      <rect x="${xBox}" y="${y - 29}" width="166" height="58" rx="12" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+      <rect x="${xBox}" y="${y - 29}" width="4.5" height="58" rx="2" fill="${col}"/>
+      <text x="${xBox + 12}" y="${y - 6}" fill="var(--text)" font-size="13.5" font-weight="700" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(svgTrunc(b.label, 18))}</text>
+      <text x="${xBox + 12}" y="${y + 14}" fill="var(--muted)" font-size="12.5" font-weight="500" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(svgTrunc(b.detail, 20))}</text>`;
   }).join('');
 
-  return `<div class="card concept-map-card">
+  const mobHtml = `<div class="concept-tree-mob" ${isNarrow ? '' : 'hidden'}>
+    <div class="concept-tree-hub">${U.esc(cm.center)}<small style="display:block;font-size:12px;font-weight:500;opacity:0.86;margin-top:2px">${branches.length} Core Concepts</small></div>
+    <div class="concept-tree-branches">
+      ${branches.map((b, idx) => {
+        const col = cols[idx % cols.length];
+        return `<div class="concept-tree-node" style="border-left:3px solid ${col}">
+          <b>${U.esc(b.label)}</b>
+          ${b.detail ? `<small>${U.esc(b.detail)}</small>` : ''}
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+
+  return `<div class="card concept-map-card sv-map">
     <div class="card-head"><h3>Visual Concept Map</h3><span class="tag tag-blue">From Your Source</span></div>
-    <div class="concept-svg-wrap">
+    <div class="concept-svg-wrap" ${isNarrow ? 'hidden' : ''}>
       <svg viewBox="0 0 ${W} ${H}" class="concept-svg" style="min-width:0;width:100%" role="img" aria-label="Visual concept diagram for ${U.esc(cm.center)}">
         ${drawSide(left, false)}
         ${drawSide(right, true)}
-        <rect x="${cx - 64}" y="${cy - 30}" width="128" height="60" rx="16" fill="var(--accent)" />
-        <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="var(--on-accent)" font-size="12.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(svgTrunc(cm.center, 16))}</text>
-        <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="var(--on-accent)" fill-opacity="0.82" font-size="10" font-weight="500" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${branches.length} Core Concepts</text>
+        <rect x="${cx - 60}" y="${cy - 31}" width="120" height="62" rx="16" fill="var(--accent)" />
+        <text x="${cx}" y="${cy - 5}" text-anchor="middle" fill="var(--on-accent,#fff)" font-size="13.5" font-weight="700" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(svgTrunc(cm.center, 14))}</text>
+        <text x="${cx}" y="${cy + 15}" text-anchor="middle" fill="var(--on-accent,#fff)" fill-opacity="0.86" font-size="12.5" font-weight="500" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${branches.length} Concepts</text>
       </svg>
     </div>
+    ${mobHtml}
   </div>`;
 }
 
@@ -470,10 +484,10 @@ function renderAnswerBreakdown(q, pickedIdx) {
 
 /* ---------- Automatic Subject & Folder Detection (Zero Manual Picker Needed) ---------- */
 const SUBJECT_FALLBACK_META = {
-  science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#0a84ff' },
-  english: { name: 'English', color: '#ff9f0a' }, social: { name: 'Social Studies', color: '#fa243c' },
-  lote: { name: 'World Language', color: '#5e5ce6' }, tech: { name: 'Tech & Engineering', color: '#38bdf8' },
-  finearts: { name: 'Fine Arts', color: '#ff375f' }, other: { name: 'Other', color: '#8e8e93' },
+  science: { name: 'Science', color: '#16A34A' }, math: { name: 'Math', color: '#1D4ED8' },
+  english: { name: 'English', color: '#D97706' }, social: { name: 'Social Studies', color: '#DC2626' },
+  lote: { name: 'World Language', color: '#0284C7' }, tech: { name: 'Tech & Engineering', color: '#0D9488' },
+  finearts: { name: 'Fine Arts', color: '#E11D48' }, other: { name: 'Other', color: '#475569' },
 };
 const SUBJECT_PATTERNS = [
   ['science', /\b(sciences?|bio|biology|ap\s*bio|chem|chemistry|ap\s*chem|physics|anatomy|physiology|astronomy|enviro|environmental|ecology|forensics?|genetics?|cells?|cellular|mitosis|meiosis|photosynthesis|respiration|ribosomes?|mitochondria|enzymes?|dna|rna|evolution|atoms?|atomic|molecules?|molecular|periodic\s+table|stoichiometry|covalent|ionic|thermodynamics|acids?|molar|moles?|kinematics|newton|velocity|acceleration|momentum|electromagnetism|optics|tectonics?|lithosphere|homeostasis|organelles?)\b/gi],
@@ -719,6 +733,11 @@ window.StudyJobs = (() => {
   }
 
   function stopTimers() { clearTimeout(pollT); clearInterval(uiT); pollT = null; uiT = null; }
+  function resetMakeBtn(btn) {
+    if (!btn) return;
+    if (typeof UI?.btnMorph === 'function') UI.btnMorph(btn, 'idle');
+    else btn.disabled = false;
+  }
 
   function renderPill() {
     // Let app.js own #bgJobPill when present to avoid double floating pills!
@@ -754,7 +773,7 @@ window.StudyJobs = (() => {
     if (!status) return;
     const job = currentJob();
     if (!job) {
-      if (btn) btn.disabled = false;
+      resetMakeBtn(btn);
       // If a pack just finished while away and user returned to #/study, surface a crisp Ready banner!
       const lastDone = readyBanner || window.BgStudy?.getLastCompleted?.();
       if (lastDone && lastDone.packId && packById(lastDone.packId) && !status.querySelector('.gen-ready-card')) {
@@ -915,7 +934,7 @@ window.StudyJobs = (() => {
       const wasErr = d.status === 'error';
       active = null; saveStored(null); stopTimers(); renderPill();
       const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
-      if (btn) btn.disabled = false;
+      resetMakeBtn(btn);
       if (status) status.innerHTML = wasErr ? `<div class="err-box">${U.esc(errMsg)}</div>` : '<div class="making"><span class="muted small">Generation cancelled.</span></div>';
       if (wasErr) UI.toast(U.esc(errMsg), 'error', 4200);
       return d.status;
@@ -955,9 +974,8 @@ window.StudyJobs = (() => {
       if (!active || active.jobId !== cur.jobId) return;
       if (r.status === 401 || r.status === 403) {
         active = null; saveStored(null); stopTimers(); renderPill(); renderCreatorStatus();
-        const btn = document.getElementById('makePack');
-        if (btn) btn.disabled = false;
-        UI.toast('Session expired — please sign in again.', 'error', 4200);
+        resetMakeBtn(document.getElementById('makePack'));
+        UI.toast('Session expired. Please sign in again.', 'error', 4200);
         return;
       }
       if (r.status === 404) {
@@ -1044,7 +1062,7 @@ window.StudyJobs = (() => {
         stopTimers();
         renderPill();
         const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
-        if (btn) btn.disabled = false;
+        resetMakeBtn(btn);
         if (status) status.innerHTML = wasErr ? `<div class="err-box">${U.esc(errMsg)}</div>` : '<div class="making"><span class="muted small">Generation cancelled. Ready to try again!</span></div>';
       } else if (job && job.status === 'running') {
         active = { ...(active || {}), ...job, _displayPct: Math.max(active?._displayPct || 0, Number(job.progress) || 0) };
@@ -1132,7 +1150,7 @@ window.StudyJobs = (() => {
     }
     renderPill();
     const status = document.getElementById('makeStatus'), btn = document.getElementById('makePack');
-    if (btn) btn.disabled = false;
+    resetMakeBtn(btn);
     if (status) status.innerHTML = '<div class="making"><span class="muted small">Generation cancelled. Ready to try again!</span></div>';
   }
 
@@ -1165,8 +1183,15 @@ window.StudyJobs = (() => {
 })();
 
 /* ---------- Study Pack Creator (1-Tap Launch -> YouTube · File Drop · Notes + Background Generation) ---------- */
+const CAM_SVG = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
 const Creator = {
-  open: false, mode: null, tab: 'youtube', file: null, folderCtx: '',
+  open: false, mode: null, tab: 'youtube', file: null, folderCtx: '', _pasteHandler: null,
+  unbindPaste() {
+    if (this._pasteHandler && typeof document !== 'undefined') {
+      document.removeEventListener('paste', this._pasteHandler);
+      this._pasteHandler = null;
+    }
+  },
   estRange(tab = this.tab, file = this.file) {
     const cfg = window.App?.studyEtaConfig?.();
     if (tab === 'youtube') {
@@ -1237,7 +1262,11 @@ const Creator = {
           <div data-pane="youtube" ${activeMode !== 'youtube' ? 'hidden' : ''}><input id="ytUrl" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" aria-label="YouTube link" /></div>
           <div data-pane="file" ${activeMode !== 'file' ? 'hidden' : ''}>
             <label class="dropzone ${this.file ? 'has' : ''}" id="dropzone"><input type="file" id="fileIn" accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,.heic,.mp3,.m4a,.wav" hidden/>
-              ${Ico.file()}<b id="dzLabel">${this.file ? U.esc(this.file.name) : 'Drop a file or tap to browse'}</b><small class="muted">PDF, Word, PowerPoint, photos of notes, audio, or text (max 15 MB)</small></label>
+              ${Ico.file()}<b id="dzLabel">${this.file ? U.esc(this.file.name) : 'Drop a file, paste image, or tap to browse'}</b><small class="muted">PDF, Word, PowerPoint, photos of notes, audio, or text (max 15 MB)</small></label>
+            <div class="row-between" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+              <small class="tiny muted">Tip: Paste a screenshot with Ctrl+V or ⌘V</small>
+              <label class="btn btn-sm btn-secondary" id="takePhotoBtn" style="cursor:pointer">${CAM_SVG} Take Photo<input type="file" id="camIn" accept="image/*" capture="environment" hidden/></label>
+            </div>
           </div>
           <div data-pane="text" ${activeMode !== 'text' ? 'hidden' : ''}><textarea id="srcText" rows="5" placeholder="Paste lecture notes, study guides, or term – definition lines…" aria-label="Study notes"></textarea></div>
           ${locked
@@ -1297,15 +1326,51 @@ const Creator = {
     if (closeBtn) closeBtn.onclick = () => { SFX.tap(); showPanel(false); };
     el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SFX.tap(); pickMode(b.dataset.tab); });
 
-    const fileIn = el.querySelector('#fileIn'), dz = el.querySelector('#dropzone');
+    const fileIn = el.querySelector('#fileIn'), camIn = el.querySelector('#camIn'), dz = el.querySelector('#dropzone');
     const setFile = f => { if (!f) return; if (f.size > 15 * 1024 * 1024) { fileIn.value = ''; return UI.toast('File exceeds 15 MB.', 'error'); } this.file = f; el.querySelector('#dzLabel').textContent = f.name; dz.classList.add('has'); syncEst(); };
     fileIn.onchange = () => { setFile(fileIn.files[0]); fileIn.value = ''; };
+    if (camIn) camIn.onchange = () => { setFile(camIn.files[0]); camIn.value = ''; };
     ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
     dz.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
     root.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); root.classList.add('page-drop'); } };
     root.ondragleave = e => { if (e.target === root || !root.contains(e.relatedTarget)) root.classList.remove('page-drop'); };
     root.ondrop = e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); root.classList.remove('page-drop'); pickMode('file'); setFile(e.dataTransfer.files[0]); };
+
+    // Clipboard image/screenshot paste support while Creator is open (Desktop Ctrl+V / ⌘V & Mobile paste)
+    this.unbindPaste();
+    this._pasteHandler = e => {
+      if (!this.open || !el.isConnected) return;
+      const cd = e.clipboardData;
+      if (!cd) return;
+      let imgFile = null;
+      if (cd.items) {
+        for (const it of cd.items) {
+          if (it.kind === 'file' && /^image\//i.test(it.type)) {
+            imgFile = it.getAsFile();
+            break;
+          }
+        }
+      }
+      if (!imgFile && cd.files?.length) {
+        for (const f of cd.files) {
+          if (/^image\//i.test(f.type)) { imgFile = f; break; }
+        }
+      }
+      if (!imgFile) return;
+      e.preventDefault();
+      let namedFile = imgFile;
+      if (!imgFile.name || /^image\.(png|jpe?g|webp)$/i.test(imgFile.name)) {
+        const ext = (imgFile.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'png';
+        try { namedFile = new File([imgFile], `pasted-notes.${ext}`, { type: imgFile.type || 'image/png' }); } catch { }
+      }
+      pickMode('file');
+      setFile(namedFile);
+      SFX.good();
+      UI.toast('Image attached to File Drop.', 'success', 2400);
+    };
+    if (typeof document !== 'undefined') document.addEventListener('paste', this._pasteHandler);
+
     el.querySelector('#makePack').onclick = () => this.make(el);
     window.StudyJobs?.syncView();
   },
@@ -1315,12 +1380,26 @@ const Creator = {
     const lockedId = btn.dataset.folder || '';
     const hint = (el.querySelector('#srcHint')?.value || '').trim();
     let body;
-    if (this.tab === 'youtube') { const url = el.querySelector('#ytUrl').value.trim(); if (!url) return UI.toast('Paste a YouTube link first.', 'error'); body = { kind: 'youtube', url }; }
-    else if (this.tab === 'file') {
-      if (!this.file) return UI.toast('Choose a file first.', 'error');
-      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(this.file); });
-      body = { kind: 'file', name: this.file.name, mime: this.file.type, data };
-    } else { const text = el.querySelector('#srcText').value.trim(); if (text.length < 20) return UI.toast('Paste a bit more text.', 'error'); body = { kind: 'text', text }; }
+    if (this.tab === 'youtube') {
+      const ytIn = el.querySelector('#ytUrl');
+      const url = ytIn.value.trim();
+      if (!url) { window.FX?.shake?.(ytIn); return UI.toast('Paste a YouTube link first.', 'error'); }
+      body = { kind: 'youtube', url };
+    } else if (this.tab === 'file') {
+      if (!this.file) { window.FX?.shake?.(el.querySelector('#dropzone')); return UI.toast('Choose a file first.', 'error'); }
+      body = { kind: 'file', name: this.file.name, mime: this.file.type, data: null };
+    } else {
+      const txtIn = el.querySelector('#srcText');
+      const text = txtIn.value.trim();
+      if (text.length < 20) { window.FX?.shake?.(txtIn); return UI.toast('Paste a bit more text.', 'error'); }
+      body = { kind: 'text', text };
+    }
+
+    // Instant <50ms feedback via button morph + shimmer skeleton before FileReader / network
+    UI.btnMorph?.(btn, 'loading', 'Starting…');
+    if (status && typeof UI?.skeleton === 'function') {
+      status.innerHTML = `<div class="gen-card" style="padding:14px 16px;border-radius:16px;background:var(--surface-2);border:1px solid var(--sep)">${UI.skeleton('rows', 2)}</div>`;
+    }
 
     const folder = lockedId ? folderById(lockedId) : null;
     const metaMap = (window.App && App.SUBJECT_META) || SUBJECT_FALLBACK_META;
@@ -1341,12 +1420,15 @@ const Creator = {
 
     const src = body.kind === 'youtube' ? { type: 'youtube', label: 'YouTube', url: body.url } : body.kind === 'file' ? { type: 'file', label: body.name } : { type: 'text', label: 'Notes' };
     const sourceSample = [hint, body.name || '', (body.text || '').slice(0, 500)].filter(Boolean).join(' ');
-    btn.disabled = true;
     try {
+      if (body.kind === 'file') {
+        body.data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(new Error('Could not read file.')); r.readAsDataURL(this.file); });
+      }
       await window.StudyJobs.start(body, { folderId: folder?.id || '', folderName: folder?.name || '', sourceMeta: src, sourceSample, label: hint || src.label, est: this.estRange() });
       this.file = null; const fi = el.querySelector('#fileIn'); if (fi) fi.value = '';
     } catch (e) {
-      btn.disabled = false;
+      UI.btnMorph?.(btn, 'idle');
+      window.FX?.shake?.(btn);
       const fallback = body.kind === 'text' && parseLines(body.text).length >= 3;
       status.innerHTML = `<div class="err-box">${U.esc(e.message)}${fallback ? '<br><button class="btn btn-sm btn-secondary" id="localMake" style="margin-top:8px">Build from “term – definition” lines instead</button>' : ''}</div>`;
       status.querySelector('#localMake')?.addEventListener('click', () => this.save({ title: hint || 'Notes Pack', summary: '', keyPoints: [], cards: parseLines(body.text), questions: [], subject: folder?.name || '' }, folder, src, sourceSample));
@@ -1380,6 +1462,8 @@ Views.study = {
   folderFilter: 'all',
   cleanup() {
     keys(null);
+    Creator.unbindPaste();
+    if (this._conceptCleanup) { try { this._conceptCleanup(); } catch { } this._conceptCleanup = null; }
     if (_matchTimer) { clearInterval(_matchTimer); _matchTimer = null; }
     Creator.open = false;
     Creator.mode = null;
@@ -1435,7 +1519,7 @@ Views.study = {
       delFolder: async t => {
         const f = folderById(t.dataset.id); if (!f) return;
         const n = packsIn(f.id).length;
-        const ok = await UI.confirm({ title: `Delete “${f.name}”?`, message: n ? `This also removes its ${n} study pack${n === 1 ? '' : 's'}.` : 'This empty folder will be removed.', confirmText: 'Delete Folder', danger: true });
+        const ok = await UI.confirm({ title: `Delete “${f.name}”?`, message: n ? `This also removes its ${n} study pack${n === 1 ? '' : 's'}.` : 'This empty folder will be removed.', confirmText: 'Delete Folder', danger: true, holdConfirm: n > 0 });
         if (ok) {
           for (const pk of packsIn(f.id)) Store.markDeleted('packs', pk.id);
           Store.markDeleted('folders', f.id);
@@ -1647,6 +1731,34 @@ Views.study = {
     };
     renderCardsList();
 
+    const svgWrap = root.querySelector('.concept-svg-wrap');
+    const mobTree = root.querySelector('.concept-tree-mob');
+    if (svgWrap && mobTree && typeof matchMedia === 'function') {
+      const mql = matchMedia('(max-width: 519px)');
+      const syncConcept = () => {
+        svgWrap.hidden = mql.matches;
+        mobTree.hidden = !mql.matches;
+      };
+      syncConcept();
+      if (mql.addEventListener) mql.addEventListener('change', syncConcept);
+      else if (mql.addListener) mql.addListener(syncConcept);
+      this._conceptCleanup = () => {
+        if (mql.removeEventListener) mql.removeEventListener('change', syncConcept);
+        else if (mql.removeListener) mql.removeListener(syncConcept);
+      };
+    }
+
+    const syncPackCardCounts = () => {
+      const p = getP(); if (!p) return;
+      const sumB = root.querySelector('#cardsDetails > summary b');
+      if (sumB) sumB.textContent = `Cards (${p.cards.length})`;
+      const cc = tierCounts(p.cards || []);
+      const labels = { all: `All (${cc.all})`, easy: `Easy (${cc.easy})`, medium: `Med (${cc.medium})`, hard: `Hard (${cc.hard})` };
+      root.querySelectorAll('[data-ptier]').forEach(b => {
+        if (labels[b.dataset.ptier]) b.textContent = labels[b.dataset.ptier];
+      });
+    };
+
     root.querySelectorAll('[data-ptier]').forEach(b => b.onclick = () => {
       SFX.tap();
       tierFilter = b.dataset.ptier;
@@ -1657,19 +1769,55 @@ Views.study = {
       });
       renderCardsList();
     });
-    root.querySelector('#packCardSearch')?.addEventListener('input', e => { searchQ = e.target.value; limit = 12; renderCardsList(); });
+    const cardSearchIn = root.querySelector('#packCardSearch');
+    if (cardSearchIn) {
+      let cDeb = null;
+      cardSearchIn.addEventListener('input', e => {
+        clearTimeout(cDeb);
+        const val = e.target.value;
+        cDeb = setTimeout(() => { searchQ = val; limit = 12; renderCardsList(); }, 160);
+      });
+    }
 
     UI.delegate(root, {
       click: {
         delCard: t => {
           const p = getP(); if (!p) return;
           const cardId = t.dataset.id;
-          p.cards = p.cards.filter(c => c.id !== cardId);
+          const idx = p.cards.findIndex(c => c.id === cardId);
+          if (idx < 0) return;
+          const removed = p.cards[idx];
+          const prevDeletedAt = p.deletedCardIds?.[cardId];
+          const delTs = Date.now();
+          p.cards.splice(idx, 1);
           if (cardId) {
             p.deletedCardIds = p.deletedCardIds && typeof p.deletedCardIds === 'object' ? p.deletedCardIds : {};
-            p.deletedCardIds[cardId] = Date.now();
+            p.deletedCardIds[cardId] = delTs;
           }
-          save();
+          p.updatedAt = delTs;
+          SFX.tap();
+          Store.saveNow();
+          syncPackCardCounts();
+          renderCardsList();
+          UI.toast('Card removed', 'ok', {
+            undo: () => {
+              const cur = getP(); if (!cur) return;
+              const undoTs = Math.max(Date.now(), delTs + 1);
+              removed.updatedAt = undoTs;
+              if (!cur.cards.some(c => c.id === removed.id)) {
+                cur.cards.splice(Math.min(idx, cur.cards.length), 0, removed);
+              }
+              if (cardId && cur.deletedCardIds) {
+                if (prevDeletedAt != null && Number(prevDeletedAt) < undoTs) cur.deletedCardIds[cardId] = prevDeletedAt;
+                else delete cur.deletedCardIds[cardId];
+              }
+              cur.updatedAt = undoTs;
+              SFX.good();
+              Store.saveNow();
+              syncPackCardCounts();
+              renderCardsList();
+            },
+          });
         },
         delPack: async () => {
           const p = getP(); if (!p) return;
@@ -1678,7 +1826,7 @@ Views.study = {
         },
         resetP: async () => {
           const p = getP(); if (!p) return;
-          const ok = await UI.confirm({ title: 'Reset Study Progress?', message: 'All card intervals in this pack will restart from scratch.', confirmText: 'Reset Progress', danger: true });
+          const ok = await UI.confirm({ title: 'Reset Study Progress?', message: 'All card intervals in this pack will restart from scratch.', confirmText: 'Reset Progress', danger: true, holdConfirm: true });
           if (ok) {
             const cur = getP(); if (!cur) return;
             const now = Date.now();
@@ -2209,7 +2357,6 @@ const Flash = {
     let cards = [...filtered], i = 0, streak = 0, xp = 0;
     const know = new Set(), learn = new Set();
     const rev = c => packById(c._pack)?.reverse, ask = c => rev(c) ? c.back : c.front, ans = c => rev(c) ? c.front : c.back;
-    let sx = null;
 
     const filterBar = () => `<div class="row" style="gap:6px;flex-wrap:wrap">
       ${[
@@ -2252,22 +2399,21 @@ const Flash = {
           ${tierBadge(entry.tier)}
           <small class="muted">${visHtml ? '◇ Includes visual diagram on back' : 'Tap card to flip'}</small>
         </div>
-        <div class="flipper big" tabindex="0" role="button" aria-pressed="false" aria-label="Flip flashcard — press Enter or Space to flip" ${visHtml ? 'style="min-height:330px"' : ''}>
-          <div class="flip-inner">
-            <div class="face front">${fmt(ask(c))}</div>
-            <div class="face back" ${backStyle}><div style="font-size:18px;font-weight:600;line-height:1.4">${fmt(ans(c))}</div>${visHtml}</div>
+        <div class="fc-swipe-wrap">
+          <div class="flipper big" tabindex="0" role="button" aria-pressed="false" aria-label="Flip flashcard. Press Enter or Space to flip" style="touch-action:pan-y;${visHtml ? 'min-height:330px' : ''}">
+            <div class="flip-inner">
+              <div class="face front">${fmt(ask(c))}</div>
+              <div class="face back" ${backStyle}><div style="font-size:18px;font-weight:600;line-height:1.4">${fmt(ans(c))}</div>${visHtml}</div>
+            </div>
           </div>
         </div>
-        <p class="tiny muted center">Tap to flip · swipe left for Still Learning, right for Know It</p>
+        <p class="tiny muted center">Tap to flip · drag or swipe left for Still Learning, right for Know It</p>
         <div class="flash-btns"><button class="btn btn-secondary sl">Still Learning</button><button class="btn btn-primary kn">Know It (+5 XP)</button></div>
       </div>`;
       bindFilters();
       const fl = el.querySelector('.flipper');
-      const flipCard = () => { SFX.tap(); const on = fl.classList.toggle('flipped'); fl.setAttribute('aria-pressed', String(on)); };
-      fl.onclick = flipCard;
-      fl.addEventListener('touchstart', e => sx = e.touches[0].clientX, { passive: true });
-      fl.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 60) mark(dx > 0); });
-      const mark = k => {
+      let suppressClickUntil = 0, swipedOut = false, drag = null, springT = null;
+      const commitMark = k => {
         (k ? know : learn).add(c.id);
         (k ? learn : know).delete(c.id);
         Game.logCard(1);
@@ -2275,6 +2421,91 @@ const Flash = {
         i++;
         draw();
       };
+      const mark = k => {
+        if (swipedOut) return;
+        swipedOut = true;
+        commitMark(k);
+      };
+      const flipCard = () => {
+        if (performance.now() < suppressClickUntil || swipedOut) return;
+        SFX.tap();
+        const on = fl.classList.toggle('flipped');
+        fl.setAttribute('aria-pressed', String(on));
+      };
+      fl.onclick = e => {
+        if (e.target.closest('button, a, input, textarea, select')) return;
+        flipCard();
+      };
+      fl.addEventListener('pointerdown', e => {
+        if (swipedOut) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.target.closest('button, a, input, textarea, select')) return;
+        clearTimeout(springT);
+        drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, lt: performance.now(), vx: 0, dx: 0, axis: null };
+        if (e.pointerType === 'mouse') {
+          try { fl.setPointerCapture?.(e.pointerId); } catch { }
+        }
+      });
+      fl.addEventListener('pointermove', e => {
+        if (!drag || e.pointerId !== drag.id || swipedOut) return;
+        const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+        if (!drag.axis) {
+          if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+            drag.axis = 'x';
+            fl.classList.add('is-swiping');
+            fl.style.transition = 'none';
+            try { if (!fl.hasPointerCapture?.(e.pointerId)) fl.setPointerCapture?.(e.pointerId); } catch { }
+          } else if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
+            drag.axis = 'y';
+            return;
+          } else return;
+        }
+        if (drag.axis !== 'x') return;
+        const now = performance.now();
+        const dt = Math.max(1, now - drag.lt);
+        const instVx = (e.clientX - drag.lx) / dt;
+        drag.vx = drag.vx * 0.35 + instVx * 0.65;
+        drag.lx = e.clientX;
+        drag.lt = now;
+        drag.dx = dx;
+        const tilt = Math.max(-9, Math.min(9, dx * 0.045));
+        fl.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0) rotate(${tilt.toFixed(2)}deg)`;
+        fl.classList.toggle('swipe-good', dx > 26);
+        fl.classList.toggle('swipe-again', dx < -26);
+      });
+      const finishDrag = (e, allowCommit) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const d = drag;
+        drag = null;
+        try { if (fl.hasPointerCapture?.(e.pointerId)) fl.releasePointerCapture(e.pointerId); } catch { }
+        if (d.axis !== 'x') return;
+        suppressClickUntil = performance.now() + 260;
+        const fastFling = Math.abs(d.vx) > 0.55 && Math.abs(d.dx) > 14;
+        const farDrag = Math.abs(d.dx) > 72;
+        if (allowCommit && (farDrag || fastFling)) {
+          swipedOut = true;
+          const dir = farDrag ? (d.dx > 0 ? 1 : -1) : (d.vx > 0 ? 1 : -1);
+          fl.classList.remove('is-swiping');
+          fl.classList.toggle('swipe-good', dir > 0);
+          fl.classList.toggle('swipe-again', dir < 0);
+          fl.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease';
+          fl.style.transform = `translate3d(${dir * 260}px, 0, 0) rotate(${dir * 11}deg)`;
+          fl.style.opacity = '0';
+          setTimeout(() => commitMark(dir > 0), 165);
+          return;
+        }
+        fl.classList.remove('is-swiping', 'swipe-good', 'swipe-again');
+        fl.style.transition = 'transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1)';
+        fl.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+        springT = setTimeout(() => {
+          if (fl.isConnected && !drag) {
+            fl.style.transition = '';
+            fl.style.transform = '';
+          }
+        }, 380);
+      };
+      fl.addEventListener('pointerup', e => finishDrag(e, true));
+      fl.addEventListener('pointercancel', e => finishDrag(e, false));
       el.querySelector('.kn').onclick = () => mark(true);
       el.querySelector('.sl').onclick = () => mark(false);
       el.querySelector('#shuf').onclick = () => { cards = U.shuffle(cards); i = 0; draw(); };
@@ -2453,7 +2684,7 @@ const Match = {
     if (_matchTimer) { clearInterval(_matchTimer); _matchTimer = null; }
     const p = packById(scope), all = cardsFor(scope);
     if (all.length < 3) { el.innerHTML = `<div class="card">${UI.empty('', 'Need at least 3 cards', '')}</div>`; return; }
-    const pick = U.shuffle(all).slice(0, innerWidth < 600 ? 4 : 6);
+    const pick = U.shuffle(all).slice(0, 6);
     const tiles = U.shuffle(pick.flatMap(c => [{ id: c.id, txt: c.front }, { id: c.id, txt: c.back }]));
     let sel = null, left = pick.length, t0 = performance.now(), pen = 0;
     el.innerHTML = `<div class="session-top"><b id="mt" class="timer-sm">0.0s</b><small class="muted">Match every pair · wrong match adds 1s</small></div><div class="match-grid">${tiles.map((t, i) => `<button class="tile" data-i="${i}">${fmt(t.txt)}</button>`).join('')}</div>`;
@@ -2619,10 +2850,10 @@ Views.calendar = {
             <path class="att-wiz-star s1" d="M84 11 L85.3 14.2 L88.5 15.5 L85.3 16.8 L84 20 L82.7 16.8 L79.5 15.5 L82.7 14.2 Z" fill="var(--accent-2)"/>
             <path class="att-wiz-star s2" d="M119 25 L120.5 28.5 L124 30 L120.5 31.5 L119 35 L117.5 31.5 L114 30 L117.5 28.5 Z" fill="var(--accent)"/>
             <path class="att-wiz-star s3" d="M150 9 L151.1 11.7 L153.8 12.8 L151.1 13.9 L150 16.6 L148.9 13.9 L146.2 12.8 L148.9 11.7 Z" fill="var(--accent-2)"/>
-            <path class="att-wiz-moon" d="M167 24 A7 7 0 1 0 175 33 A5.3 5.3 0 1 1 167 24 Z" fill="var(--accent)" opacity="0.82"/>
+            <path class="att-wiz-moon" d="M167 24 A7 7 0 1 0 175 33 A5.3 5.3 0 1 1 167 24 Z" fill="var(--accent)" opacity="0.88"/>
             <g class="att-wiz-sun" aria-hidden="true">
-              <circle cx="171" cy="28" r="4.5" fill="var(--accent-2)"/>
-              <path d="M171 20v2.2M171 33.8V36M163 28h2.2M176.8 28H179M165.4 22.4l1.5 1.5M175.1 32.1l1.5 1.5M176.6 22.4l-1.5 1.5M166.9 32.1l-1.5 1.5" stroke="var(--accent-2)" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="171" cy="28" r="4.5" fill="var(--accent-2)" stroke="var(--accent)" stroke-opacity="0.45" stroke-width="0.75"/>
+              <path d="M171 20v2.2M171 33.8V36M163 28h2.2M176.8 28H179M165.4 22.4l1.5 1.5M175.1 32.1l1.5 1.5M176.6 22.4l-1.5 1.5M166.9 32.1l-1.5 1.5" stroke="var(--accent-2)" stroke-width="1.6" stroke-linecap="round"/>
             </g>
             <circle class="att-wiz-dot d1" cx="70" cy="23" r="1.7" fill="var(--accent)"/>
             <circle class="att-wiz-dot d2" cx="101" cy="18" r="1.5" fill="var(--accent-2)"/>
@@ -2678,7 +2909,7 @@ Views.calendar = {
 
         <div class="card">
           <h3>Next 14 Days</h3>
-          ${soon.length ? `<div class="inset-list">${soon.slice(0, 8).map(e => `<div class="list-row ${e.done ? 'is-done' : ''}" data-a="pick" data-k="${e.date}" style="cursor:pointer">
+          ${soon.length ? `<div class="inset-list">${soon.slice(0, 8).map(e => `<div class="list-row ${e.done ? 'is-done' : ''}" data-a="pick" data-k="${e.date}"${e.id ? ` data-soon-ev="${U.esc(e.id)}"` : ''} style="cursor:pointer">
             <span class="dot" style="background:${e.dot}"></span><div class="grow"><b class="ellipsis block">${U.esc(e.title)}</b><small class="muted">${U.esc(e.sub)}</small></div><small class="muted nowrap">${U.relDay(e.date)}</small>
           </div>`).join('')}</div>
           ${!s.canvas.connected ? '<p class="tiny muted" style="margin-top:12px">Canvas disconnected — <a class="text-link tiny" href="#/account">connect Canvas</a> to include Canvas due dates.</p>' : ''}`
@@ -2871,6 +3102,62 @@ Views.calendar = {
       }, 50);
       (this._pendingTimers ||= []).push(tid);
     }
+
+    // Horizontal pointer-swipe & trackpad-wheel month switching on .c-grid (Mobile + Desktop parity)
+    const cGrid = root.querySelector('.c-grid');
+    if (cGrid) {
+      cGrid.style.touchAction = 'pan-y';
+      let cSwipe = null;
+      const endGridSwipe = (e, commit) => {
+        if (!cSwipe || e.pointerId !== cSwipe.id) return;
+        const d = cSwipe;
+        cSwipe = null;
+        try { if (cGrid.hasPointerCapture?.(e.pointerId)) cGrid.releasePointerCapture(e.pointerId); } catch { }
+        cGrid.style.transition = 'transform 0.24s var(--ease, ease-out)';
+        cGrid.style.transform = '';
+        setTimeout(() => { if (cGrid.isConnected && !cSwipe) cGrid.style.transition = ''; }, 250);
+        if (d.moved) this._suppressPickUntil = performance.now() + 260;
+        const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+        if (commit && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          this._suppressPickUntil = performance.now() + 300;
+          SFX.tap();
+          this.shiftMonth(dx < 0 ? 1 : -1);
+          App.refresh();
+        }
+      };
+      cGrid.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        cSwipe = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+        cGrid.style.transition = 'none';
+      });
+      cGrid.addEventListener('pointermove', e => {
+        if (!cSwipe || e.pointerId !== cSwipe.id) return;
+        const dx = e.clientX - cSwipe.sx, dy = e.clientY - cSwipe.sy;
+        if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          if (!cSwipe.moved) {
+            cSwipe.moved = true;
+            try { cGrid.setPointerCapture?.(e.pointerId); } catch { }
+          }
+          const peek = Math.max(-34, Math.min(34, dx * 0.24));
+          cGrid.style.transform = `translate3d(${peek.toFixed(1)}px, 0, 0)`;
+        }
+      });
+      cGrid.addEventListener('pointerup', e => endGridSwipe(e, true));
+      cGrid.addEventListener('pointercancel', e => endGridSwipe(e, false));
+      let wheelLockUntil = 0;
+      cGrid.addEventListener('wheel', e => {
+        const now = performance.now();
+        if (now < wheelLockUntil) return;
+        if (Math.abs(e.deltaX) > 48 && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.8) {
+          wheelLockUntil = now + 520;
+          e.preventDefault();
+          SFX.tap();
+          this.shiftMonth(e.deltaX > 0 ? 1 : -1);
+          App.refresh();
+        }
+      }, { passive: false });
+    }
+
     UI.delegate(root, {
       click: {
         castCalSpell: t => {
@@ -2899,7 +3186,7 @@ Views.calendar = {
             spread: 68,
             duration: 1100,
             shape: 'star',
-            colors: ['#0A84FF', '#7C6CF0', '#38BDF8', '#FFD60A', '#F5F9FF'],
+            colors: window.Theme?.palette?.().confetti || ['#1D4ED8', '#2563EB', '#FACC15', '#16A34A', '#60A5FA'],
           });
           window.LiquidGlass?.sparkle?.(t);
           this._spellT = setTimeout(() => {
@@ -2908,13 +3195,14 @@ Views.calendar = {
           }, 1450);
         },
         pick: t => {
+          if (this._suppressPickUntil && performance.now() < this._suppressPickUntil) return;
           SFX.tap();
           const k = t.dataset.k;
           this.selected = k;
           const d = U.parseDate(k); this.month = { y: d.getFullYear(), m: d.getMonth() };
           App.refresh();
           const abs = this.absenceOn(k);
-          if (abs) {
+          if (abs && !this.isReported(abs)) {
             const tid = setTimeout(() => {
               this._pendingTimers = (this._pendingTimers || []).filter(x => x !== tid);
               this.reportAbsenceModal(k);
@@ -2928,8 +3216,65 @@ Views.calendar = {
         prev: () => { SFX.tap(); this.shiftMonth(-1); App.refresh(); },
         next: () => { SFX.tap(); this.shiftMonth(1); App.refresh(); },
         add: () => this.addModal(this.selected || U.dateKey()),
-        toggle: t => { const e = s.events.find(x => x.id === t.dataset.id); if (e) { e.done = !e.done; e.updatedAt = Date.now(); if (e.done) { SFX.good(); Game.logCheck(); window.FX?.pop?.(t); window.LiquidGlass?.sparkle?.(t); } else SFX.tap(); Store.saveNow(); App.refresh(); } },
-        del: t => { Store.markDeleted('events', t.dataset.id); s.events = s.events.filter(x => x.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); },
+        toggle: t => {
+          const e = s.events.find(x => x.id === t.dataset.id);
+          if (!e) return;
+          e.done = !e.done;
+          e.updatedAt = Date.now();
+          t.classList.toggle('checked', e.done);
+          t.innerHTML = e.done ? Ico.check() : '';
+          t.closest('.list-row')?.classList.toggle('is-done', e.done);
+          root.querySelector(`[data-soon-ev="${e.id}"]`)?.classList.toggle('is-done', e.done);
+          if (e.done) { SFX.good(); Game.logCheck(); window.FX?.pop?.(t); window.LiquidGlass?.sparkle?.(t); }
+          else SFX.tap();
+          Store.saveNow();
+        },
+        del: t => {
+          const evId = t.dataset.id;
+          const idx = s.events.findIndex(x => x.id === evId);
+          if (idx < 0) return;
+          const removed = s.events[idx];
+          const prevTomb = s.deletedIds?.events?.[evId];
+          Store.markDeleted('events', evId);
+          const delTs = Number(s.deletedIds?.events?.[evId] || Date.now());
+          s.events.splice(idx, 1);
+          SFX.tap();
+          Store.saveNow();
+          const row = t.closest('.list-row');
+          const list = row?.parentElement;
+          row?.remove();
+          root.querySelector(`[data-soon-ev="${evId}"]`)?.remove();
+          if (list && list.children.length === 0) {
+            const p = document.createElement('p');
+            p.className = 'muted small';
+            p.textContent = 'Nothing scheduled for this day.';
+            list.replaceWith(p);
+          }
+          const selKey = removed.date || this.selected;
+          if (selKey) {
+            const dayDots = root.querySelector(`.c-day[data-k="${selKey}"] .c-dots`);
+            if (dayDots) {
+              const remEv = this.eventsFor(selKey);
+              dayDots.innerHTML = remEv.slice(0, 4).map(e => `<i style="background:${e.dot}"></i>`).join('');
+            }
+          }
+          UI.toast('Reminder removed', 'ok', {
+            undo: () => {
+              const undoTs = Math.max(Date.now(), delTs + 1);
+              removed.updatedAt = undoTs;
+              if (!Store.s.events.some(x => x.id === removed.id)) {
+                Store.s.events.splice(Math.min(idx, Store.s.events.length), 0, removed);
+              }
+              if (Store.s.deletedIds?.events) {
+                if (prevTomb != null && Number(prevTomb) < undoTs) Store.s.deletedIds.events[evId] = prevTomb;
+                else delete Store.s.deletedIds.events[evId];
+              }
+              SFX.good();
+              Store.saveNow();
+              App.refresh();
+            },
+          });
+        },
       },
       submit: {
         quick: f => { const title = new FormData(f).get('title').trim(); if (!title) return; s.events.push({ id: U.uid(), title, date: this.selected || U.dateKey(), done: false, updatedAt: Date.now() }); SFX.good(); Store.saveNow(); App.refresh(); },

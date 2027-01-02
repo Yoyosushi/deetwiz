@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.6 — Silent 5-Second Post-Sign-In Welcome Intro
+   DeetWiz v15.1 — Silent 5-Second Post-Sign-In Welcome Intro
    Zero audio. Smoothly introduces DeetWiz right after a new user signs in
    (Grades, 6.0 GPA & Hypothetical Rank, Smart Study, Absences & Service).
    Plays automatically once for new users; replayable anytime in Account.
@@ -39,7 +39,7 @@ window.Intro = (() => {
       sub: 'Exact 6.0 FISD tiers, trajectory curve, and campus standing.',
       visual: () => `<div class="in-card in-rank">
         <div class="in-rank-top">
-          <div><span class="m-label">Weighted GPA</span><b class="in-big">5.240</b></div>
+          <div><span class="m-label">Weighted GPA</span><b class="in-big">${window.U?.fmtDec ? U.fmtDec(5.24, 3) : '5.240'}</b></div>
           <span class="in-rank-pill">Top 8%</span>
         </div>
         <svg class="in-rank-spark" viewBox="0 0 220 52" fill="none" aria-hidden="true">
@@ -47,7 +47,7 @@ window.Intro = (() => {
           <path class="in-spark-line" d="M8 42 C54 38, 86 28, 128 22" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>
           <path class="in-spark-proj" d="M128 22 C164 17, 190 12, 212 9" stroke="var(--accent-2)" stroke-width="2.4" stroke-dasharray="5 5" stroke-linecap="round"/>
           <circle cx="128" cy="22" r="4.5" fill="var(--accent)" stroke="var(--surface-solid)" stroke-width="1.8"/>
-          <circle cx="212" cy="9" r="4" fill="var(--accent-2)"/>
+          <circle cx="212" cy="9" r="4.2" fill="var(--accent-2)" stroke="var(--surface-solid)" stroke-width="1.5"/>
         </svg>
       </div>`,
     },

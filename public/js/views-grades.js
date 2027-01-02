@@ -61,6 +61,15 @@ function fmtGradeMark(val, schoolLevel = Store.s?.profile?.schoolLevel || getSch
   return { display: s, tone: 'neutral', numeric: null, gradeClass: 'g-none' };
 }
 
+function fmtDec(val, d = 1) {
+  if (val == null || val === '' || Number.isNaN(Number(val))) return '—';
+  return typeof U.fmtDec === 'function' ? U.fmtDec(val, d) : U.esc(U.fix(val, d));
+}
+function fmtMarkHtml(mk) {
+  if (!mk) return '—';
+  return mk.numeric != null ? fmtDec(mk.numeric, 1) : U.esc(mk.display);
+}
+
 function toneColor(tone) {
   if (tone === 'great') return 'var(--green)';
   if (tone === 'good') return 'var(--blue)';
@@ -562,28 +571,34 @@ Views.home = {
     const seasonPill = seasonBadgeHtml(s);
 
     // 1-second Hero Big Number spotlight per school level
-    let heroVal = '—', heroDec = 0, heroCountAttr = '', heroSub = '', heroHref = '#/gpa';
+    const isSyncingNow = !!App.isSyncing?.();
+    let heroVal = '—', heroHtml = '—', heroCountAttr = '', heroSub = '', heroHref = '#/gpa';
     if (level === 'high') {
       heroVal = U.fix(gpa.weighted, 3);
-      if (gpa.weighted != null) { heroCountAttr = `data-count="${gpa.weighted}" data-dec="3"`; }
+      heroHtml = gpa.weighted != null ? fmtDec(gpa.weighted, 3) : '—';
+      if (gpa.weighted != null) { heroCountAttr = `data-count="${gpa.weighted}" data-dec="3" data-fmt-dec="1"`; }
       heroSub = simActive ? 'Weighted GPA · What-If' : 'Weighted GPA';
       heroHref = '#/gpa';
     } else if (level === 'middle') {
       heroVal = overallAvg != null ? `${U.fix(overallAvg, 1)}%` : (gradedCount ? `${greatCount}/${gradedCount}` : '—');
-      if (overallAvg != null) { heroCountAttr = `data-count="${overallAvg}" data-dec="1" data-suffix="%"`; }
+      heroHtml = overallAvg != null ? `${fmtDec(overallAvg, 1)}%` : U.esc(heroVal);
+      if (overallAvg != null) { heroCountAttr = `data-count="${overallAvg}" data-dec="1" data-suffix="%" data-fmt-dec="1"`; }
       heroSub = overallAvg != null ? `Overall Average · ${greatCount}/${gradedCount} A's` : 'Quarter Progress';
       heroHref = '#/gpa';
     } else {
       if (overallAvg != null) {
         heroVal = `${Math.round(overallAvg)}%`;
+        heroHtml = U.esc(heroVal);
         heroCountAttr = `data-count="${Math.round(overallAvg)}" data-dec="0" data-suffix="%"`;
         heroSub = `${greatCount}/${gradedCount} Excelling!`;
       } else if (gradedCount) {
         const topMark = greatCount >= Math.ceil(gradedCount * 0.6) ? 'E' : 'S';
         heroVal = topMark;
+        heroHtml = U.esc(heroVal);
         heroSub = `${greatCount}/${gradedCount} Excelling Marks`;
       } else {
         heroVal = `Lvl ${xpInfo.level}`;
+        heroHtml = U.esc(heroVal);
         heroSub = `${xpInfo.xp} Study XP`;
       }
       heroHref = '#/gpa';
@@ -677,7 +692,7 @@ Views.home = {
           <p class="subhead" style="margin:0">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}</p>
           <h2>${level === 'elementary' ? `Hi ${U.esc(s.profile.firstName || 'there')}!` : `${greet}, ${U.esc(s.profile.firstName || 'there')}${greetPunct}`}</h2>
           <a class="hero-metric" href="${heroHref}">
-            <b class="big-num" ${heroCountAttr}>${U.esc(heroVal)}</b>
+            <b class="big-num" ${heroCountAttr}>${heroHtml}</b>
             <span class="hero-metric-meta">${heroDelta}<span>${U.esc(heroSub)}</span></span>
           </a>
           <p class="hero-summary">${U.esc(heroSummary)}</p>
@@ -758,7 +773,9 @@ Views.home = {
           <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" aria-label="Email ${U.esc(c.teacher || cname)} teacher" title="Email teacher">${Ico.mail()}</button>
           ${Ico.chev()}</a>`;
         }).join('')}</div>`
-        : UI.empty('', 'No classes synced', 'Tap Sync to pull your schedule from HAC.')}
+        : (isSyncingNow && typeof UI.skeleton === 'function'
+          ? UI.skeleton('rows', 5)
+          : UI.empty('', 'No classes synced', 'Tap Sync to pull your schedule from HAC.'))}
       </div>`,
 
       upcoming: () => `<div class="card">
@@ -913,12 +930,12 @@ Views.home = {
         <button type="button" class="btn btn-sm btn-secondary home-add-pill" data-a="addWidgetSheet">
           ${Ico.plus()} Add${addableCount ? ` <span class="home-add-count">${addableCount}</span>` : ''}
         </button>
-        <span class="home-edit-hint muted tiny ellipsis">Drag to reorder · Tap − to remove</span>
         <div class="row" style="gap:6px;flex-shrink:0">
           <button type="button" class="btn btn-sm btn-secondary" data-a="resetHome">Reset</button>
           <button type="button" class="btn btn-sm btn-primary" data-a="editHome">Done</button>
         </div>
       </div>
+      <p class="home-edit-hint muted tiny center">Drag to reorder · Tap − to remove</p>
       <div class="home-jiggle-stage" id="homeWidgetStage">
         ${activeEditKeys.length ? activeEditKeys.map((k, idx) => {
           const meta = HOME_SECTIONS[k];
@@ -1269,6 +1286,51 @@ Views.home = {
       root.addEventListener('pointerup', cancelLp, { passive: true });
       root.addEventListener('pointercancel', cancelLp, { passive: true });
     }
+    const completeReminder = t => {
+      const ev = Store.s.events.find(x => x.id === t.dataset.id);
+      if (!ev || ev.done) return;
+      const doneTs = Date.now();
+      ev.done = true; ev.updatedAt = doneTs;
+      SFX.good(); Game.logCheck(); Game.addXP?.(10);
+      triggerCelebrate(t, true);
+      Store.saveNow();
+      t.classList.add('checked');
+      t.setAttribute('aria-pressed', 'true');
+      const row = t.closest('.list-row');
+      if (row) {
+        row.classList.add('is-done');
+        const h = row.offsetHeight;
+        if (h) { row.style.maxHeight = `${h}px`; row.style.overflow = 'hidden'; }
+        setTimeout(() => {
+          if (!row.isConnected) return;
+          row.style.transition = 'opacity 0.24s ease, transform 0.24s ease, max-height 0.26s ease, padding-top 0.26s ease, padding-bottom 0.26s ease';
+          row.style.opacity = '0';
+          row.style.transform = 'translate3d(14px, 0, 0)';
+          row.style.maxHeight = '0px';
+          row.style.paddingTop = '0px';
+          row.style.paddingBottom = '0px';
+        }, 240);
+        setTimeout(() => {
+          if (!row.isConnected) return;
+          const list = row.closest('.inset-list');
+          row.remove();
+          if (list && !list.children.length) App.refresh();
+        }, 520);
+      }
+      const evId = ev.id;
+      UI.toast('Reminder completed', 'ok', {
+        duration: 4200,
+        undo: () => {
+          const target = Store.s.events.find(x => x.id === evId);
+          if (!target) return;
+          target.done = false;
+          target.updatedAt = Math.max(Date.now(), doneTs + 1);
+          SFX.tap();
+          Store.saveNow();
+          App.refresh();
+        },
+      });
+    };
     UI.delegate(root, {
       click: {
         ringTap: t => {
@@ -1311,16 +1373,8 @@ Views.home = {
           this.upFilter = t.dataset.f || 'all';
           App.refresh();
         },
-        checkEv: t => {
-          const e = Store.s.events.find(x => x.id === t.dataset.id);
-          if (e) {
-            e.done = true; e.updatedAt = Date.now();
-            SFX.good(); Game.logCheck(); Game.addXP?.(10);
-            triggerCelebrate(t, true);
-            UI.toast('Done · +10 XP', 'success', 2200);
-            Store.saveNow(); App.refresh();
-          }
-        },
+        checkEv: completeReminder,
+        doneRem: completeReminder,
         mailTeacher: (t, e) => {
           e.preventDefault(); e.stopPropagation();
           SFX.tap();
@@ -1368,7 +1422,7 @@ Views.home = {
 Views.grades = {
   q: null, tab: 'asg', whatIf: false, sortBy: null, asgFilter: 'all', lastClassId: '',
   emailTeacherModal, suggestTeacherEmail, buildTeacherEmailDraft, EMAIL_TEMPLATES,
-  // Postel's Law (Reel 11 #1): accept "95", "95%", "94.5", or "48/50" cleanly
+  // Postel's Law (Reel 11 #1): accept "95", "95%", "94.5", "48/50", or separate score + out-of total
   parseWhatIfScore(raw, fallbackTotal = 100) {
     const s = String(raw ?? '').trim().replace(/%/g, '').trim();
     if (!s) return null;
@@ -1381,8 +1435,11 @@ Views.grades = {
       return null;
     }
     const n = Number(s);
-    const tot = Number(fallbackTotal) || 100;
-    if (Number.isFinite(n) && n >= 0 && n <= 200 && tot > 0) return { score: n, total: tot };
+    const totStr = String(fallbackTotal ?? '').trim();
+    const tot = totStr === '' ? 100 : Number(totStr);
+    if (Number.isFinite(n) && Number.isFinite(tot) && n >= 0 && tot > 0 && n <= Math.max(200, tot * 2.5)) {
+      return { score: n, total: tot };
+    }
     return null;
   },
   key(c, q) { return `${c.id}:${q}`; },
@@ -1465,27 +1522,29 @@ Views.grades = {
       return (a.period ?? 99) - (b.period ?? 99);
     });
 
+    const isSyncingNow = !!App.isSyncing?.();
     return `
     <div class="grades-top-bar">
       <div class="grades-top-row">
         <div class="segmented q-seg" role="tablist" aria-label="Quarter">${Book.QUARTERS.map(x => `<button role="tab" data-a="q" data-q="${x.key}" class="${x.key === q ? 'active' : ''}" ${have(x.key) || x.key === cq ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
         <div class="grades-summary">
           <button type="button" class="g-sort-chip ${sortMode !== 'period' ? 'is-on' : ''}" data-a="openSort" aria-label="Re-order classes" title="Re-order classes">${Ico.sort ? Ico.sort() : '⇅'}<span>${U.esc(sortMeta.short)}</span></button>
-          <button type="button" class="grades-avg-btn" data-a="sparkAvg" title="Tap for a boost!">
+          <button type="button" class="grades-avg-btn" data-a="sparkAvg" data-avg="${overallAvg != null ? overallAvg : ''}" title="Quarter average summary">
             ${overallAvg != null
-              ? `<span class="muted tiny">Avg</span><b class="grades-avg ${U.gradeClass(overallAvg)}" data-count="${overallAvg}" data-dec="1">${U.fix(overallAvg, 1)}</b>`
+              ? `<span class="muted tiny">Avg</span><b class="grades-avg ${U.gradeClass(overallAvg)}" data-count="${overallAvg}" data-dec="1" data-fmt-dec="1">${fmtDec(overallAvg, 1)}</b>`
               : `<b class="grades-avg ${greatCount ? 'g-a' : 'g-none'}">${gradedCount ? `${greatCount}/${gradedCount}` : '—'}</b>`}
           </button>
         </div>
       </div>
     </div>
     ${hasAnySim ? `<div class="whatif-gpa-banner">
-      <div class="grow"><b>What-If Active</b><small class="muted block">${level === 'high' ? 'Reflected live in your What-If GPA.' : 'Exploring hypothetical scores — nothing real changes.'}</small></div>
+      <div class="grow"><b>What-If Active</b><small class="muted block">${level === 'high' ? 'Reflected live in your What-If GPA.' : 'Exploring hypothetical scores without changing real grades.'}</small></div>
       <div class="btn-row">${level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}<button type="button" class="btn btn-sm btn-secondary" data-a="clearAllOv">Reset</button></div>
     </div>` : ''}
     ${shownClasses.length ? `<div class="grade-cards-grid">${shownClasses.map(c => {
       const ov = App.getWhatIf(this.key(c, q)), hasOv = Book.hasOverlay(ov);
       const rawM = classQuarterRaw(c, q, ov), mk = fmtGradeMark(rawM, Store.s?.profile?.schoolLevel || level);
+      const actMk = hasOv ? classQuarterMark(c, q, null) : null;
       const n = Book.qData(c, q)?.assignments?.length || 0;
       const d = !hasOv ? Book.visibleDelta(c, q) : null;
       const barCol = c.isWaiver ? 'var(--sep-strong)' : toneColor(mk.tone);
@@ -1497,9 +1556,11 @@ Views.grades = {
       const teacherShort = c.teacher ? U.fullName(c.teacher).split(/\s+/).slice(-1)[0] : '';
       const statusHint = c.isWaiver
         ? 'Waiver'
-        : (mk.numeric != null && mk.numeric < 90 && mk.numeric >= 70)
-          ? `${teacherShort ? `${teacherShort} · ` : ''}${U.fix(90 - mk.numeric, 1)} to A`
-          : (teacherShort || (n ? `${n} graded` : 'Active'));
+        : (hasOv && actMk?.numeric != null && mk.numeric != null)
+          ? `Act ${U.fix(actMk.numeric, 1)} → ${U.fix(mk.numeric, 1)}`
+          : (mk.numeric != null && mk.numeric < 90 && mk.numeric >= 70)
+            ? `${teacherShort ? `${teacherShort} · ` : ''}${U.fix(90 - mk.numeric, 1)} to A`
+            : (teacherShort || (n ? `${n} graded` : 'Active'));
       const toneCls = c.isWaiver ? 'tone-neutral' : `tone-${mk.tone}`;
       return `<a class="card grade-card grade-row ${toneCls}" href="#/grades/${c.id}/${q}">
         <span class="grade-card-stripe" style="background:${barCol}" aria-hidden="true"></span>
@@ -1519,15 +1580,17 @@ Views.grades = {
           </div>
           <div class="grade-card-foot">
             <span class="muted ellipsis">${U.esc(statusHint)}</span>
+            <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" aria-label="Email ${U.esc(c.teacher || cname)} teacher" title="Email teacher">${Ico.mail()}</button>
           </div>
         </div>
         <div class="grade-card-right">
-          <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" aria-label="Email ${U.esc(c.teacher || cname)} teacher" title="Email teacher">${Ico.mail()}</button>
-          <span class="grade-card-score stock-pill ${c.isWaiver ? 'g-none' : mk.gradeClass}">${U.esc(mk.display)}</span>
+          <span class="grade-card-score stock-pill ${c.isWaiver ? 'g-none' : mk.gradeClass}">${fmtMarkHtml(mk)}</span>
           <span class="grade-card-chev" aria-hidden="true">${Ico.chev()}</span>
         </div>
       </a>`; }).join('')}</div>`
-    : `<div class="card">${UI.empty('', 'No classes found', 'Tap Sync to pull your schedule from HAC.', '<button class="btn btn-primary" data-a="sync">Sync Now</button>')}</div>`}`;
+    : (isSyncingNow && typeof UI.skeleton === 'function'
+      ? `<div class="card">${UI.skeleton('rows', 5)}</div>`
+      : `<div class="card">${UI.empty('', 'No classes found', 'Tap Sync to pull your schedule from HAC.', '<button class="btn btn-primary" data-a="sync">Sync Now</button>')}</div>`)}`;
   },
 
   detail(id, qParam) {
@@ -1597,7 +1660,7 @@ Views.grades = {
     let whatIfMilestone = '';
     if (this.whatIf && shown != null) {
       if (shown < 90) whatIfMilestone = `<span class="tag tag-blue">${U.fix(90 - shown, 1)} away from an A</span>`;
-      else if (hasOv && (real == null || real < 90)) whatIfMilestone = `<span class="tag tag-good">🎉 A Average Unlocked!</span>`;
+      else if (hasOv && (real == null || real < 90)) whatIfMilestone = `<span class="tag tag-good">A Average Unlocked</span>`;
     }
 
     const safeCanvasUrl = c.canvasUrl ? U.safeHref(c.canvasUrl) : '';
@@ -1630,7 +1693,7 @@ Views.grades = {
           <p class="muted tiny" style="margin:2px 0 0">${[c.teacher, c.period ? `P${c.period}` : '', c.room ? `Rm ${c.room}` : ''].filter(Boolean).map(U.esc).join(' · ')}</p>
         </div>
         <div class="class-banner-score-col">
-          <span class="class-banner-score stock-pill ${c.isWaiver ? 'g-none' : shownMk.gradeClass}" id="clsBannerScore">${U.esc(shownMk.display)}</span>
+          <span class="class-banner-score stock-pill ${c.isWaiver ? 'g-none' : shownMk.gradeClass}" id="clsBannerScore">${fmtMarkHtml(shownMk)}</span>
           <small class="tiny ${hasOv && shown != null && real != null ? 'warn' : 'muted'}" id="clsBannerSub">${hasOv && shown != null && real != null ? `Act ${U.fix(real, 1)}` : q.toUpperCase()}</small>
         </div>
       </div>
@@ -1682,7 +1745,12 @@ Views.grades = {
           ? `<select name="category" aria-label="Category" class="add-asg-cat">${addCats.map(k => `<option value="${U.esc(k.name)}">${U.esc(shortCatName(k.name))}${k.weight ? ` (${k.weight}%)` : ''}</option>`).join('')}</select>`
           : `<input type="hidden" name="category" value="${U.esc(addCats[0]?.name || 'Assessment of Learning')}"/>`}
         <div class="add-asg-row">
-          <input name="score" type="text" placeholder="Score (e.g. 95 or 48/50)" aria-label="Score" autocomplete="off" required inputmode="decimal"/>
+          <div class="wi-score-wrap" style="position:relative;flex:1;min-width:0;display:flex;align-items:center">
+            <input name="score" type="text" placeholder="Score" aria-label="Score" autocomplete="off" required inputmode="decimal" data-a="wiScoreIn"/>
+            <span class="in-valid-mark" id="wiScoreValid" aria-hidden="true" hidden>✓</span>
+          </div>
+          <span class="wi-slash muted" aria-hidden="true">/</span>
+          <input name="total" type="text" inputmode="decimal" placeholder="100" value="100" class="wi-tot-in" aria-label="Out of" autocomplete="off" data-a="wiScoreIn"/>
           <button type="submit" class="btn btn-primary">${Ico.plus()} Add</button>
         </div>
       </form>
@@ -1708,7 +1776,8 @@ Views.grades = {
           <div class="asg-card-sub">
             <span class="muted tiny ellipsis">${U.esc(metaText)}</span>
             ${nonGraded ? '<span class="tag">0% Weight</span>' : (isMissing ? '<span class="tag tag-bad">Missing</span>' : isLate ? '<span class="tag tag-warn">Late</span>' : '')}
-            ${a.hypo ? '<span class="tag tag-warn">What-If</span>' : (this.whatIf ? deltaPill(imp, 'Impact on quarter average') : '')}
+            ${a.hypo ? '<span class="tag tag-warn">What-If</span>' : ''}
+            ${this.whatIf && !nonGraded ? `<span class="asg-imp-slot" data-imp-i="${a.i}">${deltaPill(imp, 'Impact on quarter average')}</span>` : ''}
           </div>
         </div>
         <div class="asg-card-right">
@@ -1783,9 +1852,25 @@ Views.grades = {
         q: t => { SFX.tap(); this.q = t.dataset.q; App.refresh(); },
         openSort: () => { SFX.tap(); this.sortModal(); },
         sparkAvg: t => {
-          SFX.ring();
-          triggerCelebrate(t, true);
-          UI.toast('✦ Looking sharp this quarter!', 'success', 2000);
+          const rawAvg = t.dataset.avg;
+          const avg = rawAvg !== '' && rawAvg != null ? Number(rawAvg) : null;
+          if (avg == null || Number.isNaN(avg)) {
+            SFX.tap();
+            triggerCelebrate(t, false);
+            UI.toast('Tap any class to view assignments and What-If.', 'info', 2200);
+          } else if (avg >= 90) {
+            SFX.ring();
+            triggerCelebrate(t, true);
+            UI.toast('All-A territory!', 'success', 2200);
+          } else if (avg >= 80) {
+            SFX.good();
+            triggerCelebrate(t, false);
+            UI.toast('Solid average, close to an A!', 'success', 2200);
+          } else {
+            SFX.tap();
+            triggerCelebrate(t, false);
+            UI.toast('Tap any class to plan a What-If boost.', 'info', 2400);
+          }
         },
         clearAllOv: () => { SFX.tap(); App.clearWhatIf(); App.refresh(); },
         sync: () => App.sync(),
@@ -1820,7 +1905,7 @@ Views.grades = {
       const scEl = root.querySelector('#clsBannerScore');
       if (scEl) {
         const prevTxt = scEl.textContent;
-        scEl.textContent = shownMk.display;
+        scEl.innerHTML = fmtMarkHtml(shownMk);
         scEl.className = `class-banner-score stock-pill ${c.isWaiver ? 'g-none' : shownMk.gradeClass}`;
         if (prevTxt !== shownMk.display) window.FX?.flash?.(scEl);
       }
@@ -1841,10 +1926,16 @@ Views.grades = {
           if (el.dataset.catAvg === b.name) { el.textContent = U.fix(b.pct, 0); el.className = U.gradeClass(b.pct); }
         });
       }
+      root.querySelectorAll('[data-imp-i]').forEach(slot => {
+        const idx = Number(slot.dataset.impI);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        const liveImp = Book.assignmentImpact(liveData, idx);
+        slot.innerHTML = deltaPill(liveImp, 'Impact on quarter average');
+      });
       const msEl = root.querySelector('#wiMilestone');
       if (msEl) {
         if (shownMk.numeric != null && shownMk.numeric < 90) msEl.innerHTML = `<span class="tag tag-blue">${U.fix(90 - shownMk.numeric, 1)} away from an A</span>`;
-        else if (hasSim && shownMk.numeric != null && shownMk.numeric >= 90 && (realMk.numeric == null || realMk.numeric < 90)) msEl.innerHTML = '<span class="tag tag-good">🎉 A Average Unlocked!</span>';
+        else if (hasSim && shownMk.numeric != null && shownMk.numeric >= 90 && (realMk.numeric == null || realMk.numeric < 90)) msEl.innerHTML = '<span class="tag tag-good">A Average Unlocked</span>';
         else msEl.innerHTML = '';
       }
       const actBtns = root.querySelector('#wiActionBtns');
@@ -1940,6 +2031,22 @@ Views.grades = {
       input: {
         edit: t => applyScoreEdit(t, false),
         editHypo: t => applyScoreEdit(t, false),
+        wiScoreIn: t => {
+          const f = t.closest('form');
+          if (!f) return;
+          const scIn = f.querySelector('input[name="score"]');
+          const totIn = f.querySelector('input[name="total"]');
+          const mark = f.querySelector('#wiScoreValid');
+          const scVal = scIn?.value ?? '';
+          const totVal = totIn?.value ?? '100';
+          const valid = !!this.parseWhatIfScore(scVal, totVal);
+          if (mark) {
+            mark.hidden = !valid;
+            mark.classList.toggle('is-valid', valid);
+          }
+          if (scIn) scIn.classList.toggle('is-valid', valid);
+          if (totIn) totIn.style.opacity = String(scVal).includes('/') ? '0.45' : '';
+        },
       },
       change: {
         whatif: t => {
@@ -1969,7 +2076,7 @@ Views.grades = {
         addAsg: f => {
           const prev = Book.quarterGrade(c, q, App.getWhatIf(k));
           const d = Object.fromEntries(new FormData(f));
-          const parsed = this.parseWhatIfScore(d.score, d.total || 100);
+          const parsed = this.parseWhatIfScore(d.score, d.total);
           if (!parsed) {
             SFX.bad();
             window.FX?.shake?.(f);
@@ -2079,7 +2186,7 @@ Views.gpa = {
       <div class="hero-copy">
         <p class="subhead">Middle School Progress${s.profile.grade ? ` · Grade ${s.profile.grade}` : ''}</p>
         <div class="row gap wrap-row" style="align-items:baseline;margin:6px 0">
-          <b class="big-num" ${avg != null ? `data-count="${avg}" data-dec="1"` : ''}>${avg != null ? U.fix(avg, 1) : '—'}</b>
+          <b class="big-num" ${avg != null ? `data-count="${avg}" data-dec="1" data-fmt-dec="1"` : ''}>${avg != null ? fmtDec(avg, 1) : '—'}</b>
           <span class="muted">${nums.length ? `Overall Avg · ${aCount}/${nums.length} A’s` : 'Quarter Progress'}</span>
         </div>
         <div class="hero-stats-grid">
@@ -2219,7 +2326,7 @@ Views.gpa = {
       const crAmt = Number(c.earnedCredits) > 0 ? Number(c.earnedCredits) : ((Number(c.credits) || 0.5) * (c.fullYear === false ? 1 : (c.s1 != null && c.s2 != null ? 2 : (isCbe ? 2 : 1))));
       const scoreChip = (lbl, val, cls, sub) => `<span class="tx-score ${cls}"><small>${lbl}</small><b>${val}</b>${sub ? `<em>${sub}</em>` : ''}</span>`;
       const actions = isManual
-        ? `<button type="button" class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit ${U.esc(c.name)}">✎</button><button type="button" class="icon-btn sm" data-a="del" data-id="${c.id}" aria-label="Delete ${U.esc(c.name)}">${Ico.trash()}</button>`
+        ? `<button type="button" class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit ${U.esc(c.name)}">${Ico.pen()}</button><button type="button" class="icon-btn sm" data-a="del" data-id="${c.id}" aria-label="Delete ${U.esc(c.name)}">${Ico.trash()}</button>`
         : `<button type="button" class="btn btn-sm btn-secondary" data-a="toggleCbe" data-id="${c.id}" title="${isCbe ? 'Switch back to graded course' : 'Mark as Credit by Exam (CBE) — earns credit with 0 GPA impact'}">${isCbe ? 'Unmark CBE' : 'CBE'}</button>`;
       if (isCbe) {
         const s1Disp = c.s1 != null ? `${c.s1}` : 'CBE';
@@ -2277,12 +2384,12 @@ Views.gpa = {
       <div class="gpa-pair">
         <button type="button" class="gpa-col gpa-col-btn" data-a="sparkGpa" title="Tap to celebrate!">
           <span class="m-label">Weighted GPA${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</span>
-          <b class="gpa-big big-num" ${gpa.weighted != null ? `data-count="${gpa.weighted}" data-dec="3"` : ''}>${U.fix(gpa.weighted, 3)}</b>
+          <b class="gpa-big big-num" ${gpa.weighted != null ? `data-count="${gpa.weighted}" data-dec="3" data-fmt-dec="1"` : ''}>${fmtDec(gpa.weighted, 3)}</b>
         </button>
         <div class="gpa-div" aria-hidden="true"></div>
         <button type="button" class="gpa-col gpa-col-btn" data-a="sparkGpa" title="Tap to celebrate!">
           <span class="m-label">Unweighted</span>
-          <b class="gpa-big big-num" ${gpa.unweighted != null ? `data-count="${gpa.unweighted}" data-dec="3"` : ''}>${U.fix(gpa.unweighted, 3)}</b>
+          <b class="gpa-big big-num" ${gpa.unweighted != null ? `data-count="${gpa.unweighted}" data-dec="3" data-fmt-dec="1"` : ''}>${fmtDec(gpa.unweighted, 3)}</b>
         </button>
       </div>
       <div class="gpa-foot">
@@ -2322,7 +2429,9 @@ Views.gpa = {
           <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" aria-label="Email ${U.esc(U.cleanClassName(c.name))} teacher" title="Email teacher">${Ico.mail()}</button>
         </a>`;
       }).join('')}</div>
-    </div>` : `<div class="card">${UI.empty('', 'No active classes', 'Tap Sync to load your classes.')}</div>`}` : ''}
+    </div>` : (App.isSyncing?.() && typeof UI.skeleton === 'function'
+      ? `<div class="card">${UI.skeleton('rows', 5)}</div>`
+      : `<div class="card">${UI.empty('', 'No active classes', 'Tap Sync to load your classes.')}</div>`)}` : ''}
 
     ${this.tab === 'courses' ? `
     <div class="card">
@@ -2398,6 +2507,15 @@ Views.gpa = {
     const subBits = [];
     if (pt.isProjected && pt.rigorNote) subBits.push(pt.rigorNote);
     else if (pt.courseCount) subBits.push(`${pt.courseCount} ${pt.courseCount === 1 ? 'course' : 'courses'}`);
+    const modeTag = pt.isProjected ? 'Estimate' : pt.isLatestActual ? 'Standing' : 'Completed';
+    const allPts = traj?.points || [];
+    const nowPt = allPts.find(p => p.isLatestActual);
+    const gradPt = allPts.filter(p => p.isProjected).slice(-1)[0] || null;
+    const jumpBtn = (!pt.isLatestActual && nowPt)
+      ? `<button type="button" class="text-link tiny fc-ctx-act" data-a="jumpPt" data-pt-id="${U.esc(nowPt.id)}">Back to Now</button>`
+      : (pt.isLatestActual && gradPt)
+        ? `<button type="button" class="text-link tiny fc-ctx-act" data-a="jumpPt" data-pt-id="${U.esc(gradPt.id)}">View ${U.esc(gradPt.shortLabel)}</button>`
+        : '';
     return `<div class="fc-readout">
       <div class="fc-readout-top">
         <div class="row gap" style="align-items:center;min-width:0">
@@ -2409,6 +2527,10 @@ Views.gpa = {
         </div>
       </div>
       ${subBits.length ? `<div class="fc-insp-sub tiny muted">${U.esc(subBits.join(' · '))}</div>` : ''}
+      <div class="fc-insp-ctx row-between tiny muted" style="gap:8px;margin-top:2px">
+        <span class="ellipsis">Viewing ${U.esc(pt.shortLabel)} ${modeTag} · Tap any dot to inspect</span>
+        ${jumpBtn}
+      </div>
     </div>`;
   },
 
@@ -2417,17 +2539,22 @@ Views.gpa = {
     if (curGpa == null || !pts.length) {
       return `<div class="card hero-flare" id="forecastCard">${UI.empty('', 'Sync grades to unlock Rank', 'Once you have semester grades, DeetWiz maps your GPA path and standing through 12th grade.')}</div>`;
     }
-    const school = this.campusOverride || s.profile.schoolName || 'Frisco ISD High School';
+    const actualCampus = s.profile.schoolName || 'Frisco ISD High School';
+    const school = this.campusOverride || actualCampus;
+    const campusChanged = !!(this.campusOverride && this.campusOverride.toLowerCase() !== actualCampus.toLowerCase());
     const campusList = Object.values(GPA.CAMPUSES || {}).map(c => c.name);
     const targetCampus = this.campusOverride || GPA.CAMPUSES?.[est?.campusKey]?.name || est?.schoolName || school;
     const matchedCampus = campusList.find(n => n.toLowerCase() === String(targetCampus || '').toLowerCase()) || '';
     const campusSel = `<select class="grade-chip-sel fc-campus-sel" data-a="setCampus" aria-label="Frisco ISD high school campus">${!matchedCampus ? `<option value="" selected>${U.esc(school.replace(/\s+High\s+School$/i, ''))}</option>` : ''}${campusList.map(n => `<option value="${U.esc(n)}" ${n === matchedCampus ? 'selected' : ''}>${U.esc(n.replace(/\s+High\s+School$/i, ''))}</option>`).join('')}</select>`;
+    const campusResetBtn = campusChanged ? `<button type="button" class="btn btn-sm btn-secondary fc-reset-campus" data-a="resetCampus" aria-label="Reset campus to ${U.esc(actualCampus)}">Reset</button>` : '';
     const gradeSel = `<select class="grade-chip-sel" data-a="setGrade" aria-label="Grade level">${[9, 10, 11, 12].map(g => `<option value="${g}" ${g === grade ? 'selected' : ''}>${g}th</option>`).join('')}</select>`;
     const isUnranked = !(curGpa > 0);
     const qTagCls = est ? (est.topPct <= 10 ? 'tag-good' : est.topPct <= 25 ? 'tag-blue' : 'tier-hard') : 'tier-hard';
     const qLabel = est ? est.quartileLabel : (isUnranked ? 'Unranked' : 'Estimating…');
 
-    const W = 620, H = 154, padL = 42, padR = 24, padT = 16, padB = 26;
+    const isNarrow = typeof innerWidth === 'number' && innerWidth > 0 && innerWidth <= 520;
+    const W = isNarrow ? 540 : 620, H = isNarrow ? 174 : 164;
+    const padL = isNarrow ? 50 : 48, padR = isNarrow ? 22 : 24, padT = 20, padB = 30;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const hasProj = pts.some(p => p.isProjected);
     const refTop10 = hasProj ? (est?.seniorTop10Cutoff ?? est?.top10Cutoff ?? null) : (est?.top10Cutoff ?? null);
@@ -2473,15 +2600,17 @@ Views.gpa = {
       bandPoly = [...hiPts, ...loPts].map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
     }
 
+    const tickFontSize = isNarrow ? '12.5' : '11.5';
     const ticks = [0, 0.5, 1].map(f => {
       const v = maxV - (maxV - minV) * f, y = padT + plotH * f;
       return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--sep)" stroke-width="1"/>
-        <text x="${padL - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="ui-monospace,'SF Mono',Menlo,monospace">${v.toFixed(2)}</text>`;
+        <text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${tickFontSize}" font-family="ui-monospace,'SF Mono',Menlo,monospace">${v.toFixed(2)}</text>`;
     }).join('');
     let top10Rule = '', top10Pill = '';
     if (refTop10 != null && refTop10 >= minV && refTop10 <= maxV) {
       const ty = sy(refTop10);
-      const pillW = Math.max(114, Math.ceil(refLabel.length * 6.2) + 12), pillH = 17;
+      const pillFont = isNarrow ? 12 : 11.5;
+      const pillW = Math.max(138, Math.ceil(refLabel.length * (isNarrow ? 7.3 : 7.0)) + 16), pillH = 22;
       const clearanceAt = (xMin, xMax, cy) => coords
         .filter(c => c.x >= xMin - 24 && c.x <= xMax + 24)
         .reduce((minD, c) => Math.min(minD, Math.abs(c.y - cy)), 999);
@@ -2499,13 +2628,13 @@ Views.gpa = {
       }
       top10Rule = `<line x1="${padL}" y1="${ty.toFixed(1)}" x2="${W - padR}" y2="${ty.toFixed(1)}" stroke="var(--green)" stroke-opacity="0.45" stroke-dasharray="4 4" stroke-width="1.2"/>`;
       top10Pill = `<g class="traj-top10-pill" aria-hidden="true">
-          <rect x="${best.x.toFixed(1)}" y="${best.y.toFixed(1)}" width="${pillW}" height="${pillH}" rx="5" fill="var(--surface-solid)" fill-opacity="0.94" stroke="var(--green)" stroke-opacity="0.34" stroke-width="1"/>
-          <text x="${(best.x + pillW / 2).toFixed(1)}" y="${(best.y + 11.6).toFixed(1)}" text-anchor="middle" fill="var(--green-text)" font-size="9.2" font-weight="700">${U.esc(refLabel)}</text>
+          <rect x="${best.x.toFixed(1)}" y="${best.y.toFixed(1)}" width="${pillW}" height="${pillH}" rx="6" fill="var(--surface-solid)" fill-opacity="0.96" stroke="var(--green)" stroke-opacity="0.38" stroke-width="1"/>
+          <text x="${(best.x + pillW / 2).toFixed(1)}" y="${(best.y + 14.8).toFixed(1)}" text-anchor="middle" fill="var(--green-text, var(--green))" font-size="${pillFont}" font-weight="700">${U.esc(refLabel)}</text>
         </g>`;
     }
 
     const compactAxisLbl = lbl => {
-      if (coords.length < 7) return lbl;
+      if (coords.length < (isNarrow ? 6 : 7)) return lbl;
       const m = String(lbl).match(/^(\d+)(?:st|nd|rd|th)\s+S([12])$/i);
       return m ? `${m[1]}·${m[2]}` : lbl;
     };
@@ -2528,6 +2657,11 @@ Views.gpa = {
         : lastAct.shortLabel)
       : `${grade}th ${String(traj.currentSem || 's1').toUpperCase()}`;
     const modes = [['current', 'Steady'], ['boost', '+APs'], ['high95', '95+']];
+    const projStroke = 'var(--accent-2-text, var(--accent-2))';
+    const peerCount = est?.peerCount ?? est?.deetwizPeers?.peerCount ?? 0;
+    const peerLineHtml = peerCount > 0
+      ? `<span class="tiny muted">Calibrated with ${peerCount} DeetWiz campus ${peerCount === 1 ? 'peer' : 'peers'}</span>`
+      : '';
 
     return `<div class="card forecast-card hero-living hero-flare" id="cohortRankCard">
       <div class="fc-hdr-stack">
@@ -2537,6 +2671,7 @@ Views.gpa = {
         </div>
         <div class="fc-controls-row">
           ${campusSel}
+          ${campusResetBtn}
           ${gradeSel}
         </div>
       </div>
@@ -2564,23 +2699,25 @@ Views.gpa = {
       <div id="trajInspector">${this.renderInspectorInner(selCoord, traj, est)}</div>
 
       <div class="traj-svg-box" id="trajChartBox">
-        <svg viewBox="0 0 ${W} ${H}" class="traj-svg" role="img" aria-label="Interactive Hypothetical Rank and GPA chart">
+        <svg viewBox="0 0 ${W} ${H}" data-vw="${W}" class="traj-svg" role="img" aria-label="Interactive Hypothetical Rank and GPA chart">
           ${ticks}
           ${top10Rule}
-          ${bandPoly ? `<polygon points="${bandPoly}" fill="var(--accent-2)" fill-opacity="0.11"/>` : ''}
+          ${bandPoly ? `<polygon points="${bandPoly}" fill="var(--accent-2)" fill-opacity="0.18"/>` : ''}
           ${actArea ? `<path d="${actArea}" fill="var(--accent)" fill-opacity="0.11"/>` : ''}
           ${actPath ? `<path d="${actPath}" class="gpa-draw-path" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
-          ${projPath ? `<path d="${projPath}" class="gpa-draw-path is-projected" fill="none" stroke="var(--accent-2)" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
-          <line id="trajGuide" x1="${selCoord.x.toFixed(1)}" y1="${padT}" x2="${selCoord.x.toFixed(1)}" y2="${padT + plotH}" stroke="${selCoord.isProjected ? 'var(--accent-2)' : 'var(--accent)'}" stroke-width="1.3" stroke-opacity="0.48"/>
+          ${projPath ? `<path d="${projPath}" fill="none" stroke="var(--accent-2)" stroke-opacity="0.34" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+          ${projPath ? `<path d="${projPath}" class="gpa-draw-path is-projected" fill="none" stroke="${projStroke}" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+          <line id="trajGuide" x1="${selCoord.x.toFixed(1)}" y1="${padT}" x2="${selCoord.x.toFixed(1)}" y2="${padT + plotH}" stroke="${selCoord.isProjected ? projStroke : 'var(--accent)'}" stroke-width="1.4" stroke-opacity="0.54"/>
           ${top10Pill}
-          <circle id="trajHalo" class="traj-halo" cx="${selCoord.x.toFixed(1)}" cy="${selCoord.y.toFixed(1)}" r="10.5" fill="${selCoord.isProjected ? 'var(--accent-2)' : 'var(--accent)'}" fill-opacity="0.24"/>
+          <circle id="trajHalo" class="traj-halo" cx="${selCoord.x.toFixed(1)}" cy="${selCoord.y.toFixed(1)}" r="11" fill="${selCoord.isProjected ? 'var(--accent-2)' : 'var(--accent)'}" fill-opacity="0.28"/>
           ${coords.map(c => {
             const isSel = c.id === selCoord.id;
-            const col = c.isProjected ? 'var(--accent-2)' : 'var(--accent)';
+            const strokeCol = c.isProjected ? projStroke : 'var(--accent)';
+            const fillCol = c.isProjected ? (isSel ? 'var(--accent-2)' : 'var(--surface-solid)') : 'var(--accent)';
             return `<g class="traj-pt ${isSel ? 'is-sel' : ''}" data-pt-id="${c.id}" data-x="${c.x.toFixed(1)}" data-y="${c.y.toFixed(1)}" data-proj="${c.isProjected ? '1' : '0'}" tabindex="0" role="button" aria-label="${U.esc(c.shortLabel)}: ${U.fix(c.cumWeighted, 3)}">
-              <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="18" fill="transparent" class="traj-hit"/>
-              <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${isSel ? 5.8 : 4.2}" fill="${c.isProjected ? 'var(--surface-solid)' : col}" stroke="${col}" stroke-width="${isSel ? 2.6 : 2.1}" class="traj-dot"/>
-              <text x="${c.x.toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="${isSel ? 'var(--text)' : 'var(--muted)'}" font-size="${isSel ? '10.5' : '9.5'}" font-weight="${isSel ? '700' : '500'}" class="traj-lbl">${U.esc(compactAxisLbl(c.shortLabel))}</text>
+              <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="20" fill="transparent" class="traj-hit"/>
+              <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${isSel ? 6.2 : 4.6}" fill="${fillCol}" stroke="${strokeCol}" stroke-width="${isSel ? 2.6 : 2.2}" class="traj-dot"/>
+              <text x="${c.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${isSel ? 'var(--text)' : 'var(--muted)'}" font-size="${isSel ? '13' : '12'}" font-weight="${isSel ? '700' : '500'}" class="traj-lbl">${U.esc(compactAxisLbl(c.shortLabel))}</text>
             </g>`;
           }).join('')}
         </svg>
@@ -2593,6 +2730,7 @@ Views.gpa = {
         </div>
       </div>` : ''}
 
+      <div id="cohortPeerLine" class="fc-peer-line"${peerLineHtml ? '' : ' hidden'}>${peerLineHtml}</div>
       <p class="tiny muted fc-note">Tap or drag any semester · Unofficial estimate</p>
     </div>`;
   },
@@ -2605,6 +2743,22 @@ Views.gpa = {
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     this._rankAbort = ctrl;
     this.rankFetching = reqKey;
+    const peerEl = root?.querySelector('#cohortPeerLine');
+    if (peerEl && typeof UI.skeleton === 'function') {
+      peerEl.hidden = false;
+      peerEl.innerHTML = UI.skeleton('rows', 1);
+    }
+    const syncPeerLine = est => {
+      if (!peerEl || !peerEl.isConnected) return;
+      const cnt = est?.peerCount ?? est?.deetwizPeers?.peerCount ?? 0;
+      if (cnt > 0) {
+        peerEl.hidden = false;
+        peerEl.innerHTML = `<span class="tiny muted">Calibrated with ${cnt} DeetWiz campus ${cnt === 1 ? 'peer' : 'peers'}</span>`;
+      } else {
+        peerEl.hidden = true;
+        peerEl.innerHTML = '';
+      }
+    };
     try {
       const res = await fetch('/api/gpa/rank-estimate', {
         method: 'POST',
@@ -2621,7 +2775,7 @@ Views.gpa = {
           transcript: req.transcript,
         }),
       });
-      if (!res.ok) return;
+      if (!res.ok) { syncPeerLine(this._lastRankEst); return; }
       const curAfterFetch = this._lastRankReq;
       if (!curAfterFetch || curAfterFetch.key !== reqKey || curAfterFetch.schoolName !== reqCampus || curAfterFetch.grade !== reqGrade) return;
       const data = await res.json();
@@ -2645,9 +2799,15 @@ Views.gpa = {
           || (prev.peerCount ?? prev.deetwizPeers?.peerCount ?? 0) !== (next.peerCount ?? next.deetwizPeers?.peerCount ?? 0);
         if (changed && this.tab === 'rank' && root?.querySelector('#cohortRankCard')?.isConnected) {
           App.refresh();
+        } else {
+          syncPeerLine(next);
         }
+      } else {
+        syncPeerLine(this._lastRankEst);
       }
-    } catch { } finally {
+    } catch {
+      syncPeerLine(this._lastRankEst);
+    } finally {
       if (this.rankFetching === reqKey) this.rankFetching = '';
     }
   },
@@ -2673,7 +2833,9 @@ Views.gpa = {
     // Bind interactive clickable/scrubbable GPA + Standing Forecast chart without full rerender
     const chartBox = root.querySelector('#trajChartBox');
     const traj = this._lastTraj;
+    let selectTrajPt = null;
     if (chartBox && traj?.points?.length) {
+      const projStroke = 'var(--accent-2-text, var(--accent-2))';
       const selectPt = (ptId, playTap = true) => {
         const pt = traj.points.find(p => p.id === ptId);
         if (!pt || this.selectedPtId === pt.id) return;
@@ -2685,24 +2847,31 @@ Views.gpa = {
         const halo = chartBox.querySelector('#trajHalo');
         chartBox.querySelectorAll('.traj-pt').forEach(g => {
           const on = g.dataset.ptId === pt.id;
+          const isProj = g.dataset.proj === '1';
           g.classList.toggle('is-sel', on);
           const dot = g.querySelector('.traj-dot');
           const lbl = g.querySelector('.traj-lbl');
-          if (dot) { dot.setAttribute('r', on ? '5.8' : '4.2'); dot.setAttribute('stroke-width', on ? '2.6' : '2.1'); }
-          if (lbl) { lbl.setAttribute('fill', on ? 'var(--text)' : 'var(--muted)'); lbl.setAttribute('font-size', on ? '10.5' : '9.5'); lbl.setAttribute('font-weight', on ? '700' : '500'); }
+          if (dot) {
+            dot.setAttribute('r', on ? '6.2' : '4.6');
+            dot.setAttribute('stroke-width', on ? '2.6' : '2.2');
+            if (isProj) dot.setAttribute('fill', on ? 'var(--accent-2)' : 'var(--surface-solid)');
+          }
+          if (lbl) { lbl.setAttribute('fill', on ? 'var(--text)' : 'var(--muted)'); lbl.setAttribute('font-size', on ? '13' : '12'); lbl.setAttribute('font-weight', on ? '700' : '500'); }
           if (on) {
-            const cx = g.dataset.x, cy = g.dataset.y, col = g.dataset.proj === '1' ? 'var(--accent-2)' : 'var(--accent)';
-            if (guide) { guide.setAttribute('x1', cx); guide.setAttribute('x2', cx); guide.setAttribute('stroke', col); }
-            if (halo) { halo.setAttribute('cx', cx); halo.setAttribute('cy', cy); halo.setAttribute('fill', col); }
+            const cx = g.dataset.x, cy = g.dataset.y;
+            if (guide) { guide.setAttribute('x1', cx); guide.setAttribute('x2', cx); guide.setAttribute('stroke', isProj ? projStroke : 'var(--accent)'); }
+            if (halo) { halo.setAttribute('cx', cx); halo.setAttribute('cy', cy); halo.setAttribute('fill', isProj ? 'var(--accent-2)' : 'var(--accent)'); }
           }
         });
       };
+      selectTrajPt = selectPt;
       const pickNearest = clientX => {
         const svg = chartBox.querySelector('svg');
         if (!svg) return;
         const rect = svg.getBoundingClientRect();
         if (!rect.width) return;
-        const svgX = ((clientX - rect.left) / rect.width) * 620;
+        const vw = Number(svg.dataset.vw) || 620;
+        const svgX = ((clientX - rect.left) / rect.width) * vw;
         let bestId = null, bestD = Infinity;
         chartBox.querySelectorAll('.traj-pt').forEach(g => {
           const d = Math.abs(Number(g.dataset.x) - svgX);
@@ -2773,6 +2942,15 @@ Views.gpa = {
           this.selectedPtId = null;
           App.refresh();
         },
+        jumpPt: t => {
+          if (selectTrajPt && t.dataset.ptId) selectTrajPt(t.dataset.ptId, true);
+        },
+        resetCampus: () => {
+          this.campusOverride = '';
+          this.rankCache = {};
+          SFX.tap();
+          App.refresh();
+        },
         toggleSimView: () => { SFX.tap(); this.compareActual = !this.compareActual; App.refresh(); },
         clearAllOv: () => { SFX.tap(); this.compareActual = false; App.clearWhatIf(); App.refresh(); },
         ref: () => this.tierChart(),
@@ -2790,7 +2968,46 @@ Views.gpa = {
           save();
           UI.toast(c.cbe ? `${U.esc(c.name)} marked as CBE (credit earned, excluded from GPA).` : `${U.esc(c.name)} restored to graded GPA.`, 'success', 2800);
         },
-        del: t => { Store.markDeleted('transcript', t.dataset.id); s.transcript = s.transcript.filter(c => c.id !== t.dataset.id); SFX.tap(); Store.saveNow(); App.refresh(); },
+        del: t => {
+          const id = t.dataset.id;
+          const idx = s.transcript.findIndex(c => c.id === id);
+          if (idx < 0) return;
+          const removed = { ...s.transcript[idx] };
+          Store.markDeleted('transcript', id);
+          const delTs = Number(Store.s.deletedIds?.transcript?.[id] || Date.now());
+          s.transcript = s.transcript.filter(c => c.id !== id);
+          SFX.tap();
+          Store.saveNow();
+          const row = t.closest('.tx-row');
+          if (row) {
+            const h = row.offsetHeight;
+            if (h) { row.style.maxHeight = `${h}px`; row.style.overflow = 'hidden'; }
+            row.style.transition = 'opacity 0.22s ease, transform 0.22s ease, max-height 0.24s ease, padding-top 0.24s ease, padding-bottom 0.24s ease';
+            requestAnimationFrame(() => {
+              row.style.opacity = '0';
+              row.style.transform = 'translate3d(-12px, 0, 0)';
+              row.style.maxHeight = '0px';
+              row.style.paddingTop = '0px';
+              row.style.paddingBottom = '0px';
+            });
+            setTimeout(() => { if (row.isConnected) App.refresh(); }, 230);
+          } else {
+            App.refresh();
+          }
+          UI.toast('Course removed', 'ok', {
+            duration: 4200,
+            undo: () => {
+              if (Store.s.deletedIds?.transcript) delete Store.s.deletedIds.transcript[id];
+              if (!Store.s.transcript.some(c => c.id === id)) {
+                removed.updatedAt = Math.max(Date.now(), delTs + 1);
+                Store.s.transcript.splice(Math.min(idx, Store.s.transcript.length), 0, removed);
+              }
+              SFX.good();
+              Store.saveNow();
+              App.refresh();
+            },
+          });
+        },
         mailTeacher: (t, e) => {
           e.preventDefault(); e.stopPropagation();
           SFX.tap();
@@ -2800,7 +3017,18 @@ Views.gpa = {
       change: {
         t: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = Number(t.value); c.tierSet = true; c.updatedAt = Date.now(); save(); },
         tb: t => { const c = s.transcript.find(x => x.id === t.dataset.id); c[t.dataset.k] = t.checked; if (t.dataset.k === 'dual') c.tierSet = true; c.updatedAt = Date.now(); save(); },
-        incl: t => { s.settings.includeCurrent = t.checked; this.selectedPtId = null; save(); },
+        incl: t => {
+          s.settings.includeCurrent = t.checked;
+          this.selectedPtId = null;
+          Store.saveNow();
+          const sw = t.closest('.switch');
+          if (sw) sw.classList.add('is-squashing');
+          clearTimeout(this._inclTimer);
+          this._inclTimer = setTimeout(() => {
+            if (sw?.isConnected) sw.classList.remove('is-squashing');
+            App.refresh();
+          }, 165);
+        },
         setGrade: t => this.applyGradeOverride(Number(t.value)),
         setCampus: t => {
           this.campusOverride = t.value || '';
@@ -2824,6 +3052,7 @@ Views.gpa = {
     });
   },
   cleanup() {
+    clearTimeout(this._inclTimer);
     if (typeof location !== 'undefined' && !location.hash.startsWith('#/gpa')) {
       this.selectedPtId = null;
     }

@@ -579,9 +579,9 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v15 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v15');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v15');
+t('v15.1 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v15.1');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v15.1');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.pin, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
@@ -589,22 +589,22 @@ t('v15 version markers match across server, client, package.json & service worke
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.pin().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   assert.ok(ctx.Ico.home().includes('ico-fill') && ctx.Ico.grades().includes('ico-fill') && ctx.Ico.service().includes('ico-fill'), 'Navigation icons must use solid SF-Symbol-style filled glyphs');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '15.0.0');
+  assert.equal(pkg.version, '15.1.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(!idxHtml.includes('id="magicBtn"'), 'Removed useless topbar magic wand button from index.html');
-  assert.ok(idxHtml.includes('maximum-scale=1') && idxHtml.includes('user-scalable=no'), 'index.html must lock mobile viewport scale to prevent iOS zoom bugs');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=15.0'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v15.0');
+  assert.ok(!idxHtml.includes('maximum-scale=1') && !idxHtml.includes('user-scalable=no') && idxHtml.includes('viewport-fit=cover'), 'index.html must keep accessible clean viewport meta (no maximum-scale=1 / user-scalable=no)');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=15.1') && idxHtml.includes('css/styles.css?v=15.1'), 'Signed-in app must show visible copyright & privacy bar and load v15.1 assets');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v15'") && swSrc.includes('/js/fisd-catalog.js?v=15.0') && swSrc.includes('/js/intro.js?v=15.0') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v15 and cache all v15.0 assets');
-  // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v15.1'") && swSrc.includes('/js/fisd-catalog.js?v=15.1') && swSrc.includes('/js/intro.js?v=15.1') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v15.1 and cache all v15.1 assets');
+  // Every install guide step across Safari (4), Chrome (3), Android (2), and Desktop (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
   const stepBlocks = instBlock.split('<div class="install-step">').slice(1);
-  assert.equal(stepBlocks.length, 9, 'Install guide should have 9 total steps across Safari (4), Chrome (3), Android (2)');
+  assert.equal(stepBlocks.length, 11, 'Install guide should have 11 total steps across Safari (4), Chrome (3), Android (2), and Desktop (2)');
   for (const sb of stepBlocks) {
     assert.ok(sb.includes('mock-frame') || sb.includes('mockAddToHomeRow') || sb.includes('mockTapAddCard'), 'Every install step must include a visual diagram');
   }
@@ -836,7 +836,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   // CSS enforces unified Starlight Magic palette, Apple SF Pro (no Plus Jakarta Sans), ZERO feTurbulence lag filter, .magic-sky & GPA chart/rank rules
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(cssSrc.includes('--accent: #155eef;') && cssSrc.includes('--accent: #2e8bff;'), 'v15 Dual-Edition Royal Cobalt & Electric Sapphire accents must be set');
+  assert.ok(cssSrc.includes('--accent: #1D4ED8;') && cssSrc.includes('--accent: #2563EB;'), 'v15.1 Dual-Edition Alpine Cobalt Daylight (#1D4ED8) & Midnight Cobalt (#2563EB) accents must be set');
   assert.ok(!cssSrc.includes('feTurbulence'), 'Lag-inducing SVG feTurbulence filter must stay removed');
   assert.ok(!cssSrc.includes('Plus Jakarta Sans') && !htmlSrc.includes('Plus+Jakarta+Sans'), 'Reverted to native Apple SF Pro (no Plus Jakarta Sans)');
   assert.ok(htmlSrc.includes('class="magic-sky"') && htmlSrc.includes('aurora-wisp') && htmlSrc.includes('ms-shoot') && cssSrc.includes('.magic-sky') && cssSrc.includes('.aurora-wisp') && cssSrc.includes('.wand-burst') && cssSrc.includes('.wand-dust') && cssSrc.includes('.quick-tile') && cssSrc.includes('.forecast-card') && cssSrc.includes('.wiz-loader'), 'v12.10 aurora wisps, twinkling starfield, shooting stars, magic wand bursts, stardust trail, 1-tap quick grid, Forecast & Study Spell Loader CSS must be present');
@@ -2046,7 +2046,11 @@ t('v15 Dual-Edition (Daylight Studio Light vs Midnight Observatory Dark) synced 
   assert.equal(darkPal.id, 'midnight');
   assert.notEqual(lightPal.themeColor, darkPal.themeColor, 'Light & Dark editions must use distinct PWA theme-colors');
   assert.notEqual(lightPal.accent, darkPal.accent, 'Light & Dark editions must use calibrated distinct primary accents');
-  assert.notEqual(lightPal.accent2, darkPal.accent2, 'Light & Dark editions must use distinct opposite-wheel focal accents');
+  assert.equal(lightPal.accent2, '#FACC15', 'Alpine Daylight focal accent2 must be Solar Spark #FACC15');
+  assert.equal(darkPal.accent2, '#FACC15', 'Midnight Cobalt focal accent2 must be Solar Spark #FACC15');
+  assert.notEqual(lightPal.accent2Text, darkPal.accent2Text, 'Light & Dark editions must use distinct calibrated accent2Text (#9A5B00 vs #FACC15)');
+  assert.equal(lightPal.accent2Text, '#9A5B00');
+  assert.equal(darkPal.accent2Text, '#FACC15');
   assert.ok(lightPal.spark.length >= 4 && darkPal.spark.length >= 4 && lightPal.confetti.length >= 5 && darkPal.confetti.length >= 5);
 
   // 2. Postel's Law What-If score parser handles numbers, decimals, percents, and fractions cleanly
@@ -2067,7 +2071,7 @@ t('v15 Dual-Edition (Daylight Studio Light vs Midnight Observatory Dark) synced 
   // 4. CSS includes Zero-CLS font fallback, Fibonacci spacing, Concentric radii, Golden Ratio grids & all 14-reel micro-interactions
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
   assert.ok(cssSrc.includes('font-family: "Inter Fallback"') && cssSrc.includes('size-adjust: 107%'), 'Zero-CLS Inter Fallback font metrics must be defined');
-  assert.ok(cssSrc.includes('--sp-1: 5px') && cssSrc.includes('--sp-5: 34px') && cssSrc.includes('--r-inner: max(11px'), 'Fibonacci spacing & concentric radius floor formula must be defined');
+  assert.ok(cssSrc.includes('--sp-1: 5px') && cssSrc.includes('--sp-5: 34px') && cssSrc.includes('--r-inner: max(calc(var(--r-card) * 0.5), calc(var(--r-card) - 1px - 14px))'), 'Fibonacci spacing & Ariakit 3-step concentric radius formula must be defined');
   assert.ok(cssSrc.includes('21fr 13fr'), 'Golden Ratio desktop split grids must be applied');
   assert.ok(cssSrc.includes('.switch.is-squashing') && cssSrc.includes('.btn-hold-fill') && cssSrc.includes('--modal-ox') && cssSrc.includes('.fx-shake') && cssSrc.includes('.fx-flash') && cssSrc.includes('.skel-box'), 'All high-craft micro-interaction CSS classes must exist');
   assert.ok(cssSrc.includes('[data-theme="light"] .att-wiz-moon') && cssSrc.includes('[data-theme="dark"] .att-wiz-sun'), 'Calendar alcove must swap Daylight Sun vs Midnight Crescent dynamically');
@@ -2077,6 +2081,143 @@ t('v15 Dual-Edition (Daylight Studio Light vs Midnight Observatory Dark) synced 
   assert.ok(introSrc.includes('stroke="var(--accent)"') && introSrc.includes('stroke="var(--accent-2)"'), 'Intro sparkline must sync dynamically to active Light/Dark theme');
   const vsSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-study.js'), 'utf8');
   assert.ok(vsSrc.includes('att-wiz-sun') && vsSrc.includes('att-wiz-moon'), 'Calendar alcove SVG must include both Daylight Sun and Midnight Crescent layers');
+});
+t('v15.1 Alpine Cobalt, 14-Reel Craft & 100% Desktop-Mobile Parity', () => {
+  // 1. U.fmtDec editorial decimal dimming helper
+  assert.equal(typeof U.fmtDec, 'function', 'U.fmtDec must exist');
+  assert.equal(U.fmtDec(4.811, 3), '4<span class="dec-dim">.811</span>');
+  assert.equal(U.fmtDec(95.4, 1), '95<span class="dec-dim">.4</span>');
+  assert.equal(U.fmtDec(100, 0), '100');
+  assert.equal(U.fmtDec(null, 2), '—');
+  assert.equal(U.fmtDec('', 1), '—');
+  assert.equal(U.fmtDec('not-a-num', 1), '—');
+
+  // 2. Theme.EDITIONS Alpine Daylight & Midnight Cobalt specs
+  assert.ok(ctx.Theme.EDITIONS && ctx.Theme.EDITIONS.daylight && ctx.Theme.EDITIONS.midnight, 'Theme.EDITIONS must expose daylight & midnight');
+  assert.equal(ctx.Theme.EDITIONS.daylight.name, 'Alpine Daylight');
+  assert.equal(ctx.Theme.EDITIONS.daylight.themeColor, '#F2F4F8');
+  assert.equal(ctx.Theme.EDITIONS.daylight.accent, '#1D4ED8');
+  assert.equal(ctx.Theme.EDITIONS.daylight.accent2, '#FACC15');
+  assert.equal(ctx.Theme.EDITIONS.daylight.accent2Text, '#9A5B00');
+  assert.equal(ctx.Theme.EDITIONS.midnight.name, 'Midnight Cobalt');
+  assert.equal(ctx.Theme.EDITIONS.midnight.themeColor, '#090C14');
+  assert.equal(ctx.Theme.EDITIONS.midnight.accent, '#2563EB');
+  assert.equal(ctx.Theme.EDITIONS.midnight.accent2, '#FACC15');
+  assert.equal(ctx.Theme.EDITIONS.midnight.accent2Text, '#FACC15');
+
+  // 3. Zero warm-beige (#f4f1ea/#fffdf9) or purple (#bf5af2/#7c6cf0) leaks in styles.css, data.js, views-study.js
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
+  const dataSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'data.js'), 'utf8');
+  const studySrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-study.js'), 'utf8');
+  for (const [fname, src] of [['styles.css', cssSrc], ['data.js', dataSrc], ['views-study.js', studySrc]]) {
+    for (const badHex of ['#f4f1ea', '#fffdf9', '#bf5af2', '#7c6cf0']) {
+      assert.ok(!new RegExp(badHex, 'i').test(src), `${fname} must not leak deprecated hex ${badHex}`);
+    }
+  }
+
+  // 4. Valid --violet-soft & --tier3-bg defined in both Light (:root) and Dark ([data-theme="dark"])
+  assert.ok(cssSrc.includes('--tier3-bg: rgba(29, 78, 216, 0.11);') && cssSrc.includes('--violet-soft: rgba(29, 78, 216, 0.11);'), 'Light edition must define valid --tier3-bg & --violet-soft');
+  assert.ok(cssSrc.includes('--tier3-bg: rgba(96, 165, 250, 0.16);') && cssSrc.includes('--violet-soft: rgba(96, 165, 250, 0.16);'), 'Dark edition must define valid --tier3-bg & --violet-soft');
+
+  // 5. #themeBtn NOT .hide-mob in index.html & #acctCountDot present
+  const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const themeBtnTag = idxHtml.match(/<button[^>]*id="themeBtn"[^>]*>/)?.[0] || '';
+  assert.ok(themeBtnTag && !themeBtnTag.includes('hide-mob'), `#themeBtn must stay visible on mobile (no .hide-mob): ${themeBtnTag}`);
+  assert.ok(idxHtml.includes('id="acctCountDot"'), '#acctBtn must include #acctCountDot indicator');
+
+  // 6. Desktop installGuide tab & App.isSyncing exported in app.js
+  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
+  assert.ok(appSrc.includes('data-plat="desktop"') && appSrc.includes("!isMobile() ? 'desktop'"), 'installGuide must include Desktop tab and auto-select it on desktop');
+  assert.ok(/isSyncing\s*:\s*\(\)\s*=>\s*syncing/.test(appSrc), 'App.isSyncing must be exported from App');
+
+  // 7. UI.toast supports 'ok' tone & single-fire Undo button
+  const toastsAdded = [];
+  const makeNode = tag => {
+    const node = {
+      tagName: tag.toUpperCase(), className: '', textContent: '', type: '', onclick: null, children: [],
+      classList: { add() {}, remove() {}, contains: () => false },
+      setAttribute() {},
+      appendChild(ch) { this.children.push(ch); return ch; },
+      remove() { node._removed = true; },
+    };
+    return node;
+  };
+  const toastHost = {
+    children: [],
+    get firstChild() { return this.children[0]; },
+    appendChild(el) { this.children.push(el); toastsAdded.push(el); return el; },
+  };
+  const tCtx = {
+    window: {}, URL, structuredClone, console,
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    requestAnimationFrame: fn => fn(0),
+    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    document: {
+      getElementById: id => (id === 'toasts' ? toastHost : null),
+      createElement: makeNode,
+      addEventListener() {}, removeEventListener() {},
+      querySelector: () => null, querySelectorAll: () => [],
+    },
+  };
+  tCtx.window = tCtx; vm.createContext(tCtx);
+  for (const f of ['fisd-catalog.js', 'data.js', 'core.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), tCtx);
+  let undoCalls = 0;
+  tCtx.UI.toast('Reminder completed', 'ok', { undo: () => { undoCalls++; }, undoLabel: 'Undo' });
+  assert.equal(toastsAdded.length, 1);
+  assert.ok(toastsAdded[0].className.includes('toast-success') && toastsAdded[0].className.includes('has-undo'), 'UI.toast must map ok->toast-success and attach has-undo');
+  const undoBtn = toastsAdded[0].children.find(ch => ch.className === 'toast-undo');
+  assert.ok(undoBtn && undoBtn.textContent === 'Undo', 'UI.toast must create .toast-undo button');
+  undoBtn.onclick({ stopPropagation() {} });
+  undoBtn.onclick({ stopPropagation() {} });
+  assert.equal(undoCalls, 1, 'UI.toast undo button must fire exactly once');
+
+  // 8. 6-pair Timed Match unified across Mobile & Desktop
+  assert.ok(studySrc.includes('const pick = U.shuffle(all).slice(0, 6);'), 'Timed Match must unify on 6 pairs (12 tiles) across mobile & desktop');
+
+  // 9. What-If total fraction field + live checkmark + forgiving fraction parser
+  const prevClasses = Store.s.classes;
+  Store.s.classes = [{
+    id: 'c-wi-151', name: 'AP Physics 1', period: 1, tier: 3, credits: 0.5, subject: 'science',
+    q: { q2: { avg: 92, categories: [{ name: 'Major', weight: 60 }, { name: 'Minor', weight: 40 }], assignments: [{ name: 'Lab 1', category: 'Minor', score: 92, total: 100 }] } },
+  }];
+  try {
+    Views.grades.lastClassId = 'c-wi-151:q2';
+    Views.grades.whatIf = true;
+    const detWi = Views.grades.detail('c-wi-151', 'q2');
+    assert.ok(detWi.includes('name="total"') && detWi.includes('class="wi-tot-in"') && detWi.includes('id="wiScoreValid"'), 'What-If form must render / total denominator field and #wiScoreValid live checkmark');
+    assert.deepEqual(Views.grades.parseWhatIfScore('48', '50'), { score: 48, total: 50 });
+    assert.deepEqual(Views.grades.parseWhatIfScore('48/50', '100'), { score: 48, total: 50 });
+  } finally {
+    Views.grades.whatIf = false;
+    Views.grades.lastClassId = '';
+    Store.s.classes = prevClasses;
+  }
+
+  // 10. CRDT Undo regression: restoring a deleted GPA course or Calendar reminder with updatedAt > tombstone beats old tombstone across server & client cloud merge
+  const srvAfterDel = srv.mergeAccountStates(
+    { transcript: [{ id: 'undo-tx-1', source: 'manual', name: 'Speech CBE', updatedAt: 1000 }], events: [{ id: 'undo-ev-1', title: 'Quiz', date: '2027-01-10', updatedAt: 1000 }], deletedIds: { transcript: {}, events: {} } },
+    { transcript: [], events: [], deletedIds: { transcript: { 'undo-tx-1': 2000 }, events: { 'undo-ev-1': 2000 } } }
+  );
+  assert.equal(srvAfterDel.transcript.length, 0, 'Deleted course must stay deleted before Undo');
+  assert.equal(srvAfterDel.events.length, 0, 'Deleted event must stay deleted before Undo');
+  const srvAfterUndo = srv.mergeAccountStates(
+    srvAfterDel,
+    { transcript: [{ id: 'undo-tx-1', source: 'manual', name: 'Speech CBE', updatedAt: 2005 }], events: [{ id: 'undo-ev-1', title: 'Quiz', date: '2027-01-10', updatedAt: 2005 }], deletedIds: { transcript: {}, events: {} } }
+  );
+  assert.equal(srvAfterUndo.transcript.some(x => x.id === 'undo-tx-1'), true, 'Server CRDT merge must keep Undo-restored course when updatedAt > tombstone');
+  assert.equal(srvAfterUndo.events.some(x => x.id === 'undo-ev-1'), true, 'Server CRDT merge must keep Undo-restored reminder when updatedAt > tombstone');
+  assert.equal(srvAfterUndo.deletedIds.transcript['undo-tx-1'], undefined, 'Server CRDT merge must prune obsolete tombstone after Undo');
+  // Client mergeFromCloud also preserves Undo-restored item over stale cloud tombstone
+  Store.startFreshForAccount('undo-crdt-151', '123456', 'tok-u151');
+  try {
+    Store.s.transcript = [{ id: 'undo-tx-1', source: 'manual', name: 'Speech CBE', updatedAt: 2005 }];
+    Store.s.events = [{ id: 'undo-ev-1', title: 'Quiz', date: '2027-01-10', updatedAt: 2005 }];
+    Store.mergeFromCloud({ transcript: [], events: [], deletedIds: { transcript: { 'undo-tx-1': 2000 }, events: { 'undo-ev-1': 2000 } } });
+    assert.equal(Store.s.transcript.some(x => x.id === 'undo-tx-1'), true, 'Client mergeFromCloud must keep Undo-restored course when updatedAt > tombstone');
+    assert.equal(Store.s.events.some(x => x.id === 'undo-ev-1'), true, 'Client mergeFromCloud must keep Undo-restored reminder when updatedAt > tombstone');
+  } finally {
+    Store.removeAccount('undo-crdt-151');
+  }
 });
 (async () => {
   try {

@@ -45,21 +45,24 @@ window.App = (() => {
   const ALIAS = { planner: 'calendar', grad: 'gpa', college: 'gpa', resources: 'gpa', roadmap: 'gpa', progress: 'gpa', classes: 'grades', badges: 'service', activities: 'service', me: 'account', focus: 'study' };
 
   const SUBJECT_META = {
-    science: { name: 'Science', color: '#30d158' }, math: { name: 'Math', color: '#0a84ff' },
-    english: { name: 'English', color: '#ff9f0a' }, social: { name: 'Social Studies', color: '#fa243c' },
-    lote: { name: 'World Language', color: '#bf5af2' }, tech: { name: 'Tech & Engineering', color: '#a1a1aa' },
-    finearts: { name: 'Fine Arts', color: '#ff375f' }, other: { name: 'Other', color: '#8e8e93' },
+    science: { name: 'Science', color: '#16A34A' }, math: { name: 'Math', color: '#1D4ED8' },
+    english: { name: 'English', color: '#D97706' }, social: { name: 'Social Studies', color: '#DC2626' },
+    lote: { name: 'World Language', color: '#0284C7' }, tech: { name: 'Tech & Engineering', color: '#0D9488' },
+    finearts: { name: 'Fine Arts', color: '#E11D48' }, other: { name: 'Other', color: '#475569' },
   };
   const folderKey = subject => SUBJECT_META[subject] ? subject : 'other';
-  const COLORS = ['#fa243c', '#30d158', '#ff9f0a', '#bf5af2', '#ff375f', '#ac8e68', '#a1a1aa', '#8e8e93'];
-  let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
+  const COLORS = ['#1D4ED8', '#16A34A', '#0284C7', '#D97706', '#DC2626', '#0D9488', '#475569'];
+  let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '', lastBaseSub = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15.1';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
+    const ver = appVersion();
     const legalEl = document.querySelector('#sidebar .legal');
-    if (legalEl) legalEl.textContent = `DeetWiz™ · © 2026 Tejas · All Rights Reserved · Independent & not affiliated with Frisco ISD · ${appVersion()}`;
+    if (legalEl) legalEl.textContent = `DeetWiz™ · © 2026 Tejas · All Rights Reserved · Independent & not affiliated with Frisco ISD · ${ver}`;
+    const barCopy = document.querySelector('#appCopyrightBar .app-legal-copy');
+    if (barCopy) barCopy.textContent = `© 2026 Tejas · DeetWiz™ · All Rights Reserved · ${ver}`;
   }
 
   /* Shared session What-If overlays so What-If propagates to Grades, Semesters & What-If GPA! */
@@ -121,8 +124,9 @@ window.App = (() => {
     const view = document.getElementById('view'), r = getAllRoutes(level).find(x => x.id === current) || getAllRoutes(level)[0];
     view.onclick = view.onchange = view.oninput = view.onsubmit = view.ondragover = view.ondragleave = view.ondrop = null;
     view.classList.remove('page-drop');
+    const narrowSub = innerWidth <= 860;
     const subMap = {
-      home: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase(),
+      home: new Date().toLocaleDateString(undefined, { weekday: narrowSub ? 'short' : 'long', month: 'short', day: 'numeric' }).toUpperCase(),
       grades: `${Book.currentQuarter().toUpperCase()} · ${U.schoolYear()}`,
       gpa: level === 'elementary' ? 'MY PROGRESS & GOALS' : level === 'middle' ? 'PROGRESS & HS CREDITS' : 'FRISCO ISD',
       study: 'SMART STUDY',
@@ -130,8 +134,8 @@ window.App = (() => {
       service: level === 'elementary' ? 'STARS & BADGES' : level === 'middle' ? 'NJHS · 20H GOAL' : 'GRADUATION CORD · 100H',
       account: 'SETTINGS & SYNC',
     };
-    const subEl = document.getElementById('pageSub');
-    if (subEl) subEl.textContent = subMap[current] || '';
+    lastBaseSub = subMap[current] || '';
+    syncPageSub();
     document.getElementById('pageTitle').textContent = r.label;
     document.title = `${r.label} — DeetWiz`;
     document.querySelectorAll('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === current));
@@ -216,20 +220,58 @@ window.App = (() => {
     });
   }
 
+  function syncPageSub() {
+    const subEl = document.getElementById('pageSub');
+    if (!subEl) return;
+    let base = lastBaseSub;
+    if (current === 'home') {
+      base = new Date().toLocaleDateString(undefined, { weekday: innerWidth <= 860 ? 'short' : 'long', month: 'short', day: 'numeric' }).toUpperCase();
+    } else if (current === 'grades') {
+      base = innerWidth <= 860 ? Book.currentQuarter().toUpperCase() : `${Book.currentQuarter().toUpperCase()} · ${U.schoolYear()}`;
+    }
+    if (innerWidth <= 860) {
+      const s = Store.s;
+      const syncTag = syncing ? 'SYNCING…' : (s?.auth?.lastSync ? U.ago(s.auth.lastSync).toUpperCase() : '');
+      subEl.textContent = syncTag ? (base ? `${base} · ${syncTag}` : syncTag) : base;
+    } else {
+      subEl.textContent = base;
+    }
+  }
+
   function syncInstallBar() {
     document.body.classList.toggle('is-standalone', isStandalone());
     const bar = document.getElementById('installBar');
-    if (!bar) return;
-    const inApp = !!U.detectInAppBrowser(navigator.userAgent, isStandalone());
-    const onGate = document.body.classList.contains('gate');
-    const show = isMobile() && !isStandalone() && !inApp && !onGate;
-    bar.hidden = !show;
-    document.body.classList.toggle('has-install-bar', show);
+    if (bar) {
+      const inApp = !!U.detectInAppBrowser(navigator.userAgent, isStandalone());
+      const onGate = document.body.classList.contains('gate');
+      const show = isMobile() && !isStandalone() && !inApp && !onGate;
+      bar.hidden = !show;
+      document.body.classList.toggle('has-install-bar', show);
+    }
+    // Desktop PWA 1-click install affordance in sidebar when browser supports native install
+    const sbBot = document.querySelector('#sidebar .sidebar-bottom');
+    if (sbBot && typeof document.createElement === 'function') {
+      let dBtn = document.getElementById('sidebarInstallBtn');
+      const showDesk = !isMobile() && !isStandalone() && !!deferredInstall && !document.body.classList.contains('gate');
+      if (showDesk && !dBtn) {
+        dBtn = document.createElement('button');
+        dBtn.type = 'button';
+        dBtn.id = 'sidebarInstallBtn';
+        dBtn.className = 'btn btn-secondary btn-sm btn-block';
+        dBtn.style.marginBottom = '8px';
+        dBtn.innerHTML = `${Ico.phone()} <span>Install Desktop App</span>`;
+        dBtn.onclick = () => { SFX.tap(); installGuide({ manual: true, enforceWait: false }); };
+        sbBot.prepend?.(dBtn);
+      } else if (!showDesk && dBtn) {
+        dBtn.remove();
+      }
+    }
   }
 
   function updateChrome() {
     syncSidebarLegal();
     syncInstallBar();
+    syncPageSub();
     const level = schoolLevel();
     if (level !== lastNavLevel) {
       buildNav(level);
@@ -238,7 +280,14 @@ window.App = (() => {
     }
     const s = Store.s, mono = U.initials(s.profile.name || s.profile.firstName || 'DW');
     const accts = Store.listAccounts();
-    document.getElementById('acctBtn').textContent = mono;
+    const acctBtn = document.getElementById('acctBtn');
+    if (acctBtn) {
+      const countDot = accts.length > 1
+        ? `<span class="acct-count-dot" id="acctCountDot">${accts.length > 9 ? '9+' : accts.length}</span>`
+        : `<span class="acct-count-dot" id="acctCountDot" hidden></span>`;
+      acctBtn.innerHTML = `<span class="acct-mono">${U.esc(mono)}</span>${countDot}`;
+      acctBtn.title = accts.length > 1 ? `Switch account (${accts.length} accounts)` : 'Account & Switch User';
+    }
     document.getElementById('sidebarAcct').innerHTML = `<span class="avatar-sm">${U.esc(mono)}</span><div class="grow"><b class="ellipsis block">${U.esc(s.profile.name || 'Account')}</b><small class="muted block">${accts.length > 1 ? `${accts.length} accounts · Switch` : U.esc(s.profile.schoolName || 'Frisco ISD')}</small></div>${Ico.chev()}`;
     const dark = isDark();
     document.getElementById('themeBtn').innerHTML = dark ? Ico.sun() : Ico.moon();
@@ -251,6 +300,7 @@ window.App = (() => {
     document.querySelectorAll('[data-route="calendar"] .badge-dot').forEach(b => { b.textContent = unrep; b.hidden = !unrep; });
     const sb = document.getElementById('syncBtn');
     sb.innerHTML = `<span class="${syncing ? 'spin' : ''}">${Ico.sync()}</span><span class="hide-sm">${syncing ? 'Syncing' : s.auth.lastSync ? U.ago(s.auth.lastSync) : 'Sync'}</span>`;
+    sb.title = isMac() ? 'Sync HAC & Canvas (⌥S)' : 'Sync HAC & Canvas (Alt+S)';
     sb.classList.toggle('busy', syncing);
     syncBgJobPill();
   }
@@ -271,8 +321,12 @@ window.App = (() => {
     document.documentElement.dataset.edition = pal?.id || (dark ? 'midnight' : 'daylight');
     const hr = new Date().getHours();
     document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
-    const col = pal?.themeColor || (dark ? '#060911' : '#f4f1ea');
+    const col = pal?.themeColor || (dark ? '#090C14' : '#F2F4F8');
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
+    const tb = document.getElementById('themeBtn');
+    if (tb) tb.innerHTML = dark ? Ico.sun() : Ico.moon();
+    const lpTb = document.getElementById('lpThemeBtn');
+    if (lpTb) lpTb.innerHTML = dark ? Ico.sun() : Ico.moon();
     window.Theme?.applySeason?.(Store.s?.settings?.seasonOverride || 'auto');
   }
 
@@ -677,8 +731,16 @@ window.App = (() => {
   function migrateFolders(s = Store.s) {
     let changed = false;
     for (const f of s?.folders || []) {
-      if (f && f.key === 'math' && String(f.color || '').toLowerCase() === '#f5f5f7') {
-        f.color = '#0a84ff';
+      if (!f) continue;
+      const lc = String(f.color || '').toLowerCase();
+      if (f.key === 'math' && (lc === '#f5f5f7' || lc === '#0a84ff')) {
+        f.color = '#1D4ED8';
+        changed = true;
+      } else if (f.key === 'lote' && (lc === '#bf5af2' || lc === '#5e5ce6')) {
+        f.color = '#0284C7';
+        changed = true;
+      } else if (f.key === 'social' && lc === '#fa243c') {
+        f.color = '#DC2626';
         changed = true;
       }
     }
@@ -687,7 +749,7 @@ window.App = (() => {
   function ensureFolder(key) {
     const s = Store.s; let f = s.folders.find(x => x.key === key);
     if (!f) { const m = SUBJECT_META[key] || SUBJECT_META.other; f = { id: U.uid(), key, name: m.name, color: m.color }; s.folders.push(f); }
-    else if (f.key === 'math' && String(f.color || '').toLowerCase() === '#f5f5f7') { f.color = '#0a84ff'; }
+    else if (f.key === 'math' && ['#f5f5f7', '#0a84ff'].includes(String(f.color || '').toLowerCase())) { f.color = '#1D4ED8'; }
     return f;
   }
   const folderClasses = f => Store.s.classes.filter(c => !c.isWaiver && folderKey(c.subject) === f.key).map(c => c.name);
@@ -803,34 +865,60 @@ window.App = (() => {
     const switchedEpoch = syncEpoch;
     setTimeout(() => { if (switchedEpoch === syncEpoch) sync({ quiet: true }); }, 450);
   }
+  function isValidStudentId(raw) {
+    const norm = normalizeStudentId(raw);
+    return /^\d{5,10}$/.test(norm) || /^[a-zA-Z][a-zA-Z0-9._-]{3,}$/.test(norm);
+  }
   function addAccountModal() {
     const m = UI.modal(`<h2>Add Student Account</h2>
       <p class="muted small">Sign in with another Frisco ISD HAC account to switch between students anytime.</p>
       <form id="addAcctF" style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
         <div class="gate-field">
           <label for="aa-u">FISD Student ID</label>
-          <input id="aa-u" name="u" placeholder="e.g. 654321" autocomplete="username" required />
+          <div class="lp-in-wrap"><input id="aa-u" name="u" placeholder="e.g. 654321" autocomplete="username" required /><span class="in-valid-mark" id="aaUOk" aria-hidden="true" hidden>${Ico.check()}</span></div>
         </div>
         <div class="gate-field">
           <label for="aa-p">HAC Password</label>
-          <div class="pw-wrap"><input id="aa-p" name="p" type="password" placeholder="Enter HAC password" autocomplete="current-password" required /><button type="button" class="pw-btn" id="aaEye" aria-label="Show password">Show</button></div>
+          <div class="pw-wrap"><input id="aa-p" name="p" type="password" placeholder="Enter HAC password" autocomplete="current-password" required /><span class="in-valid-mark" id="aaPOk" aria-hidden="true" hidden>${Ico.check()}</span><button type="button" class="pw-btn" id="aaEye" aria-label="Show password"><span class="lp-eye-ico">${Ico.eye()}</span><span class="lp-eye-lbl">Show</span></button></div>
         </div>
         <button class="btn btn-primary btn-lg btn-block" id="aaGo">Sign In & Switch</button>
         <p class="tiny danger center" id="aaMsg" role="alert"></p>
       </form>`);
-    m.querySelector('#aaEye').onclick = e => { const i = m.querySelector('input[name=p]'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; };
+    const uIn = m.querySelector('#aa-u'), pIn = m.querySelector('#aa-p');
+    const syncValid = () => {
+      const uOk = m.querySelector('#aaUOk'), pOk = m.querySelector('#aaPOk');
+      if (uOk && uIn) uOk.hidden = !isValidStudentId(uIn.value);
+      if (pOk && pIn) pOk.hidden = !pIn.value.length;
+    };
+    uIn?.addEventListener('input', syncValid);
+    pIn?.addEventListener('input', syncValid);
+    m.querySelector('#aaEye').onclick = () => {
+      const btn = m.querySelector('#aaEye');
+      const show = pIn.type === 'password';
+      pIn.type = show ? 'text' : 'password';
+      btn.querySelector('.lp-eye-ico').innerHTML = show ? Ico.eyeOff() : Ico.eye();
+      btn.querySelector('.lp-eye-lbl').textContent = show ? 'Hide' : 'Show';
+      btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    };
     m.querySelector('#addAcctF').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target), b = m.querySelector('#aaGo'), msg = m.querySelector('#aaMsg');
-      b.disabled = true; b.textContent = 'Connecting HAC & Canvas…'; msg.textContent = '';
+      msg.textContent = '';
+      UI.btnMorph(b, 'loading', 'Connecting HAC & Canvas…');
       try {
-        const res = await signIn(f.get('u').trim(), f.get('p'));
+        const res = await signIn(normalizeStudentId(f.get('u')), f.get('p'));
+        UI.btnMorph(b, 'done', 'Signed in');
         Game.markActive(); SFX.ring(); UI.close();
         UI.toast(`Signed in as ${U.esc(Store.s.profile.firstName)}.`, 'success');
         navigate('#/home');
         if (res.isNew && window.Intro?.shouldPlay?.(Store.s.auth.accountId)) {
           setTimeout(() => window.Intro.play(), 360);
         }
-      } catch (err) { SFX.bad(); msg.textContent = err.message; b.disabled = false; b.textContent = 'Sign In & Switch'; }
+      } catch (err) {
+        SFX.bad();
+        FX.shake?.(m);
+        msg.textContent = err.message;
+        UI.btnMorph(b, 'idle', 'Sign In & Switch');
+      }
     };
   }
   function accountSwitcher() {
@@ -863,13 +951,35 @@ window.App = (() => {
   }
   function reloginModal(msg) {
     const m = UI.modal(`<h2>Sign in to HAC</h2><p class="muted">${U.esc(msg || 'Confirm your Frisco ISD credentials to continue syncing.')}</p>
-      <form id="rl"><label>Student ID<input name="u" autocomplete="username" value="${U.esc(Store.s.auth.user)}" required/></label>
-      <label>Password<input name="p" type="password" autocomplete="current-password" required/></label>
-      <button class="btn btn-primary btn-block">Continue</button><p class="tiny danger" id="rl-msg"></p></form>`);
+      <form id="rl" style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
+        <label>Student ID<input name="u" autocomplete="username" value="${U.esc(Store.s.auth.user)}" required/></label>
+        <label>Password<div class="pw-wrap"><input id="rl-p" name="p" type="password" autocomplete="current-password" required/><button type="button" class="pw-btn" id="rlEye" aria-label="Show password"><span class="lp-eye-ico">${Ico.eye()}</span><span class="lp-eye-lbl">Show</span></button></div></label>
+        <button class="btn btn-primary btn-lg btn-block" id="rlGo">Continue</button>
+        <p class="tiny danger center" id="rl-msg" role="alert"></p>
+      </form>`);
+    const pIn = m.querySelector('#rl-p');
+    m.querySelector('#rlEye').onclick = () => {
+      const btn = m.querySelector('#rlEye');
+      const show = pIn.type === 'password';
+      pIn.type = show ? 'text' : 'password';
+      btn.querySelector('.lp-eye-ico').innerHTML = show ? Ico.eyeOff() : Ico.eye();
+      btn.querySelector('.lp-eye-lbl').textContent = show ? 'Hide' : 'Show';
+      btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    };
     m.querySelector('#rl').onsubmit = async e => {
-      e.preventDefault(); const f = new FormData(e.target), b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Signing in…';
-      try { await signIn(f.get('u').trim(), f.get('p')); UI.close(); SFX.good(); UI.toast('Reconnected.', 'success'); refresh(); }
-      catch (err) { m.querySelector('#rl-msg').textContent = err.message; b.disabled = false; b.textContent = 'Continue'; }
+      e.preventDefault(); const f = new FormData(e.target), b = m.querySelector('#rlGo'), errEl = m.querySelector('#rl-msg');
+      errEl.textContent = '';
+      UI.btnMorph(b, 'loading', 'Signing in…');
+      try {
+        await signIn(normalizeStudentId(f.get('u')), f.get('p'));
+        UI.btnMorph(b, 'done', 'Reconnected');
+        UI.close(); SFX.good(); UI.toast('Reconnected.', 'success'); refresh();
+      } catch (err) {
+        SFX.bad();
+        FX.shake?.(m);
+        errEl.textContent = err.message;
+        UI.btnMorph(b, 'idle', 'Continue');
+      }
     };
   }
 
@@ -899,25 +1009,133 @@ window.App = (() => {
     });
   }
 
-  /* ---------------- Apple Spotlight Quick Search (⌘K) ---------------- */
+  /* ---------------- Apple Spotlight Quick Search (⌘K · Reel 11 Recognition over Recall) ---------------- */
+  const SP_RECENT_KEY = 'deetwiz-sp-recent';
+  function getRecentSp() {
+    try {
+      const a = JSON.parse(localStorage.getItem(SP_RECENT_KEY) || '[]');
+      return Array.isArray(a) ? a.filter(x => typeof x === 'string' && x.trim()).slice(0, 4) : [];
+    } catch { return []; }
+  }
+  function pushRecentSp(q) {
+    const clean = String(q || '').trim();
+    if (clean.length < 2) return;
+    try {
+      const next = [clean, ...getRecentSp().filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 4);
+      localStorage.setItem(SP_RECENT_KEY, JSON.stringify(next));
+    } catch { }
+  }
   function openSpotlight() {
     const s = Store.s;
     const m = UI.modal(`<h2>Quick Search</h2>
-      <div class="spotlight-in">${Ico.search()}<input id="spQ" placeholder="Classes, study packs, absences, FISD rules…" autocomplete="off"/></div>
-      <div id="spRes" class="inset-list" style="margin-top:10px"></div>`, { wide: true });
+      <div class="spotlight-in">${Ico.search()}<input id="spQ" placeholder="Classes, assignments, study packs, actions…" autocomplete="off"/></div>
+      <div id="spQuick"></div>
+      <div id="spRes" class="inset-list" style="margin-top:10px"></div>`, { wide: true, autofocus: true });
+    const spIn = m.querySelector('#spQ');
+    if (spIn) { try { spIn.focus({ preventScroll: true }); } catch { } }
+
+    const runAction = actId => {
+      UI.close();
+      if (actId === 'sync') { sync(); }
+      else if (actId === 'theme') {
+        Store.s.profile.appearance = isDark() ? 'light' : 'dark';
+        Store.save(); applyTheme(); updateChrome(); SFX.tap();
+      } else if (actId === 'newpack') {
+        navigate('#/study');
+        const openBtn = document.getElementById('openCreator');
+        if (openBtn) openBtn.click();
+        else if (Views.study?.Creator) { Views.study.Creator.open = true; refresh(); }
+      } else if (actId === 'absence') {
+        const unrep = Notif.unreportedAbsences()[0];
+        navigate(unrep?.date ? `#/calendar/absence/${unrep.date}` : '#/calendar');
+      } else if (actId === 'customize') {
+        if (Views.home) Views.home.editing = true;
+        navigate('#/home');
+      } else if (actId === 'grades') {
+        navigate('#/grades');
+      } else if (actId === 'rank') {
+        navigate('#/gpa/rank');
+      }
+    };
+
+    const QUICK_ACTIONS = [
+      { id: 'sync', title: 'Sync HAC & Canvas', sub: 'Refresh live grades, attendance & cloud', kw: 'sync hac refresh update grades canvas', tag: 'Action' },
+      { id: 'theme', title: isDark() ? 'Switch to Alpine Daylight' : 'Switch to Midnight Cobalt', sub: 'Toggle Light / Dark appearance', kw: 'switch theme dark light daylight midnight appearance mode', tag: 'Action' },
+      { id: 'newpack', title: 'New Study Pack', sub: 'Turn YouTube, files, or notes into flashcards', kw: 'new study pack create flashcards quiz notes', tag: 'Action' },
+      { id: 'absence', title: 'Report Absence', sub: 'Submit Frisco ISD attendance note in 1 tap', kw: 'report absence attendance note calendar', tag: 'Action' },
+      { id: 'customize', title: 'Customize Today', sub: 'Reorder or toggle widgets on Today', kw: 'customize today edit home widgets layout rings', tag: 'Action' },
+    ];
+
     let spDebT = null, activeIdx = -1;
     const syncActiveRow = () => {
-      const items = [...m.querySelectorAll('#spRes [data-sp-go]')];
+      const items = [...m.querySelectorAll('#spRes [data-sp-go], #spRes [data-sp-act]')];
       items.forEach((a, idx) => a.classList.toggle('sp-focus', idx === activeIdx));
     };
+
+    const renderQuickBar = isEmpty => {
+      const host = m.querySelector('#spQuick');
+      if (!host) return;
+      if (!isEmpty) { host.innerHTML = ''; return; }
+      const chips = [
+        { act: 'grades', label: 'Grades' },
+        { act: 'rank', label: 'Rank' },
+        { act: 'newpack', label: 'New Pack' },
+        { act: 'absence', label: 'Absence' },
+        { act: 'sync', label: 'Sync' },
+        { act: 'theme', label: 'Toggle Theme' },
+      ];
+      const rec = getRecentSp();
+      host.innerHTML = `
+        <div class="sp-chips">${chips.map(c => `<button type="button" class="sp-chip" data-chip-act="${c.act}">${U.esc(c.label)}</button>`).join('')}</div>
+        ${rec.length ? `<div class="sp-recent-head"><span>Recent</span><button type="button" class="text-link tiny" id="spClearRec">Clear</button></div>
+          <div class="sp-chips">${rec.map(q => `<button type="button" class="sp-chip" data-chip-q="${U.esc(q)}">${U.esc(q)}</button>`).join('')}</div>` : ''}`;
+      host.querySelectorAll('[data-chip-act]').forEach(b => b.onclick = () => { SFX.tap(); runAction(b.dataset.chipAct); });
+      host.querySelectorAll('[data-chip-q]').forEach(b => b.onclick = () => {
+        SFX.tap();
+        spIn.value = b.dataset.chipQ;
+        renderRes(spIn.value);
+        spIn.focus({ preventScroll: true });
+      });
+      host.querySelector('#spClearRec')?.addEventListener('click', () => {
+        SFX.tap();
+        try { localStorage.removeItem(SP_RECENT_KEY); } catch { }
+        renderQuickBar(true);
+      });
+    };
+
     const renderRes = q => {
-      const term = q.trim().toLowerCase(), rows = [];
+      const rawQ = String(q || '').trim();
+      const term = rawQ.toLowerCase(), rows = [];
       const F = window.FISD_DATA || FISD;
+      const cq = Book.currentQuarter();
+      renderQuickBar(!term);
+
+      if (term) {
+        for (const qa of QUICK_ACTIONS) {
+          if (qa.title.toLowerCase().includes(term) || qa.kw.includes(term)) {
+            rows.push({ title: qa.title, sub: qa.sub, act: qa.id, tag: qa.tag });
+          }
+        }
+      }
       for (const c of s.classes) if (!term || c.name.toLowerCase().includes(term) || (c.teacher || '').toLowerCase().includes(term)) {
-        const cq = Book.currentQuarter();
         const rawG = Book.quarterGrade(c, cq) ?? c.rc?.[cq] ?? c.q?.[cq]?.rawAvg ?? c.q?.[cq]?.avg;
         const disp = F.formatGradeMark ? F.formatGradeMark(rawG, s.profile?.schoolLevel || s.student?.schoolLevel).display : U.fix(rawG, 1);
         rows.push({ title: c.name, sub: `Class · ${disp}`, href: `#/grades/${c.id}`, tag: 'Class' });
+      }
+      if (term.length >= 2) {
+        let asgHits = 0;
+        for (const c of s.classes) {
+          if (asgHits >= 5) break;
+          const list = c.q?.[cq]?.assignments || [];
+          for (const a of list) {
+            if (asgHits >= 5) break;
+            if ((a.name || '').toLowerCase().includes(term) || (a.category || '').toLowerCase().includes(term)) {
+              const scDisp = a.score != null ? `${a.score}/${a.total || 100}` : (a.status || 'Ungraded');
+              rows.push({ title: a.name, sub: `${c.name} · ${scDisp}`, href: `#/grades/${c.id}/${cq}`, tag: 'Assignment' });
+              asgHits++;
+            }
+          }
+        }
       }
       for (const p of s.packs) if (!term || p.title.toLowerCase().includes(term))
         rows.push({ title: p.title, sub: `Study Pack · ${p.cards.length} cards`, href: `#/study/pack/${p.id}`, tag: 'Study' });
@@ -928,19 +1146,22 @@ window.App = (() => {
           rows.push({ title: f.q, sub: f.a.slice(0, 90) + '…', href: '#/account', tag: 'FISD' });
       }
       activeIdx = rows.length ? 0 : -1;
-      m.querySelector('#spRes').innerHTML = rows.slice(0, 8).map(r => `<a class="list-row" href="${U.esc(U.safeHref(r.href))}" data-sp-go><div class="grow"><b class="block ellipsis">${U.esc(r.title)}</b><small class="muted block ellipsis">${U.esc(r.sub)}</small></div><span class="tag">${r.tag}</span>${Ico.chev()}</a>`).join('') || '<p class="muted small center" style="padding:16px">No matching items.</p>';
-      m.querySelectorAll('[data-sp-go]').forEach(a => a.onclick = () => UI.close());
+      m.querySelector('#spRes').innerHTML = rows.slice(0, 9).map(r => r.act
+        ? `<button type="button" class="list-row" data-sp-act="${U.esc(r.act)}" style="width:100%;text-align:left"><div class="grow"><b class="block ellipsis">${U.esc(r.title)}</b><small class="muted block ellipsis">${U.esc(r.sub)}</small></div><span class="tag">${r.tag}</span>${Ico.chev()}</button>`
+        : `<a class="list-row" href="${U.esc(U.safeHref(r.href))}" data-sp-go><div class="grow"><b class="block ellipsis">${U.esc(r.title)}</b><small class="muted block ellipsis">${U.esc(r.sub)}</small></div><span class="tag">${r.tag}</span>${Ico.chev()}</a>`).join('')
+        || '<p class="muted small center" style="padding:16px">No matching items.</p>';
+      m.querySelectorAll('[data-sp-go]').forEach(a => a.onclick = () => { if (rawQ) pushRecentSp(rawQ); UI.close(); });
+      m.querySelectorAll('[data-sp-act]').forEach(b => b.onclick = () => { if (rawQ) pushRecentSp(rawQ); SFX.tap(); runAction(b.dataset.spAct); });
       syncActiveRow();
     };
     renderRes('');
-    const spIn = m.querySelector('#spQ');
     spIn.oninput = e => {
       clearTimeout(spDebT);
       const val = e.target.value;
       spDebT = setTimeout(() => renderRes(val), val ? 180 : 0);
     };
     spIn.onkeydown = e => {
-      const items = [...m.querySelectorAll('#spRes [data-sp-go]')];
+      const items = [...m.querySelectorAll('#spRes [data-sp-go], #spRes [data-sp-act]')];
       if (!items.length) return;
       if (e.key === 'ArrowDown') { e.preventDefault(); activeIdx = (activeIdx + 1) % items.length; syncActiveRow(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); activeIdx = (activeIdx - 1 + items.length) % items.length; syncActiveRow(); }
@@ -1028,7 +1249,7 @@ window.App = (() => {
     document.title = 'DeetWiz™ — Frisco ISD Grades & 6.0 GPA';
     const view = document.getElementById('view');
     const ver = appVersion();
-    const showMobInstall = isMobile() && !isStandalone() && !U.detectInAppBrowser(navigator.userAgent, isStandalone());
+    const showInstallBtn = !isStandalone() && !U.detectInAppBrowser(navigator.userAgent, isStandalone()) && (isMobile() || !!deferredInstall);
     let lastUid = '';
     try { lastUid = localStorage.getItem('deetwiz-last-uid') || ''; } catch { }
 
@@ -1040,8 +1261,9 @@ window.App = (() => {
             <b>DeetWiz</b>
           </a>
           <div class="lp-nav-cta">
-            ${showMobInstall ? `<button type="button" class="btn btn-sm btn-primary lp-install-pill" id="lpInstallBtn">Install App</button>` : ''}
+            ${showInstallBtn ? `<button type="button" class="btn btn-sm btn-primary lp-install-pill" id="lpInstallBtn">Install App</button>` : ''}
             <button type="button" class="text-link lp-nav-link" id="lpNavPriv">Privacy</button>
+            <button type="button" class="lp-theme-btn" id="lpThemeBtn" title="Switch appearance" aria-label="Switch appearance">${isDark() ? Ico.sun() : Ico.moon()}</button>
           </div>
         </header>
 
@@ -1092,16 +1314,18 @@ window.App = (() => {
                 <label for="hac-u">Student ID</label>
                 ${lastUid ? `<button type="button" class="lp-last-used" id="lpLastUid" title="Fill last used ID">Last used · ${U.esc(lastUid)}</button>` : ''}
               </div>
-              <div class="lp-in-wrap">
+              <div class="lp-in-wrap" id="hacUWrap">
                 <span class="lp-in-ico" aria-hidden="true">${Ico.idCard()}</span>
                 <input id="hac-u" name="u" placeholder="e.g. 123456" autocomplete="username" inputmode="text" required />
+                <span class="in-valid-mark" id="hacUOk" aria-hidden="true" hidden>${Ico.check()}</span>
               </div>
             </div>
             <div class="gate-field">
               <label for="hac-p">HAC Password</label>
-              <div class="lp-in-wrap lp-pw-wrap">
+              <div class="lp-in-wrap lp-pw-wrap" id="hacPWrap">
                 <span class="lp-in-ico" aria-hidden="true">${Ico.key()}</span>
                 <input id="hac-p" name="p" type="password" placeholder="Enter HAC password" autocomplete="current-password" required />
+                <span class="in-valid-mark" id="hacPOk" aria-hidden="true" hidden>${Ico.check()}</span>
                 <button type="button" class="lp-pw-btn" id="pwEye" aria-label="Show password"><span class="lp-eye-ico">${Ico.eye()}</span><span class="lp-eye-lbl">Show</span></button>
               </div>
             </div>
@@ -1110,6 +1334,11 @@ window.App = (() => {
               <span class="lp-go-txt">Continue with HAC</span>
               <span class="lp-go-arr" aria-hidden="true">${Ico.arrowRight()}</span>
             </button>
+            <div class="labor-stepper" id="hacStepper" hidden aria-live="polite">
+              <div class="labor-step" data-step="0"><span class="ls-ico" aria-hidden="true"></span><span>Checking Student ID</span></div>
+              <div class="labor-step" data-step="1"><span class="ls-ico" aria-hidden="true"></span><span>Connecting to Frisco ISD HAC…</span></div>
+              <div class="labor-step" data-step="2"><span class="ls-ico" aria-hidden="true"></span><span>Syncing classes, GPA &amp; attendance…</span></div>
+            </div>
             <p class="tiny danger center" id="hacMsg" role="alert" hidden></p>
             <p class="tiny muted center gate-note" id="security">${Ico.lock()} Password never saved · 100% Free · <button type="button" class="text-link tiny" id="privBtn" style="font-size:12px">Privacy Policy</button></p>
           </form>
@@ -1126,10 +1355,29 @@ window.App = (() => {
 
     view.querySelector('#lpTop').onclick = e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); };
     view.querySelector('#lpInstallBtn')?.addEventListener('click', () => installGuide({ manual: true, enforceWait: false }));
+    const lpTheme = view.querySelector('#lpThemeBtn');
+    if (lpTheme) lpTheme.onclick = () => {
+      Store.s.profile.appearance = isDark() ? 'light' : 'dark';
+      Store.save(); applyTheme(); SFX.tap();
+      lpTheme.innerHTML = isDark() ? Ico.sun() : Ico.moon();
+      lpTheme.classList.remove('theme-spin'); void lpTheme.offsetWidth; lpTheme.classList.add('theme-spin');
+      setTimeout(() => lpTheme.classList.remove('theme-spin'), 560);
+    };
+    const uIn = view.querySelector('#hac-u'), pIn = view.querySelector('#hac-p');
+    const syncFieldValid = () => {
+      const uOk = view.querySelector('#hacUOk'), pOk = view.querySelector('#hacPOk');
+      const uValid = !!uIn && isValidStudentId(uIn.value);
+      const pValid = !!pIn && pIn.value.length > 0;
+      if (uOk) uOk.hidden = !uValid;
+      if (pOk) pOk.hidden = !pValid;
+      view.querySelector('#hacUWrap')?.classList.toggle('is-valid', uValid);
+      view.querySelector('#hacPWrap')?.classList.toggle('is-valid', pValid);
+    };
+    uIn?.addEventListener('input', syncFieldValid);
+    pIn?.addEventListener('input', syncFieldValid);
     view.querySelector('#lpLastUid')?.addEventListener('click', () => {
       SFX.tap();
-      const uIn = view.querySelector('#hac-u');
-      if (uIn && lastUid) { uIn.value = lastUid; view.querySelector('#hac-p')?.focus(); }
+      if (uIn && lastUid) { uIn.value = lastUid; syncFieldValid(); pIn?.focus(); }
     });
     [view.querySelector('#privBtn'), view.querySelector('#lpNavPriv'), view.querySelector('#lpFootPriv')].forEach(b => {
       if (b) b.onclick = () => privacyModal();
@@ -1146,11 +1394,28 @@ window.App = (() => {
     };
     view.querySelector('#hacForm').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target), btn = view.querySelector('#hacGo'), msg = view.querySelector('#hacMsg');
+      const stepper = view.querySelector('#hacStepper');
+      const setStepState = (activeIdx) => {
+        if (!stepper) return;
+        stepper.hidden = false;
+        stepper.querySelectorAll('.labor-step').forEach((el, idx) => {
+          const isDone = idx < activeIdx;
+          const isAct = idx === activeIdx;
+          el.classList.toggle('done', isDone);
+          el.classList.toggle('active', isAct);
+          const ico = el.querySelector('.ls-ico');
+          if (ico) ico.innerHTML = isDone ? Ico.check() : (isAct ? '<span class="btn-spin" aria-hidden="true"></span>' : '◌');
+        });
+      };
       const uid = normalizeStudentId(f.get('u'));
       msg.hidden = true; msg.textContent = '';
       UI.btnMorph(btn, 'loading', 'Connecting HAC…');
+      setStepState(1);
+      const stepT = setTimeout(() => setStepState(2), 750);
       try {
         const res = await signIn(uid, f.get('p'));
+        clearTimeout(stepT);
+        setStepState(3);
         try { if (uid) localStorage.setItem('deetwiz-last-uid', uid); } catch { }
         UI.btnMorph(btn, 'done', 'Signed in');
         Game.markActive(); SFX.good();
@@ -1167,6 +1432,8 @@ window.App = (() => {
           setTimeout(() => window.Intro.play(), 360);
         }
       } catch (err) {
+        clearTimeout(stepT);
+        if (stepper) stepper.hidden = true;
         SFX.bad();
         FX.shake?.(view.querySelector('#hacForm'));
         msg.textContent = err.message; msg.hidden = false;
@@ -1304,15 +1571,15 @@ window.App = (() => {
     return { out, total };
   }
 
-  /* ---------------- Visual "Add to Home Screen" Install Guide (iOS Safari · iOS Chrome · Android) ---------------- */
+  /* ---------------- Visual "Add to Home Screen" Install Guide (Safari · Chrome · Android · Desktop) ---------------- */
   function installGuide({ manual = false, enforceWait = false, onDone } = {}) {
-    let plat = isAndroid() ? 'android' : (isIOSChrome() ? 'chrome' : 'safari');
+    let plat = !isMobile() ? 'desktop' : (isAndroid() ? 'android' : (isIOSChrome() ? 'chrome' : 'safari'));
     const waitSec = enforceWait ? 5 : 0;
     const mockAddToHomeRow = `
       <div class="mock-frame" aria-hidden="true">
         <svg viewBox="0 0 320 56" class="mock-svg">
           <rect x="6" y="4" width="308" height="48" rx="14" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.8"/>
-          <text x="22" y="33" fill="var(--text)" font-size="13.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Add to Home Screen</text>
+          <text x="22" y="33" fill="var(--text)" font-size="13.5" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">Add to Home Screen</text>
           <rect x="276" y="15" width="24" height="24" rx="6" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
           <path d="M288 21v12M282 27h12" stroke="var(--blue)" stroke-width="2" stroke-linecap="round"/>
         </svg>
@@ -1359,7 +1626,7 @@ window.App = (() => {
               <rect x="178" y="14" width="34" height="34" rx="9" fill="var(--surface-2)" stroke="var(--sep)" stroke-width="1"/>
               <rect x="234" y="10" width="68" height="46" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
               <circle cx="256" cy="27" r="2.8" fill="var(--blue)"/><circle cx="268" cy="27" r="2.8" fill="var(--blue)"/><circle cx="280" cy="27" r="2.8" fill="var(--blue)"/>
-              <text x="268" y="48" text-anchor="middle" fill="var(--blue)" font-size="10.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">More</text>
+              <text x="268" y="48" text-anchor="middle" fill="var(--blue)" font-size="10.5" font-weight="700" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">More</text>
             </svg>
           </div>
         </div>
@@ -1379,7 +1646,7 @@ window.App = (() => {
           <div class="mock-frame" aria-hidden="true">
             <svg viewBox="0 0 320 58" class="mock-svg">
               <rect x="6" y="6" width="308" height="46" rx="23" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-              <text x="26" y="33.5" fill="var(--muted)" font-size="12" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">deetwiz.onrender.com</text>
+              <text x="26" y="33.5" fill="var(--muted)" font-size="12" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">deetwiz.onrender.com</text>
               <rect x="262" y="10" width="46" height="38" rx="19" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
               <g transform="translate(273 17)" stroke="var(--blue)" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 14V2"/><path d="M8 6l4-4 4 4"/><path d="M5 10v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10"/>
@@ -1405,7 +1672,7 @@ window.App = (() => {
             <svg viewBox="0 0 320 56" class="mock-svg">
               <rect x="6" y="6" width="308" height="44" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
               <rect x="18" y="13" width="234" height="30" rx="15" fill="var(--surface-2)"/>
-              <text x="34" y="32" fill="var(--muted)" font-size="11.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">deetwiz.onrender.com</text>
+              <text x="34" y="32" fill="var(--muted)" font-size="11.5" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">deetwiz.onrender.com</text>
               <rect x="266" y="10" width="40" height="36" rx="11" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
               <circle cx="286" cy="20" r="2.3" fill="var(--blue)"/><circle cx="286" cy="28" r="2.3" fill="var(--blue)"/><circle cx="286" cy="36" r="2.3" fill="var(--blue)"/>
             </svg>
@@ -1418,23 +1685,56 @@ window.App = (() => {
               <rect x="6" y="4" width="308" height="48" rx="14" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.8"/>
               <rect x="20" y="16" width="16" height="24" rx="3.5" fill="none" stroke="var(--blue)" stroke-width="1.9"/>
               <path d="M28 21v9M24.5 26.5L28 30l3.5-3.5" stroke="var(--blue)" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-              <text x="48" y="33" fill="var(--text)" font-size="13.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Install app</text>
-              <text x="298" y="32" text-anchor="end" fill="var(--blue)" font-size="11.5" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">Add</text>
+              <text x="48" y="33" fill="var(--text)" font-size="13.5" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">Install app</text>
+              <text x="298" y="32" text-anchor="end" fill="var(--blue)" font-size="11.5" font-weight="700" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">Add</text>
             </svg>
           </div>
         </div>
       </div>`;
-    const paneFor = p => p === 'safari' ? iosSafariSteps() : p === 'chrome' ? iosChromeSteps() : androidSteps();
+    const desktopSteps = () => `
+      <div class="install-steps">
+        ${deferredInstall ? '<button type="button" class="btn btn-primary btn-lg btn-block" id="nativeInstallBtn">Install DeetWiz App Now</button>' : ''}
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">1</span><div class="step-meta-txt"><b>Chrome or Edge: Click Install in the Address Bar</b><span class="step-desc">Click the desktop install icon on the right side of the address bar, then click Install.</span></div></div>
+          <div class="mock-frame" aria-hidden="true">
+            <svg viewBox="0 0 320 56" class="mock-svg">
+              <rect x="6" y="6" width="308" height="44" rx="14" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
+              <rect x="18" y="13" width="236" height="30" rx="15" fill="var(--surface-2)"/>
+              <text x="34" y="32" fill="var(--muted)" font-size="11.5" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">deetwiz.onrender.com</text>
+              <rect x="262" y="11" width="42" height="34" rx="10" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+              <rect x="273" y="19" width="20" height="14" rx="2.5" fill="none" stroke="var(--blue)" stroke-width="1.8"/>
+              <path d="M283 22v7M279.5 26.5L283 29.5l3.5-3" stroke="var(--blue)" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M278 37h10" stroke="var(--blue)" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+        <div class="install-step">
+          <div class="step-meta"><span class="step-num">2</span><div class="step-meta-txt"><b>macOS Safari: File → Add to Dock…</b><span class="step-desc">In Safari on Mac, open the File menu (or Share) and click Add to Dock to run DeetWiz as a standalone Mac app.</span></div></div>
+          <div class="mock-frame" aria-hidden="true">
+            <svg viewBox="0 0 320 56" class="mock-svg">
+              <rect x="6" y="4" width="308" height="48" rx="14" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.8"/>
+              <rect x="18" y="15" width="34" height="26" rx="7" fill="var(--surface-2)"/>
+              <text x="35" y="32" text-anchor="middle" fill="var(--muted)" font-size="11" font-weight="700" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">File</text>
+              <path d="M58 28h12M66 24l4 4-4 4" stroke="var(--muted)" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="80" y="32.5" fill="var(--text)" font-size="13" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">Add to Dock…</text>
+              <rect x="274" y="15" width="26" height="26" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.6"/>
+              <path d="M287 22v12M281 28h12" stroke="var(--blue)" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+      </div>`;
+    const paneFor = p => p === 'safari' ? iosSafariSteps() : p === 'chrome' ? iosChromeSteps() : p === 'desktop' ? desktopSteps() : androidSteps();
     const renderBody = () => `
       <div class="install-head">
         <img src="logo.jpg" alt="DeetWiz" class="install-logo" />
-        <div class="grow"><h2>Add DeetWiz as an App</h2><p class="muted small">Full-screen app · Phone alerts · 100% Free</p></div>
+        <div class="grow"><h2>Add DeetWiz as an App</h2><p class="muted small">Full-screen app · Alerts · 100% Free</p></div>
       </div>
-      <div class="install-why-pill">No App Store needed — follow these quick steps right now</div>
+      <div class="install-why-pill">No App Store needed — install right from your browser</div>
       <div class="segmented full sm" style="margin:12px 0">
         <button type="button" data-plat="safari" class="${plat === 'safari' ? 'active' : ''}">Safari</button>
         <button type="button" data-plat="chrome" class="${plat === 'chrome' ? 'active' : ''}">Chrome</button>
         <button type="button" data-plat="android" class="${plat === 'android' ? 'active' : ''}">Android</button>
+        <button type="button" data-plat="desktop" class="${plat === 'desktop' ? 'active' : ''}">Desktop</button>
       </div>
       <div id="instPane">${paneFor(plat)}</div>
       <div class="install-actions">
@@ -1574,13 +1874,13 @@ window.App = (() => {
           <div class="iab-visual" aria-hidden="true">
             <svg viewBox="0 0 320 102" class="mock-svg">
               <rect x="4" y="4" width="312" height="38" rx="12" fill="var(--surface)" stroke="var(--sep-strong)" stroke-width="1"/>
-              <text x="18" y="27" fill="var(--muted)" font-size="11" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">✕</text>
-              <text x="160" y="27" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(displayHost)}</text>
+              <text x="18" y="27" fill="var(--muted)" font-size="11" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">✕</text>
+              <text x="160" y="27" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(displayHost)}</text>
               <rect x="272" y="9" width="38" height="28" rx="9" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
               <circle cx="284" cy="23" r="2.1" fill="var(--blue)"/><circle cx="291" cy="23" r="2.1" fill="var(--blue)"/><circle cx="298" cy="23" r="2.1" fill="var(--blue)"/>
               <path d="M291 41 V54" stroke="var(--blue)" stroke-width="1.8" stroke-dasharray="3 3"/>
               <rect x="4" y="56" width="312" height="42" rx="13" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.8"/>
-              <text x="20" y="81.5" fill="var(--text)" font-size="13.5" font-weight="600" font-family="-apple-system,BlinkMacSystemFont,Inter,sans-serif">${U.esc(menuAction)}</text>
+              <text x="20" y="81.5" fill="var(--text)" font-size="13.5" font-weight="600" font-family="Inter,-apple-system,BlinkMacSystemFont,sans-serif">${U.esc(menuAction)}</text>
               <g transform="translate(280 68)" stroke="var(--blue)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M10 2h6v6"/><path d="M7 11 16 2"/><path d="M14 10v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>
               </g>
@@ -1732,7 +2032,8 @@ window.App = (() => {
       if (dx > 20 && dx > dy * 0.7) { startY = null; pulling = false; if (pill) pill.classList.remove('show'); return; }
       if (dy > 28 && scrollY <= 0) {
         pulling = dy > 76;
-        if (pill) { pill.classList.add('show'); pill.textContent = pulling ? 'Release to sync HAC & Canvas' : 'Pull down to sync…'; }
+        const lastTxt = Store.s?.auth?.lastSync ? ` · Last synced ${U.ago(Store.s.auth.lastSync)}` : '';
+        if (pill) { pill.classList.add('show'); pill.textContent = pulling ? 'Release to sync HAC & Canvas' : `Pull down to sync${lastTxt}`; }
       } else if (pill && dy <= 10) pill.classList.remove('show');
     }, { passive: true });
     document.addEventListener('touchend', () => {
@@ -1910,8 +2211,8 @@ window.App = (() => {
     addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; syncInstallBar(); });
     addEventListener('appinstalled', () => { deferredInstall = null; syncInstallBar(); });
     let lastWinW = innerWidth;
-    addEventListener('resize', () => { syncViewport(); if (innerWidth !== lastWinW) { lastWinW = innerWidth; syncInstallBar(); } }, { passive: true });
-    addEventListener('orientationchange', () => setTimeout(() => { syncViewport(); syncInstallBar(); }, 120), { passive: true });
+    addEventListener('resize', () => { syncViewport(); if (innerWidth !== lastWinW) { lastWinW = innerWidth; syncInstallBar(); syncPageSub(); } }, { passive: true });
+    addEventListener('orientationchange', () => setTimeout(() => { syncViewport(); syncInstallBar(); syncPageSub(); }, 120), { passive: true });
     try { matchMedia('(display-mode: standalone)').addEventListener?.('change', syncInstallBar); } catch { }
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); updateChrome(); });
     document.getElementById('themeBtn').onclick = () => {
@@ -1943,6 +2244,7 @@ window.App = (() => {
     addEventListener('keydown', e => {
       if (e.key === 'Escape' && !UI.isLocked()) UI.close();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && Store.s.auth.token && !UI.isLocked()) { e.preventDefault(); openSpotlight(); }
+      if (e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 's' && Store.s.auth.token && !UI.isLocked() && !isTextInputEl(document.activeElement)) { e.preventDefault(); sync(); }
     });
     addEventListener('beforeunload', () => Store.flushCloudOnHide());
     addEventListener('pagehide', () => Store.flushCloudOnHide());
@@ -1995,7 +2297,7 @@ window.App = (() => {
 
   function replayIntro() { return window.Intro?.play?.({ force: true }) || false; }
 
-  return { init, render, refresh, navigate, syncViewport, normalizeStudentId, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, replayIntro, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, navigate, syncViewport, normalizeStudentId, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, isSyncing: () => syncing, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, replayIntro, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

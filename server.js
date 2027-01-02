@@ -27,7 +27,7 @@ const zlib = require('zlib');
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved.
  * Proprietary software. Unauthorized copying, cloning, or redistribution is prohibited.
  * See LICENSE for full terms. */
-const APP_VERSION = 'v15';
+const APP_VERSION = 'v15.1';
 const cleanEnv = v => String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -4829,6 +4829,10 @@ function mergeAccountStates(existing, incoming) {
         }
       }
     }
+    for (const [id, c] of m) {
+      const dTs = Number(delMap?.[id] || 0);
+      if (dTs > 0 && Number(c.updatedAt || 0) > dTs) delete delMap[id];
+    }
     return [...m.values()];
   };
   const packMap = new Map();
@@ -4875,12 +4879,21 @@ function mergeAccountStates(existing, incoming) {
   // Service Hours, Events, Manual/CBE Courses & Reported Absences
   const mergeById = (inc = [], ext = [], delMap = {}) => {
     const m = new Map();
-    for (const x of inc) if (x?.id && !delMap[x.id]) m.set(x.id, structuredClone(x));
-    for (const x of ext) {
-      if (!x?.id || delMap[x.id]) continue;
+    const itemTs = x => Number(x?.updatedAt || x?.xelloAt || 0);
+    const isDeleted = x => {
+      const dTs = Number(delMap?.[x.id] || 0);
+      return dTs > 0 && dTs >= itemTs(x);
+    };
+    const consider = x => {
+      if (!x?.id || isDeleted(x)) return;
       const cur = m.get(x.id);
-      if (!cur) m.set(x.id, structuredClone(x));
-      else if (Number(x.updatedAt || x.xelloAt || 0) > Number(cur.updatedAt || cur.xelloAt || 0)) m.set(x.id, structuredClone(x));
+      if (!cur || itemTs(x) > itemTs(cur)) m.set(x.id, structuredClone(x));
+    };
+    for (const x of inc) consider(x);
+    for (const x of ext) consider(x);
+    for (const [id, x] of m) {
+      const dTs = Number(delMap?.[id] || 0);
+      if (dTs > 0 && itemTs(x) > dTs) delete delMap[id];
     }
     return [...m.values()];
   };

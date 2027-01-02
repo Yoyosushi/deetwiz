@@ -58,6 +58,32 @@ function moreCelebrate(el = null, big = true) {
   }
 }
 
+async function copyText(text) {
+  const str = String(text ?? '');
+  if (!str) return false;
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(str);
+      return true;
+    } catch { }
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = str;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;font-size:16px';
+    document.body.appendChild(ta);
+    ta.focus({ preventScroll: true });
+    ta.select();
+    ta.setSelectionRange(0, str.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return !!ok;
+  } catch {
+    return false;
+  }
+}
+
 /* =========================== COMMUNITY SERVICE / NJHS / ELEMENTARY BADGES =========================== */
 Views.service = {
   isUnderMaintenance(now = new Date()) {
@@ -420,8 +446,17 @@ Views.service = {
         </div>
       </div>`, { wide: true });
 
-    m.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard?.writeText(b.dataset.copy)?.catch(() => {}); SFX.tap(); b.textContent = 'Copied ✓'; setTimeout(() => b.innerHTML = `${Ico.copy()} Copy`, 1200); });
-    m.querySelector('#copyAll').onclick = () => { navigator.clipboard?.writeText(summary)?.catch(() => {}); SFX.tap(); UI.toast('All fields copied.', 'success'); };
+    m.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+      const ok = await copyText(b.dataset.copy);
+      SFX.tap();
+      b.textContent = ok ? 'Copied ✓' : 'Copy failed';
+      setTimeout(() => b.innerHTML = `${Ico.copy()} Copy`, 1200);
+    });
+    m.querySelector('#copyAll').onclick = async () => {
+      const ok = await copyText(summary);
+      SFX.tap();
+      UI.toast(ok ? 'All fields copied.' : 'Unable to copy on this device.', ok ? 'success' : 'error');
+    };
     m.querySelector('#markDone').onclick = () => {
       const target = Store.s.service.find(e => e.id === x.id);
       if (target) { target.xello = true; target.xelloAt = Date.now(); target.updatedAt = Date.now(); SFX.ring(); moreCelebrate(null, true); Store.saveNow(); UI.close(); UI.toast('Marked as submitted in Xello! 🎉', 'success'); App.refresh(); }
@@ -444,7 +479,11 @@ Views.service = {
       </div>
     </div>`, { wide: true });
     m.querySelector('#sheetPrint').onclick = () => { SFX.tap(); window.print(); };
-    m.querySelector('#sheetCopy').onclick = () => { navigator.clipboard?.writeText(plain)?.catch(() => {}); SFX.good(); UI.toast('Service log copied.', 'success'); };
+    m.querySelector('#sheetCopy').onclick = async () => {
+      const ok = await copyText(plain);
+      if (ok) { SFX.good(); UI.toast('Service log copied.', 'success'); }
+      else { SFX.bad(); UI.toast('Unable to copy on this device.', 'error'); }
+    };
   },
 
   bind(root) {
@@ -647,16 +686,38 @@ Views.account = {
         </div>
         <div class="install-step">
           <div class="step-meta"><span class="step-num">2</span><div class="grow"><b>Paste Token Below</b><small class="muted block">Saved encrypted in your DeetWiz account — never needed again</small></div></div>
-          <form id="cvf" style="margin-top:4px"><input name="tok" placeholder="Paste Canvas access token…" required style="margin-bottom:8px"/><button class="btn btn-primary btn-block">Connect Canvas</button><p class="tiny danger" id="cvm"></p></form>
+          <form id="cvf" novalidate style="margin-top:4px"><input name="tok" placeholder="Paste Canvas access token…" required style="margin-bottom:8px"/><button class="btn btn-primary btn-block">Connect Canvas</button><p class="tiny danger" id="cvm"></p></form>
         </div>
       </div>`, { wide: true });
     m.querySelector('#cvf').onsubmit = async e => {
-      e.preventDefault(); const btn = e.target.querySelector('button'), msg = m.querySelector('#cvm');
-      btn.disabled = true; btn.textContent = 'Connecting…'; msg.textContent = '';
+      e.preventDefault();
+      const form = e.target;
+      const btn = form.querySelector('button');
+      const tokIn = form.querySelector('[name=tok]');
+      const msg = m.querySelector('#cvm');
+      const rawTok = String(new FormData(form).get('tok') || '').trim();
+      if (!rawTok || rawTok.length < 8 || /^https?:\/\//i.test(rawTok)) {
+        msg.textContent = /^https?:\/\//i.test(rawTok)
+          ? 'Paste your Canvas access token, not the website URL.'
+          : 'Paste a valid Canvas access token from fisd.instructure.com.';
+        SFX.bad();
+        window.FX?.shake?.(tokIn || form);
+        tokIn?.focus?.();
+        return;
+      }
+      msg.textContent = '';
+      UI.btnMorph?.(btn, 'loading', 'Connecting…');
       try {
-        const r = await App.api('/api/canvas/connect', { token: Store.s.auth.token, canvasToken: new FormData(e.target).get('tok') });
-        Store.s.canvas = r.canvas; Store.saveNow(); UI.close(); SFX.ring(); moreCelebrate(null, true); UI.toast('Canvas connected.', 'success'); App.sync({ quiet: true }); App.refresh();
-      } catch (err) { msg.textContent = err.message; btn.disabled = false; btn.textContent = 'Connect Canvas'; }
+        const r = await App.api('/api/canvas/connect', { token: Store.s.auth.token, canvasToken: rawTok });
+        UI.btnMorph?.(btn, 'done', 'Connected');
+        Store.s.canvas = r.canvas; Store.saveNow(); SFX.ring(); moreCelebrate(null, true);
+        setTimeout(() => { UI.close(); UI.toast('Canvas connected.', 'success'); App.sync({ quiet: true }); App.refresh(); }, 320);
+      } catch (err) {
+        msg.textContent = err.message || 'Invalid Canvas token.';
+        SFX.bad();
+        UI.btnMorph?.(btn, 'idle', 'Connect Canvas');
+        window.FX?.shake?.(tokIn || form);
+      }
     };
   },
 
@@ -690,12 +751,30 @@ Views.account = {
     UI.delegate(root, {
       click: {
         sync: () => App.sync(),
-        syncCloud: async () => {
+        syncCloud: async t => {
           SFX.tap();
-          const res = await Store.syncCloudNow();
-          if (res.ok) { SFX.good(); App.applyTheme(); App.refresh(); UI.toast(res.changed ? 'Synced latest updates from your other devices!' : 'Cloud account is up to date across all devices.', 'success', 3000); }
-          else if (Store.s.auth?.cloudNeedsRelogin) App.reloginModal('Sign in once to resume cloud sync across devices.');
-          else UI.toast('Could not reach Cloud Sync right now.', 'error');
+          UI.btnMorph?.(t, 'loading', 'Syncing…');
+          try {
+            const res = await Store.syncCloudNow();
+            if (res.ok) {
+              UI.btnMorph?.(t, 'done', 'Synced');
+              SFX.good();
+              App.applyTheme();
+              UI.toast(res.changed ? 'Synced latest updates from your other devices!' : 'Cloud account is up to date across all devices.', 'success', 3000);
+              setTimeout(() => App.refresh(), 420);
+            } else if (Store.s.auth?.cloudNeedsRelogin) {
+              UI.btnMorph?.(t, 'idle');
+              App.reloginModal('Sign in once to resume cloud sync across devices.');
+            } else {
+              UI.btnMorph?.(t, 'idle');
+              window.FX?.shake?.(t);
+              UI.toast('Could not reach Cloud Sync right now.', 'error');
+            }
+          } catch {
+            UI.btnMorph?.(t, 'idle');
+            window.FX?.shake?.(t);
+            UI.toast('Could not reach Cloud Sync right now.', 'error');
+          }
         },
         reconnect: () => App.reloginModal(),
         canvasTok: () => this.canvasModal(),
