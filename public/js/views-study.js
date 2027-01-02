@@ -2593,22 +2593,9 @@ Views.calendar = {
     return `
     <div class="att-sculpt" id="attSculpt">
       <svg class="att-sculpt-svg" aria-hidden="true" focusable="false">
-        <defs>
-          <linearGradient id="attFlareGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="transparent"/>
-            <stop offset="28%" stop-color="var(--accent)"/>
-            <stop offset="68%" stop-color="var(--violet, #7C6CF0)"/>
-            <stop offset="100%" stop-color="transparent"/>
-          </linearGradient>
-          <radialGradient id="attGlowTR" cx="92%" cy="0%" r="72%">
-            <stop offset="0%" stop-color="var(--season-glow-1)"/>
-            <stop offset="100%" stop-color="transparent"/>
-          </radialGradient>
-        </defs>
         <path class="att-sculpt-shape" d=""/>
-        <path class="att-sculpt-glow" d="" fill="url(#attGlowTR)"/>
         <path class="att-sculpt-rim" d=""/>
-        <line class="att-sculpt-flare" x1="16" y1="1.2" x2="300" y2="1.2" stroke="url(#attFlareGrad)" stroke-width="1.8" stroke-linecap="round"/>
+        <line class="att-sculpt-flare" x1="16" y1="1.2" x2="300" y2="1.2" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="1.8" stroke-linecap="round"/>
       </svg>
       ${UI.heroStars()}
       <div class="att-sculpt-top">

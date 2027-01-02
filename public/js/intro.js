@@ -43,13 +43,7 @@ window.Intro = (() => {
           <span class="in-rank-pill">Top 8%</span>
         </div>
         <svg class="in-rank-spark" viewBox="0 0 220 52" fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="inRankFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#0A84FF" stop-opacity="0.34"/>
-              <stop offset="100%" stop-color="#0A84FF" stop-opacity="0"/>
-            </linearGradient>
-          </defs>
-          <path d="M8 42 C54 38, 86 28, 128 22 C164 17, 190 12, 212 9 L212 50 L8 50 Z" fill="url(#inRankFill)"/>
+          <path d="M8 42 C54 38, 86 28, 128 22 C164 17, 190 12, 212 9 L212 50 L8 50 Z" fill="#0A84FF" fill-opacity="0.12"/>
           <path class="in-spark-line" d="M8 42 C54 38, 86 28, 128 22" stroke="#0A84FF" stroke-width="2.6" stroke-linecap="round"/>
           <path class="in-spark-proj" d="M128 22 C164 17, 190 12, 212 9" stroke="#7C6CF0" stroke-width="2.4" stroke-dasharray="5 5" stroke-linecap="round"/>
           <circle cx="128" cy="22" r="4.5" fill="#0A84FF" stroke="#fff" stroke-width="1.8"/>

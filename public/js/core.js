@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.12 — core: SF-style icons, utilities, Multi-Account Cloud Store
+   DeetWiz v14.13 — core: SF-style icons, utilities, Multi-Account Cloud Store
    (K-12 Elementary/Middle/High + STAAR/EOC + Study Stats), Seasonal Theme
    Engine, FX Micro-Celebrations, Background PWA Study Sync (BgStudy),
    FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications,
@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.12';
+window.DEETWIZ_VERSION = 'v14.13';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -3272,7 +3272,7 @@ window.BgStudy = (() => {
   return { start, pollOnce, resume, cancel, getJob, setJob, clearJob, isRunning, getLastCompleted, clearLastCompleted, onUpdate };
 })();
 
-/* ------------------- iOS Rubber-Banding Physics Engine (v14.12) -------------------
+/* ------------------- iOS Rubber-Banding Physics Engine (v14.13) -------------------
    Authentic Apple logarithmic overscroll damping + spring recoil across:
    - #view page boundaries (touch on iOS/mobile + wheel/trackpad on desktop)
    - Modal sheet pull-down rubber-band & dismiss

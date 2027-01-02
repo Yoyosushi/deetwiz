@@ -935,56 +935,99 @@ Views.grades = {
       });
     }
 
+    const bCount = marks.filter(m => m.tone === 'good').length;
+    const watchCount = marks.filter(m => m.tone === 'warn' || m.tone === 'bad').length;
+    const ringPct = overallAvg != null ? overallAvg : (gradedCount ? Math.round((greatCount / gradedCount) * 100) : 0);
+    const ringColor = overallAvg != null ? U.gradeColor(overallAvg) : (greatCount ? 'var(--green)' : 'var(--accent)');
+    const glanceLine = !gradedCount
+      ? 'No grades posted yet for this quarter'
+      : greatCount === gradedCount
+        ? (level === 'elementary' ? `All ${gradedCount} classes Excelling!` : `All ${gradedCount} classes at an A!`)
+        : watchCount
+          ? `${greatCount} ${level === 'elementary' ? 'Excelling' : 'A’s'} · ${watchCount} to watch`
+          : `${greatCount} of ${gradedCount} ${level === 'elementary' ? 'Excelling' : 'at an A'}`;
+    const distPills = [
+      greatCount ? `<span class="g-dist-chip tone-great"><b>${greatCount}</b> ${level === 'elementary' ? 'Excelling' : 'A'}</span>` : '',
+      bCount ? `<span class="g-dist-chip tone-good"><b>${bCount}</b> ${level === 'elementary' ? 'Solid' : 'B'}</span>` : '',
+      watchCount ? `<span class="g-dist-chip tone-warn"><b>${watchCount}</b> ${level === 'elementary' ? 'Growing' : 'Watch'}</span>` : '',
+    ].filter(Boolean).join('');
+
     return `
-    <div class="grades-top">
-      <div class="segmented" role="tablist">${Book.QUARTERS.map(x => `<button role="tab" data-a="q" data-q="${x.key}" class="${x.key === q ? 'active' : ''}" ${have(x.key) || x.key === cq ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
-      <div class="grades-summary">
-        ${gradedCount ? `<span class="muted small">${greatCount}/${gradedCount} ${level === 'elementary' ? 'Excelling' : 'A’s'}</span><span class="muted small">·</span>` : ''}
-        ${overallAvg != null
-          ? `<span class="muted small">Avg</span><b class="grades-avg big-num-sm ${U.gradeClass(overallAvg)}" data-count="${overallAvg}" data-dec="1">${U.fix(overallAvg, 1)}</b>`
-          : `<b class="grades-avg big-num-sm ${greatCount ? 'g-a' : 'g-none'}">${gradedCount ? `${greatCount}/${gradedCount}` : '—'}</b>`}
+    <div class="card grades-glance-hero hero-living hero-flare">${UI.heroStars()}
+      <div class="grades-glance-main">
+        <div class="grades-glance-copy">
+          <span class="m-label">${q.toUpperCase()} Overview</span>
+          <div class="grades-glance-num-row">
+            ${overallAvg != null
+              ? `<b class="grades-glance-num ${U.gradeClass(overallAvg)}" data-count="${overallAvg}" data-dec="1">${U.fix(overallAvg, 1)}</b>`
+              : `<b class="grades-glance-num ${greatCount ? 'g-a' : 'g-none'}">${gradedCount ? `${greatCount}/${gradedCount}` : '—'}</b>`}
+            <span class="grades-glance-status">${U.esc(glanceLine)}</span>
+          </div>
+          ${distPills ? `<div class="grades-dist-row">${distPills}</div>` : ''}
+        </div>
+        <div class="grades-glance-ring">
+          ${UI.ring(ringPct, 88, 8, ringColor, `<b>${gradedCount ? `${greatCount}/${gradedCount}` : '—'}</b><small>${level === 'elementary' ? 'TOP' : 'A’S'}</small>`)}
+        </div>
+      </div>
+      <div class="grades-glance-ctrls">
+        <div class="segmented sm" role="tablist" aria-label="Quarter">${Book.QUARTERS.map(x => `<button role="tab" data-a="q" data-q="${x.key}" class="${x.key === q ? 'active' : ''}" ${have(x.key) || x.key === cq ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
+        ${s.classes.length > 1 ? `<div class="segmented sm" role="tablist" aria-label="Sort classes">
+          <button type="button" role="tab" aria-selected="${this.sortMode === 'schedule'}" data-a="sortGrades" data-m="schedule" class="${this.sortMode === 'schedule' ? 'active' : ''}">Schedule</button>
+          <button type="button" role="tab" aria-selected="${this.sortMode === 'high'}" data-a="sortGrades" data-m="high" class="${this.sortMode === 'high' ? 'active' : ''}">Highest</button>
+          <button type="button" role="tab" aria-selected="${this.sortMode === 'low'}" data-a="sortGrades" data-m="low" class="${this.sortMode === 'low' ? 'active' : ''}">Needs Boost</button>
+        </div>` : ''}
       </div>
     </div>
-    ${s.classes.length > 1 ? `<div class="grades-sort-bar">
-      <div class="segmented sm full" role="tablist" aria-label="Sort classes">
-        <button type="button" role="tab" aria-selected="${this.sortMode === 'schedule'}" data-a="sortGrades" data-m="schedule" class="${this.sortMode === 'schedule' ? 'active' : ''}">Schedule</button>
-        <button type="button" role="tab" aria-selected="${this.sortMode === 'high'}" data-a="sortGrades" data-m="high" class="${this.sortMode === 'high' ? 'active' : ''}">Highest</button>
-        <button type="button" role="tab" aria-selected="${this.sortMode === 'low'}" data-a="sortGrades" data-m="low" class="${this.sortMode === 'low' ? 'active' : ''}">Needs Boost</button>
-      </div>
-    </div>` : ''}
     ${hasAnySim ? `<div class="whatif-gpa-banner">
       <div class="grow"><b>What-If Active</b><small class="muted block">${level === 'high' ? 'Reflected live in your What-If GPA.' : 'Exploring hypothetical scores — nothing real changes.'}</small></div>
       <div class="btn-row">${level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}<button type="button" class="btn btn-sm btn-secondary" data-a="clearAllOv">Reset</button></div>
     </div>` : ''}
-    ${sortedClasses.length ? `<div class="card grade-sheet"><div class="inset-list">${sortedClasses.map(c => {
+    ${sortedClasses.length ? `<div class="grade-cards-grid">${sortedClasses.map(c => {
       const ov = App.getWhatIf(this.key(c, q)), hasOv = Book.hasOverlay(ov);
       const rawM = classQuarterRaw(c, q, ov), mk = fmtGradeMark(rawM, Store.s?.profile?.schoolLevel || level);
       const n = Book.qData(c, q)?.assignments?.length || 0;
       const d = !hasOv ? Book.visibleDelta(c, q) : null;
       const barCol = c.isWaiver ? 'var(--sep-strong)' : toneColor(mk.tone);
       const cname = U.cleanClassName(c.name);
-      const meta = c.isWaiver ? 'District waiver · 0 cr' : [c.teacher, n ? `${n} graded` : (mk.numeric == null && mk.display !== '—' ? 'Standards mark' : '')].filter(Boolean).join(' · ');
       const effTier = GPA.effectiveTier(c, s.profile.gradYear);
       const showTier = level === 'high' && !c.isWaiver;
       const showHsChip = level === 'middle' && isHsCreditCourse(c);
-      return `<a class="list-row grade-row" href="#/grades/${c.id}/${q}">
-        <span class="period-dot lg ${c.isWaiver ? 'g-none' : mk.gradeClass}">${c.period ?? '·'}</span>
-        <div class="grow">
-          <div class="grade-row-top">
-            <b class="ellipsis">${U.esc(cname)}</b>
-            ${showTier ? `<span class="tier-mini t${effTier}">T${effTier}</span>` : ''}
-            ${showHsChip ? '<span class="tag tag-blue">HS Credit</span>' : ''}
+      const hasPeriod = c.period != null && String(c.period).trim() !== '' && c.period !== '·';
+      const statusHint = c.isWaiver
+        ? 'District waiver'
+        : (mk.numeric != null && mk.numeric < 90 && mk.numeric >= 70)
+          ? `${U.fix(90 - mk.numeric, 1)} to A`
+          : (n ? `${n} graded` : '');
+      const subParts = [c.teacher, statusHint].filter(Boolean);
+      const toneCls = c.isWaiver ? 'tone-neutral' : `tone-${mk.tone}`;
+      return `<a class="card grade-card grade-row ${toneCls}" href="#/grades/${c.id}/${q}">
+        <span class="grade-card-stripe" style="background:${barCol}" aria-hidden="true"></span>
+        <div class="grade-card-top">
+          <div class="grade-card-info">
+            <div class="grade-card-badges">
+              ${hasPeriod ? `<span class="grade-period-chip">P${U.esc(c.period)}</span>` : ''}
+              ${showTier ? `<span class="tier-mini t${effTier}">T${effTier}</span>` : ''}
+              ${showHsChip ? '<span class="tag tag-blue">HS Credit</span>' : ''}
+              ${hasOv ? '<span class="tag tag-warn">What-If</span>' : deltaPill(d?.delta, d?.label || '')}
+            </div>
+            <b class="grade-card-name">${U.esc(cname)}</b>
           </div>
-          <small class="muted ellipsis block">${U.esc(meta || 'Active class')}</small>
-          <div class="grade-meter"><i style="width:${toneMeterPct(mk)}%;background:${barCol}"></i></div>
+          <span class="grade-card-score stock-pill ${c.isWaiver ? 'g-none' : mk.gradeClass}">${U.esc(mk.display)}</span>
         </div>
-        <div class="grade-row-right">
-          ${hasOv ? '<span class="tag tag-warn">Sim</span>' : deltaPill(d?.delta, d?.label || '')}
-          <span class="stock-pill lg ${c.isWaiver ? 'g-none' : mk.gradeClass}">${U.esc(mk.display)}</span>
-          <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" aria-label="Email ${U.esc(c.teacher || cname)} teacher" title="Email teacher">${Ico.mail()}</button>
+        <div class="grade-card-meter">
+          <div class="grade-card-track">
+            <i class="grade-card-fill" style="width:${toneMeterPct(mk)}%;background:${barCol}"></i>
+            ${!c.isWaiver && mk.numeric != null ? '<span class="grade-card-mark90" aria-hidden="true"></span>' : ''}
+          </div>
         </div>
-        ${Ico.chev()}
-      </a>`; }).join('')}</div></div>`
+        <div class="grade-card-foot">
+          <span class="muted ellipsis">${U.esc(subParts.join(' · ') || 'Active class')}</span>
+          <div class="grade-card-actions">
+            <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" aria-label="Email ${U.esc(c.teacher || cname)} teacher" title="Email teacher">${Ico.mail()}</button>
+            <span class="grade-card-chev" aria-hidden="true">${Ico.chev()}</span>
+          </div>
+        </div>
+      </a>`; }).join('')}</div>`
     : `<div class="card">${UI.empty('', 'No classes found', 'Tap Sync to pull your schedule from HAC.', '<button class="btn btn-primary" data-a="sync">Sync Now</button>')}</div>`}`;
   },
 
@@ -1871,16 +1914,10 @@ Views.gpa = {
 
       <div class="traj-svg-box" id="trajChartBox">
         <svg viewBox="0 0 ${W} ${H}" class="traj-svg" role="img" aria-label="Interactive Hypothetical Rank and GPA chart">
-          <defs>
-            <linearGradient id="gpaActFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.24"/>
-              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>
-            </linearGradient>
-          </defs>
           ${ticks}
           ${top10Rule}
           ${bandPoly ? `<polygon points="${bandPoly}" fill="var(--violet)" fill-opacity="0.09"/>` : ''}
-          ${actArea ? `<path d="${actArea}" fill="url(#gpaActFill)"/>` : ''}
+          ${actArea ? `<path d="${actArea}" fill="var(--accent)" fill-opacity="0.10"/>` : ''}
           ${actPath ? `<path d="${actPath}" class="gpa-draw-path" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
           ${projPath ? `<path d="${projPath}" class="gpa-draw-path is-projected" fill="none" stroke="var(--violet)" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
           <line id="trajGuide" x1="${selCoord.x.toFixed(1)}" y1="${padT}" x2="${selCoord.x.toFixed(1)}" y2="${padT + plotH}" stroke="${selCoord.isProjected ? 'var(--violet)' : 'var(--accent)'}" stroke-width="1.3" stroke-opacity="0.48"/>
