@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.14 — core: SF-style icons, utilities, Multi-Account Cloud Store
+   DeetWiz v14.15 — core: SF-style icons, utilities, Multi-Account Cloud Store
    (K-12 Elementary/Middle/High + STAAR/EOC + Study Stats), Seasonal Theme
    Engine, FX Micro-Celebrations, Background PWA Study Sync (BgStudy),
    FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications,
@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.14';
+window.DEETWIZ_VERSION = 'v14.15';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -54,7 +54,7 @@ window.Ico = (() => {
     users: () => s('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
     mail: () => s('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>'),
     phone: () => s('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/>'),
-    star: () => s('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'),
+    star: () => s('<polygon points="12 2 15.09 8.26 22 9.27 17 14.15 18.18 21.02 12 17.77 5.82 21.02 7 14.15 2 9.27 8.91 8.26 12 2"/>'),
     award: () => s('<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>'),
     zap: () => s('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
     idCard: () => s('<rect x="2" y="5" width="20" height="14" rx="2.5"/><circle cx="8.5" cy="11.2" r="1.9"/><path d="M5.5 15.8c.6-1.3 1.7-2 3-2s2.4.7 3 2M14 10h4M14 14h3"/>'),
@@ -3272,7 +3272,7 @@ window.BgStudy = (() => {
   return { start, pollOnce, resume, cancel, getJob, setJob, clearJob, isRunning, getLastCompleted, clearLastCompleted, onUpdate };
 })();
 
-/* ------------------- iOS Rubber-Banding Physics Engine (v14.14) -------------------
+/* ------------------- iOS Rubber-Banding Physics Engine (v14.15) -------------------
    Authentic Apple logarithmic overscroll damping + spring recoil across:
    - #view page boundaries (touch on iOS/mobile + wheel/trackpad on desktop)
    - Modal sheet pull-down rubber-band & dismiss
