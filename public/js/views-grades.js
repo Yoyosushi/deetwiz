@@ -649,7 +649,7 @@ Views.home = {
         : upcoming;
 
     const widgets = {
-      hero: () => `<div class="card hero-apple hero-living hero-flare">${seasonEdge}${UI.heroStars()}
+      hero: () => `<div class="card hero-apple hero-today hero-living hero-flare">${seasonEdge}${UI.heroStars()}
         <div class="hero-copy">
           <p class="subhead" style="margin:0">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}</p>
           <h2>${level === 'elementary' ? `Hi ${U.esc(s.profile.firstName || 'there')}!` : `${greet}, ${U.esc(s.profile.firstName || 'there')}${greetPunct}`}</h2>
@@ -944,7 +944,7 @@ Views.grades = {
     return `
     <div class="grades-top-bar">
       <div class="grades-top-row">
-        <div class="segmented sm" role="tablist" aria-label="Quarter">${Book.QUARTERS.map(x => `<button role="tab" data-a="q" data-q="${x.key}" class="${x.key === q ? 'active' : ''}" ${have(x.key) || x.key === cq ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
+        <div class="segmented q-seg" role="tablist" aria-label="Quarter">${Book.QUARTERS.map(x => `<button role="tab" data-a="q" data-q="${x.key}" class="${x.key === q ? 'active' : ''}" ${have(x.key) || x.key === cq ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
         <div class="grades-summary">
           ${distPills}
           <button type="button" class="grades-avg-btn" data-a="sparkAvg" title="Tap for a boost!">

@@ -579,23 +579,24 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.15 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.15');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.15');
+t('v14.16 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.16');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.16');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.15.0');
+  assert.equal(pkg.version, '14.16.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.15'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.15');
+  assert.ok(!idxHtml.includes('id="magicBtn"'), 'Removed useless topbar magic wand button from index.html');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.16'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.16');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.15'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.15 and cache fisd-catalog.js, intro.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.16'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.16 and cache fisd-catalog.js, intro.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -779,7 +780,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.15') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.15, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.16') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.16, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1904,7 +1905,7 @@ t('v14.8 Bigger Study Creator + no ready-to-study banner + compact 2-col folders
   const calHtml = Views.calendar.render([]);
   assert.ok(calHtml.includes('data-a="castCalSpell"') && calHtml.includes('id="attWizSpell"'), 'Calendar cutout wand must be interactive with castCalSpell action');
 });
-t('v14.15 Decluttered formulas/Q1-Q2/pts, interactive segments & RubberBand physics', () => {
+t('v14.16 Decluttered formulas/Q1-Q2/pts, restored Today Hero gradient only, scaled PWA data & RubberBand physics', () => {
   // 1. RubberBand engine provides smooth logarithmic damping
   assert.ok(ctx.window.RubberBand && typeof ctx.window.RubberBand.damp === 'function', 'window.RubberBand.damp must be defined');
   const d1 = ctx.window.RubberBand.damp(40, 60, 165);
@@ -1939,9 +1940,12 @@ t('v14.15 Decluttered formulas/Q1-Q2/pts, interactive segments & RubberBand phys
   } finally {
     ctx.Store.s.classes = prevClasses;
   }
-  // 4. Zero gradients across public CSS/JS/HTML
+  // 4. Zero gradients across public CSS EXCEPT the explicitly restored Today Daily Summary & Ring hero (.hero-today)
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
-  assert.ok(!/(?:linear|radial|conic)-gradient\s*\(/i.test(cssSrc), 'public/css/styles.css must contain zero CSS gradients');
+  const todayBlockMatch = cssSrc.match(/\/\* HERO-TODAY-GRADIENT-START \*\/[\s\S]*?\/\* HERO-TODAY-GRADIENT-END \*\//);
+  assert.ok(todayBlockMatch && /radial-gradient\s*\(/i.test(todayBlockMatch[0]) && /linear-gradient\s*\(/i.test(todayBlockMatch[0]), 'Today Daily Summary & Ring hero (.hero-today) must restore its original radial + top-rim flare gradient');
+  const cssOutsideTodayHero = cssSrc.replace(/\/\* HERO-TODAY-GRADIENT-START \*\/[\s\S]*?\/\* HERO-TODAY-GRADIENT-END \*\//, '');
+  assert.ok(!/(?:linear|radial|conic)-gradient\s*\(/i.test(cssOutsideTodayHero), 'All CSS outside .hero-today must contain zero gradients');
 });
 (async () => {
   try {

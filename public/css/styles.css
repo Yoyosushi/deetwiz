@@ -7151,22 +7151,7 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 }
 .asg-edit-pill .score-in { width: 48px; font-weight: 800; font-size: 15px; text-align: center; padding: 2px; border: 0; background: transparent; }
 
-/* Interactive Magic Topbar Wand Button + Celestial Hero Moon + Clickable GPA Hero */
-.magic-btn {
-  color: var(--accent) !important;
-  background: var(--accent-soft) !important;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent) !important;
-}
-.magic-btn:hover { transform: translateY(-1px) scale(1.06) rotate(-8deg) !important; }
-.magic-btn.wand-cast-pop {
-  animation: magicWandSpin 0.52s cubic-bezier(0.22, 1.48, 0.36, 1) both;
-}
-@keyframes magicWandSpin {
-  0% { transform: scale(1) rotate(0deg); }
-  30% { transform: scale(1.22) rotate(-22deg); }
-  65% { transform: scale(0.95) rotate(16deg); }
-  100% { transform: scale(1) rotate(0deg); }
-}
+/* Celestial Hero Moon + Clickable GPA Hero */
 .hero-stars i.st-moon {
   font-size: 12px;
   color: var(--accent);
@@ -7207,35 +7192,143 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .view.enter .asg-card:nth-child(n+6) { animation-delay: 118ms; }
 
 /* =========================================================================
-   App-Wide Compact Minimal-Scroll Spacing (Every Tab Fits Tightly!)
+   App-Wide Compact Minimal-Scroll Spacing + Scaled-Up Readable Data (v14.16)
+   Same compact widget/card sizes — larger, bolder titles, names & numbers!
+   (Grade pill numbers stay exact!)
    ========================================================================= */
 .view { gap: 10px; }
 .card { padding: 13px 15px; }
+.card h3, .card-head h3 { font-size: 18.5px; font-weight: 700; letter-spacing: -0.022em; }
 .list-row { padding: 8px 12px; }
+.list-row b { font-size: 16px; letter-spacing: -0.016em; }
+.list-row small { font-size: 13.5px; }
+.page-sub { font-size: 12px; }
+
+/* Scaled-Up Quarter Selector (Q1-Q4) & Segmented Controls */
+.segmented > button, .segmented > a { font-size: 14.5px; font-weight: 600; }
+.segmented.sm > button, .segmented.sm > a { height: 31px; padding: 0 12px; font-size: 13.5px; font-weight: 600; }
+.grades-top-bar .q-seg { padding: 3px; border-radius: 13px; }
+.grades-top-bar .q-seg > button {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: 10px;
+}
+.grades-top-bar .q-seg > .lg-lens { border-radius: 10px; }
+.grades-summary { padding: 5px 12px; gap: 7px; }
+.g-dist-chip { padding: 3px 9px; font-size: 13.5px; font-weight: 700; }
+.grades-avg { font-size: 17px; }
+.grades-avg-btn .tiny { font-size: 13px; }
+
+/* Scaled-Up Grade Cards & Assignment Cards Data (Exact Same Compact Card Size & Grade Numbers!) */
+.grade-period-chip { padding: 1.5px 6px; font-size: 11.5px; }
+.grade-card-badges .tier-mini { padding: 1.5px 6px; font-size: 11.5px; }
+.grade-card-badges .delta-pill { padding: 1.5px 6px; font-size: 11.5px; }
+.grade-card-name { font-size: 18px; font-weight: 750; letter-spacing: -0.024em; line-height: 1.18; }
+.grade-card-foot { font-size: 13.5px; font-weight: 500; }
+.class-banner-title { font-size: clamp(21px, 5.4vw, 25px); }
+.class-banner.is-compact p.tiny { font-size: 13.5px; }
+.class-banner .segmented.sm > button,
+.class-banner .segmented.sm > a { height: 33px; padding: 0 12px; font-size: 13.5px; font-weight: 650; }
+.cat-pill { padding: 5px 11px; font-size: 13.5px; }
+.asg-card-title { font-size: 16px; font-weight: 700; line-height: 1.18; }
+.asg-card-sub .tiny { font-size: 13px; }
+
+/* Scaled-Up Today Quick Tiles, GPA, Rank, Courses, Credits, Study, Calendar & Account Data (Same Widget Sizes!) */
 .quick-tile { padding: 10px 12px; }
-.quick-tile .m-val { font-size: 24px; }
+.quick-tile .m-label { font-size: 14px; font-weight: 650; }
+.quick-tile .m-val { font-size: 30px; font-weight: 800; line-height: 1.06; }
+.quick-tile .m-sub { font-size: 13.5px; }
+
 .gpa-unified { padding: 12px 15px; }
-.gpa-big { font-size: clamp(30px, 7vw, 40px); }
+.gpa-unified .m-label { font-size: 14.5px; font-weight: 600; }
+.gpa-big { font-size: clamp(38px, 8.8vw, 46px); }
 .gpa-foot { margin-top: 9px; padding-top: 9px; }
+.gpa-foot .switch { font-size: 14.5px; font-weight: 550; }
+.sem-top b { font-size: 16.5px; font-weight: 700; }
+.tx-title b { font-size: 16.5px; font-weight: 700; }
+.tx-score { font-size: 13.5px; }
+.tx-score b { font-size: 15.5px; }
+.cred-row b, .cred-name { font-size: 16px; font-weight: 700; }
+.cred-val, .cred-nums { font-size: 15px; font-weight: 700; }
+
 .forecast-card { gap: 8px; padding: 13px 15px; }
 .fc-stats { padding: 9px 12px; }
-.fc-readout { padding: 7px 11px; }
+.fc-stat-lbl { font-size: 13px; }
+.fc-stat-val { font-size: clamp(22px, 5.5vw, 27px); font-weight: 800; }
+.fc-stat-sub { font-size: 13.5px; }
+.fc-goal-title { font-size: 15.5px; font-weight: 700; }
+.fc-goal-sub { font-size: 13px; }
+.fc-readout { padding: 7px 11px; font-size: 14.5px; }
+
 .creator-launch { padding: 14px 16px; min-height: 126px; gap: 5px; }
 .creator-launch-ico { width: 42px; height: 42px; border-radius: 13px; }
-.creator-launch-title { font-size: 18px; }
+.creator-launch-title { font-size: 21px; font-weight: 800; }
+.creator-launch-sub { font-size: 13.5px; }
+.creator-pick-btn b { font-size: 15.5px; }
+.creator-pick-btn small { font-size: 12.5px; }
 .folder-card { padding: 9px 11px; }
-.att-sculpt-top { padding: 12px 15px 8px; }
-.att-stat b { font-size: 19px; }
-.c-day { min-height: 36px; padding: 2px 0; }
-.c-num { width: 25px; height: 25px; font-size: 13px; }
-.acct-hero { padding: 13px 15px; gap: 13px; }
-.avatar-lg { width: 48px; height: 48px; font-size: 19px; }
+.folder-card-top b { font-size: 16px; font-weight: 700; }
+.folder-card-sub { font-size: 13px; }
 
-/* Keep Today Hero compact & side-by-side even on mobile (saves ~150px scroll!), while preserving Service hero geometry */
-.hero-apple { padding: 14px 16px; gap: 14px; }
-.hero-apple .big-num { font-size: clamp(32px, 7.5vw, 44px); }
-.hero-summary { margin-top: 5px; font-size: 13.5px; line-height: 1.38; }
-.hero-actions { margin-top: 9px; }
+.att-sculpt-top { padding: 12px 15px 8px; }
+.att-stat b { font-size: 25px; font-weight: 800; }
+.att-stat span { font-size: 13.5px; }
+.c-head h3 { font-size: 20px; font-weight: 750; }
+.c-dow { font-size: 13px; font-weight: 650; }
+.c-day { min-height: 36px; padding: 2px 0; }
+.c-num { width: 28px; height: 28px; font-size: 15px; font-weight: 650; }
+
+.acct-hero { padding: 13px 15px; gap: 13px; }
+.acct-hero h2 { font-size: 22px; font-weight: 800; }
+.acct-hero p, .acct-hero small { font-size: 14px; }
+.avatar-lg { width: 48px; height: 48px; font-size: 20px; }
+
+/* =========================================================================
+   Restored Original Today Daily Summary & Ring Hero (EXACT v14.12 Look + Gradient ONLY Here!)
+   ========================================================================= */
+/* HERO-TODAY-GRADIENT-START */
+.hero-today {
+  padding: 26px 28px;
+  gap: 24px;
+  background:
+    radial-gradient(60% 74% at 92% 0%, var(--season-glow-1) 0%, transparent 66%),
+    radial-gradient(50% 66% at 6% 100%, var(--season-glow-2) 0%, transparent 72%),
+    var(--surface) !important;
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--glass-rim);
+}
+[data-theme="light"] .hero-today {
+  background:
+    radial-gradient(60% 74% at 92% 0%, var(--season-glow-1) 0%, transparent 68%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.44) 0%, transparent 58%),
+    var(--surface) !important;
+  border-color: var(--glass-border);
+}
+.hero-today::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 2%;
+  right: 2%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 2%, var(--flare-a) 30%, var(--flare-b) 56%, var(--flare-c) 79%, transparent 98%) !important;
+  opacity: 0.92 !important;
+  pointer-events: none;
+}
+.hero-today .season-edge {
+  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 30%, transparent 100%);
+}
+/* HERO-TODAY-GRADIENT-END */
+.hero-today .subhead { font-size: 14px; font-weight: 550; }
+.hero-today .hero-copy h2 { font-size: 28px; letter-spacing: -0.03em; }
+.hero-today .big-num { font-size: clamp(38px, 6.2vw, 52px); }
+.hero-today .hero-metric-meta { font-size: 14.5px; }
+.hero-today .hero-summary { margin-top: 10px; font-size: 15px; line-height: 1.48; }
+.hero-today .hero-actions { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
+.hero-today .hero-rings .act-rings { width: 128px; height: 128px; }
 
 @media (max-width: 640px) {
   .install-bar {
@@ -7250,15 +7343,21 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
     padding-bottom: 8px;
     min-height: calc(54px + env(safe-area-inset-top, 0px));
   }
-  .hero-apple {
-    flex-direction: row !important;
-    align-items: center;
-    padding: 12px 14px;
-    gap: 10px;
+  /* Restore EXACT Original Today Daily Summary & Ring Layout on Mobile (Centered 128px Rings on Top!) */
+  .hero-today {
+    flex-direction: column-reverse !important;
+    align-items: flex-start;
+    padding: 20px;
+    gap: 16px;
   }
-  .hero-apple .hero-rings .act-rings { width: 82px; height: 82px; }
-  .hero-apple .hero-actions { flex-wrap: nowrap; gap: 6px; }
-  .hero-apple .hero-actions .btn { padding: 0 12px; font-size: 13px; white-space: nowrap; }
+  .hero-today .hero-rings { align-self: center; }
+  .hero-today .hero-rings .act-rings { width: 128px; height: 128px; }
+  .hero-today .hero-copy h2 { font-size: 25px; }
+  .hero-today .big-num { font-size: clamp(38px, 10vw, 48px); }
+  .hero-today .hero-summary { font-size: 14.5px; line-height: 1.46; }
+  .hero-today .hero-actions { flex-wrap: wrap; gap: 9px; margin-top: 14px; }
+  .hero-today .hero-actions .btn { padding: 0 16px; font-size: 14.5px; }
+
   .svc-maint-stage .hero-apple {
     flex-direction: column-reverse !important;
     align-items: stretch;
@@ -7267,7 +7366,7 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
   }
   .svc-maint-stage .hero-apple .hero-rings { align-self: center; }
 
-  /* Gradeway-Style 1-Column Mobile Grade Cards (One After Another — Crisp & Sleek!) */
+  /* Gradeway-Style 1-Column Mobile Grade Cards (Same Compact Box Size, Larger Crisp Names & Meta, Grade Pill Untouched!) */
   .grade-cards-grid {
     grid-template-columns: 1fr;
     gap: 6px;
@@ -7278,11 +7377,11 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
     border-radius: 14px;
   }
   .grade-card > .grade-card-stripe { top: 7px; bottom: 7px; width: 4px; }
-  .grade-card-main { gap: 2.5px; }
+  .grade-card-main { gap: 2px; }
   .grade-card-badges { flex-wrap: nowrap; gap: 4px; }
-  .grade-card-badges .delta-pill { padding: 1px 5px; font-size: 10px; }
-  .grade-card-badges .tier-mini { padding: 1px 5px; font-size: 10px; }
-  .grade-card-name { font-size: 15.5px; line-height: 1.16; }
+  .grade-card-badges .delta-pill { padding: 1px 5px; font-size: 11px; }
+  .grade-card-badges .tier-mini { padding: 1px 5.5px; font-size: 11px; }
+  .grade-card-name { font-size: 17px; font-weight: 750; line-height: 1.15; }
   .grade-card-score {
     min-width: 58px !important;
     padding: 5px 10px !important;
@@ -7290,32 +7389,43 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
     font-size: 19px !important;
   }
   .grade-card-track { height: 4px; }
-  .grade-card-foot { font-size: 11.5px; line-height: 1.2; }
+  .grade-card-foot { font-size: 13px; line-height: 1.18; }
   .grade-card-right .mail-quick-btn { display: none; }
-  .grade-period-chip { padding: 1px 5px; font-size: 10px; }
+  .grade-period-chip { padding: 1px 5.5px; font-size: 11px; }
   .class-banner.is-compact { padding: 10px 13px 9px 16px !important; }
   .class-banner-score { min-width: 64px !important; padding: 5px 10px !important; font-size: 20px !important; }
   .asg-card { padding: 7px 10px 7px 14px !important; gap: 8px; border-radius: 13px; }
-  .asg-card-title { font-size: 14px; }
+  .asg-card-title { font-size: 15.5px; font-weight: 700; line-height: 1.16; }
+  .asg-card-sub .tiny { font-size: 12.5px; }
   .asg-card-score { min-width: 52px !important; padding: 4px 8px !important; font-size: 16.5px !important; }
   .c-day { min-height: 32px; }
+  .c-num { width: 27px; height: 27px; font-size: 14.5px; }
 }
 @media (max-width: 420px) {
   .topbar {
     padding-left: calc(env(safe-area-inset-left, 0px) + 12px);
     padding-right: calc(env(safe-area-inset-right, 0px) + 12px);
-    gap: 6px;
+    gap: 8px;
   }
-  .page-title { font-size: clamp(20px, 6.2vw, 27px); }
-  .topbar-right { gap: 5px; }
+  .page-title { font-size: clamp(24px, 7.2vw, 30px); }
+  .topbar-right { gap: 6px; }
   .topbar .icon-btn,
   .topbar .sync-btn,
-  .topbar .avatar-btn { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
-  .topbar .ico { width: 15px; height: 15px; }
+  .topbar .avatar-btn { width: 35px; height: 35px; min-width: 35px; min-height: 35px; }
+  .topbar .ico { width: 16.5px; height: 16.5px; }
   .grades-top-row { gap: 6px; }
-  .grades-summary { padding: 3px 8px; gap: 4px; }
-  .g-dist-chip { padding: 2px 6px; font-size: 11px; }
-  .grades-avg { font-size: 14px; }
+  .grades-top-bar .q-seg > button { height: 34px; padding: 0 11px; font-size: 14.5px; }
+  .grades-summary { padding: 4px 9px; gap: 5px; }
+  .g-dist-chip { padding: 2px 7px; font-size: 12.5px; }
+  .grades-avg { font-size: 16px; }
+  .grades-avg-btn .tiny { font-size: 12.5px; }
+  .folder-card-top b { font-size: 14.5px; letter-spacing: -0.028em; }
+}
+@media (max-width: 375px) {
+  .grades-top-bar .q-seg > button { padding: 0 9px; font-size: 13.5px; }
+  .grades-summary { padding: 3px 7px; gap: 4px; }
+  .g-dist-chip { padding: 2px 6px; font-size: 11.5px; }
+  .grades-avg { font-size: 15px; }
 }
 /* Final Standalone iOS/Android PWA Safe-Area Lock (MUST stay last so top title & buttons are NEVER cut off!) */
 @media (display-mode: standalone), (display-mode: fullscreen) {
