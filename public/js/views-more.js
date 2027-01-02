@@ -509,7 +509,7 @@ Views.account = {
     const levelNames = { elementary: 'Elementary (K–5)', middle: 'Middle School (6–8)', high: 'High School (9–12)' };
 
     return `
-    <div class="card acct-hero hero-living hero-flare">${UI.heroStars()}
+    <div class="card acct-hero hero-living hero-flare">
       <div class="avatar-lg">${U.esc(U.initials(s.profile.name || s.profile.firstName || 'DW'))}</div>
       <div class="grow">
         <div class="row gap wrap-row" style="align-items:center">

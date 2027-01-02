@@ -579,16 +579,16 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.19 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.19');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.19');
+t('v14.20 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.20');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.20');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   assert.ok(ctx.Ico.home().includes('ico-fill') && ctx.Ico.grades().includes('ico-fill') && ctx.Ico.service().includes('ico-fill'), 'Navigation icons must use solid SF-Symbol-style filled glyphs');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.19.0');
+  assert.equal(pkg.version, '14.20.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
@@ -596,9 +596,9 @@ t('v14.19 version markers match across server, client, package.json & service wo
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(!idxHtml.includes('id="magicBtn"'), 'Removed useless topbar magic wand button from index.html');
   assert.ok(idxHtml.includes('maximum-scale=1') && idxHtml.includes('user-scalable=no'), 'index.html must lock mobile viewport scale to prevent iOS zoom bugs');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.19'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.19');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.20'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.20');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.19'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.19 and cache fisd-catalog.js, intro.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.20'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.20 and cache fisd-catalog.js, intro.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -782,7 +782,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.19') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.19, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.20') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.20, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1942,7 +1942,7 @@ t('v14.18 Clean What-If (no playground), 0%-weight guard, keyboard tabbar hide, 
     Views.grades.whatIf = true;
     const detHtml = Views.grades.detail('c1', 'q1');
     assert.ok(!detHtml.includes('id="goalRange"') && !detHtml.includes('Next Grade Playground'), 'Next Grade Playground must be completely removed from What-If');
-    assert.ok(detHtml.includes('data-a="addAsg"') && detHtml.includes('name="title"') && detHtml.includes('autocomplete="off"'), 'What-If Add form must use autocomplete="off" & non-contact title field');
+    assert.ok(detHtml.includes('data-a="addAsg"') && detHtml.includes('name="score"') && detHtml.includes('autocomplete="off"') && !detHtml.includes('name="title"'), 'What-If Add form must be ultra-simple score-only with autocomplete="off" and zero name field');
     assert.ok(detHtml.includes('0% Weight') && !detHtml.includes('<option value="Outcomes Non-graded">'), '0%-weight non-graded categories must be marked read-only and excluded from What-If Add dropdown');
     assert.ok(detHtml.includes('asg-cards-grid') && detHtml.includes('asg-card'), 'Grades Detail must render compact visual assignment cards');
     Views.grades.whatIf = false;
@@ -1989,6 +1989,53 @@ t('v14.19 What-If off clears overlay, integrated hero pen, Apple jiggle-drag Tod
   // 5. iOS 26 App Store floating Liquid Glass tabbar rules present
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
   assert.ok(cssSrc.includes('.tabbar::before') && cssSrc.includes('.tabbar.lg-scrubbing > .lg-lens') && cssSrc.includes('.tabbar.lg-hopping > .lg-lens'), 'Stylesheet must include iOS 26 floating dock + crystal magnifying droplet tabbar animation');
+});
+t('v14.20 Grades Sort chip, centered Study Subjects + pack-count folders, 1-cat simple What-If, all-app Today widgets & zero stars behind GPA data', () => {
+  const prevClasses = ctx.Store.s.classes;
+  ctx.Store.s.profile.schoolLevel = 'high';
+  ctx.Store.s.classes = [
+    { id: 'c-single', name: 'AP Human Geo', period: 1, tier: 3, credits: 0.5, subject: 'social', q: { q1: { avg: 94, categories: [{ name: 'Assessment of Learning', weight: 100 }, { name: 'Outcomes Non-graded', weight: 0 }], assignments: [{ name: 'Unit 1 Exam', category: 'Assessment of Learning', score: 94, total: 100 }] } } },
+    { id: 'c-two', name: 'Algebra II Adv', period: 2, tier: 2, credits: 0.5, subject: 'math', q: { q1: { avg: 98, categories: [{ name: 'Assessment', weight: 60 }, { name: 'Progress Check', weight: 40 }], assignments: [] } } },
+  ];
+  try {
+    // 1. Grades Sort button replaces '8 A' filter chip and sorts cleanly
+    Views.grades.q = 'q1';
+    Views.grades.sortBy = 'high';
+    const gHigh = Views.grades.render([]);
+    assert.ok(gHigh.includes('data-a="openSort"') && !gHigh.includes('data-a="filterTone"'), 'Grades top summary must show Sort button instead of A/B filter chips');
+    assert.ok(gHigh.indexOf('Algebra II Adv') < gHigh.indexOf('AP Human Geo'), 'Highest Grade First sort must place 98 before 94');
+    Views.grades.sortBy = 'period';
+
+    // 2. What-If hides category select when class only has 1 weighted category (Assessment 100%), and removes Name field
+    Views.grades.lastClassId = '';
+    Views.grades.detail('c-single', 'q1');
+    Views.grades.whatIf = true;
+    const detSingle = Views.grades.detail('c-single', 'q1');
+    assert.ok(!detSingle.includes('<select name="category"') && detSingle.includes('type="hidden" name="category"') && !detSingle.includes('name="title"'), 'Single-category FISD class must hide category dropdown and name input in What-If');
+    Views.grades.whatIf = false;
+
+    // 3. Study Hub centers All | With Packs, removes class subtitle clutter, and shows pack count on right
+    const hubHtml = Views.study.hub();
+    assert.ok(hubHtml.includes('study-subj-hdr') && hubHtml.includes('folder-pack-count') && !hubHtml.includes('Algebra II Adv'), 'Study folders must show clean pack count without class-name subtitle clutter');
+
+    // 4. Customize Today supports ALL app features (rank, gpa, credits, courses, study, calendar, service, email) + compact jiggle tiles
+    const savedLay = Views.home.getLayout();
+    Views.home.saveLayout({ order: ['hero', 'rank', 'credits', 'courses', 'study', 'calendar', 'service', 'email', 'gpa', 'classes'], hidden: {} });
+    Views.home.editing = false;
+    const allTodayHtml = Views.home.render();
+    assert.ok(allTodayHtml.includes('Hypothetical Rank') && allTodayHtml.includes('Graduation Credits') && allTodayHtml.includes('Courses &amp; CBE') && allTodayHtml.includes('Email Teachers'), 'Added app feature widgets must render live on Today');
+    Views.home.editing = true;
+    const editHtml = Views.home.render();
+    assert.ok(editHtml.includes('widget-compact-tile') && editHtml.includes('widget-tile-grip'), 'Customize mode must render compact uniform jiggle tiles for bug-free drag reordering');
+    Views.home.editing = false;
+    Views.home.saveLayout(savedLay);
+
+    // 5. Zero .hero-stars colliding behind GPA / Rank / Class Banner data
+    const gpaHtml = Views.gpa.render([]);
+    assert.ok(!gpaHtml.includes('class="hero-stars"'), 'GPA card must NOT render .hero-stars behind Unweighted label');
+  } finally {
+    ctx.Store.s.classes = prevClasses;
+  }
 });
 (async () => {
   try {

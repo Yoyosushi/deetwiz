@@ -438,14 +438,23 @@ function emailTeacherModal(classId, { assignmentIdx = null, q = null } = {}) {
 
 /* ================================ HOME ================================ */
 const HOME_DEFAULT_ORDER = ['hero', 'absences', 'metrics', 'missing', 'classes', 'upcoming', 'announcements'];
+const HOME_EXTRA_KEYS = ['rank', 'gpa', 'credits', 'courses', 'study', 'calendar', 'service', 'email'];
 const HOME_SECTIONS = {
-  hero: { label: 'Daily Summary & Rings', desc: 'Big number spotlight, seasonal badge & Activity Rings', icon: 'home', tone: 'blue' },
+  hero: { label: 'Daily Summary', desc: 'Big GPA spotlight & customizable 3-ring tracker', icon: 'home', tone: 'blue' },
   absences: { label: 'Unreported Absences', desc: '3-day FISD absence alerts when present', icon: 'alert', tone: 'red', autoHide: true },
-  metrics: { label: 'Key Stats & Goals', desc: 'GPA or Average, Credits & Service', icon: 'gpa', tone: 'green' },
+  metrics: { label: 'Quick Stats', desc: 'Grades, Unweighted GPA, This Week & Service', icon: 'gpa', tone: 'green' },
   missing: { label: 'Missing in Canvas', desc: 'Overdue Canvas assignments when present', icon: 'alert', tone: 'orange', autoHide: true },
-  classes: { label: 'Classes', desc: 'Current quarter schedule, grades & teacher email', icon: 'grades', tone: 'indigo' },
-  upcoming: { label: 'Up Next', desc: 'Next 7 days of Canvas, HAC & personal reminders', icon: 'calendar', tone: 'purple' },
+  classes: { label: 'Classes', desc: 'Current quarter schedule & grades', icon: 'grades', tone: 'indigo' },
+  upcoming: { label: 'Up Next', desc: 'Next 7 days of assignments & reminders', icon: 'calendar', tone: 'purple' },
   announcements: { label: 'Announcements', desc: 'Recent Canvas announcements when present', icon: 'bell', tone: 'pink', autoHide: true },
+  rank: { label: 'Hypothetical Rank', desc: 'Estimated class standing & Top 10% status', icon: 'award', tone: 'purple', extra: true },
+  gpa: { label: 'GPA Overview', desc: 'Live FISD 6.0 & 4.0 GPA pair', icon: 'gpa', tone: 'blue', extra: true },
+  credits: { label: 'Graduation Credits', desc: 'Track earned & in-progress credits toward 26', icon: 'cap', tone: 'green', extra: true },
+  courses: { label: 'Courses & CBE', desc: 'Completed transcript courses & CBE credits', icon: 'study', tone: 'teal', extra: true },
+  study: { label: 'Study Studio', desc: 'Recent Study Packs, due cards & quick launch', icon: 'wand', tone: 'blue', extra: true },
+  calendar: { label: 'Attendance & Next Break', desc: 'Absences, tardies & next FISD holiday countdown', icon: 'calendar', tone: 'orange', extra: true },
+  service: { label: 'Service & Badges', desc: '100h Cord, NJHS hours or Elementary stars', icon: 'service', tone: 'pink', extra: true },
+  email: { label: 'Email Teachers', desc: '1-tap email shortcuts for your classes', icon: 'mail', tone: 'indigo', extra: true },
 };
 
 Views.home = {
@@ -453,6 +462,7 @@ Views.home = {
   upFilter: 'all',
   ringFocus: -1,
   cleanup() {
+    if (typeof document !== 'undefined') document.body?.classList?.remove('home-editing');
     if (typeof location !== 'undefined') {
       const id = (location.hash.replace(/^#\/?/, '') || 'home').split('/')[0];
       const knownOther = ['grades', 'classes', 'gpa', 'progress', 'study', 'calendar', 'service', 'badges', 'activities', 'account', 'planner', 'grad', 'college', 'resources', 'roadmap', 'me', 'focus'].includes(id);
@@ -483,6 +493,7 @@ Views.home = {
     Store.saveNow();
   },
   render() {
+    if (typeof document !== 'undefined') document.body?.classList?.toggle('home-editing', !!this.editing);
     const s = Store.s, h = new Date().getHours(), cq = Book.currentQuarter();
     const level = getSchoolLevel(s);
     const nowD = new Date(), md = `${nowD.getMonth() + 1}-${nowD.getDate()}`, dow = nowD.getDay();
@@ -599,6 +610,14 @@ Views.home = {
       classes: true,
       upcoming: true,
       announcements: anns.length > 0,
+      rank: true,
+      gpa: true,
+      credits: true,
+      courses: true,
+      study: true,
+      calendar: true,
+      service: true,
+      email: activeClasses.length > 0,
     };
 
     const serviceCta = level === 'elementary'
@@ -773,17 +792,126 @@ Views.home = {
             : `<div class="list-row"><div class="grow"><b class="ellipsis block">${U.esc(a.title)}</b><small class="muted block">${U.esc(a.course)}${a.date ? ` · ${U.fmtDate(a.date)}` : ''}</small>${a.message ? `<p class="ann-body">${U.esc(a.message)}</p>` : ''}</div></div>`;
         }).join('')}</div>
       </div>`,
+
+      rank: () => {
+        const detG = GPA.detectGrade ? GPA.detectGrade(s.profile, (s.transcript || []).filter(t => t.status !== 'planned'), s.classes) : (s.profile.grade || 10);
+        const est = (level === 'high' && gpa.weighted != null && typeof GPA.estimateRank === 'function')
+          ? GPA.estimateRank({ gpa: gpa.weighted, schoolName: s.profile.schoolName || 'Frisco ISD High School', grade: detG })
+          : null;
+        return `<a class="card home-feat-card" href="#/gpa/rank">
+          <div class="card-head"><h3>${Ico.award()} Hypothetical Rank</h3><span class="text-link small">Open</span></div>
+          ${est ? `<div class="home-feat-split">
+            <div><b class="big-num-sm">Top ${U.fix(est.topPct, 1)}%</b><small class="muted block">~#${est.estimatedRank} of ~${est.estimatedClassSize}</small></div>
+            <span class="tag ${est.topPct <= 10 ? 'tag-good' : 'tag-blue'}">${U.esc(est.quartileLabel)}</span>
+          </div>` : `<p class="muted small">${level === 'high' ? 'Sync grades to estimate your class standing.' : 'Available for High School 6.0 GPA.'}</p>`}
+        </a>`;
+      },
+
+      gpa: () => `<a class="card home-feat-card" href="#/gpa">
+        <div class="card-head"><h3>${Ico.gpa()} ${level === 'high' ? 'GPA Overview' : 'Overall Progress'}</h3><span class="text-link small">Semesters</span></div>
+        ${level === 'high' ? `<div class="gpa-pair" style="padding:2px 0">
+          <div class="gpa-col"><span class="m-label">Weighted</span><b class="big-num-sm">${U.fix(gpa.weighted, 3)}</b></div>
+          <div class="gpa-div" aria-hidden="true"></div>
+          <div class="gpa-col"><span class="m-label">Unweighted</span><b class="big-num-sm">${U.fix(gpa.unweighted, 3)}</b></div>
+        </div>` : `<div class="home-feat-split">
+          <div><b class="big-num-sm">${overallAvg != null ? `${U.fix(overallAvg, 1)}%` : '—'}</b><small class="muted block">${greatCount}/${gradedCount} ${level === 'elementary' ? 'top marks' : 'A’s'}</small></div>
+          <span class="tag tag-good">${cq.toUpperCase()}</span>
+        </div>`}
+      </a>`,
+
+      credits: () => {
+        const earned = creds.total?.earned || 0, prog = creds.total?.prog || 0;
+        const pct = Math.min(100, Math.round((earned / 26) * 100));
+        return `<a class="card home-feat-card" href="#/gpa/credits">
+          <div class="card-head"><h3>${Ico.cap()} Graduation Credits</h3><span class="tag tag-good">${U.fix(earned, 1)} / 26</span></div>
+          <div class="stack-bar" style="height:8px;margin:4px 0 8px"><i style="width:${pct}%;background:var(--green)"></i><i style="width:${Math.min(100 - pct, Math.round((prog / 26) * 100))}%;background:var(--blue)"></i></div>
+          <small class="muted">${U.fix(earned, 1)} earned${prog ? ` · +${U.fix(prog, 1)} in progress` : ''} · Official FISD 26-credit plan</small>
+        </a>`;
+      },
+
+      courses: () => {
+        const done = (s.transcript || []).filter(t => t.status !== 'planned');
+        const cbeN = done.filter(t => t.cbe).length;
+        return `<a class="card home-feat-card" href="#/gpa/courses">
+          <div class="card-head"><h3>${Ico.study()} Courses &amp; CBE</h3><span class="text-link small">View All</span></div>
+          <div class="home-feat-split">
+            <div><b class="big-num-sm">${done.length}</b><small class="muted block">Completed transcript course${done.length === 1 ? '' : 's'}</small></div>
+            ${cbeN ? `<span class="tag tag-cbe">${cbeN} CBE</span>` : '<span class="tag">Add CBE</span>'}
+          </div>
+        </a>`;
+      },
+
+      study: () => {
+        const recentP = [...(s.packs || [])].sort((a, b) => (b.lastStudied || b.created) - (a.lastStudied || a.created)).slice(0, 2);
+        return `<div class="card">
+          <div class="card-head"><h3>${Ico.wand()} Study Studio</h3><a href="#/study" class="text-link small">Open</a></div>
+          ${recentP.length ? `<div class="inset-list">${recentP.map(p => `<a class="list-row" href="#/study/pack/${p.id}"><div class="grow"><b class="ellipsis block">${U.esc(p.title)}</b><small class="muted">${(p.cards || []).length} cards</small></div>${Ico.chev()}</a>`).join('')}</div>`
+          : `<div class="row-between gap"><span class="muted small">Create flashcards &amp; quizzes from notes, files, or YouTube.</span><a class="btn btn-sm btn-primary" href="#/study">Create</a></div>`}
+        </div>`;
+      },
+
+      calendar: () => {
+        const att = s.hac?.attendance || {};
+        return `<a class="card home-feat-card" href="#/calendar">
+          <div class="card-head"><h3>${Ico.calendar()} Attendance &amp; Break</h3><span class="text-link small">Calendar</span></div>
+          <div class="home-feat-split">
+            <div class="row gap" style="gap:16px">
+              <div><b class="big-num-sm">${att.absences || 0}</b><small class="muted block">Absences</small></div>
+              <div><b class="big-num-sm ${unrep.length ? 'danger' : 'good'}">${unrep.length}</b><small class="muted block">Unreported</small></div>
+              <div><b class="big-num-sm">${att.tardies || 0}</b><small class="muted block">Tardies</small></div>
+            </div>
+            ${breakChip ? `<span class="tag tag-blue">${U.esc(breakChip)}</span>` : ''}
+          </div>
+        </a>`;
+      },
+
+      service: () => {
+        const goal = level === 'elementary' ? (hrs < 5 ? 5 : hrs < 10 ? 10 : 20) : level === 'middle' ? 20 : 100;
+        const pct = Math.min(100, Math.round((hrs / goal) * 100));
+        return `<a class="card home-feat-card" href="#/service">
+          <div class="card-head"><h3>${Ico.service()} ${level === 'elementary' ? 'Stars & Badges' : level === 'middle' ? 'NJHS Service' : 'Community Service'}</h3><span class="tag tag-good">${pct}%</span></div>
+          <div class="home-feat-split">
+            <div><b class="big-num-sm">${level === 'elementary' ? `${Math.round(hrs)} ⭐` : `${U.fix(hrs, hrs % 1 ? 1 : 0)}h`}</b><small class="muted block">of ${level === 'elementary' ? `${goal} stars` : `${goal}-hour goal`}</small></div>
+            ${UI.ring(pct, 52, 5, 'var(--green)', `<small style="font-size:11px;margin:0">${pct}%</small>`)}
+          </div>
+        </a>`;
+      },
+
+      email: () => `<div class="card">
+        <div class="card-head"><h3>${Ico.mail()} Email Teachers</h3><span class="muted tiny">1-tap templates</span></div>
+        <div class="home-email-chips">${activeClasses.slice(0, 8).map(c => `<button type="button" class="demo-chip" data-a="mailTeacher" data-id="${c.id}">${U.esc(U.cleanClassName(c.name))}</button>`).join('')}</div>
+      </div>`,
+    };
+
+    const editPreviewOf = k => {
+      if (k === 'hero') return `${heroVal} · ${ringSlots.map(r => r.short || r.name).join(' · ')}`;
+      if (k === 'absences') return `${unrep.length} unreported absence${unrep.length === 1 ? '' : 's'}`;
+      if (k === 'metrics') return overallAvg != null ? `Avg ${U.fix(overallAvg, 1)} · ${upcoming.length} this week` : `${upcoming.length} this week`;
+      if (k === 'missing') return `${missing.length} missing in Canvas`;
+      if (k === 'classes') return `${s.classes.length} classes · ${cq.toUpperCase()}`;
+      if (k === 'upcoming') return `${upcoming.length} upcoming item${upcoming.length === 1 ? '' : 's'}`;
+      if (k === 'announcements') return `${anns.length} announcement${anns.length === 1 ? '' : 's'}`;
+      if (k === 'rank') return 'Class standing & Top 10% estimate';
+      if (k === 'gpa') return level === 'high' ? `W ${U.fix(gpa.weighted, 3)} · UW ${U.fix(gpa.unweighted, 3)}` : `Avg ${U.fix(overallAvg, 1)}`;
+      if (k === 'credits') return `${U.fix(creds.total?.earned || 0, 1)} / 26 credits earned`;
+      if (k === 'courses') return `${(s.transcript || []).filter(t => t.status !== 'planned').length} transcript courses`;
+      if (k === 'study') return `${(s.packs || []).length} study packs · ${due} due`;
+      if (k === 'calendar') return breakChip || `${s.hac?.attendance?.absences || 0} absences`;
+      if (k === 'service') return serviceCta;
+      if (k === 'email') return `${activeClasses.length} teachers ready`;
+      return HOME_SECTIONS[k]?.desc || '';
     };
 
     if (this.editing) {
-      const hiddenKeys = layout.order.filter(k => !!layout.hidden[k]);
+      const allKeys = [...HOME_DEFAULT_ORDER, ...HOME_EXTRA_KEYS];
       const activeEditKeys = layout.order.filter(k => !layout.hidden[k] && hasContent[k]);
+      const addableCount = allKeys.filter(k => !layout.order.includes(k) || !!layout.hidden[k]).length;
       const minusIco = Ico.minus ? Ico.minus() : '−';
       const gripIco = Ico.grip ? Ico.grip() : '⋮⋮';
       return `
       <div class="home-edit-dock" role="toolbar" aria-label="Edit Today widgets">
         <button type="button" class="btn btn-sm btn-secondary home-add-pill" data-a="addWidgetSheet">
-          ${Ico.plus()} Add${hiddenKeys.length ? ` <span class="home-add-count">${hiddenKeys.length}</span>` : ''}
+          ${Ico.plus()} Add${addableCount ? ` <span class="home-add-count">${addableCount}</span>` : ''}
         </button>
         <span class="home-edit-hint muted tiny ellipsis">Drag to reorder · Tap − to remove</span>
         <div class="row" style="gap:6px;flex-shrink:0">
@@ -796,12 +924,18 @@ Views.home = {
           const meta = HOME_SECTIONS[k];
           return `<div class="home-jiggle-slot ${idx % 2 === 0 ? 'jiggle-a' : 'jiggle-b'} ${k === 'hero' ? 'has-ring-pill' : ''}" data-widget="${k}">
             <button type="button" class="widget-del-badge" data-a="hideHome" data-k="${k}" aria-label="Remove ${U.esc(meta.label)}" title="Remove widget">${minusIco}</button>
-            <div class="widget-drag-handle" aria-hidden="true">${gripIco}<span>${U.esc(k === 'hero' ? 'Daily Summary' : meta.label)}</span></div>
-            ${k === 'hero' ? `<button type="button" class="widget-ring-pill" data-a="editRings">${Ico.spark()} Edit Rings</button>` : ''}
-            <div class="widget-jiggle-inner">${widgets[k]()}</div>
+            <div class="card widget-compact-tile">
+              ${UI.appIcon(meta.icon, meta.tone)}
+              <div class="grow" style="min-width:0">
+                <b class="block ellipsis widget-tile-title">${U.esc(meta.label)}</b>
+                <small class="muted block ellipsis">${U.esc(editPreviewOf(k))}</small>
+              </div>
+              ${k === 'hero' ? `<button type="button" class="btn btn-sm btn-primary widget-tile-rings" data-a="editRings">${Ico.spark()} Rings</button>` : ''}
+              <span class="widget-tile-grip" aria-hidden="true">${gripIco}</span>
+            </div>
           </div>`;
         }).join('')
-        : `<div class="card">${UI.empty('', 'No widgets on Today', 'Tap + Add above to bring back Daily Summary, Classes, or any widget.', `<button type="button" class="btn btn-primary" data-a="addWidgetSheet">${Ico.plus()} Add Widgets</button>`)}</div>`}
+        : `<div class="card">${UI.empty('', 'No widgets on Today', 'Tap + Add above to add any DeetWiz feature onto Today.', `<button type="button" class="btn btn-primary" data-a="addWidgetSheet">${Ico.plus()} Add Widgets</button>`)}</div>`}
       </div>`;
     }
 
@@ -903,11 +1037,14 @@ Views.home = {
   },
   addWidgetModal() {
     const layout = this.getLayout();
-    const hiddenKeys = layout.order.filter(k => !!layout.hidden[k]);
-    const visibleKeys = layout.order.filter(k => !layout.hidden[k]);
+    const allKeys = [...HOME_DEFAULT_ORDER, ...HOME_EXTRA_KEYS];
+    const visibleSet = new Set(layout.order.filter(k => !layout.hidden[k]));
+    const visibleKeys = layout.order.filter(k => visibleSet.has(k));
+    const addableKeys = allKeys.filter(k => !visibleSet.has(k));
     const m = UI.modal(`<h2>Today Widgets</h2>
-      <p class="muted small">${hiddenKeys.length ? 'Tap any widget to add it back to Today.' : 'All widgets are currently on your Today screen.'}</p>
-      ${hiddenKeys.length ? `<div class="inset-list" style="margin:12px 0">${hiddenKeys.map(k => {
+      <p class="muted small">Add any DeetWiz feature right onto your Today screen.</p>
+      ${addableKeys.length ? `<p class="tiny muted" style="margin:12px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Add to Today</p>
+      <div class="inset-list" style="margin-bottom:14px">${addableKeys.map(k => {
         const meta = HOME_SECTIONS[k];
         return `<div class="list-row">
           ${UI.appIcon(meta.icon, meta.tone, 'sm')}
@@ -915,7 +1052,7 @@ Views.home = {
           <button type="button" class="btn btn-sm btn-primary" data-add-w="${k}">${Ico.plus()} Add</button>
         </div>`;
       }).join('')}</div>` : ''}
-      ${visibleKeys.length ? `<p class="tiny muted" style="margin:12px 0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.05em">On Today</p>
+      ${visibleKeys.length ? `<p class="tiny muted" style="margin:12px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">On Today</p>
       <div class="inset-list" style="margin-bottom:14px">${visibleKeys.map(k => {
         const meta = HOME_SECTIONS[k];
         return `<div class="list-row">
@@ -925,11 +1062,16 @@ Views.home = {
           <button type="button" class="btn btn-sm btn-secondary" data-rm-w="${k}">Remove</button>
         </div>`;
       }).join('')}</div>` : ''}
-      <button type="button" class="btn btn-secondary btn-block" data-close>Close</button>`);
+      <button type="button" class="btn btn-secondary btn-block" data-close>Done</button>`);
     m.querySelectorAll('[data-add-w]').forEach(btn => {
       btn.onclick = () => {
+        const k = btn.dataset.addW;
         const lay = this.getLayout();
-        delete lay.hidden[btn.dataset.addW];
+        delete lay.hidden[k];
+        if (!lay.order.includes(k)) {
+          const heroIdx = lay.order.indexOf('hero');
+          lay.order.splice(heroIdx >= 0 ? heroIdx + 1 : 0, 0, k);
+        }
         SFX.good();
         this.saveLayout(lay);
         UI.close();
@@ -964,22 +1106,23 @@ Views.home = {
       const visibleSet = new Set(domOrder);
       let vi = 0;
       const nextOrder = layout.order.map(k => (visibleSet.has(k) ? domOrder[vi++] : k));
+      for (const k of domOrder) if (!nextOrder.includes(k)) nextOrder.push(k);
       layout.order = nextOrder;
       this.saveLayout(layout);
     };
 
-    const flipSwap = (movingEl, targetEl, before) => {
-      const siblings = [...stage.querySelectorAll(':scope > .home-jiggle-slot')].filter(el => el !== movingEl);
-      const firstRects = new Map(siblings.map(el => [el, el.getBoundingClientRect().top]));
-      if (before) stage.insertBefore(movingEl, targetEl);
-      else stage.insertBefore(movingEl, targetEl.nextSibling);
+    const flipMovePlaceholder = (placeholderEl, targetEl, before) => {
+      const siblings = [...stage.querySelectorAll(':scope > .home-jiggle-slot')].filter(el => el !== placeholderEl);
+      const firstTops = new Map(siblings.map(el => [el, el.getBoundingClientRect().top]));
+      if (before) stage.insertBefore(placeholderEl, targetEl);
+      else stage.insertBefore(placeholderEl, targetEl.nextSibling);
       siblings.forEach(el => {
-        const dy = (firstRects.get(el) || 0) - el.getBoundingClientRect().top;
+        const dy = (firstTops.get(el) || 0) - el.getBoundingClientRect().top;
         if (Math.abs(dy) > 1) {
           el.style.transition = 'none';
           el.style.transform = `translate3d(0, ${dy}px, 0)`;
           void el.offsetWidth;
-          el.style.transition = 'transform 0.28s cubic-bezier(0.22, 1.24, 0.36, 1)';
+          el.style.transition = 'transform 0.24s cubic-bezier(0.22, 1.22, 0.36, 1)';
           el.style.transform = '';
         }
       });
@@ -991,13 +1134,19 @@ Views.home = {
       if (e.target.closest('button, a, input, select')) return;
       const slot = e.target.closest('.home-jiggle-slot');
       if (!slot || slot.parentElement !== stage) return;
+      const r = slot.getBoundingClientRect();
       drag = {
         el: slot,
         pointerId: e.pointerId,
         startY: e.clientY,
         startX: e.clientX,
-        lastTop: slot.getBoundingClientRect().top,
+        grabOffY: e.clientY - r.top,
+        rectLeft: r.left,
+        rectW: r.width,
+        rectH: r.height,
+        ghost: null,
         active: false,
+        lastSwapAt: 0,
       };
       try { slot.setPointerCapture?.(e.pointerId); } catch { }
     });
@@ -1006,46 +1155,50 @@ Views.home = {
       if (!drag || e.pointerId !== drag.pointerId) return;
       const dy = e.clientY - drag.startY;
       if (!drag.active) {
-        if (Math.abs(dy) < 6 && Math.abs(e.clientX - drag.startX) < 6) return;
+        if (Math.abs(dy) < 5 && Math.abs(e.clientX - drag.startX) < 5) return;
         drag.active = true;
-        drag.el.classList.add('is-dragging');
+        // Spawn a crisp lifted floating clone tracking finger 1:1 while the real slot turns into a dashed drop placeholder!
+        const ghost = drag.el.cloneNode(true);
+        ghost.className = 'home-drag-ghost';
+        ghost.style.left = `${drag.rectLeft}px`;
+        ghost.style.top = '0px';
+        ghost.style.width = `${drag.rectW}px`;
+        ghost.style.transform = `translate3d(0, ${(e.clientY - drag.grabOffY).toFixed(1)}px, 0) scale(1.03)`;
+        document.body.appendChild(ghost);
+        drag.ghost = ghost;
+        drag.el.style.minHeight = `${drag.rectH}px`;
+        drag.el.classList.add('is-placeholder');
         stage.classList.add('is-dragging-any');
         SFX.tap();
       }
       e.preventDefault();
-      // Auto-scroll smoothly near viewport top/bottom edges
-      if (e.clientY < 110) scrollBy(0, -10);
-      else if (e.clientY > innerHeight - 110) scrollBy(0, 10);
+      if (drag.ghost) {
+        const y = U.clamp(e.clientY - drag.grabOffY, 64, innerHeight - 90);
+        drag.ghost.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) scale(1.03)`;
+      }
+      // Gentle auto-scroll only near viewport extremes
+      if (e.clientY < 96) scrollBy(0, -8);
+      else if (e.clientY > innerHeight - 104) scrollBy(0, 8);
 
-      const curOffset = e.clientY - drag.startY;
-      drag.el.style.transform = `translate3d(0, ${curOffset.toFixed(1)}px, 0) scale(1.03)`;
-
-      // Live swap with neighboring widgets using midpoint crossing
-      const dragRect = drag.el.getBoundingClientRect();
-      const dragMid = dragRect.top + dragRect.height / 2;
+      const now = performance.now();
+      if (now - drag.lastSwapAt < 95) return;
       const siblings = [...stage.querySelectorAll(':scope > .home-jiggle-slot')];
       const myIdx = siblings.indexOf(drag.el);
       if (myIdx > 0) {
         const prev = siblings[myIdx - 1];
         const pr = prev.getBoundingClientRect();
-        if (dragMid < pr.top + pr.height * 0.55) {
-          const oldTop = drag.el.getBoundingClientRect().top;
-          flipSwap(drag.el, prev, true);
-          const newTop = drag.el.getBoundingClientRect().top;
-          drag.startY += (newTop - oldTop);
-          drag.el.style.transform = `translate3d(0, ${(e.clientY - drag.startY).toFixed(1)}px, 0) scale(1.03)`;
+        if (e.clientY < pr.top + pr.height * 0.52) {
+          drag.lastSwapAt = now;
+          flipMovePlaceholder(drag.el, prev, true);
           return;
         }
       }
       if (myIdx >= 0 && myIdx < siblings.length - 1) {
         const next = siblings[myIdx + 1];
         const nr = next.getBoundingClientRect();
-        if (dragMid > nr.top + nr.height * 0.45) {
-          const oldTop = drag.el.getBoundingClientRect().top;
-          flipSwap(drag.el, next, false);
-          const newTop = drag.el.getBoundingClientRect().top;
-          drag.startY += (newTop - oldTop);
-          drag.el.style.transform = `translate3d(0, ${(e.clientY - drag.startY).toFixed(1)}px, 0) scale(1.03)`;
+        if (e.clientY > nr.top + nr.height * 0.48) {
+          drag.lastSwapAt = now;
+          flipMovePlaceholder(drag.el, next, false);
         }
       }
     }, { passive: false });
@@ -1056,16 +1209,25 @@ Views.home = {
       drag = null;
       try { if (d.el.hasPointerCapture?.(d.pointerId)) d.el.releasePointerCapture(d.pointerId); } catch { }
       if (!d.active) return;
-      stage.classList.remove('is-dragging-any');
-      d.el.style.transition = 'transform 0.32s cubic-bezier(0.22, 1.38, 0.36, 1)';
-      d.el.style.transform = 'translate3d(0, 0, 0) scale(1)';
-      setTimeout(() => {
-        if (d.el.isConnected) {
-          d.el.classList.remove('is-dragging');
-          d.el.style.transition = '';
-          d.el.style.transform = '';
-        }
-      }, 330);
+      const targetRect = d.el.getBoundingClientRect();
+      if (d.ghost) {
+        const g = d.ghost;
+        g.style.transition = 'transform 0.22s cubic-bezier(0.22, 1.24, 0.36, 1), opacity 0.18s ease';
+        g.style.transform = `translate3d(0, ${targetRect.top.toFixed(1)}px, 0) scale(1)`;
+        g.style.opacity = '0.92';
+        setTimeout(() => {
+          g.remove();
+          stage.classList.remove('is-dragging-any');
+          if (d.el.isConnected) {
+            d.el.classList.remove('is-placeholder');
+            d.el.style.minHeight = '';
+          }
+        }, 210);
+      } else {
+        stage.classList.remove('is-dragging-any');
+        d.el.classList.remove('is-placeholder');
+        d.el.style.minHeight = '';
+      }
       commitOrder();
       window.LiquidGlass?.sparkle?.(d.el);
     };
@@ -1196,9 +1358,46 @@ Views.home = {
 
 /* ================================ GRADES / CLASSES ================================ */
 Views.grades = {
-  q: null, tab: 'asg', whatIf: false, toneFilter: 'all', asgFilter: 'all', lastClassId: '',
+  q: null, tab: 'asg', whatIf: false, sortBy: null, asgFilter: 'all', lastClassId: '',
   emailTeacherModal, suggestTeacherEmail, buildTeacherEmailDraft, EMAIL_TEMPLATES,
   key(c, q) { return `${c.id}:${q}`; },
+  getSort(s = Store.s) {
+    return this.sortBy || s?.settings?.gradeSort || 'period';
+  },
+  sortOptions(level = getSchoolLevel()) {
+    const opts = [
+      { id: 'period', label: 'Schedule Order', short: 'Sort', desc: 'Period 1–8 order' },
+      { id: 'high', label: 'Highest Grade First', short: 'High', desc: 'Top averages on top' },
+      { id: 'low', label: 'Lowest Grade First', short: 'Low', desc: 'Classes needing a boost first' },
+      { id: 'name', label: 'Class Name (A–Z)', short: 'A–Z', desc: 'Alphabetical order' },
+    ];
+    if (level === 'high') opts.push({ id: 'tier', label: 'Course Tier (AP / Adv)', short: 'Tier', desc: 'Tier III & II weighted classes first' });
+    return opts;
+  },
+  sortModal() {
+    const level = getSchoolLevel();
+    const cur = this.getSort();
+    const opts = this.sortOptions(level);
+    const m = UI.modal(`<h2>Re-Order Classes</h2>
+      <p class="muted small">Choose how your classes are sorted.</p>
+      <div class="inset-list" style="margin:12px 0 14px">${opts.map(o => `<button type="button" class="list-row" data-pick-sort="${o.id}" style="width:100%;text-align:left;cursor:pointer">
+        <div class="grow"><b class="block">${U.esc(o.label)}</b><small class="muted block">${U.esc(o.desc)}</small></div>
+        ${cur === o.id ? `<span class="blue" aria-label="Selected">${Ico.check()}</span>` : ''}
+      </button>`).join('')}</div>
+      <button type="button" class="btn btn-secondary btn-block" data-close>Cancel</button>`);
+    m.querySelectorAll('[data-pick-sort]').forEach(btn => {
+      btn.onclick = () => {
+        const next = btn.dataset.pickSort || 'period';
+        this.sortBy = next;
+        Store.s.settings ||= {};
+        Store.s.settings.gradeSort = next;
+        SFX.tap();
+        Store.saveNow();
+        UI.close();
+        App.refresh();
+      };
+    });
+  },
   render(params) {
     if (params[0]) return this.detail(params[0], params[1]);
     const s = Store.s, level = getSchoolLevel(s), cq = Book.currentQuarter(), q = this.q || cq;
@@ -1211,30 +1410,42 @@ Views.grades = {
     const greatCount = marks.filter(m => m.tone === 'great').length;
     const gradedCount = marks.filter(m => m.display !== '—').length;
 
-    let shownClasses = [...s.classes];
-    if (this.toneFilter !== 'all') {
-      shownClasses = shownClasses.filter(c => {
-        const mk = classQuarterMark(c, q, App.getWhatIf(this.key(c, q)));
-        if (this.toneFilter === 'warn') return mk.tone === 'warn' || mk.tone === 'bad';
-        return mk.tone === this.toneFilter;
-      });
-      if (!shownClasses.length) { this.toneFilter = 'all'; shownClasses = [...s.classes]; }
-    }
-
-    const bCount = marks.filter(m => m.tone === 'good').length;
-    const watchCount = marks.filter(m => m.tone === 'warn' || m.tone === 'bad').length;
-    const distPills = [
-      greatCount ? `<button type="button" class="g-dist-chip tone-great ${this.toneFilter === 'great' ? 'is-on' : ''}" data-a="filterTone" data-tone="great" aria-pressed="${this.toneFilter === 'great'}"><b>${greatCount}</b> ${level === 'elementary' ? 'Top' : 'A'}</button>` : '',
-      bCount ? `<button type="button" class="g-dist-chip tone-good ${this.toneFilter === 'good' ? 'is-on' : ''}" data-a="filterTone" data-tone="good" aria-pressed="${this.toneFilter === 'good'}"><b>${bCount}</b> ${level === 'elementary' ? 'Solid' : 'B'}</button>` : '',
-      watchCount ? `<button type="button" class="g-dist-chip tone-warn ${this.toneFilter === 'warn' ? 'is-on' : ''}" data-a="filterTone" data-tone="warn" aria-pressed="${this.toneFilter === 'warn'}"><b>${watchCount}</b> Watch</button>` : '',
-    ].filter(Boolean).join('');
+    const sortMode = this.getSort(s);
+    const sortMeta = this.sortOptions(level).find(o => o.id === sortMode) || { id: 'period', short: 'Sort' };
+    const numOf = c => {
+      const m = classQuarterMark(c, q, App.getWhatIf(this.key(c, q)));
+      return m.numeric != null ? m.numeric : null;
+    };
+    const shownClasses = [...s.classes].sort((a, b) => {
+      if (sortMode === 'high') {
+        const na = numOf(a), nb = numOf(b);
+        if (na == null && nb == null) return (a.period ?? 99) - (b.period ?? 99);
+        if (na == null) return 1;
+        if (nb == null) return -1;
+        return nb - na || (a.period ?? 99) - (b.period ?? 99);
+      }
+      if (sortMode === 'low') {
+        const na = numOf(a), nb = numOf(b);
+        if (na == null && nb == null) return (a.period ?? 99) - (b.period ?? 99);
+        if (na == null) return 1;
+        if (nb == null) return -1;
+        return na - nb || (a.period ?? 99) - (b.period ?? 99);
+      }
+      if (sortMode === 'name') return U.cleanClassName(a.name).localeCompare(U.cleanClassName(b.name));
+      if (sortMode === 'tier') {
+        const ta = a.isWaiver ? 0 : GPA.effectiveTier(a, s.profile.gradYear);
+        const tb = b.isWaiver ? 0 : GPA.effectiveTier(b, s.profile.gradYear);
+        return tb - ta || (a.period ?? 99) - (b.period ?? 99);
+      }
+      return (a.period ?? 99) - (b.period ?? 99);
+    });
 
     return `
     <div class="grades-top-bar">
       <div class="grades-top-row">
         <div class="segmented q-seg" role="tablist" aria-label="Quarter">${Book.QUARTERS.map(x => `<button role="tab" data-a="q" data-q="${x.key}" class="${x.key === q ? 'active' : ''}" ${have(x.key) || x.key === cq ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
         <div class="grades-summary">
-          ${distPills}
+          <button type="button" class="g-sort-chip ${sortMode !== 'period' ? 'is-on' : ''}" data-a="openSort" aria-label="Re-order classes" title="Re-order classes">${Ico.sort ? Ico.sort() : '⇅'}<span>${U.esc(sortMeta.short)}</span></button>
           <button type="button" class="grades-avg-btn" data-a="sparkAvg" title="Tap for a boost!">
             ${overallAvg != null
               ? `<span class="muted tiny">Avg</span><b class="grades-avg ${U.gradeClass(overallAvg)}" data-count="${overallAvg}" data-dec="1">${U.fix(overallAvg, 1)}</b>`
@@ -1379,7 +1590,7 @@ Views.grades = {
         ${safeCanvasUrl ? `<a class="text-link" href="${U.esc(safeCanvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}
       </div>
     </div>
-    <div class="card class-banner is-compact hero-living hero-flare">${UI.heroStars()}
+    <div class="card class-banner is-compact hero-living hero-flare">
       <span class="grade-card-stripe" id="clsBannerStripe" style="background:${barColMain}" aria-hidden="true"></span>
       <div class="class-banner-top">
         <div class="grow" style="min-width:0">
@@ -1437,16 +1648,18 @@ Views.grades = {
     </div>` : ''}
 
     ${this.whatIf ? `<div class="card asg-whatif-panel">
-      <div class="whatif-bar" style="margin-bottom:8px">
-        <div class="row gap wrap-row"><span class="small muted">Add a score or tap any grade below</span><span id="wiMilestone">${whatIfMilestone}</span></div>
+      <div class="whatif-bar" id="wiStatusBar" ${(whatIfMilestone || hasOv) ? '' : 'hidden'} style="margin-bottom:8px">
+        <span id="wiMilestone">${whatIfMilestone}</span>
         <div class="btn-row" id="wiActionBtns">${hasOv && level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}${hasOv ? '<button type="button" class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}</div>
       </div>
-      <form class="add-asg" data-a="addAsg" autocomplete="off">
-        <input name="title" placeholder="Name (optional)" aria-label="Assignment title" autocomplete="off" autocorrect="off" spellcheck="false"/>
-        <select name="category" aria-label="Category">${addCats.map(k => `<option value="${U.esc(k.name)}">${U.esc(shortCatName(k.name))}${k.weight ? ` (${k.weight}%)` : ''}</option>`).join('')}</select>
-        <input name="score" type="number" step="any" min="0" max="200" placeholder="Score" aria-label="Score" autocomplete="off" required inputmode="decimal"/>
-        <input name="total" type="number" step="any" min="1" max="1000" value="100" placeholder="Out of" aria-label="Total points" autocomplete="off" required inputmode="decimal"/>
-        <button type="submit" class="btn btn-primary">${Ico.plus()} Add</button>
+      <form class="add-asg add-asg-simple" data-a="addAsg" autocomplete="off">
+        ${addCats.length > 1
+          ? `<select name="category" aria-label="Category" class="add-asg-cat">${addCats.map(k => `<option value="${U.esc(k.name)}">${U.esc(shortCatName(k.name))}${k.weight ? ` (${k.weight}%)` : ''}</option>`).join('')}</select>`
+          : `<input type="hidden" name="category" value="${U.esc(addCats[0]?.name || 'Assessment of Learning')}"/>`}
+        <div class="add-asg-row">
+          <input name="score" type="number" step="any" min="0" max="200" placeholder="Enter score (e.g. 95)" aria-label="Score" autocomplete="off" required inputmode="decimal"/>
+          <button type="submit" class="btn btn-primary">${Ico.plus()} Add</button>
+        </div>
       </form>
     </div>` : ''}
 
@@ -1542,13 +1755,8 @@ Views.grades = {
     const s = Store.s;
     if (!params[0]) {
       UI.delegate(root, { click: {
-        q: t => { SFX.tap(); this.q = t.dataset.q; this.toneFilter = 'all'; App.refresh(); },
-        filterTone: t => {
-          SFX.tap();
-          const nxt = t.dataset.tone || 'all';
-          this.toneFilter = this.toneFilter === nxt ? 'all' : nxt;
-          App.refresh();
-        },
+        q: t => { SFX.tap(); this.q = t.dataset.q; App.refresh(); },
+        openSort: () => { SFX.tap(); this.sortModal(); },
         sparkAvg: t => {
           SFX.ring();
           triggerCelebrate(t, true);
@@ -1613,6 +1821,8 @@ Views.grades = {
       if (actBtns) {
         actBtns.innerHTML = `${hasSim && level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}${hasSim ? '<button type="button" class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}`;
       }
+      const statusBar = root.querySelector('#wiStatusBar');
+      if (statusBar) statusBar.hidden = !(hasSim || (msEl && msEl.innerHTML));
     };
     const applyScoreEdit = (t, commit = false) => {
       const prev = Book.quarterGrade(c, q, App.getWhatIf(k));
@@ -1735,8 +1945,9 @@ Views.grades = {
             UI.toast('Enter a valid score (0 or higher).', 'error');
             return;
           }
-          const shortCat = String(d.category || 'Assignment').replace(/\s+of\s+Learning|\s+for\s+Learning/ig, '').trim() || 'Assignment';
-          const title = String(d.title || d.name || '').trim() || `What-If ${shortCat}`;
+          const shortCat = String(d.category || 'Test').replace(/\s+of\s+Learning|\s+for\s+Learning/ig, '').trim() || 'Test';
+          const nextNum = (ov().added?.length || 0) + 1;
+          const title = String(d.title || d.name || '').trim() || `What-If ${shortCat} #${nextNum}`;
           ov().added.push({ name: title, category: d.category, score: sc, total: tot });
           SFX.good();
           maybeCelebrateA(prev, f);
@@ -2031,7 +2242,7 @@ Views.gpa = {
       </div>
     </div>` : ''}
 
-    <div class="card gpa-unified hero-living hero-flare">${UI.heroStars()}
+    <div class="card gpa-unified hero-living hero-flare">
       <div class="gpa-pair">
         <button type="button" class="gpa-col gpa-col-btn" data-a="sparkGpa" title="Tap to celebrate!">
           <span class="m-label">Weighted GPA${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</span>
@@ -2173,7 +2384,7 @@ Views.gpa = {
   renderForecastTab(traj, selPt, est, s, grade, curGpa, showingSim) {
     const pts = traj.points || [];
     if (curGpa == null || !pts.length) {
-      return `<div class="card hero-flare" id="forecastCard">${UI.heroStars()}${UI.empty('', 'Sync grades to unlock Rank', 'Once you have semester grades, DeetWiz maps your GPA path and standing through 12th grade.')}</div>`;
+      return `<div class="card hero-flare" id="forecastCard">${UI.empty('', 'Sync grades to unlock Rank', 'Once you have semester grades, DeetWiz maps your GPA path and standing through 12th grade.')}</div>`;
     }
     const school = this.campusOverride || s.profile.schoolName || 'Frisco ISD High School';
     const campusList = Object.values(GPA.CAMPUSES || {}).map(c => c.name);
@@ -2287,7 +2498,7 @@ Views.gpa = {
       : `${grade}th ${String(traj.currentSem || 's1').toUpperCase()}`;
     const modes = [['current', 'Steady'], ['boost', '+APs'], ['high95', '95+']];
 
-    return `<div class="card forecast-card hero-living hero-flare" id="cohortRankCard">${UI.heroStars()}
+    return `<div class="card forecast-card hero-living hero-flare" id="cohortRankCard">
       <div class="fc-hdr-stack">
         <div class="card-head fc-head">
           <h3>${Ico.wand()} Hypothetical Rank${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</h3>

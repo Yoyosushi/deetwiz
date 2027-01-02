@@ -1,5 +1,5 @@
 /* DeetWiz v14.18 PWA Service Worker — static shell caching, background study sync & notification routing */
-const CACHE = 'deetwiz-v14.19';
+const CACHE = 'deetwiz-v14.20';
 const CORE_ASSETS = [
   '/',
   '/index.html',

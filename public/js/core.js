@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.19';
+window.DEETWIZ_VERSION = 'v14.20';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -36,6 +36,7 @@ window.Ico = (() => {
     flame: () => f('<path d="M12.46 2.38a.75.75 0 0 0-1.14.22c-.93 1.75-2.06 2.86-3.13 3.92C6.53 8.17 5 9.7 5 13.2a7 7 0 1 0 14 0c0-3.4-1.78-6.36-4.18-8.65-.77-.74-1.56-1.45-2.36-2.17ZM12 18.25a2.75 2.75 0 0 1-2.75-2.75c0-1.25.63-2.25 1.54-3.15.36-.36.74-.7 1.12-1.08.35.46.72.9 1.07 1.32.84 1.02 1.77 1.88 1.77 2.91A2.75 2.75 0 0 1 12 18.25Z"/>'),
     plus: () => s('<path d="M12 5v14M5 12h14"/>'),
     minus: () => s('<path d="M5 12h14"/>'),
+    sort: () => s('<path d="M8 6v12m0 0-3-3m3 3 3-3M16 18V6m0 0-3 3m3-3 3 3"/>'),
     grip: () => f('<circle cx="9" cy="7" r="1.5"/><circle cx="15" cy="7" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="17" r="1.5"/><circle cx="15" cy="17" r="1.5"/>'),
     chev: () => s('<path d="m9 18 6-6-6-6"/>'),
     back: () => s('<path d="m15 18-6-6 6-6"/>'),
@@ -3462,7 +3463,8 @@ window.RubberBand = (() => {
         return;
       }
 
-      if (document.body.classList.contains('gate')) { tState = null; return; }
+      if (document.body.classList.contains('gate') || document.body.classList.contains('home-editing')) { tState = null; return; }
+      if (target?.closest?.('.home-jiggle-stage, .home-edit-dock')) { tState = null; return; }
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
       const atTop = scrollY <= 2;
       const atBottom = scrollY >= maxScroll - 2;
@@ -3530,7 +3532,7 @@ window.RubberBand = (() => {
 
     // 2. Desktop Trackpad / Wheel Overscroll Rubber-Banding on #view
     addEventListener('wheel', e => {
-      if (reducedMotion() || document.body.classList.contains('modal-open') || document.body.classList.contains('gate')) return;
+      if (reducedMotion() || document.body.classList.contains('modal-open') || document.body.classList.contains('gate') || document.body.classList.contains('home-editing')) return;
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY) return;
       if (e.target?.closest?.('.modal, .table-wrap, textarea, select')) return;
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);

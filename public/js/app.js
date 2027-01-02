@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.19';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.20';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -1675,7 +1675,7 @@ window.App = (() => {
     let startY = null, startX = null, pulling = false;
     const pill = document.getElementById('pullSync');
     document.addEventListener('touchstart', e => {
-      if (scrollY <= 0 && e.touches.length === 1 && !document.body.classList.contains('modal-open') && Store.s?.auth?.token && !e.target.closest('.modal,.flipper,.table-wrap,.segmented')) {
+      if (scrollY <= 0 && e.touches.length === 1 && !document.body.classList.contains('modal-open') && !document.body.classList.contains('home-editing') && Store.s?.auth?.token && !e.target.closest('.modal,.flipper,.table-wrap,.segmented,.home-jiggle-stage,.home-edit-dock')) {
         startY = e.touches[0].clientY; startX = e.touches[0].clientX; pulling = false;
       } else { startY = null; startX = null; }
     }, { passive: true });

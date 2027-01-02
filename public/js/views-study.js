@@ -1203,7 +1203,7 @@ const Creator = {
         <span class="btn btn-primary creator-launch-btn" aria-hidden="true">${Ico.plus()} Create Pack</span>
       </button>
 
-      <div class="card creator hero-living hero-flare" id="creatorPanel" ${isOpen ? '' : 'hidden'}>${UI.heroStars()}
+      <div class="card creator hero-living hero-flare" id="creatorPanel" ${isOpen ? '' : 'hidden'}>
         <div class="card-head">
           <div>
             <h3>${Ico.wand()} Create Study Pack</h3>
@@ -1513,27 +1513,22 @@ Views.study = {
     return `
     ${Creator.html()}
 
-    <div class="section-hdr">
+    <div class="section-hdr study-subj-hdr ${showFilter ? 'has-filter' : ''}">
       <h3>Subjects</h3>
-      <div class="row gap" style="align-items:center">
-        ${showFilter ? `<div class="segmented sm" role="tablist" aria-label="Filter subject folders">
-          <button type="button" role="tab" aria-selected="${this.folderFilter === 'all'}" data-a="studyFilter" data-f="all" class="${this.folderFilter === 'all' ? 'active' : ''}">All</button>
-          <button type="button" role="tab" aria-selected="${this.folderFilter === 'active'}" data-a="studyFilter" data-f="active" class="${this.folderFilter === 'active' ? 'active' : ''}">With Packs</button>
-        </div>` : ''}
-        <button class="text-link" data-a="newFolder">+ Folder</button>
-      </div>
+      ${showFilter ? `<div class="segmented sm study-subj-seg" role="tablist" aria-label="Filter subject folders">
+        <button type="button" role="tab" aria-selected="${this.folderFilter === 'all'}" data-a="studyFilter" data-f="all" class="${this.folderFilter === 'all' ? 'active' : ''}">All</button>
+        <button type="button" role="tab" aria-selected="${this.folderFilter === 'active'}" data-a="studyFilter" data-f="active" class="${this.folderFilter === 'active' ? 'active' : ''}">With Packs</button>
+      </div>` : ''}
+      <button class="text-link study-add-folder" data-a="newFolder">+ Folder</button>
     </div>
     <div class="folder-grid">${shownFolders.map(f => {
-      const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards || [])), cls = App.folderClasses(f).map(U.cleanClassName);
-      const badge = st.due ? `<span class="tag tag-warn">${st.due}</span>` : st.new ? `<span class="tag tag-blue">${st.new}</span>` : ps.length ? '<span class="tag tag-good">✓</span>' : '';
+      const ps = packsIn(f.id), packCount = ps.length;
       return `<a class="folder-card card" href="#/study/folder/${f.id}">
         <div class="folder-card-top">
           <span class="folder-badge" style="color:${f.color}">${Ico.folder()}</span>
-          <h3 class="ellipsis grow">${U.esc(f.name)}</h3>
-          ${badge}
+          <h3 class="grow">${U.esc(f.name)}</h3>
+          <span class="folder-pack-count ${packCount > 0 ? 'has-packs' : ''}" aria-label="${packCount} study pack${packCount === 1 ? '' : 's'}">${packCount}</span>
         </div>
-        <small class="muted ellipsis block">${ps.length ? `${ps.length} pack${ps.length === 1 ? '' : 's'}${st.total ? ` · ${st.pct}%` : ''}` : (cls.length ? U.esc(cls[0]) : 'Empty')}</small>
-        ${st.total ? UI.bar(st.pct, f.color) : ''}
       </a>`;
     }).join('')}</div>
     ${recent.length ? `<div class="card"><div class="card-head"><h3>Recent Packs</h3><span class="muted small">${s.packs.length} total</span></div><div class="inset-list">${recent.map(p => packRow(p)).join('')}</div></div>` : ''}`;
@@ -1543,7 +1538,7 @@ Views.study = {
     const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards || [])), cls = App.folderClasses(f).map(U.cleanClassName);
     const metaLine = `${cls.length ? U.esc(cls.join(' · ')) : 'Custom folder'} · ${ps.length} pack${ps.length === 1 ? '' : 's'} · ${st.total} cards${st.total ? ` · ${st.pct}% mastered` : ''}`;
     return `<a class="back-link" href="#/study">${Ico.back()} Study</a>
-    <div class="card folder-banner hero-living hero-flare">${UI.heroStars()}
+    <div class="card folder-banner hero-living hero-flare">
       <div class="folder-hero-top">
         <div class="folder-hero-title">
           <span class="folder-badge" style="color:${f.color}">${Ico.folder()}</span>
@@ -1575,7 +1570,7 @@ Views.study = {
     const visCount = (p.cards || []).filter(c => c.visual).length + (p.questions || []).filter(q => q.visual).length;
     const safeSrcUrl = p.source?.url ? U.safeHref(p.source.url) : '';
     return `<a class="back-link" href="#/study/folder/${p.folderId}">${Ico.back()} ${f ? U.esc(f.name) : 'Study'}</a>
-    <div class="card pack-banner hero-living hero-flare">${UI.heroStars()}
+    <div class="card pack-banner hero-living hero-flare">
       ${UI.ring(st.pct, 92, 8, 'var(--accent)', `<b>${st.pct}%</b><small>Mastery</small>`)}
       <div class="grow">
         <input class="title-in" value="${U.esc(p.title)}" data-a="rename" aria-label="Pack name"/>
@@ -2603,7 +2598,6 @@ Views.calendar = {
         <path class="att-sculpt-rim" d=""/>
         <line class="att-sculpt-flare" x1="16" y1="1.2" x2="300" y2="1.2" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="1.8" stroke-linecap="round"/>
       </svg>
-      ${UI.heroStars()}
       <div class="att-sculpt-top">
         <div class="att-stat"><b>${totalAbs}</b><small>Absences</small></div>
         <div class="att-stat"><b class="${unrep.length ? 'danger' : 'good'}">${unrep.length}</b><small>Unreported</small></div>
