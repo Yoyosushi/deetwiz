@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.13 — core: SF-style icons, utilities, Multi-Account Cloud Store
+   DeetWiz v14.14 — core: SF-style icons, utilities, Multi-Account Cloud Store
    (K-12 Elementary/Middle/High + STAAR/EOC + Study Stats), Seasonal Theme
    Engine, FX Micro-Celebrations, Background PWA Study Sync (BgStudy),
    FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications,
@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.13';
+window.DEETWIZ_VERSION = 'v14.14';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -2053,7 +2053,7 @@ window.UI = (() => {
       return `<circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.bg}" stroke-width="${sw}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${x.r}" stroke="${x.c}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" data-full="${C.toFixed(2)}" data-target="${off.toFixed(2)}" data-ring-i="${idx}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>`;
     }).join('')}</svg>`;
   }
-  const heroStars = () => '<span class="hero-stars" aria-hidden="true"><i class="st-lg">✦</i><i class="st-sm">✧</i><i class="st-md">✦</i><i class="st-xs">✧</i><i class="st-sm">✦</i></span>';
+  const heroStars = () => '<span class="hero-stars" aria-hidden="true"><i class="st-lg">✦</i><i class="st-sm">✧</i><i class="st-moon">☽</i><i class="st-md">✦</i><i class="st-xs">✧</i></span>';
   const appIcon = (icoKey, tone = 'blue', size = '') => `<span class="ios-ico ios-${tone}${size ? ` ${size}` : ''}" aria-hidden="true">${Ico[icoKey] ? Ico[icoKey]() : ''}</span>`;
   const bar = (pct, color = 'var(--blue)') => `<div class="bar"><div class="bar-fill" style="width:${U.clamp(pct || 0, 0, 100)}%;background:${color}"></div></div>`;
   const empty = (icon, title, sub, btn = '') => `<div class="empty"><div class="empty-icon">${icon}</div><h3>${title}</h3><p>${sub}</p>${btn}</div>`;
@@ -3272,7 +3272,7 @@ window.BgStudy = (() => {
   return { start, pollOnce, resume, cancel, getJob, setJob, clearJob, isRunning, getLastCompleted, clearLastCompleted, onUpdate };
 })();
 
-/* ------------------- iOS Rubber-Banding Physics Engine (v14.13) -------------------
+/* ------------------- iOS Rubber-Banding Physics Engine (v14.14) -------------------
    Authentic Apple logarithmic overscroll damping + spring recoil across:
    - #view page boundaries (touch on iOS/mobile + wheel/trackpad on desktop)
    - Modal sheet pull-down rubber-band & dismiss
@@ -3427,7 +3427,7 @@ window.RubberBand = (() => {
     }, { passive: true });
 
     // 3. Subtle Rubber-Band Spring Pop on Interactive Tile/Pill/Folder Taps
-    const RB_TAP_SEL = '.quick-tile, .folder-card, .creator-launch, .creator-pick-btn, .demo-chip, .ring-insight-pill, .c-day:not(.empty), .stat-pop';
+    const RB_TAP_SEL = '.quick-tile, .folder-card, .creator-launch, .creator-pick-btn, .demo-chip, .ring-insight-pill, .c-day:not(.empty), .stat-pop, .g-dist-chip, .cat-pill, .asg-card, .gpa-col-btn';
     document.addEventListener('click', e => {
       const hit = e.target?.closest?.(RB_TAP_SEL);
       if (hit && !hit.disabled) bounce(hit);

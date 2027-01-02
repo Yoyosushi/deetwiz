@@ -6784,173 +6784,159 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 }
 
 /* =========================================================================
-   v14.13 — Scaled-Up At-a-Glance Grades Experience (Zero Gradients)
+   v14.14 — Compact Low-Scroll All-Tab UI, Visual Assignment Cards & Magic FX
+   (100% Zero Gradients · Instant Glanceability · Smooth Elastic Motion)
    ========================================================================= */
-.grades-glance-hero {
+/* Slim Grades Top Bar (replaces tall overview box so all 8 classes fit without scrolling) */
+.grades-top-bar {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px 16px;
+  gap: 8px;
 }
-.grades-glance-main {
+.grades-top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-}
-.grades-glance-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
-.grades-glance-num-row {
-  display: flex;
-  align-items: baseline;
+  gap: 8px;
   flex-wrap: wrap;
-  gap: 10px;
 }
-.grades-glance-num {
-  font-size: clamp(38px, 8vw, 48px);
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.grades-glance-status {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.grades-dist-row {
+.grades-sort-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 2px;
 }
-.g-dist-chip {
+.grades-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+}
+.grades-avg-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
   border-radius: 99px;
-  font-size: 12.5px;
+  transition: transform 0.2s cubic-bezier(0.22, 1.44, 0.36, 1);
+}
+.grades-avg-btn:active { transform: scale(0.92); }
+.grades-avg { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.g-dist-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid transparent;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1.44, 0.36, 1), border-color 0.16s var(--ease);
 }
+.g-dist-chip:active { transform: scale(0.92); }
 .g-dist-chip b { font-weight: 800; }
 .g-dist-chip.tone-great { background: var(--green-soft); color: var(--green-text); }
 .g-dist-chip.tone-good { background: var(--blue-soft); color: var(--ios-blue); }
 .g-dist-chip.tone-warn { background: var(--orange-soft); color: var(--orange-text); }
-.grades-glance-ring { flex-shrink: 0; margin-top: 10px; }
-.grades-glance-ctrls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding-top: 12px;
-  border-top: 1px solid var(--sep);
-}
-.grades-glance-ctrls .segmented { flex: 0 0 auto; }
+.g-dist-chip.is-on { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
 
-/* Scaled-Up Individual Visual Class Cards */
+/* Compact Fit-All Visual Grade Cards (4-col desktop, 2-col mobile — all 8 classes fit without scroll!) */
 .grade-cards-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-@media (max-width: 780px) {
-  .grade-cards-grid {
-    grid-template-columns: 1fr;
-    gap: 11px;
-  }
+  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+  gap: 10px;
 }
 .grade-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  padding: 15px 18px 14px 21px !important;
+  gap: 7px;
+  padding: 12px 13px 11px 16px !important;
   color: inherit;
   text-decoration: none;
   cursor: pointer;
   overflow: hidden;
   transition: transform 0.24s cubic-bezier(0.22, 1.38, 0.36, 1), border-color 0.18s var(--ease), box-shadow 0.22s var(--ease);
 }
-.grade-card:active { transform: scale(0.978); }
-.grade-card > .grade-card-stripe {
+.grade-card:active { transform: scale(0.968); }
+.grade-card > .grade-card-stripe,
+.asg-card > .grade-card-stripe,
+.class-banner.is-compact > .grade-card-stripe {
   position: absolute !important;
-  top: 13px;
-  bottom: 13px;
+  top: 10px;
+  bottom: 10px;
   left: 0;
-  width: 4.5px;
+  width: 4px;
   border-radius: 0 4px 4px 0;
   pointer-events: none;
   z-index: 2;
 }
-.grade-card-top {
+.grade-card-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-}
-.grade-card-info {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-  flex: 1;
+  gap: 6px;
 }
 .grade-card-badges {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
 }
 .grade-period-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 1px 7px;
+  padding: 1px 6px;
   border-radius: 6px;
   background: var(--surface-2);
   border: 1px solid var(--sep);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
 .grade-card-name {
-  font-size: 18px;
+  font-size: 15.5px;
   font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.22;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  min-height: 1.2em;
 }
 .grade-card-score {
-  min-width: 78px !important;
-  padding: 8px 13px !important;
-  border-radius: 13px !important;
-  font-size: 24px !important;
+  min-width: 58px !important;
+  padding: 5px 9px !important;
+  border-radius: 10px !important;
+  font-size: 20px !important;
   font-weight: 800 !important;
   letter-spacing: -0.03em !important;
-  line-height: 1.1 !important;
+  line-height: 1.05 !important;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
 }
 .grade-card-meter { width: 100%; }
 .grade-card-track {
   position: relative;
   width: 100%;
-  height: 8px;
+  height: 6px;
   border-radius: 99px;
   background: var(--ring-track);
   overflow: hidden;
@@ -6963,7 +6949,7 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 }
 .view.enter .grade-card-fill {
   transform-origin: left center;
-  animation: barGrow 0.62s var(--ease) both;
+  animation: barGrow 0.58s var(--ease) both;
 }
 .grade-card-mark90 {
   position: absolute;
@@ -6981,14 +6967,14 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
+  gap: 6px;
+  font-size: 12px;
   min-width: 0;
 }
 .grade-card-actions {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 .grade-card-chev {
@@ -6996,16 +6982,292 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
   color: var(--muted);
   opacity: 0.7;
 }
-.grade-card-chev .ico { width: 15px; height: 15px; }
-@media (max-width: 440px) {
-  .grades-glance-hero { padding: 15px 16px 14px; gap: 12px; }
-  .grades-glance-ctrls { flex-direction: column; align-items: stretch; gap: 8px; }
-  .grades-glance-ctrls .segmented { width: 100%; display: flex; }
-  .grades-glance-ctrls .segmented > button { flex: 1; text-align: center; }
-  .grade-card { padding: 14px 15px 13px 19px !important; }
-  .grade-card-name { font-size: 17px; }
-  .grade-card-score { min-width: 72px !important; padding: 7px 11px !important; font-size: 22px !important; }
+.grade-card-chev .ico { width: 14px; height: 14px; }
+
+/* Class Detail — Compact Banner + Clickable Category Filter Pills + Visual Assignment Cards */
+.class-banner.is-compact {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 13px 16px 12px 20px !important;
 }
+.class-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.class-banner-title {
+  font-size: clamp(19px, 4.5vw, 23px);
+  font-weight: 800;
+  letter-spacing: -0.028em;
+  line-height: 1.15;
+  margin: 0;
+}
+.class-banner-score-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.class-banner-score {
+  min-width: 82px !important;
+  padding: 8px 14px !important;
+  border-radius: 13px !important;
+  font-size: 26px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.03em !important;
+  line-height: 1.05 !important;
+}
+.class-banner-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.asg-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cat-pills-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1.44, 0.36, 1), background 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+.cat-pill:active { transform: scale(0.94); }
+.cat-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.cat-pill b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.asg-whatif-sw { flex-shrink: 0; }
+.asg-whatif-panel { padding: 12px 14px; }
+
+.asg-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .asg-cards-grid { grid-template-columns: 1fr; gap: 8px; }
+}
+.asg-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px 11px 18px !important;
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.22, 1.38, 0.36, 1), border-color 0.18s var(--ease);
+}
+.asg-card.dropped { opacity: 0.55; }
+.asg-card.hypo { border-color: var(--orange); }
+.asg-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.asg-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.asg-card-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.24;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.asg-card-score-wrap { flex-shrink: 0; }
+.asg-card-score {
+  min-width: 68px !important;
+  padding: 7px 11px !important;
+  border-radius: 11px !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.03em !important;
+  line-height: 1.05 !important;
+}
+.asg-edit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+}
+.asg-edit-pill .score-in { width: 52px; font-weight: 800; font-size: 16px; text-align: center; padding: 2px; border: 0; background: transparent; }
+.asg-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Interactive Magic Topbar Wand Button + Celestial Hero Moon + Clickable GPA Hero */
+.magic-btn {
+  color: var(--accent) !important;
+  background: var(--accent-soft) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent) !important;
+}
+.magic-btn:hover { transform: translateY(-1px) scale(1.06) rotate(-8deg) !important; }
+.magic-btn.wand-cast-pop {
+  animation: magicWandSpin 0.52s cubic-bezier(0.22, 1.48, 0.36, 1) both;
+}
+@keyframes magicWandSpin {
+  0% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.22) rotate(-22deg); }
+  65% { transform: scale(0.95) rotate(16deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.hero-stars i.st-moon {
+  font-size: 12px;
+  color: var(--accent);
+  opacity: 0.78;
+  animation: moonFloat 4.2s ease-in-out infinite;
+}
+@keyframes moonFloat {
+  0%, 100% { transform: translateY(0) rotate(-6deg); opacity: 0.62; }
+  50% { transform: translateY(-3px) rotate(8deg); opacity: 1; }
+}
+.gpa-col-btn {
+  background: transparent;
+  border: 0;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 12px;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.22, 1.44, 0.36, 1);
+}
+.gpa-col-btn:active { transform: scale(0.96); }
+
+/* Staggered Elastic Card Wave on Grades & Assignments */
+.view.enter .asg-card {
+  animation: appleCardIn 0.34s cubic-bezier(0.22, 1.36, 0.36, 1) both;
+}
+.view.enter .asg-card:nth-child(2) { animation-delay: 24ms; }
+.view.enter .asg-card:nth-child(3) { animation-delay: 48ms; }
+.view.enter .asg-card:nth-child(4) { animation-delay: 72ms; }
+.view.enter .asg-card:nth-child(5) { animation-delay: 96ms; }
+.view.enter .asg-card:nth-child(n+6) { animation-delay: 118ms; }
+
+/* =========================================================================
+   App-Wide Compact Minimal-Scroll Spacing (Every Tab Fits Tightly!)
+   ========================================================================= */
+.view { gap: 10px; }
+.card { padding: 13px 15px; }
+.list-row { padding: 8px 12px; }
+.quick-tile { padding: 10px 12px; }
+.quick-tile .m-val { font-size: 24px; }
+.gpa-unified { padding: 12px 15px; }
+.gpa-big { font-size: clamp(30px, 7vw, 40px); }
+.gpa-foot { margin-top: 9px; padding-top: 9px; }
+.forecast-card { gap: 8px; padding: 13px 15px; }
+.fc-stats { padding: 9px 12px; }
+.fc-readout { padding: 7px 11px; }
+.creator-launch { padding: 14px 16px; min-height: 126px; gap: 5px; }
+.creator-launch-ico { width: 42px; height: 42px; border-radius: 13px; }
+.creator-launch-title { font-size: 18px; }
+.folder-card { padding: 9px 11px; }
+.att-sculpt-top { padding: 12px 15px 8px; }
+.att-stat b { font-size: 19px; }
+.c-day { min-height: 36px; padding: 2px 0; }
+.c-num { width: 25px; height: 25px; font-size: 13px; }
+.acct-hero { padding: 13px 15px; gap: 13px; }
+.avatar-lg { width: 48px; height: 48px; font-size: 19px; }
+
+/* Keep Today Hero compact & side-by-side even on mobile (saves ~150px scroll!), while preserving Service hero geometry */
+.hero-apple { padding: 14px 16px; gap: 14px; }
+.hero-apple .big-num { font-size: clamp(32px, 7.5vw, 44px); }
+.hero-summary { margin-top: 5px; font-size: 13.5px; line-height: 1.38; }
+.hero-actions { margin-top: 9px; }
+
+@media (max-width: 640px) {
+  .topbar { min-height: 46px; padding-top: 6px; padding-bottom: 6px; }
+  .hero-apple {
+    flex-direction: row !important;
+    align-items: center;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .hero-apple .hero-rings .act-rings { width: 82px; height: 82px; }
+  .hero-apple .hero-actions { flex-wrap: nowrap; gap: 6px; }
+  .hero-apple .hero-actions .btn { padding: 0 12px; font-size: 13px; white-space: nowrap; }
+  .svc-maint-stage .hero-apple {
+    flex-direction: column-reverse !important;
+    align-items: stretch;
+    padding: 16px 18px;
+    gap: 14px;
+  }
+  .svc-maint-stage .hero-apple .hero-rings { align-self: center; }
+
+  /* Compact 2-Column Mobile Grade Cards — ALL 8 Classes Fit on ONE Screen! */
+  .grade-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .grade-card {
+    padding: 10px 10px 9px 13px !important;
+    gap: 5px;
+    border-radius: 15px;
+  }
+  .grade-card > .grade-card-stripe { top: 8px; bottom: 8px; width: 3.5px; }
+  .grade-card-badges { flex-wrap: nowrap; gap: 3px; }
+  .grade-card-badges .delta-pill { padding: 1px 4.5px; font-size: 9.5px; }
+  .grade-card-badges .tier-mini { padding: 1px 4.5px; font-size: 9.5px; }
+  .grade-card-score {
+    min-width: 48px !important;
+    padding: 4px 7px !important;
+    border-radius: 8px !important;
+    font-size: 17px !important;
+  }
+  .grade-card-name { font-size: 13.5px; line-height: 1.18; }
+  .grade-card-track { height: 5px; }
+  .grade-card-foot { font-size: 11px; }
+  .grade-period-chip { padding: 1px 5px; font-size: 10px; }
+  .grades-sort-row .segmented { width: 100%; display: flex; }
+  .grades-sort-row .segmented > button { flex: 1; text-align: center; }
+  .class-banner-score { min-width: 68px !important; padding: 6px 11px !important; font-size: 22px !important; }
+  .asg-card-title { font-size: 15px; }
+  .asg-card-score { min-width: 60px !important; padding: 5px 9px !important; font-size: 18px !important; }
+  .c-day { min-height: 32px; }
+}
+@media (max-width: 370px) {
+  .grade-card-score { min-width: 44px !important; padding: 3px 6px !important; font-size: 16px !important; }
+  .grade-card-name { font-size: 12.8px; }
+}
+
 
 
 

@@ -908,7 +908,7 @@ Views.home = {
 
 /* ================================ GRADES / CLASSES ================================ */
 Views.grades = {
-  q: null, tab: 'asg', whatIf: false, sortMode: 'schedule', sliderScore: 95, sliderCat: '',
+  q: null, tab: 'asg', whatIf: false, sortMode: 'schedule', toneFilter: 'all', asgFilter: 'all', sliderScore: 95, sliderCat: '',
   emailTeacherModal, suggestTeacherEmail, buildTeacherEmailDraft, EMAIL_TEMPLATES,
   key(c, q) { return `${c.id}:${q}`; },
   render(params) {
@@ -923,7 +923,15 @@ Views.grades = {
     const greatCount = marks.filter(m => m.tone === 'great').length;
     const gradedCount = marks.filter(m => m.display !== '—').length;
 
-    const sortedClasses = [...s.classes];
+    let sortedClasses = [...s.classes];
+    if (this.toneFilter !== 'all') {
+      sortedClasses = sortedClasses.filter(c => {
+        const mk = classQuarterMark(c, q, App.getWhatIf(this.key(c, q)));
+        if (this.toneFilter === 'warn') return mk.tone === 'warn' || mk.tone === 'bad';
+        return mk.tone === this.toneFilter;
+      });
+      if (!sortedClasses.length) { this.toneFilter = 'all'; sortedClasses = [...s.classes]; }
+    }
     if (this.sortMode === 'high' || this.sortMode === 'low') {
       sortedClasses.sort((a, b) => {
         const ma = classQuarterMark(a, q, App.getWhatIf(this.key(a, q))).numeric;
@@ -937,46 +945,33 @@ Views.grades = {
 
     const bCount = marks.filter(m => m.tone === 'good').length;
     const watchCount = marks.filter(m => m.tone === 'warn' || m.tone === 'bad').length;
-    const ringPct = overallAvg != null ? overallAvg : (gradedCount ? Math.round((greatCount / gradedCount) * 100) : 0);
-    const ringColor = overallAvg != null ? U.gradeColor(overallAvg) : (greatCount ? 'var(--green)' : 'var(--accent)');
-    const glanceLine = !gradedCount
-      ? 'No grades posted yet for this quarter'
-      : greatCount === gradedCount
-        ? (level === 'elementary' ? `All ${gradedCount} classes Excelling!` : `All ${gradedCount} classes at an A!`)
-        : watchCount
-          ? `${greatCount} ${level === 'elementary' ? 'Excelling' : 'A’s'} · ${watchCount} to watch`
-          : `${greatCount} of ${gradedCount} ${level === 'elementary' ? 'Excelling' : 'at an A'}`;
     const distPills = [
-      greatCount ? `<span class="g-dist-chip tone-great"><b>${greatCount}</b> ${level === 'elementary' ? 'Excelling' : 'A'}</span>` : '',
-      bCount ? `<span class="g-dist-chip tone-good"><b>${bCount}</b> ${level === 'elementary' ? 'Solid' : 'B'}</span>` : '',
-      watchCount ? `<span class="g-dist-chip tone-warn"><b>${watchCount}</b> ${level === 'elementary' ? 'Growing' : 'Watch'}</span>` : '',
+      greatCount ? `<button type="button" class="g-dist-chip tone-great ${this.toneFilter === 'great' ? 'is-on' : ''}" data-a="filterTone" data-tone="great" aria-pressed="${this.toneFilter === 'great'}"><b>${greatCount}</b> ${level === 'elementary' ? 'Top' : 'A'}</button>` : '',
+      bCount ? `<button type="button" class="g-dist-chip tone-good ${this.toneFilter === 'good' ? 'is-on' : ''}" data-a="filterTone" data-tone="good" aria-pressed="${this.toneFilter === 'good'}"><b>${bCount}</b> ${level === 'elementary' ? 'Solid' : 'B'}</button>` : '',
+      watchCount ? `<button type="button" class="g-dist-chip tone-warn ${this.toneFilter === 'warn' ? 'is-on' : ''}" data-a="filterTone" data-tone="warn" aria-pressed="${this.toneFilter === 'warn'}"><b>${watchCount}</b> Watch</button>` : '',
     ].filter(Boolean).join('');
 
     return `
-    <div class="card grades-glance-hero hero-living hero-flare">${UI.heroStars()}
-      <div class="grades-glance-main">
-        <div class="grades-glance-copy">
-          <span class="m-label">${q.toUpperCase()} Overview</span>
-          <div class="grades-glance-num-row">
+    <div class="grades-top-bar">
+      <div class="grades-top-row">
+        <div class="segmented sm" role="tablist" aria-label="Quarter">${Book.QUARTERS.map(x => `<button role="tab" data-a="q" data-q="${x.key}" class="${x.key === q ? 'active' : ''}" ${have(x.key) || x.key === cq ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
+        <div class="grades-summary">
+          ${distPills}
+          <button type="button" class="grades-avg-btn" data-a="sparkAvg" title="Tap for a boost!">
             ${overallAvg != null
-              ? `<b class="grades-glance-num ${U.gradeClass(overallAvg)}" data-count="${overallAvg}" data-dec="1">${U.fix(overallAvg, 1)}</b>`
-              : `<b class="grades-glance-num ${greatCount ? 'g-a' : 'g-none'}">${gradedCount ? `${greatCount}/${gradedCount}` : '—'}</b>`}
-            <span class="grades-glance-status">${U.esc(glanceLine)}</span>
-          </div>
-          ${distPills ? `<div class="grades-dist-row">${distPills}</div>` : ''}
-        </div>
-        <div class="grades-glance-ring">
-          ${UI.ring(ringPct, 88, 8, ringColor, `<b>${gradedCount ? `${greatCount}/${gradedCount}` : '—'}</b><small>${level === 'elementary' ? 'TOP' : 'A’S'}</small>`)}
+              ? `<span class="muted tiny">Avg</span><b class="grades-avg ${U.gradeClass(overallAvg)}" data-count="${overallAvg}" data-dec="1">${U.fix(overallAvg, 1)}</b>`
+              : `<b class="grades-avg ${greatCount ? 'g-a' : 'g-none'}">${gradedCount ? `${greatCount}/${gradedCount}` : '—'}</b>`}
+          </button>
         </div>
       </div>
-      <div class="grades-glance-ctrls">
-        <div class="segmented sm" role="tablist" aria-label="Quarter">${Book.QUARTERS.map(x => `<button role="tab" data-a="q" data-q="${x.key}" class="${x.key === q ? 'active' : ''}" ${have(x.key) || x.key === cq ? '' : 'disabled'}>${x.name}</button>`).join('')}</div>
-        ${s.classes.length > 1 ? `<div class="segmented sm" role="tablist" aria-label="Sort classes">
+      ${s.classes.length > 1 ? `<div class="grades-sort-row">
+        <div class="segmented sm" role="tablist" aria-label="Sort classes">
           <button type="button" role="tab" aria-selected="${this.sortMode === 'schedule'}" data-a="sortGrades" data-m="schedule" class="${this.sortMode === 'schedule' ? 'active' : ''}">Schedule</button>
           <button type="button" role="tab" aria-selected="${this.sortMode === 'high'}" data-a="sortGrades" data-m="high" class="${this.sortMode === 'high' ? 'active' : ''}">Highest</button>
           <button type="button" role="tab" aria-selected="${this.sortMode === 'low'}" data-a="sortGrades" data-m="low" class="${this.sortMode === 'low' ? 'active' : ''}">Needs Boost</button>
-        </div>` : ''}
-      </div>
+        </div>
+        ${this.toneFilter !== 'all' ? '<button type="button" class="text-link tiny" data-a="filterTone" data-tone="all">Show all</button>' : ''}
+      </div>` : ''}
     </div>
     ${hasAnySim ? `<div class="whatif-gpa-banner">
       <div class="grow"><b>What-If Active</b><small class="muted block">${level === 'high' ? 'Reflected live in your What-If GPA.' : 'Exploring hypothetical scores — nothing real changes.'}</small></div>
@@ -993,27 +988,25 @@ Views.grades = {
       const showTier = level === 'high' && !c.isWaiver;
       const showHsChip = level === 'middle' && isHsCreditCourse(c);
       const hasPeriod = c.period != null && String(c.period).trim() !== '' && c.period !== '·';
+      const teacherShort = c.teacher ? U.fullName(c.teacher).split(/\s+/).slice(-1)[0] : '';
       const statusHint = c.isWaiver
-        ? 'District waiver'
+        ? 'Waiver'
         : (mk.numeric != null && mk.numeric < 90 && mk.numeric >= 70)
           ? `${U.fix(90 - mk.numeric, 1)} to A`
-          : (n ? `${n} graded` : '');
-      const subParts = [c.teacher, statusHint].filter(Boolean);
+          : (teacherShort || (n ? `${n} graded` : 'Active'));
       const toneCls = c.isWaiver ? 'tone-neutral' : `tone-${mk.tone}`;
       return `<a class="card grade-card grade-row ${toneCls}" href="#/grades/${c.id}/${q}">
         <span class="grade-card-stripe" style="background:${barCol}" aria-hidden="true"></span>
-        <div class="grade-card-top">
-          <div class="grade-card-info">
-            <div class="grade-card-badges">
-              ${hasPeriod ? `<span class="grade-period-chip">P${U.esc(c.period)}</span>` : ''}
-              ${showTier ? `<span class="tier-mini t${effTier}">T${effTier}</span>` : ''}
-              ${showHsChip ? '<span class="tag tag-blue">HS Credit</span>' : ''}
-              ${hasOv ? '<span class="tag tag-warn">What-If</span>' : deltaPill(d?.delta, d?.label || '')}
-            </div>
-            <b class="grade-card-name">${U.esc(cname)}</b>
+        <div class="grade-card-head">
+          <div class="grade-card-badges">
+            ${hasPeriod ? `<span class="grade-period-chip">P${U.esc(c.period)}</span>` : ''}
+            ${showTier ? `<span class="tier-mini t${effTier}">T${effTier}</span>` : ''}
+            ${showHsChip ? '<span class="tag tag-blue">HS</span>' : ''}
+            ${hasOv ? '<span class="tag tag-warn">Sim</span>' : deltaPill(d?.delta, d?.label || '')}
           </div>
           <span class="grade-card-score stock-pill ${c.isWaiver ? 'g-none' : mk.gradeClass}">${U.esc(mk.display)}</span>
         </div>
+        <b class="grade-card-name">${U.esc(cname)}</b>
         <div class="grade-card-meter">
           <div class="grade-card-track">
             <i class="grade-card-fill" style="width:${toneMeterPct(mk)}%;background:${barCol}"></i>
@@ -1021,7 +1014,7 @@ Views.grades = {
           </div>
         </div>
         <div class="grade-card-foot">
-          <span class="muted ellipsis">${U.esc(subParts.join(' · ') || 'Active class')}</span>
+          <span class="muted ellipsis">${U.esc(statusHint)}</span>
           <div class="grade-card-actions">
             <button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" aria-label="Email ${U.esc(c.teacher || cname)} teacher" title="Email teacher">${Ico.mail()}</button>
             <span class="grade-card-chev" aria-hidden="true">${Ico.chev()}</span>
@@ -1078,78 +1071,132 @@ Views.grades = {
     const sliderProj = Book.average(previewData).avg;
 
     const safeCanvasUrl = c.canvasUrl ? U.safeHref(c.canvasUrl) : '';
+    const shortCatName = nm => String(nm || '').replace(/\s+of\s+Learning|\s+for\s+Learning/ig, '').trim() || 'Classwork';
+    const catNames = [...new Set(list.map(a => a.category).filter(Boolean))];
+    const activeAsgCat = (this.asgFilter !== 'all' && catNames.includes(this.asgFilter)) ? this.asgFilter : 'all';
+    const shownAsgs = activeAsgCat === 'all' ? list : list.filter(a => a.category === activeAsgCat);
+    const barColMain = c.isWaiver ? 'var(--sep-strong)' : toneColor(shownMk.tone);
+
     return `
-    <div class="detail-nav"><a href="#/grades" class="back-link">${Ico.back()} ${backLbl}</a><div class="btn-row"><button type="button" class="text-link" data-a="mailTeacher" data-id="${c.id}" data-q="${q}">${Ico.mail()} Email Teacher</button>${safeCanvasUrl ? `<a class="text-link" href="${U.esc(safeCanvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}</div></div>
-    <div class="card class-banner hero-living hero-flare">${UI.heroStars()}
-      <div class="grow">
-        <div class="row gap wrap-row">
-          ${hsCourse ? tierTag(c.tier, c.dual, c.isWaiver) : (level === 'middle' ? '<span class="tag">Middle School</span>' : '<span class="tag tag-good">Elementary</span>')}
-          ${level === 'middle' && isHsCreditCourse(c) ? '<span class="tag tag-blue">HS Credit</span>' : ''}
-          ${hasOv ? '<span class="tag tag-warn">What-If</span>' : (c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : '')}
+    <div class="detail-nav">
+      <a href="#/grades" class="back-link">${Ico.back()} ${backLbl}</a>
+      <div class="btn-row">
+        <button type="button" class="text-link" data-a="mailTeacher" data-id="${c.id}" data-q="${q}">${Ico.mail()} Email</button>
+        ${safeCanvasUrl ? `<a class="text-link" href="${U.esc(safeCanvasUrl)}" target="_blank" rel="noopener">Canvas ${Ico.ext()}</a>` : ''}
+      </div>
+    </div>
+    <div class="card class-banner is-compact hero-living hero-flare">${UI.heroStars()}
+      <span class="grade-card-stripe" style="background:${barColMain}" aria-hidden="true"></span>
+      <div class="class-banner-top">
+        <div class="grow" style="min-width:0">
+          <div class="row gap wrap-row" style="margin-bottom:4px">
+            ${hsCourse ? tierTag(c.tier, c.dual, c.isWaiver) : (level === 'middle' ? '<span class="tag">Middle School</span>' : '<span class="tag tag-good">Elementary</span>')}
+            ${level === 'middle' && isHsCreditCourse(c) ? '<span class="tag tag-blue">HS Credit</span>' : ''}
+            ${hasOv ? '<span class="tag tag-warn">What-If</span>' : (c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : '')}
+            ${!hasOv && clsDelta ? deltaPill(clsDelta.delta, clsDelta.label) : ''}
+          </div>
+          <h2 class="class-banner-title">${U.esc(cname)}</h2>
+          <p class="muted tiny" style="margin:2px 0 0">${[c.teacher, c.period ? `P${c.period}` : '', c.room ? `Rm ${c.room}` : ''].filter(Boolean).map(U.esc).join(' · ')}</p>
         </div>
-        <h2>${U.esc(cname)}</h2>
-        <p class="muted small">${[c.teacher, c.period ? `Period ${c.period}` : '', c.room ? `Room ${c.room}` : ''].filter(Boolean).map(U.esc).join(' · ')}</p>
-        ${c.ipr?.comment ? `<p class="tiny muted">Teacher note: ${U.esc(c.ipr.comment)}</p>` : ''}
+        <div class="class-banner-score-col">
+          <span class="class-banner-score stock-pill ${c.isWaiver ? 'g-none' : shownMk.gradeClass}">${U.esc(shownMk.display)}</span>
+          ${hasOv && shown != null && real != null ? `<small class="tiny warn">Act ${U.fix(real, 1)}</small>` : `<small class="tiny muted">${q.toUpperCase()}</small>`}
+        </div>
+      </div>
+      <div class="grade-card-meter" style="margin:6px 0 8px">
+        <div class="grade-card-track">
+          <i class="grade-card-fill" style="width:${toneMeterPct(shownMk)}%;background:${barColMain}"></i>
+          ${!c.isWaiver && shown != null ? '<span class="grade-card-mark90" aria-hidden="true"></span>' : ''}
+        </div>
+      </div>
+      <div class="class-banner-bar">
         <div class="segmented sm" role="tablist">${Book.QUARTERS.map(x => {
           const avail = classQuarterRaw(c, x.key) != null || x.key === cq;
           return avail
             ? `<a role="tab" aria-selected="${x.key === q}" href="#/grades/${c.id}/${x.key}" class="${x.key === q ? 'active' : ''}">${x.name}</a>`
             : `<button type="button" role="tab" disabled title="Available when ${x.name} opens">${x.name}</button>`;
         }).join('')}</div>
+        <div class="segmented sm" role="tablist">
+          <button data-a="tab" data-t="asg" class="${tab === 'asg' ? 'active' : ''}">Grades (${list.length})</button>
+          <button data-a="tab" data-t="cfg" class="${tab === 'cfg' ? 'active' : ''}">${secondTabLbl}</button>
+        </div>
       </div>
-      <div class="banner-grade">
-        ${UI.ring(toneMeterPct(shownMk), 114, 9, c.isWaiver ? 'var(--sep-strong)' : toneColor(shownMk.tone), `<b class="${shownMk.gradeClass}">${U.esc(shownMk.display)}</b><small>${hasOv ? 'WHAT-IF' : q.toUpperCase()}</small>`)}
-        ${hasOv && shown != null && real != null ? `<small class="warn">Actual ${U.fix(real, 1)} (${shown - real >= 0 ? '+' : ''}${U.fix(shown - real, 1)})</small>`
-        : clsDelta ? `<div class="banner-delta">${deltaPill(clsDelta.delta)}<small class="muted ellipsis">${U.esc(clsDelta.label)}</small></div>` : ''}
-      </div>
-    </div>
-
-    <div class="segmented full">
-      <button data-a="tab" data-t="asg" class="${tab === 'asg' ? 'active' : ''}">Assignments (${list.length})</button>
-      <button data-a="tab" data-t="cfg" class="${tab === 'cfg' ? 'active' : ''}">${secondTabLbl}</button>
+      ${c.ipr?.comment ? `<p class="tiny muted" style="margin:6px 0 0">Note: ${U.esc(c.ipr.comment)}</p>` : ''}
     </div>
 
     ${tab === 'asg' ? `
-    <div class="grid-2-1">
-      <div class="card">
-        <div class="card-head"><h3>Assignments · ${q.toUpperCase()}</h3>
-          <label class="switch"><input type="checkbox" data-a="whatif" ${this.whatIf ? 'checked' : ''}/><span></span> ${Ico.wand()} What-If</label></div>
-        ${this.whatIf ? `<div class="whatif-bar"><div class="row gap wrap-row"><span>Edit scores or slide to test your next grade — nothing real changes.</span>${whatIfMilestone}</div><div class="btn-row">${hasOv && level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}${hasOv ? '<button type="button" class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}</div></div>
-        ${level !== 'elementary' ? `<div class="goal-slider-card" id="goalSliderCard">
-          <div class="row-between gap wrap-row">
-            <div><b class="small">Next Grade Playground</b><small class="muted tiny block" id="goalCatLbl">${U.esc(activeSliderCat)}</small></div>
-            <div class="row gap" style="align-items:center">
-              <span class="tiny muted">If I score</span>
-              <span class="stock-pill ${U.gradeClass(sliderScore)}" id="goalScoreBadge">${sliderScore}</span>
-              <span class="tiny muted">Avg</span>
-              <span class="stock-pill ${U.gradeClass(sliderProj)}" id="goalProjBadge">${sliderProj != null ? U.fix(sliderProj, 1) : '—'}</span>
-            </div>
-          </div>
-          ${sliderCats.length > 1 ? `<div class="segmented sm full" role="tablist" aria-label="Assignment type" style="margin:8px 0 6px">${sliderCats.slice(0, 3).map(k => `<button type="button" role="tab" aria-selected="${k.name === activeSliderCat}" data-a="sliderCat" data-cat="${U.esc(k.name)}" class="${k.name === activeSliderCat ? 'active' : ''}">${U.esc(k.name.replace(/\s+of\s+Learning|\s+for\s+Learning/ig, ''))}</button>`).join('')}</div>` : ''}
-          <div class="goal-range-row">
-            <input type="range" class="goal-range" id="goalRange" min="50" max="100" step="1" value="${sliderScore}" aria-label="Test next assignment score"/>
-            <button type="button" class="btn btn-sm btn-primary" data-a="applySlider">+ Add</button>
-          </div>
-        </div>` : ''}
-        <form class="add-asg" data-a="addAsg"><input name="name" placeholder="Assignment name" aria-label="Assignment name" required/>
-          <select name="category" aria-label="Category">${(data.categories.length ? data.categories : [{ name: 'Assessment of Learning' }, { name: 'Progress Check for Learning' }]).map(k => `<option>${U.esc(k.name)}</option>`).join('')}</select>
-          <input name="score" type="number" step="any" placeholder="Score" aria-label="Score" required inputmode="decimal"/><input name="total" type="number" step="any" value="100" aria-label="Total points" required inputmode="decimal"/><button class="btn btn-primary">Add</button></form>` : ''}
-        <div class="inset-list">${list.length ? list.map(a => {
-          const pct = a.score != null && a.total ? a.score / a.total * 100 : null;
-          const imp = Book.assignmentImpact(data, a.i);
-          return `<div class="list-row ${a.hypo ? 'hypo' : ''} ${a.dropped ? 'dropped' : ''}">
-            <div class="grow"><b class="block asg-title">${U.esc(a.name)}</b><small class="muted">${a.date ? U.fmtDate(a.date) + ' · ' : ''}${U.esc(a.category)}${a.status ? ` · ${U.esc(a.status)}` : ''}</small></div>
-            <div class="asg-sc">${this.whatIf && !a.hypo ? `<input class="score-in" type="number" step="any" data-a="edit" data-i="${a.i}" data-key="${U.esc(a.key)}" value="${a.score ?? ''}" placeholder="—" aria-label="${U.esc(a.name)} score out of ${a.total}" inputmode="decimal"/>` : `<b>${a.score ?? '—'}</b>`}<small class="muted">/${a.total}</small></div>
-            <span class="asg-pct ${U.gradeClass(pct)}">${pct == null ? '' : U.fix(pct, 0) + '%'}</span>
-            ${deltaPill(imp, 'Impact on quarter average')}
-            ${!a.hypo ? `<button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" data-asg="${a.i}" aria-label="Email teacher about ${U.esc(a.name)}" title="Email teacher about ${U.esc(a.name)}">${Ico.mail()}</button>` : ''}
-            ${this.whatIf ? (a.hypo ? `<button type="button" class="icon-btn sm" data-a="delHypo" data-i="${a.i}" aria-label="Delete ${U.esc(a.name)}">✕</button>` : `<button type="button" class="icon-btn sm" data-a="drop" data-i="${a.i}" data-key="${U.esc(a.key)}" aria-label="${a.dropped ? 'Restore' : 'Exclude'} ${U.esc(a.name)}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? '↩' : '⊘'}</button>`) : ''}
-          </div>`; }).join('') : `<p class="muted center small" style="padding:16px">${U.esc(emptyAsgMsg)}</p>`}</div>
+    <div class="asg-toolbar">
+      <div class="cat-pills-strip" role="tablist" aria-label="Filter by category">
+        <button type="button" role="tab" aria-selected="${activeAsgCat === 'all'}" class="cat-pill ${activeAsgCat === 'all' ? 'active' : ''}" data-a="asgCat" data-cat="all">All <b>${list.length}</b></button>
+        ${breakdown.map(b => `<button type="button" role="tab" aria-selected="${activeAsgCat === b.name}" class="cat-pill ${activeAsgCat === b.name ? 'active' : ''}" data-a="asgCat" data-cat="${U.esc(b.name)}"><span>${U.esc(shortCatName(b.name))}${b.weight ? ` · ${b.weight}%` : ''}</span><b class="${U.gradeClass(b.pct)}">${U.fix(b.pct, 0)}</b></button>`).join('')}
       </div>
-      <div class="card"><h3>Categories</h3>
-        ${breakdown.length ? breakdown.map(b => `<div class="cat-block"><div class="row-between"><span>${U.esc(b.name)}</span><span class="g-bubble sm ${U.gradeClass(b.pct)}">${U.fix(b.pct, 1)}</span></div>${UI.bar(b.pct, U.gradeColor(b.pct))}<small class="muted">${b.weight ? `${b.weight}% weight · ` : ''}${b.n} graded</small></div>`).join('') : '<p class="muted small">No category breakdown.</p>'}
-      </div>
+      <label class="switch asg-whatif-sw"><input type="checkbox" data-a="whatif" ${this.whatIf ? 'checked' : ''}/><span></span> ${Ico.wand()} What-If</label>
+    </div>
+
+    ${this.whatIf ? `<div class="card asg-whatif-panel">
+      <div class="whatif-bar" style="margin-bottom:8px"><div class="row gap wrap-row"><span>Edit any score or slide to test your next grade.</span>${whatIfMilestone}</div><div class="btn-row">${hasOv && level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}${hasOv ? '<button type="button" class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}</div></div>
+      ${level !== 'elementary' ? `<div class="goal-slider-card" id="goalSliderCard">
+        <div class="row-between gap wrap-row">
+          <div><b class="small">Next Grade Playground</b><small class="muted tiny block" id="goalCatLbl">${U.esc(activeSliderCat)}</small></div>
+          <div class="row gap" style="align-items:center">
+            <span class="tiny muted">If I score</span>
+            <span class="stock-pill ${U.gradeClass(sliderScore)}" id="goalScoreBadge">${sliderScore}</span>
+            <span class="tiny muted">Avg</span>
+            <span class="stock-pill ${U.gradeClass(sliderProj)}" id="goalProjBadge">${sliderProj != null ? U.fix(sliderProj, 1) : '—'}</span>
+          </div>
+        </div>
+        ${sliderCats.length > 1 ? `<div class="segmented sm full" role="tablist" aria-label="Assignment type" style="margin:8px 0 6px">${sliderCats.slice(0, 3).map(k => `<button type="button" role="tab" aria-selected="${k.name === activeSliderCat}" data-a="sliderCat" data-cat="${U.esc(k.name)}" class="${k.name === activeSliderCat ? 'active' : ''}">${U.esc(shortCatName(k.name))}</button>`).join('')}</div>` : ''}
+        <div class="goal-range-row">
+          <input type="range" class="goal-range" id="goalRange" min="50" max="100" step="1" value="${sliderScore}" aria-label="Test next assignment score"/>
+          <button type="button" class="btn btn-sm btn-primary" data-a="applySlider">+ Add</button>
+        </div>
+      </div>` : ''}
+      <form class="add-asg" data-a="addAsg"><input name="name" placeholder="Assignment name" aria-label="Assignment name" required/>
+        <select name="category" aria-label="Category">${(data.categories.length ? data.categories : [{ name: 'Assessment of Learning' }, { name: 'Progress Check for Learning' }]).map(k => `<option>${U.esc(k.name)}</option>`).join('')}</select>
+        <input name="score" type="number" step="any" placeholder="Score" aria-label="Score" required inputmode="decimal"/><input name="total" type="number" step="any" value="100" aria-label="Total points" required inputmode="decimal"/><button class="btn btn-primary">Add</button></form>
     </div>` : ''}
+
+    ${shownAsgs.length ? `<div class="asg-cards-grid">${shownAsgs.map(a => {
+      const pct = a.score != null && a.total ? a.score / a.total * 100 : null;
+      const imp = Book.assignmentImpact(data, a.i);
+      const isLateOrMiss = /late|miss|zero|msg|inc/i.test(String(a.status || ''));
+      const toneCol = a.dropped ? 'var(--sep-strong)' : pct != null ? U.gradeColor(pct) : isLateOrMiss ? 'var(--red)' : 'var(--sep-strong)';
+      const cleanTitle = String(a.name || 'Assignment').replace(/\s*\*+$/, '').trim();
+      const scoreLabel = pct != null ? `${U.fix(pct, 0)}%` : '—';
+      const scoreCls = pct != null ? U.gradeClass(pct) : (isLateOrMiss ? 'g-f' : 'g-none');
+      const showRawRatio = a.score != null && Number(a.total) && Number(a.total) !== 100;
+      return `<div class="card asg-card ${a.hypo ? 'hypo' : ''} ${a.dropped ? 'dropped' : ''}" data-a="sparkAsg" data-pct="${pct ?? ''}">
+        <span class="grade-card-stripe" style="background:${toneCol}" aria-hidden="true"></span>
+        <div class="asg-card-top">
+          <div class="asg-card-info">
+            <div class="grade-card-badges">
+              <span class="tag">${U.esc(shortCatName(a.category))}</span>
+              ${isLateOrMiss ? `<span class="tag tag-bad">${U.esc(a.status.replace(/^[A-Z]\s*-\s*/i, ''))}</span>` : (a.status ? `<span class="tag">${U.esc(a.status)}</span>` : '')}
+              ${a.hypo ? '<span class="tag tag-warn">What-If</span>' : deltaPill(imp, 'Impact on quarter average')}
+            </div>
+            <b class="asg-card-title">${U.esc(cleanTitle)}</b>
+          </div>
+          <div class="asg-card-score-wrap">
+            ${this.whatIf && !a.hypo
+              ? `<div class="asg-edit-pill"><input class="score-in" type="number" step="any" data-a="edit" data-i="${a.i}" data-key="${U.esc(a.key)}" value="${a.score ?? ''}" placeholder="—" aria-label="${U.esc(cleanTitle)} score out of ${a.total}" inputmode="decimal"/><small>/${a.total}</small></div>`
+              : `<span class="asg-card-score stock-pill ${scoreCls}">${U.esc(scoreLabel)}</span>`}
+          </div>
+        </div>
+        <div class="grade-card-meter">
+          <div class="grade-card-track">
+            <i class="grade-card-fill" style="width:${pct != null ? U.clamp(pct, 0, 100) : 0}%;background:${toneCol}"></i>
+            ${pct != null ? '<span class="grade-card-mark90" aria-hidden="true"></span>' : ''}
+          </div>
+        </div>
+        <div class="asg-card-foot">
+          <span class="muted tiny ellipsis">${[a.date ? U.fmtDate(a.date) : '', showRawRatio ? `${a.score}/${a.total}` : (a.score == null && a.total ? `Out of ${a.total}` : '')].filter(Boolean).join(' · ') || 'Graded'}</span>
+          <div class="grade-card-actions">
+            ${!a.hypo ? `<button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" data-asg="${a.i}" aria-label="Email teacher about ${U.esc(cleanTitle)}" title="Email teacher">${Ico.mail()}</button>` : ''}
+            ${this.whatIf ? (a.hypo ? `<button type="button" class="icon-btn sm" data-a="delHypo" data-i="${a.i}" aria-label="Delete ${U.esc(cleanTitle)}">✕</button>` : `<button type="button" class="icon-btn sm" data-a="drop" data-i="${a.i}" data-key="${U.esc(a.key)}" aria-label="${a.dropped ? 'Restore' : 'Exclude'} ${U.esc(cleanTitle)}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? '↩' : '⊘'}</button>`) : ''}
+          </div>
+        </div>
+      </div>`;
+    }).join('')}</div>` : `<div class="card"><p class="muted center small" style="padding:14px">${U.esc(emptyAsgMsg)}</p></div>`}` : ''}
     ${tab === 'cfg' ? (level === 'elementary' ? `
     <div class="card">
       <h3>Quarter-by-Quarter Progress</h3>
@@ -1208,8 +1255,19 @@ Views.grades = {
     const s = Store.s;
     if (!params[0]) {
       UI.delegate(root, { click: {
-        q: t => { SFX.tap(); this.q = t.dataset.q; App.refresh(); },
+        q: t => { SFX.tap(); this.q = t.dataset.q; this.toneFilter = 'all'; App.refresh(); },
         sortGrades: t => { SFX.tap(); this.sortMode = t.dataset.m || 'schedule'; App.refresh(); },
+        filterTone: t => {
+          SFX.tap();
+          const nxt = t.dataset.tone || 'all';
+          this.toneFilter = this.toneFilter === nxt ? 'all' : nxt;
+          App.refresh();
+        },
+        sparkAvg: t => {
+          SFX.ring();
+          triggerCelebrate(t, true);
+          UI.toast('✦ Looking sharp this quarter!', 'success', 2000);
+        },
         clearAllOv: () => { SFX.tap(); App.clearWhatIf(); App.refresh(); },
         sync: () => App.sync(),
         mailTeacher: (t, e) => {
@@ -1251,6 +1309,17 @@ Views.grades = {
     UI.delegate(root, {
       click: {
         tab: t => { SFX.tap(); this.tab = t.dataset.t; App.refresh(); },
+        asgCat: t => { SFX.tap(); this.asgFilter = t.dataset.cat || 'all'; App.refresh(); },
+        sparkAsg: (t, e) => {
+          if (e.target.closest('button, input, a')) return;
+          const pct = Number(t.dataset.pct);
+          if (!Number.isNaN(pct) && pct >= 90) {
+            SFX.good();
+            triggerCelebrate(t, pct >= 100);
+          } else {
+            window.RubberBand?.bounce?.(t);
+          }
+        },
         sliderCat: t => { SFX.tap(); this.sliderCat = t.dataset.cat || ''; App.refresh(); },
         applySlider: t => {
           const prev = Book.quarterGrade(c, q, App.getWhatIf(k));
@@ -1624,15 +1693,15 @@ Views.gpa = {
 
     <div class="card gpa-unified hero-living hero-flare">${UI.heroStars()}
       <div class="gpa-pair">
-        <div class="gpa-col">
+        <button type="button" class="gpa-col gpa-col-btn" data-a="sparkGpa" title="Tap to celebrate!">
           <span class="m-label">Weighted GPA${showingSim ? ' <span class="tag tag-warn">What-If</span>' : ''}</span>
           <b class="gpa-big big-num" ${gpa.weighted != null ? `data-count="${gpa.weighted}" data-dec="3"` : ''}>${U.fix(gpa.weighted, 3)}</b>
-        </div>
+        </button>
         <div class="gpa-div" aria-hidden="true"></div>
-        <div class="gpa-col">
+        <button type="button" class="gpa-col gpa-col-btn" data-a="sparkGpa" title="Tap to celebrate!">
           <span class="m-label">Unweighted</span>
           <b class="gpa-big big-num" ${gpa.unweighted != null ? `data-count="${gpa.unweighted}" data-dec="3"` : ''}>${U.fix(gpa.unweighted, 3)}</b>
-        </div>
+        </button>
       </div>
       <div class="gpa-foot">
         <label class="switch"><input type="checkbox" data-a="incl" ${s.settings.includeCurrent ? 'checked' : ''}/><span></span> Include current year</label>
@@ -1776,7 +1845,7 @@ Views.gpa = {
     const qTagCls = est ? (est.topPct <= 10 ? 'tag-good' : est.topPct <= 25 ? 'tag-blue' : 'tier-hard') : 'tier-hard';
     const qLabel = est ? est.quartileLabel : (isUnranked ? 'Unranked' : 'Estimating…');
 
-    const W = 620, H = 186, padL = 42, padR = 24, padT = 18, padB = 28;
+    const W = 620, H = 154, padL = 42, padR = 24, padT = 16, padB = 26;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const hasProj = pts.some(p => p.isProjected);
     const refTop10 = hasProj ? (est?.seniorTop10Cutoff ?? est?.top10Cutoff ?? null) : (est?.top10Cutoff ?? null);
@@ -2106,6 +2175,10 @@ Views.gpa = {
           SFX.tap();
           this.semView = t.dataset.sem || 's1';
           App.refresh();
+        },
+        sparkGpa: t => {
+          SFX.ring();
+          triggerCelebrate(t, true);
         },
         pace: t => {
           SFX.tap();

@@ -2868,7 +2868,7 @@ Views.calendar = {
         castCalSpell: t => {
           this._spellIdx = ((this._spellIdx || 0) + 1);
           const spells = ['✦ Lumos!', '✦ Accio Weekend!', '✦ +10 Quiz Luck!', '✦ Time Turner!', '✦ Wingardium GPA!', '✦ Pure Magic!'];
-          const msg = spells[(this._spellIdx - 1) % spells.length];
+          const msg = `${spells[(this._spellIdx - 1) % spells.length]}${this._spellIdx > 1 ? ` ×${this._spellIdx}` : ''}`;
           if (this._spellIdx % 5 === 0) SFX.ring(); else SFX.good();
           t.classList.remove('is-casting');
           void t.offsetWidth;

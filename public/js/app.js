@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.13 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
+   DeetWiz v14.14 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
    Account Switcher, Global Background Study Pill (#bgJobPill), STAAR/EOC
    Sync, Spotlight (⌘K), Pull-to-Sync & Auto-Connect HAC/Canvas
    ========================================================================= */
@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.13';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.14';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -234,6 +234,8 @@ window.App = (() => {
     const dark = isDark();
     document.getElementById('themeBtn').innerHTML = dark ? Ico.sun() : Ico.moon();
     document.getElementById('searchBtn').innerHTML = Ico.search();
+    const mb = document.getElementById('magicBtn');
+    if (mb) mb.innerHTML = Ico.wand();
     const unread = Notif.unreadCount();
     document.getElementById('notifBtn').innerHTML = `${Ico.bell()}${unread ? `<span class="badge-dot">${unread > 9 ? '9+' : unread}</span>` : ''}`;
     const due = SRS.dueCount();
@@ -1808,6 +1810,34 @@ window.App = (() => {
     document.getElementById('syncBtn').onclick = () => sync();
     document.getElementById('notifBtn').onclick = () => { SFX.tap(); openNotifications(); };
     document.getElementById('searchBtn').onclick = () => { SFX.tap(); openSpotlight(); };
+    let magicCastCount = 0;
+    const MAGIC_SPELLS = [
+      '✦ Accio 100! Good vibes unlocked.',
+      '✦ Wingardium GPA! Keep climbing.',
+      '✦ Straight-A Aura activated!',
+      '✦ Focus Charm cast — you’ve got this.',
+      '✦ Exam Luck +10% granted!',
+      '✦ Lumos Maxima! Pure DeetWiz magic.',
+    ];
+    document.getElementById('magicBtn')?.addEventListener('click', e => {
+      const btn = e.currentTarget;
+      magicCastCount++;
+      if (magicCastCount % 4 === 0) SFX.ring(); else SFX.good();
+      btn.classList.remove('wand-cast-pop');
+      void btn.offsetWidth;
+      btn.classList.add('wand-cast-pop');
+      setTimeout(() => btn.classList.remove('wand-cast-pop'), 520);
+      const r = btn.getBoundingClientRect();
+      window.FX?.confetti?.({
+        count: magicCastCount % 4 === 0 ? 52 : 30,
+        originX: (r.left + r.width / 2) / innerWidth,
+        originY: (r.top + r.height / 2) / innerHeight,
+        spread: 76,
+        shape: 'star',
+      });
+      window.LiquidGlass?.sparkle?.(btn);
+      UI.toast(MAGIC_SPELLS[(magicCastCount - 1) % MAGIC_SPELLS.length], 'success', 2200);
+    });
     document.getElementById('sidebarSearch')?.addEventListener('click', () => { SFX.tap(); openSpotlight(); });
     document.getElementById('acctBtn').onclick = () => { SFX.tap(); accountSwitcher(); };
     document.getElementById('sidebarAcct').onclick = () => { SFX.tap(); accountSwitcher(); };
