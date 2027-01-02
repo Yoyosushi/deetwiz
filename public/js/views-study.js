@@ -1659,8 +1659,8 @@ Views.study = {
     const safeSrcUrl = p.source?.url ? U.safeHref(p.source.url) : '';
     return `<a class="back-link" href="#/study/folder/${p.folderId}">${Ico.back()} ${f ? U.esc(f.name) : 'Study'}</a>
     <div class="card pack-banner hero-living hero-flare">
-      ${UI.ring(st.pct, 92, 8, 'var(--accent)', `<b>${st.pct}%</b><small>Mastery</small>`)}
-      <div class="grow">
+      ${UI.ring(st.pct, 92, 8, 'var(--accent-2)', `<b>${st.pct}%</b><small>Mastery</small>`)}
+      <div class="grow" style="min-width:0">
         <input class="title-in" value="${U.esc(p.title)}" data-a="rename" aria-label="Pack name"/>
         <p class="muted small">${st.total} cards · ${qCounts.all} quiz${safeSrcUrl ? ` · <a class="text-link" href="${U.esc(safeSrcUrl)}" target="_blank" rel="noopener">Source ${Ico.ext()}</a>` : ''}</p>
         <div class="mode-row">

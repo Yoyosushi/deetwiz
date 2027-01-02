@@ -49,7 +49,7 @@
   --accent-soft: rgba(0, 102, 255, 0.11);
   --accent-text: #005CE6;
   --accent-2: #FFE11A;
-  --accent-2-text: #9A6700;
+  --accent-2-text: #C98200;
   --accent-2-soft: rgba(255, 225, 26, 0.26);
   --on-accent: #FFFFFF;
   --flare-a: #0066FF;
@@ -717,7 +717,13 @@ small { font-size: 13px; }
   background: var(--blue-soft);
 }
 .notif-row { gap: 8px; }
-.notif-row.unread { background: var(--blue-soft); }
+.notif-row.unread {
+  background: rgba(0, 102, 255, 0.055);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+[data-theme="dark"] .notif-row.unread {
+  background: rgba(26, 123, 255, 0.14);
+}
 .notif-open {
   display: flex;
   align-items: center;
@@ -7168,6 +7174,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .creator-launch,
 #creatorPanel,
 .class-banner,
+.pack-banner,
+.folder-banner,
 .svc-maint-stage .hero-apple,
 .view > .hero-apple,
 .acct-hero {
@@ -7176,13 +7184,15 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
     radial-gradient(50% 66% at 6% 100%, rgba(255, 225, 26, 0.16) 0%, transparent 72%),
     linear-gradient(155deg, #0739C8 0%, #0066FF 55%, #2484FF 100%) !important;
   border-color: rgba(255, 255, 255, 0.24) !important;
-  box-shadow: 0 4px 16px rgba(0, 72, 214, 0.24), 0 18px 44px rgba(0, 102, 255, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
+  box-shadow: 0 4px 14px rgba(6, 21, 57, 0.12), 0 14px 30px rgba(0, 72, 204, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
 }
 [data-theme="dark"] .hero-today,
 [data-theme="dark"] .gpa-unified,
 [data-theme="dark"] .creator-launch,
 [data-theme="dark"] #creatorPanel,
 [data-theme="dark"] .class-banner,
+[data-theme="dark"] .pack-banner,
+[data-theme="dark"] .folder-banner,
 [data-theme="dark"] .svc-maint-stage .hero-apple,
 [data-theme="dark"] .view > .hero-apple,
 [data-theme="dark"] .acct-hero {
@@ -7199,6 +7209,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
   :root[data-theme="auto"] .creator-launch,
   :root[data-theme="auto"] #creatorPanel,
   :root[data-theme="auto"] .class-banner,
+  :root[data-theme="auto"] .pack-banner,
+  :root[data-theme="auto"] .folder-banner,
   :root[data-theme="auto"] .svc-maint-stage .hero-apple,
   :root[data-theme="auto"] .view > .hero-apple,
   :root[data-theme="auto"] .acct-hero {
@@ -7219,6 +7231,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .creator-launch::before,
 #creatorPanel::before,
 .class-banner::before,
+.pack-banner::before,
+.folder-banner::before,
 .svc-maint-stage .hero-apple::before,
 .view > .hero-apple::before,
 .acct-hero::before {
@@ -7244,6 +7258,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .creator-launch,
 #creatorPanel,
 .class-banner,
+.pack-banner,
+.folder-banner,
 .svc-maint-stage .hero-apple,
 .view > .hero-apple,
 .acct-hero {
@@ -7261,6 +7277,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .creator-launch .creator-launch-sub,
 #creatorPanel .muted,
 .class-banner .muted,
+.pack-banner .muted,
+.folder-banner .muted,
 .svc-maint-stage .hero-apple .subhead,
 .svc-maint-stage .hero-apple .muted,
 .view > .hero-apple .subhead,
@@ -7274,6 +7292,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .creator-launch .creator-launch-title,
 #creatorPanel h3,
 .class-banner h2,
+.pack-banner .title-in,
+.folder-banner h2,
 .svc-maint-stage .hero-apple .big-num,
 .view > .hero-apple .big-num,
 .acct-hero h2 {
@@ -7291,6 +7311,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .gpa-unified .btn-primary,
 .creator-launch .creator-launch-btn,
 #creatorPanel .btn-primary,
+.pack-banner .btn-primary,
+.folder-banner .btn-primary,
 .svc-maint-stage .hero-apple .btn-primary,
 .view > .hero-apple .btn-primary,
 .acct-hero .btn-primary {
@@ -7305,6 +7327,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
   .gpa-unified .btn-primary:hover:not(:disabled),
   .creator-launch:hover .creator-launch-btn,
   #creatorPanel .btn-primary:hover:not(:disabled),
+  .pack-banner .btn-primary:hover:not(:disabled),
+  .folder-banner .btn-primary:hover:not(:disabled),
   .svc-maint-stage .hero-apple .btn-primary:hover:not(:disabled),
   .view > .hero-apple .btn-primary:hover:not(:disabled),
   .acct-hero .btn-primary:hover:not(:disabled) {
@@ -7314,6 +7338,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 }
 .hero-today .btn-secondary,
 .gpa-unified .btn-secondary,
+.pack-banner .btn-secondary,
+.folder-banner .btn-secondary,
 .svc-maint-stage .hero-apple .btn-secondary,
 .view > .hero-apple .btn-secondary,
 .acct-hero .btn-secondary {
@@ -7325,12 +7351,47 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 @media (hover: hover) and (pointer: fine) {
   .hero-today .btn-secondary:hover:not(:disabled),
   .gpa-unified .btn-secondary:hover:not(:disabled),
+  .pack-banner .btn-secondary:hover:not(:disabled),
+  .folder-banner .btn-secondary:hover:not(:disabled),
   .svc-maint-stage .hero-apple .btn-secondary:hover:not(:disabled),
   .view > .hero-apple .btn-secondary:hover:not(:disabled),
   .acct-hero .btn-secondary:hover:not(:disabled) {
     background: #EDF4FF !important;
     color: #061539 !important;
   }
+}
+.folder-banner .btn-danger {
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #D92016 !important;
+  border: 1px solid rgba(255, 255, 255, 0.96) !important;
+}
+.pack-banner .ring-inner b,
+.folder-banner .ring-inner b { color: #FFFFFF !important; }
+.pack-banner .ring-inner small,
+.folder-banner .ring-inner small { color: rgba(255, 255, 255, 0.90) !important; }
+.pack-banner .text-link { color: #FFE11A !important; }
+.pack-banner .title-in {
+  width: 100%;
+  min-width: 0;
+  font-size: clamp(18px, 4.5vw, 22px) !important;
+  color: #FFFFFF !important;
+}
+.pack-banner .title-in:focus {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+}
+.folder-banner .folder-badge {
+  background: rgba(255, 255, 255, 0.96);
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+@media (max-width: 520px) {
+  .pack-banner { gap: 14px; }
+  .pack-banner > .grow { flex: 1 1 100%; width: 100%; }
 }
 .gpa-unified .gpa-div { background: rgba(255, 255, 255, 0.24); }
 .gpa-unified .gpa-unified-bar { border-top-color: rgba(255, 255, 255, 0.22); }
@@ -7400,8 +7461,16 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .class-banner .grade-card-track { background: rgba(255, 255, 255, 0.24); }
 .class-banner .grade-card-fill { background: #FFE11A !important; }
 .class-banner .grade-card-mark90 { background: rgba(255, 255, 255, 0.72); }
+.class-banner .class-banner-score {
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 14px rgba(4, 12, 36, 0.24);
+}
+.class-banner .class-banner-score.g-b {
+  background: #FFFFFF !important;
+  color: #005CE6 !important;
+}
 .acct-hero .avatar-lg { background: #FFFFFF; color: #061539; border: 2px solid #FFE11A; box-shadow: 0 4px 16px rgba(4, 12, 36, 0.24); }
-.acct-hero .tag-blue { background: rgba(255, 225, 26, 0.22); color: #FFE11A; border: 1px solid rgba(255, 225, 26, 0.44); }
+.acct-hero .tag-blue { background: rgba(255, 255, 255, 0.20); color: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.36); }
 .svc-maint-stage .hero-apple .ring-inner b,
 .view > .hero-apple .ring-inner b,
 .svc-maint-stage .hero-apple .ring-in b,
@@ -7418,18 +7487,22 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .view > .hero-apple .stat-pop b { color: #FFE11A; }
 .view > .hero-apple .stat-pop small { color: rgba(255, 255, 255, 0.88); }
 .hero-today .delta-chip.up {
-  background: rgba(28, 224, 100, 0.24);
-  color: #E2FFE9;
-  padding: 2px 8px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #0DB84E;
+  padding: 2px 9px;
   border-radius: 99px;
-  border: 1px solid rgba(116, 250, 166, 0.44);
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow: 0 2px 8px rgba(4, 12, 36, 0.16);
 }
 .hero-today .delta-chip.down {
-  background: rgba(255, 69, 58, 0.28);
-  color: #FFE5E3;
-  padding: 2px 8px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #D92016;
+  padding: 2px 9px;
   border-radius: 99px;
-  border: 1px solid rgba(255, 148, 142, 0.46);
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow: 0 2px 8px rgba(4, 12, 36, 0.16);
 }
 .hero-today .hero-actions { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
 .hero-today .ring-mini-legend {
@@ -7471,7 +7544,7 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
   background: var(--accent) !important;
   border-color: rgba(255, 255, 255, 0.22) !important;
   color: #FFFFFF !important;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  box-shadow: 0 3px 12px rgba(6, 21, 57, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
 }
 .grades-summary .muted { color: rgba(255, 255, 255, 0.88) !important; }
 .grades-summary .grades-avg { color: #FFE11A !important; font-weight: 800; }
@@ -7906,16 +7979,15 @@ body.kb-open #bgJobPill {
 .home-jiggle-stage {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 8px 6px 14px;
+  gap: 14px;
+  padding: 10px 6px 120px;
 }
 .home-jiggle-slot {
   position: relative;
   border-radius: 20px;
-  touch-action: none;
+  touch-action: pan-y;
   cursor: grab;
   transform-origin: center center;
-  will-change: transform;
   transition: opacity 0.2s var(--ease), transform 0.24s var(--spring);
 }
 .home-jiggle-slot.jiggle-a {
@@ -8114,8 +8186,8 @@ body.kb-open #bgJobPill {
   font-weight: 700;
   box-shadow: 0 3px 10px rgba(4, 12, 36, 0.22);
 }
-.att-sculpt .att-cta .tag-good { background: rgba(40, 240, 112, 0.22); color: #E2FFE9; border: 1px solid rgba(116, 250, 166, 0.42); }
-.att-sculpt .att-cta .tag-blue { background: rgba(255, 225, 26, 0.22); color: #FFE11A; border: 1px solid rgba(255, 225, 26, 0.44); }
+.att-sculpt .att-cta .tag-good { background: rgba(255, 255, 255, 0.95); color: #0DB84E; border: 1px solid rgba(255, 255, 255, 0.96); font-weight: 700; }
+.att-sculpt .att-cta .tag-blue { background: #FFE11A; color: #061539; border: 1px solid rgba(255, 255, 255, 0.55); font-weight: 700; }
 .svc-sticky-pin {
   display: inline-grid;
   place-items: center;
@@ -8433,17 +8505,61 @@ body.modal-open:not(.gate) .app {
   height: 40px;
 }
 
-/* Authentic Apple iPhone In-Place Jiggle Customization (Real Cards Jiggle + Frosted − + Widget Gallery) */
+/* Authentic Apple iPhone In-Place Jiggle Customization (Real Cards + Smooth Auto-Scroll + Zero GPU Lag) */
+[data-theme="light"] .magic-sky,
+body.home-editing .magic-sky { display: none !important; }
 body.home-editing #pullSync { display: none !important; }
+body.home-editing .tabbar {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translate3d(0, 150%, 0) !important;
+  transition: opacity 0.18s var(--ease), transform 0.24s var(--ease) !important;
+}
+body.home-dragging {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  overscroll-behavior: none !important;
+}
 body.home-editing .hero-today > .hero-pen-btn { display: none !important; }
 .home-jiggle-body {
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
+  max-height: 240px;
+  overflow: hidden;
+  border-radius: var(--r-card);
+}
+.home-jiggle-slot[data-widget="hero"] .home-jiggle-body {
+  max-height: none;
 }
 .home-jiggle-body > .card,
 .home-jiggle-body > .metrics-4 {
   margin: 0 !important;
+}
+/* Sleek iOS top-center drag grabber pill — instant 0ms touch drag without blocking normal scroll! */
+.widget-drag-pill {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21;
+  width: 72px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+}
+.widget-drag-pill span {
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(6, 21, 57, 0.22);
+}
+[data-theme="dark"] .widget-drag-pill span,
+.home-jiggle-slot[data-widget="hero"] .widget-drag-pill span {
+  background: rgba(255, 255, 255, 0.44);
 }
 .widget-del-badge {
   position: absolute;
@@ -8500,14 +8616,29 @@ body.home-editing .hero-today > .hero-pen-btn { display: none !important; }
   pointer-events: none;
   margin: 0;
   border-radius: var(--r-card);
+  will-change: transform;
   box-shadow: 0 22px 48px rgba(4, 12, 36, 0.44), 0 6px 16px rgba(0, 102, 255, 0.20);
 }
 .home-drag-ghost.is-tall {
-  max-height: 168px;
+  max-height: 184px;
   overflow: hidden;
 }
 .home-drag-ghost .widget-del-badge,
-.home-drag-ghost .widget-rings-badge { opacity: 0; }
+.home-drag-ghost .widget-rings-badge,
+.home-drag-ghost .widget-drag-pill { opacity: 0; }
+/* GPA Courses Header Wrap Guard & Tactile Light Mode Inputs / Quiz Options */
+.courses-head {
+  flex-wrap: wrap !important;
+  gap: 10px 8px;
+}
+.courses-head .btn-row {
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+[data-theme="light"] .mc-opt,
+[data-theme="light"] .inline-add input {
+  border: 1px solid var(--sep-strong);
+}
 /* Apple-Style Widget Gallery Cards inside + Add Sheet */
 .wg-grid {
   display: grid;

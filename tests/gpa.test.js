@@ -579,9 +579,9 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v15.2 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v15.2');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v15.2');
+t('v15.3 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v15.3');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v15.3');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.pin, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
@@ -589,7 +589,7 @@ t('v15.2 version markers match across server, client, package.json & service wor
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.pin().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   assert.ok(ctx.Ico.home().includes('ico-fill') && ctx.Ico.grades().includes('ico-fill') && ctx.Ico.service().includes('ico-fill'), 'Navigation icons must use solid SF-Symbol-style filled glyphs');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '15.2.0');
+  assert.equal(pkg.version, '15.3.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
@@ -597,9 +597,9 @@ t('v15.2 version markers match across server, client, package.json & service wor
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(!idxHtml.includes('id="magicBtn"'), 'Removed useless topbar magic wand button from index.html');
   assert.ok(!idxHtml.includes('maximum-scale=1') && !idxHtml.includes('user-scalable=no') && idxHtml.includes('viewport-fit=cover'), 'index.html must keep accessible clean viewport meta (no maximum-scale=1 / user-scalable=no)');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=15.2') && idxHtml.includes('css/styles.css?v=15.2'), 'Signed-in app must show visible copyright & privacy bar and load v15.2 assets');
+  assert.ok(idxHtml.includes('data-theme="light"') && idxHtml.includes("||'light'") && idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=15.3') && idxHtml.includes('css/styles.css?v=15.3'), 'Signed-in app must default to Light Mode, show copyright & privacy bar, and load v15.3 assets');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v15.2'") && swSrc.includes('/js/fisd-catalog.js?v=15.2') && swSrc.includes('/js/intro.js?v=15.2') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v15.2 and cache all v15.2 assets');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v15.3'") && swSrc.includes('/js/fisd-catalog.js?v=15.3') && swSrc.includes('/js/intro.js?v=15.3') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v15.3 and cache all v15.3 assets');
   // Every install guide step across Safari (4), Chrome (3), Android (2), and Desktop (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -2049,7 +2049,7 @@ t('v15 Dual-Edition (Daylight Studio Light vs Midnight Observatory Dark) synced 
   assert.equal(lightPal.accent2, '#FFE11A', 'Blue & White focal accent2 must be Electric Yellow #FFE11A');
   assert.equal(darkPal.accent2, '#FFE11A', 'Midnight Blue focal accent2 must be Electric Yellow #FFE11A');
   assert.notEqual(lightPal.accent2Text, darkPal.accent2Text, 'Light & Dark editions must use distinct calibrated accent2Text (#9A6700 vs #FFE11A)');
-  assert.equal(lightPal.accent2Text, '#9A6700');
+  assert.equal(lightPal.accent2Text, '#C98200');
   assert.equal(darkPal.accent2Text, '#FFE11A');
   assert.ok(lightPal.spark.length >= 4 && darkPal.spark.length >= 4 && lightPal.confetti.length >= 5 && darkPal.confetti.length >= 5);
 
@@ -2082,8 +2082,9 @@ t('v15 Dual-Edition (Daylight Studio Light vs Midnight Observatory Dark) synced 
   const vsSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-study.js'), 'utf8');
   assert.ok(vsSrc.includes('att-wiz-sun') && vsSrc.includes('att-wiz-moon'), 'Calendar alcove SVG must include both Daylight Sun and Midnight Crescent layers');
 });
-t('v15.2 Electric Blue + White + Yellow, Full-Brightness Popping Grades, App-Wide Royal Blue Heroes & Apple Jiggle Customization', () => {
-  // 1. U.fmtDec formats numeric values cleanly (and .dec-dim renders at full 1.0 brightness in CSS!)
+t('v15.3 Light Mode first-launch default, continuous drag auto-scroll Today customization & app-wide visual harmony', () => {
+  // 1. Every brand-new user starts on Light Mode ("Blue & White")
+  assert.equal(Store.defaults().profile.appearance, 'light', 'New users must default to Light Mode (Blue & White)');
   assert.equal(typeof U.fmtDec, 'function', 'U.fmtDec must exist');
   assert.equal(U.fmtDec(4.811, 3), '4<span class="dec-dim">.811</span>');
   assert.equal(U.fmtDec(95.4, 1), '95<span class="dec-dim">.4</span>');
@@ -2098,7 +2099,7 @@ t('v15.2 Electric Blue + White + Yellow, Full-Brightness Popping Grades, App-Wid
   assert.equal(ctx.Theme.EDITIONS.daylight.themeColor, '#EDF4FF');
   assert.equal(ctx.Theme.EDITIONS.daylight.accent, '#0066FF');
   assert.equal(ctx.Theme.EDITIONS.daylight.accent2, '#FFE11A');
-  assert.equal(ctx.Theme.EDITIONS.daylight.accent2Text, '#9A6700');
+  assert.equal(ctx.Theme.EDITIONS.daylight.accent2Text, '#C98200');
   assert.equal(ctx.Theme.EDITIONS.daylight.green, '#14D65C');
   assert.equal(ctx.Theme.EDITIONS.midnight.name, 'Midnight Blue');
   assert.equal(ctx.Theme.EDITIONS.midnight.themeColor, '#040C24');
@@ -2112,17 +2113,19 @@ t('v15.2 Electric Blue + White + Yellow, Full-Brightness Popping Grades, App-Wid
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
   const dataSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'data.js'), 'utf8');
   const studySrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-study.js'), 'utf8');
+  const vgSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-grades.js'), 'utf8');
   for (const [fname, src] of [['styles.css', cssSrc], ['data.js', dataSrc], ['views-study.js', studySrc]]) {
     for (const badHex of ['#f4f1ea', '#fffdf9', '#bf5af2', '#7c6cf0']) {
       assert.ok(!new RegExp(badHex, 'i').test(src), `${fname} must not leak deprecated hex ${badHex}`);
     }
   }
 
-  // 4. Valid --violet-soft, --tier3-bg, popping --pill-a, full-opacity .dec-dim, App-wide Royal Blue heroes & Widget Gallery CSS
+  // 4. Valid --violet-soft, --tier3-bg, popping --pill-a, full-opacity .dec-dim, App-wide Royal Blue heroes, Study pack/folder hero, drag grabber & auto-scroll loop
   assert.ok(cssSrc.includes('--tier3-bg: rgba(0, 102, 255, 0.13);') && cssSrc.includes('--violet-soft: rgba(0, 102, 255, 0.13);'), 'Light edition must define valid --tier3-bg & --violet-soft');
   assert.ok(cssSrc.includes('--tier3-bg: rgba(102, 178, 255, 0.20);') && cssSrc.includes('--violet-soft: rgba(102, 178, 255, 0.20);'), 'Dark edition must define valid --tier3-bg & --violet-soft');
   assert.ok(cssSrc.includes('--pill-a: #14D65C;') && cssSrc.includes('--pill-a: #1CE064;'), 'Grades A pills must use vivid popping emerald green in Light & Dark');
-  assert.ok(/\.dec-dim\s*\{\s*opacity:\s*1;/.test(cssSrc) && cssSrc.includes('.wg-grid {'), 'Numbers must be 100% full-brightness and Apple Widget Gallery grid must be styled');
+  assert.ok(/\.dec-dim\s*\{\s*opacity:\s*1;/.test(cssSrc) && cssSrc.includes('.wg-grid {') && cssSrc.includes('.widget-drag-pill') && cssSrc.includes('.courses-head'), 'Full-brightness numbers, Widget Gallery, drag grabber pill & courses-head must be styled');
+  assert.ok(vgSrc.includes('tickAutoScroll') && vgSrc.includes('requestAnimationFrame(tickAutoScroll)') && vgSrc.includes('widget-drag-pill'), 'Today drag customization must run a continuous rAF auto-scroll loop with top drag grabber pill');
 
   // 5. #themeBtn NOT .hide-mob in index.html & #acctCountDot present
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');

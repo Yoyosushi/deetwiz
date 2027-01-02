@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '', lastBaseSub = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15.2';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15.3';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const ver = appVersion();
@@ -315,7 +315,10 @@ window.App = (() => {
   }
   function isDark() { return document.documentElement.dataset.theme === 'dark'; }
   function applyTheme() {
-    const a = Store.s.profile.appearance || 'auto';
+    let saved = '';
+    try { saved = localStorage.getItem('deetwiz-appearance') || ''; } catch { }
+    const a = Store.s.profile.appearance || saved || 'light';
+    try { if (Store.s.profile.appearance) localStorage.setItem('deetwiz-appearance', Store.s.profile.appearance); } catch { }
     const dark = a === 'dark' || (a === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     const pal = window.Theme?.palette?.(dark);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -927,7 +930,7 @@ window.App = (() => {
   }
   function accountSwitcher() {
     const accts = Store.listAccounts(), activeId = Store.s.auth.accountId;
-    const appear = Store.s.profile.appearance || 'auto';
+    const appear = Store.s.profile.appearance || 'light';
     const m = UI.modal(`<h2>Accounts</h2>
       <div class="inset-list" style="margin:10px 0 14px">${accts.map(a => `
         <div class="list-row ${a.accountId === activeId ? 'acct-active' : ''}" data-sw="${a.accountId}" style="cursor:pointer">
@@ -990,7 +993,7 @@ window.App = (() => {
   /* ---------------- In-App Notification Center Sheet ---------------- */
   function openNotifications() {
     const list = Store.s.notifications || [], perm = Notif.permission();
-    const m = UI.modal(`<div class="row-between" style="padding-right:34px;margin-bottom:8px"><h2>Notifications</h2>${list.length ? '<button type="button" class="text-link small" id="nClear">Clear All</button>' : ''}</div>
+    const m = UI.modal(`<div class="row-between" style="padding-right:44px;margin-bottom:8px"><h2>Notifications</h2>${list.length ? '<button type="button" class="text-link small" id="nClear">Clear All</button>' : ''}</div>
       ${perm !== 'granted' && perm !== 'unsupported' ? `<div class="notif-banner"><div class="grow"><b class="block">Phone Notification Bar Alerts</b><small class="muted block">Get instant alerts for new grades, Canvas work, and unreported absences.</small></div><button type="button" class="btn btn-sm btn-primary" id="nEnable">Enable</button></div>` : ''}
       ${list.length ? `<div class="inset-list" style="margin-top:10px">${list.map(n => `
         <div class="list-row notif-row ${n.read ? '' : 'unread'}">

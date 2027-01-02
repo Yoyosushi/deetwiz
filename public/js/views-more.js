@@ -538,7 +538,7 @@ Views.service = {
 Views.account = {
   render() {
     const s = Store.s, cv = s.canvas || {}, accts = Store.listAccounts(), activeId = s.auth.accountId;
-    const app = s.profile.appearance || 'auto', nPerm = Notif.permission();
+    const app = s.profile.appearance || 'light', nPerm = Notif.permission();
     const level = moreSchoolLevel(s);
     const levelOverride = s.settings?.schoolLevelOverride || 'auto';
     const seasonOverride = s.settings?.seasonOverride || 'auto';

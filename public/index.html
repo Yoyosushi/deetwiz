@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="auto">
+<html lang="en" data-theme="light" data-edition="daylight">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -8,8 +8,7 @@
   <meta name="copyright" content="Copyright © 2026 Tejas. All Rights Reserved." />
   <meta name="description" content="DeetWiz™ brings Frisco ISD K–12 HAC grades, Canvas coursework, exact FISD weighted GPA, attendance & absence reporting, service hours, and Smart Study into one fast app." />
   <meta name="keywords" content="DeetWiz, Frisco ISD, FISD GPA calculator, HAC grades, Canvas Frisco ISD, Xello service hours, absence reporting, smart study" />
-  <meta name="theme-color" content="#EDF4FF" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#040C24" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#EDF4FF" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -19,7 +18,7 @@
   <meta property="og:url" content="https://deetwiz.onrender.com/" />
   <meta property="og:image" content="https://deetwiz.onrender.com/logo.jpg" />
   <meta property="og:type" content="website" />
-  <link rel="manifest" href="manifest.webmanifest?v=15.2" />
+  <link rel="manifest" href="manifest.webmanifest?v=15.3" />
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
   <link rel="icon" href="logo.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
@@ -28,9 +27,9 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" />
   <script>
-  (function(){var setMeta=function(d){var c=d?'#040C24':'#EDF4FF';document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.setAttribute('data-edition',d?'midnight':'daylight');var ms=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<ms.length;i++)ms[i].setAttribute('content',c)};try{var a=localStorage.getItem('deetwiz-active-acct'),r=a?localStorage.getItem('deetwiz-v5:'+a):null;if(!r){var l=JSON.parse(localStorage.getItem('deetwiz-accounts-v1')||'[]');if(l&&l[0]&&l[0].accountId)r=localStorage.getItem('deetwiz-v5:'+l[0].accountId)}if(!r)r=localStorage.getItem('deetwiz-v3');var p=r&&JSON.parse(r),m=p&&p.profile&&p.profile.appearance||'auto';var d=m==='dark'||(m!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);setMeta(d)}catch(e){setMeta(!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches))}})();
+  (function(){var setMeta=function(d){var c=d?'#040C24':'#EDF4FF';document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.setAttribute('data-edition',d?'midnight':'daylight');var ms=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<ms.length;i++)ms[i].setAttribute('content',c)};try{var a=localStorage.getItem('deetwiz-active-acct'),r=a?localStorage.getItem('deetwiz-v5:'+a):null;if(!r){var l=JSON.parse(localStorage.getItem('deetwiz-accounts-v1')||'[]');if(l&&l[0]&&l[0].accountId)r=localStorage.getItem('deetwiz-v5:'+l[0].accountId)}if(!r)r=localStorage.getItem('deetwiz-v3');var p=r&&JSON.parse(r),m=(p&&p.profile&&p.profile.appearance)||localStorage.getItem('deetwiz-appearance')||'light';var d=m==='dark'||(m==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);setMeta(d)}catch(e){setMeta(false)}})();
   </script>
-  <link rel="stylesheet" href="css/styles.css?v=15.2" />
+  <link rel="stylesheet" href="css/styles.css?v=15.3" />
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"WebApplication","name":"DeetWiz™","applicationCategory":"EducationalApplication","operatingSystem":"Any","copyrightHolder":{"@type":"Person","name":"Tejas"},"copyrightYear":2026,"description":"HAC grades, Canvas integration, FISD weighted GPA, attendance & absence reporting, community service, and smart studying for Frisco ISD students.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
   </script>
@@ -119,13 +118,13 @@
   <div id="toasts" class="toasts"></div>
   <noscript>DeetWiz requires JavaScript.</noscript>
 
-  <script src="js/fisd-catalog.js?v=15.2"></script>
-  <script src="js/data.js?v=15.2"></script>
-  <script src="js/core.js?v=15.2"></script>
-  <script src="js/intro.js?v=15.2"></script>
-  <script src="js/views-grades.js?v=15.2"></script>
-  <script src="js/views-study.js?v=15.2"></script>
-  <script src="js/views-more.js?v=15.2"></script>
-  <script src="js/app.js?v=15.2"></script>
+  <script src="js/fisd-catalog.js?v=15.3"></script>
+  <script src="js/data.js?v=15.3"></script>
+  <script src="js/core.js?v=15.3"></script>
+  <script src="js/intro.js?v=15.3"></script>
+  <script src="js/views-grades.js?v=15.3"></script>
+  <script src="js/views-study.js?v=15.3"></script>
+  <script src="js/views-more.js?v=15.3"></script>
+  <script src="js/app.js?v=15.3"></script>
 </body>
 </html>

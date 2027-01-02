@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v15.2';
+window.DEETWIZ_VERSION = 'v15.3';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -250,7 +250,7 @@ window.Store = (() => {
 
   const defaults = () => ({
     version: 5,
-    profile: { name: '', firstName: '', school: '', schoolName: '', schoolEmail: '', homeroom: '', locker: '', gradYear: null, grade: null, onboarded: false, appearance: 'auto' },
+    profile: { name: '', firstName: '', school: '', schoolName: '', schoolEmail: '', homeroom: '', locker: '', gradYear: null, grade: null, onboarded: false, appearance: 'light' },
     student: { name: '', firstName: '', grade: null, campus: '', schoolLevel: 'high' },
     auth: { token: null, accountId: null, user: '', lastSync: 0, cloudSavedAt: 0 },
     hac: { currentQuarter: null, gpa: {}, eocs: {}, testScores: [], ipr: [], attendance: { absences: 0, excused: 0, unexcused: 0, tardies: 0, records: [] }, fetchedAt: null },
@@ -3085,7 +3085,7 @@ window.Theme = (() => {
       themeColor: '#EDF4FF',
       accent: '#0066FF',
       accent2: '#FFE11A',
-      accent2Text: '#9A6700',
+      accent2Text: '#C98200',
       green: '#14D65C',
       cyan: '#00A3FF',
       dust: ['#0066FF', '#2B86FF', '#FFE11A', '#14D65C'],
@@ -3133,8 +3133,10 @@ window.Theme = (() => {
 
   function applyAppearance() {
     if (typeof document === 'undefined' || !document.documentElement) return;
-    const a = Store.s?.profile?.appearance || 'auto';
-    const sysDark = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)').matches : true;
+    let saved = '';
+    try { saved = localStorage.getItem('deetwiz-appearance') || ''; } catch { }
+    const a = Store.s?.profile?.appearance || saved || 'light';
+    const sysDark = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)').matches : false;
     const dark = a === 'dark' || (a === 'auto' && sysDark);
     const pal = palette(dark);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
