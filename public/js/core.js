@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v15.5';
+window.DEETWIZ_VERSION = 'v15.6';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -2051,7 +2051,7 @@ window.UI = (() => {
       inertEls = [];
     }
   }
-  function modal(html, { wide = false, locked = false, autofocus = false, onClose, onCleanup } = {}) {
+  function modal(html, { wide = false, locked = false, autofocus = false, modalClass = '', onClose, onCleanup } = {}) {
     const hadModal = !!document.getElementById('modal');
     if (!hadModal && document.activeElement && document.activeElement !== document.body && typeof document.activeElement.focus === 'function') {
       prevFocusEl = document.activeElement;
@@ -2063,8 +2063,11 @@ window.UI = (() => {
     modalLocked = !!locked;
     if (typeof onCleanup === 'function') activeCleanup = onCleanup;
     if (typeof onClose === 'function') activeOnClose = onClose;
-    const wrap = document.createElement('div'); wrap.className = 'modal-wrap'; wrap.id = 'modal';
-    wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close" title="Close (Esc)" ${modalLocked ? 'hidden' : ''}>✕</button>${html}</div>`;
+    const isSpot = modalClass === 'modal-spotlight';
+    const wrap = document.createElement('div');
+    wrap.className = `modal-wrap${isSpot ? ' is-spotlight' : ''}`;
+    wrap.id = 'modal';
+    wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''} ${modalClass}" role="dialog" aria-modal="true"><div class="sheet-grabber"></div><button class="modal-x" data-close aria-label="Close" title="Close (Esc)" ${modalLocked ? 'hidden' : ''}>✕</button>${html}</div>`;
     let downOnBackdrop = false;
     wrap.addEventListener('pointerdown', e => { downOnBackdrop = (e.target === wrap); });
     wrap.addEventListener('click', e => {
@@ -2125,6 +2128,10 @@ window.UI = (() => {
     runCleanup();
     const wrap = document.getElementById('modal');
     if (wrap) {
+      try {
+        const focusedInModal = document.activeElement;
+        if (focusedInModal && wrap.contains(focusedInModal) && typeof focusedInModal.blur === 'function') focusedInModal.blur();
+      } catch { }
       wrap.style.pointerEvents = 'none';
       if (force) wrap.remove();
       else {
@@ -2138,6 +2145,9 @@ window.UI = (() => {
       document.body.classList.remove('modal-open');
     }
     setBgInert(false);
+    document.body.classList.remove('kb-open');
+    window.App?.syncViewport?.();
+    setTimeout(() => window.App?.syncViewport?.(), 260);
     const restore = prevFocusEl;
     prevFocusEl = null;
     if (restore && document.contains(restore) && typeof restore.focus === 'function') {
@@ -2504,7 +2514,19 @@ window.LiquidGlass = (() => {
     const prevY = Number(lens.dataset.y);
     const wasScrubbed = lens.dataset.scrubbed === '1';
     delete lens.dataset.scrubbed;
-    if (instant) lens.classList.add('no-anim');
+    if (instant) {
+      lens.classList.add('no-anim');
+      lens.style.opacity = '1';
+      if (lens.dataset.w !== String(w)) { lens.style.width = `${w}px`; lens.dataset.w = String(w); }
+      if (lens.dataset.h !== String(h)) { lens.style.height = `${h}px`; lens.dataset.h = String(h); }
+      lens.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      lens.dataset.x = String(x);
+      lens.dataset.y = String(y);
+      if (cacheKey) segCache.set(cacheKey, { x, y, w, h, scrubbed: false });
+      void lens.offsetWidth;
+      lens.classList.remove('no-anim');
+      return;
+    }
     lens.style.opacity = '1';
     if (lens.dataset.w !== String(w)) { lens.style.width = `${w}px`; lens.dataset.w = String(w); }
     if (lens.dataset.h !== String(h)) { lens.style.height = `${h}px`; lens.dataset.h = String(h); }
@@ -2513,8 +2535,7 @@ window.LiquidGlass = (() => {
     lens.dataset.y = String(y);
     if (cacheKey) segCache.set(cacheKey, { x, y, w, h, scrubbed: false });
     const moved = (!isNaN(prevX) && Math.abs(prevX - x) > 1.5) || (!isNaN(prevY) && Math.abs(prevY - y) > 1.5);
-    if (instant) { requestAnimationFrame(() => lens.classList.remove('no-anim')); }
-    else if (wasScrubbed || moved) {
+    if (wasScrubbed || moved) {
       lens.classList.remove('no-anim');
       // iOS 26 App Store Liquid Bubble Leap on tab tap!
       if (container.id === 'tabbar' && !wasScrubbed && !isNaN(prevX) && Math.abs(prevX - x) > 6) {
@@ -2811,6 +2832,13 @@ window.LiquidGlass = (() => {
       if (!lensResizeRaf) lensResizeRaf = requestAnimationFrame(() => { lensResizeRaf = 0; syncLenses(true); });
     }, { passive: true });
     addEventListener('orientationchange', () => setTimeout(() => syncLenses(true), 120), { passive: true });
+    if (typeof ResizeObserver === 'function') {
+      const tb = document.getElementById('tabbar');
+      if (tb) {
+        const tbRo = new ResizeObserver(() => { if (!scrub) positionLens(tb, true); });
+        tbRo.observe(tb);
+      }
+    }
 
     // Pause idle background sky animations during active scroll so mobile Safari stays locked at 120fps
     let scrollPauseTimer = 0;

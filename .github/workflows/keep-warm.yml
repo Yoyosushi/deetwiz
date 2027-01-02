@@ -1,0 +1,16 @@
+name: Keep DeetWiz Render Warm (School Hours)
+
+on:
+  schedule:
+    # Every 12 minutes during Frisco ISD waking/school/study hours (~6 AM - 11 PM Central)
+    # Uses ~510 hrs/mo — safely well under Render's 750 free instance hours/month limit.
+    - cron: '*/12 0-4,11-23 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Warm DeetWiz health endpoint
+        run: curl -fsS --max-time 30 https://deetwiz.onrender.com/api/health

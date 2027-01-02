@@ -1,19 +1,19 @@
-/* DeetWiz v15.5 PWA Service Worker — static shell caching, background study sync & notification routing */
-const CACHE = 'deetwiz-v15.5';
+/* DeetWiz v15.6 PWA Service Worker — instant Cache-First shell boot, background revalidate, study sync & notification routing */
+const CACHE = 'deetwiz-v15.6';
 const CORE_ASSETS = [
   '/',
   '/index.html',
   '/privacy.html',
-  '/css/styles.css?v=15.5',
-  '/js/fisd-catalog.js?v=15.5',
-  '/js/data.js?v=15.5',
-  '/js/core.js?v=15.5',
-  '/js/intro.js?v=15.5',
-  '/js/app.js?v=15.5',
-  '/js/views-grades.js?v=15.5',
-  '/js/views-study.js?v=15.5',
-  '/js/views-more.js?v=15.5',
-  '/manifest.webmanifest?v=15.5',
+  '/css/styles.css?v=15.6',
+  '/js/fisd-catalog.js?v=15.6',
+  '/js/data.js?v=15.6',
+  '/js/core.js?v=15.6',
+  '/js/intro.js?v=15.6',
+  '/js/app.js?v=15.6',
+  '/js/views-grades.js?v=15.6',
+  '/js/views-study.js?v=15.6',
+  '/js/views-more.js?v=15.6',
+  '/manifest.webmanifest?v=15.6',
 ];
 const OPTIONAL_ASSETS = [
   '/logo.jpg',
@@ -33,7 +33,7 @@ async function cacheAsset(cache, assetUrl) {
   await cache.put(cacheKeyFor(assetUrl), res);
 }
 
-function fetchWithTimeout(req, timeoutMs = 4000) {
+function fetchWithTimeout(req, timeoutMs = 4500) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   return fetch(req, { signal: ctrl.signal }).finally(() => clearTimeout(timer));
@@ -58,6 +58,8 @@ self.addEventListener('activate', event => {
   );
 });
 
+// Instant Cache-First + Stale-While-Revalidate for the PWA App Shell & Static Assets:
+// Serves the cached app in ~15ms even if Render is completely asleep, while refreshing silently in the background!
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -67,27 +69,35 @@ self.addEventListener('fetch', event => {
   if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return;
 
   const key = cacheKeyFor(url.href);
-  event.respondWith(
-    fetchWithTimeout(req, 4000)
-      .then(res => {
-        if (res && res.ok && res.type === 'basic') {
-          const copy = res.clone();
-          caches.open(CACHE).then(cache => cache.put(key, copy)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(async () => {
-        const cached = (await caches.match(key)) || (await caches.match(req, { ignoreSearch: true }));
-        if (cached) return cached;
-        if (req.mode === 'navigate') {
-          if (url.pathname === '/privacy' || url.pathname === '/privacy.html') {
-            return (await caches.match('/privacy.html')) || (await caches.match('/index.html')) || (await caches.match('/'));
-          }
-          return (await caches.match('/index.html')) || (await caches.match('/'));
-        }
-        return new Response('', { status: 504, statusText: 'Offline' });
-      })
-  );
+  const revalidate = () => fetchWithTimeout(req, 5000)
+    .then(res => {
+      if (res && res.ok && res.type === 'basic') {
+        const copy = res.clone();
+        caches.open(CACHE).then(cache => cache.put(key, copy)).catch(() => {});
+      }
+      return res;
+    });
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = (await cache.match(key)) || (await cache.match(req, { ignoreSearch: true }))
+      || (req.mode === 'navigate'
+        ? ((url.pathname === '/privacy' || url.pathname === '/privacy.html')
+          ? ((await cache.match('/privacy.html')) || (await cache.match('/index.html')) || (await cache.match('/')))
+          : ((await cache.match('/index.html')) || (await cache.match('/'))))
+        : null);
+
+    if (cached) {
+      // Serve immediately (~15ms) and silently refresh in background so updates land seamlessly
+      event.waitUntil(revalidate().catch(() => {}));
+      return cached;
+    }
+    try {
+      return await revalidate();
+    } catch {
+      return new Response('', { status: 504, statusText: 'Offline' });
+    }
+  })());
 });
 
 self.addEventListener('sync', event => {

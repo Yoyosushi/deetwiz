@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '', lastBaseSub = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15.5';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15.6';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const ver = appVersion();
@@ -1036,12 +1036,17 @@ window.App = (() => {
   }
   function openSpotlight() {
     const s = Store.s;
-    const m = UI.modal(`<h2>Quick Search</h2>
-      <div class="spotlight-in">${Ico.search()}<input id="spQ" placeholder="Classes, assignments, study packs, actions…" autocomplete="off"/></div>
-      <div id="spQuick"></div>
-      <div id="spRes" class="inset-list" style="margin-top:10px"></div>`, { wide: true, autofocus: true });
+    const isCoarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const m = UI.modal(`<div class="sp-head">
+        <h2>Quick Search</h2>
+        <div class="spotlight-in">${Ico.search()}<input id="spQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Classes, assignments, packs…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"/></div>
+      </div>
+      <div class="sp-scroll">
+        <div id="spQuick"></div>
+        <div id="spRes" class="inset-list" style="margin-top:10px"></div>
+      </div>`, { wide: true, modalClass: 'modal-spotlight', autofocus: !isCoarse && innerWidth > 640 });
     const spIn = m.querySelector('#spQ');
-    if (spIn) { try { spIn.focus({ preventScroll: true }); } catch { } }
+    if (spIn && !isCoarse && innerWidth > 640) { try { spIn.focus({ preventScroll: true }); } catch { } }
 
     const runAction = actId => {
       UI.close();
@@ -1069,7 +1074,7 @@ window.App = (() => {
 
     const QUICK_ACTIONS = [
       { id: 'sync', title: 'Sync HAC & Canvas', sub: 'Refresh live grades, attendance & cloud', kw: 'sync hac refresh update grades canvas', tag: 'Action' },
-      { id: 'theme', title: isDark() ? 'Switch to Alpine Daylight' : 'Switch to Midnight Cobalt', sub: 'Toggle Light / Dark appearance', kw: 'switch theme dark light daylight midnight appearance mode', tag: 'Action' },
+      { id: 'theme', title: isDark() ? 'Switch to Blue & White' : 'Switch to Midnight Blue', sub: 'Toggle Light / Dark appearance', kw: 'switch theme dark light blue white midnight appearance mode', tag: 'Action' },
       { id: 'newpack', title: 'New Study Pack', sub: 'Turn YouTube, files, or notes into flashcards', kw: 'new study pack create flashcards quiz notes', tag: 'Action' },
       { id: 'absence', title: 'Report Absence', sub: 'Submit Frisco ISD attendance note in 1 tap', kw: 'report absence attendance note calendar', tag: 'Action' },
       { id: 'customize', title: 'Customize Today', sub: 'Reorder or toggle widgets on Today', kw: 'customize today edit home widgets layout rings', tag: 'Action' },
@@ -1976,14 +1981,20 @@ window.App = (() => {
     const w = Math.round(vv?.width || innerWidth || 390);
     const h = Math.round(vv?.height || innerHeight || 844);
     const top = Math.max(0, Math.round(vv?.offsetTop || 0));
-    const rootStyle = document.documentElement.style;
-    rootStyle.setProperty('--vvh', `${h}px`);
-    rootStyle.setProperty('--vv-top', `${top}px`);
-    rootStyle.setProperty('--vv-w', `${w}px`);
     const vvKb = !!(vv && innerHeight - vv.height > 110);
     const activeEl = focusedEl || document.activeElement;
     const focusKb = !!((isMobile() || w <= 860) && isTextInputEl(activeEl));
-    document.body.classList.toggle('kb-open', vvKb || focusKb);
+    const kbOpen = vvKb || focusKb;
+    const rootStyle = document.documentElement.style;
+    if (vvKb) {
+      rootStyle.setProperty('--vvh', `${h}px`);
+      rootStyle.setProperty('--vv-top', `${top}px`);
+    } else {
+      rootStyle.setProperty('--vvh', '100dvh');
+      rootStyle.setProperty('--vv-top', '0px');
+    }
+    rootStyle.setProperty('--vv-w', `${w}px`);
+    document.body.classList.toggle('kb-open', kbOpen);
     document.body.classList.toggle('disp-narrow', w <= 375);
     document.body.classList.toggle('disp-phone', w > 375 && w <= 640);
     document.body.classList.toggle('disp-tablet', w > 640 && w <= 1024);
@@ -2003,10 +2014,12 @@ window.App = (() => {
       if (isTextInputEl(e.target)) syncViewport(e.target);
     }, { passive: true });
     document.addEventListener('focusout', () => {
-      setTimeout(() => {
+      const fixAfterBlur = () => {
         syncViewport();
         if (!document.body.classList.contains('modal-open') && scrollX !== 0) scrollTo(0, scrollY);
-      }, 90);
+      };
+      setTimeout(fixAfterBlur, 90);
+      setTimeout(fixAfterBlur, 320);
     }, { passive: true });
 
     // 2. Kill iOS Safari's Native Back/Forward Edge-Swipe Preview ("past swipe") + Pinch Zoom
@@ -2220,8 +2233,30 @@ window.App = (() => {
     addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; syncInstallBar(); });
     addEventListener('appinstalled', () => { deferredInstall = null; syncInstallBar(); });
     let lastWinW = innerWidth;
-    addEventListener('resize', () => { syncViewport(); if (innerWidth !== lastWinW) { lastWinW = innerWidth; syncInstallBar(); syncPageSub(); } }, { passive: true });
-    addEventListener('orientationchange', () => setTimeout(() => { syncViewport(); syncInstallBar(); syncPageSub(); }, 120), { passive: true });
+    const bpOf = w => (w <= 520 ? 'narrow' : w <= 860 ? 'mob' : 'desk');
+    let lastBp = bpOf(innerWidth), resizeDeb = 0;
+    addEventListener('resize', () => {
+      syncViewport();
+      if (innerWidth !== lastWinW) {
+        const nextBp = bpOf(innerWidth);
+        const crossed = nextBp !== lastBp;
+        lastWinW = innerWidth;
+        lastBp = nextBp;
+        syncInstallBar();
+        syncPageSub();
+        if (crossed) {
+          clearTimeout(resizeDeb);
+          resizeDeb = setTimeout(() => {
+            syncViewport();
+            window.LiquidGlass?.syncLenses?.(true);
+            if ((current === 'gpa' || current === 'study') && !isEditingInView() && !document.body.classList.contains('modal-open')) {
+              refresh();
+            }
+          }, 90);
+        }
+      }
+    }, { passive: true });
+    addEventListener('orientationchange', () => setTimeout(() => { syncViewport(); syncInstallBar(); syncPageSub(); window.LiquidGlass?.syncLenses?.(true); }, 150), { passive: true });
     try { matchMedia('(display-mode: standalone)').addEventListener?.('change', syncInstallBar); } catch { }
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); updateChrome(); });
     document.getElementById('themeBtn').onclick = () => {
@@ -2240,6 +2275,8 @@ window.App = (() => {
     document.getElementById('appLegalLink')?.addEventListener('click', () => { SFX.tap(); termsModal(); });
     document.getElementById('installBarBtn')?.addEventListener('click', () => { SFX.tap(); installGuide({ manual: true, enforceWait: false }); });
     if (location.protocol !== 'file:') {
+      // Immediately ping /api/health at t=0ms so sleeping Render wakes up invisibly behind the cached shell & cut boot intro
+      fetch('/api/health', { cache: 'no-store' }).catch(() => {});
       fetch('/api/config').then(r => r.ok ? r.json() : null).then(cfg => {
         if (!cfg) return;
         const changed = (cfg.contactEmail || '') !== appConfig.contactEmail || (cfg.version || '') !== appConfig.version;
@@ -2274,6 +2311,9 @@ window.App = (() => {
     route();
     syncInstallBar();
 
+    // Seamless Cut Launch Intro on fresh signed-in app boot (hides cold-start lag & morphs straight into Today!)
+    const canBootSplash = !!(Store.s.auth.token && Store.s.profile.onboarded && !window.Intro?.shouldPlay?.());
+
     // Social Story Breakout: Detect Snapchat/Instagram/TikTok in-app browser FIRST so users jump to Safari/Chrome cleanly,
     // then immediately auto-open the 5s visual Safari/Chrome/Android Install Guide on mobile web!
     const previewIab = (() => { try { return new URLSearchParams(location.search).get('iab') || ''; } catch { return ''; } })();
@@ -2283,6 +2323,8 @@ window.App = (() => {
       inAppBrowserGate(iab, () => { syncInstallBar(); if (shouldAutoInstallGuide()) installGuide({ manual: false, enforceWait: false }); }, !!previewIab);
     } else if (shouldAutoInstallGuide()) {
       installGuide({ manual: false, enforceWait: false });
+    } else if (canBootSplash) {
+      window.Intro?.playBoot?.();
     }
 
     if (Store.s.auth.token && Store.s.profile.onboarded) {

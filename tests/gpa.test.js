@@ -579,9 +579,9 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v15.5 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v15.5');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v15.5');
+t('v15.6 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v15.6');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v15.6');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.pin, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
@@ -589,7 +589,7 @@ t('v15.5 version markers match across server, client, package.json & service wor
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.pin().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   assert.ok(ctx.Ico.home().includes('ico-fill') && ctx.Ico.grades().includes('ico-fill') && ctx.Ico.service().includes('ico-fill'), 'Navigation icons must use solid SF-Symbol-style filled glyphs');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '15.5.0');
+  assert.equal(pkg.version, '15.6.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
@@ -597,9 +597,9 @@ t('v15.5 version markers match across server, client, package.json & service wor
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(!idxHtml.includes('id="magicBtn"'), 'Removed useless topbar magic wand button from index.html');
   assert.ok(!idxHtml.includes('maximum-scale=1') && !idxHtml.includes('user-scalable=no') && idxHtml.includes('viewport-fit=cover'), 'index.html must keep accessible clean viewport meta (no maximum-scale=1 / user-scalable=no)');
-  assert.ok(idxHtml.includes('data-theme="light"') && idxHtml.includes("||'light'") && idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=15.5') && idxHtml.includes('css/styles.css?v=15.5'), 'Signed-in app must default to Light Mode, show copyright & privacy bar, and load v15.5 assets');
+  assert.ok(idxHtml.includes('data-theme="light"') && idxHtml.includes("||'light'") && idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=15.6') && idxHtml.includes('css/styles.css?v=15.6'), 'Signed-in app must default to Light Mode, show copyright & privacy bar, and load v15.6 assets');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v15.5'") && swSrc.includes('/js/fisd-catalog.js?v=15.5') && swSrc.includes('/js/intro.js?v=15.5') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v15.5 and cache all v15.5 assets');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v15.6'") && swSrc.includes('/js/fisd-catalog.js?v=15.6') && swSrc.includes('/js/intro.js?v=15.6') && swSrc.includes('/privacy.html') && swSrc.includes('event.waitUntil(revalidate()'), 'Service worker cache must be bumped to deetwiz-v15.6 and serve app shell Cache-First with background revalidation');
   // Every install guide step across Safari (4), Chrome (3), Android (2), and Desktop (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -2086,7 +2086,7 @@ t('v15 Dual-Edition (Daylight Studio Light vs Midnight Observatory Dark) synced 
   const vsSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-study.js'), 'utf8');
   assert.ok(vsSrc.includes('att-wiz-sun') && vsSrc.includes('att-wiz-moon'), 'Calendar alcove SVG must include both Daylight Sun and Midnight Crescent layers');
 });
-t('v15.5 Hard-locked Hero at top, bug-free separated FLIP/jiggle Today drag & full Hero customization', () => {
+t('v15.6 Top-anchored zero-jump Spotlight Search, resize fixes, Reel Intro + Cut Boot splash & instant SW shell', () => {
   // 1. Every brand-new user starts on Light Mode ("Blue & White")
   assert.equal(Store.defaults().profile.appearance, 'light', 'New users must default to Light Mode (Blue & White)');
   assert.equal(typeof U.fmtDec, 'function', 'U.fmtDec must exist');
@@ -2130,8 +2130,13 @@ t('v15.5 Hard-locked Hero at top, bug-free separated FLIP/jiggle Today drag & fu
   assert.ok(cssSrc.includes('--pill-a: #14D65C;') && cssSrc.includes('--pill-a: #1CE064;'), 'Grades A pills must use vivid popping emerald green in Light & Dark');
   assert.ok(/\.dec-dim\s*\{\s*opacity:\s*1;/.test(cssSrc) && cssSrc.includes('.wg-grid {') && !cssSrc.includes('.widget-drag-pill') && cssSrc.includes('.home-hero-pinned') && cssSrc.includes('.home-jiggle-inner.jiggle-a') && cssSrc.includes('.courses-head'), 'Hero must be locked outside jiggle stage, jiggle separated from FLIP slot, and grabber pill removed');
   const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'core.js'), 'utf8');
+  const introSrc2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'intro.js'), 'utf8');
+  const kwPath = path.join(__dirname, '..', '.github', 'workflows', 'keep-warm.yml');
   assert.ok(vgSrc.includes('tickAutoScroll') && vgSrc.includes('flushSettle') && vgSrc.includes('home-hero-pinned') && !vgSrc.includes('widget-drag-pill') && vgSrc.includes('customizeHeroModal'), 'Today drag must use race-free flushSettle + continuous rAF auto-scroll, lock Hero outside stage, and expose customizeHeroModal');
   assert.ok(coreSrc.includes('localRev === snapRev') && coreSrc.includes('if (!keepalive && cloudInFlight)'), 'Store.pushCloud must serialize writes and guard against stale echo responses overwriting rapid local edits');
+  assert.ok(!cssSrc.includes('body.modal-open:not(.gate) .app') && cssSrc.includes('.modal-wrap.is-spotlight') && cssSrc.includes('.sp-scroll') && cssSrc.includes('.intro-boot-center') && cssSrc.includes('.app.intro-landing'), 'App must remove .app modal shrink bug, anchor Spotlight cleanly at top, and style Reel + Cut Boot intro');
+  assert.ok(introSrc2.includes('function playBoot(') && introSrc2.includes('triggerAppMorphIn') && introSrc2.includes('in-orb-swarm') && introSrc2.includes('in-spikes'), 'Intro must expose playBoot cut intro with orb/spike burst and seamless zoom morph into app');
+  assert.ok(fs.existsSync(kwPath) && fs.readFileSync(kwPath, 'utf8').includes('/api/health'), 'Free school-hours Render keep-warm GitHub Actions workflow must exist');
 
   // 5. Hero content customization keeps School/Grade, Greeting & Daily Summary permanently locked while customizing metric, rings, legend & action buttons
   Store.startFreshForAccount('hero-cfg-154', '123456', 'tok-hc');
