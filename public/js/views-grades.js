@@ -831,7 +831,7 @@ Views.home = {
 
     const topBar = `<div class="home-cust-bar row-between">
       ${layout.hidden.hero ? `<span class="muted small ellipsis">${U.esc(campusTitle)}${gradeLbl ? ` · ${U.esc(gradeLbl)}` : ''}${breakChip ? ` · ${U.esc(breakChip)}` : ''}</span>` : '<span class="grow"></span>'}
-      <button type="button" class="pill-btn home-edit-btn" data-a="editHome" aria-label="Customize Today">${penIco}<span>Customize</span></button>
+      <button type="button" class="icon-btn home-edit-btn" data-a="editHome" aria-label="Customize Today" title="Customize Today">${penIco}</button>
     </div>`;
 
     return `${topBar}
@@ -1038,7 +1038,7 @@ Views.grades = {
     const defTier = c.defaultTier || FISD.guessCourse(cname, c.code).tier;
     const isOverridden = !!c.tierSet && c.tier !== defTier;
     const backLbl = level === 'elementary' ? 'Classes' : 'Grades';
-    const secondTabLbl = level === 'elementary' ? 'Quarter Progress' : level === 'middle' ? 'Quarters & Credit' : `Quarters & GPA${anyClassSim ? ' · What-If' : ''}`;
+    const secondTabLbl = level === 'elementary' ? 'Progress' : level === 'middle' ? 'Quarters' : `Quarters${anyClassSim ? ' · Sim' : ''}`;
 
     // Next-milestone motivation hook in What-If!
     let whatIfMilestone = '';
@@ -1107,13 +1107,21 @@ Views.grades = {
     </div>
 
     ${tab === 'asg' ? `
-    <div class="asg-toolbar">
+    <label class="card whatif-cta-bar ${this.whatIf ? 'is-on' : ''}">
+      <span class="whatif-cta-ico" aria-hidden="true">${Ico.wand()}</span>
+      <span class="whatif-cta-copy grow">
+        <b>What-If Calculator</b>
+        <small class="muted block">${this.whatIf ? 'Active — edit any score or slide below' : 'Test scores without changing real grades'}</small>
+      </span>
+      <span class="switch whatif-cta-sw"><input type="checkbox" data-a="whatif" ${this.whatIf ? 'checked' : ''} aria-label="Toggle What-If Calculator"/><span></span></span>
+    </label>
+
+    ${breakdown.length > 1 ? `<div class="asg-toolbar">
       <div class="cat-pills-strip" role="tablist" aria-label="Filter by category">
         <button type="button" role="tab" aria-selected="${activeAsgCat === 'all'}" class="cat-pill ${activeAsgCat === 'all' ? 'active' : ''}" data-a="asgCat" data-cat="all">All <b>${list.length}</b></button>
         ${breakdown.map(b => `<button type="button" role="tab" aria-selected="${activeAsgCat === b.name}" class="cat-pill ${activeAsgCat === b.name ? 'active' : ''}" data-a="asgCat" data-cat="${U.esc(b.name)}"><span>${U.esc(shortCatName(b.name))}${b.weight ? ` · ${b.weight}%` : ''}</span><b class="${U.gradeClass(b.pct)}">${U.fix(b.pct, 0)}</b></button>`).join('')}
       </div>
-      <label class="switch asg-whatif-sw"><input type="checkbox" data-a="whatif" ${this.whatIf ? 'checked' : ''}/><span></span> ${Ico.wand()} What-If</label>
-    </div>
+    </div>` : ''}
 
     ${this.whatIf ? `<div class="card asg-whatif-panel">
       <div class="whatif-bar" style="margin-bottom:8px"><div class="row gap wrap-row"><span>Edit any score or slide to test your next grade.</span>${whatIfMilestone}</div><div class="btn-row">${hasOv && level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}${hasOv ? '<button type="button" class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}</div></div>
@@ -1140,12 +1148,14 @@ Views.grades = {
 
     ${shownAsgs.length ? `<div class="asg-cards-grid">${shownAsgs.map(a => {
       const pct = a.score != null && a.total ? a.score / a.total * 100 : null;
-      const imp = Book.assignmentImpact(data, a.i);
-      const isLateOrMiss = /late|miss|zero|msg|inc/i.test(String(a.status || ''));
-      const toneCol = a.dropped ? 'var(--sep-strong)' : pct != null ? U.gradeColor(pct) : isLateOrMiss ? 'var(--red)' : 'var(--sep-strong)';
+      const imp = this.whatIf ? Book.assignmentImpact(data, a.i) : null;
+      const rawStatus = String(a.status || '');
+      const isMissing = /miss|zero|msg/i.test(rawStatus);
+      const isLate = !isMissing && /late|inc/i.test(rawStatus);
+      const toneCol = a.dropped ? 'var(--sep-strong)' : pct != null ? U.gradeColor(pct) : isMissing ? 'var(--red)' : isLate ? 'var(--orange)' : 'var(--sep-strong)';
       const cleanTitle = String(a.name || 'Assignment').replace(/\s*\*+$/, '').trim();
       const scoreLabel = pct != null ? `${U.fix(pct, 0)}%` : '—';
-      const scoreCls = pct != null ? U.gradeClass(pct) : (isLateOrMiss ? 'g-f' : 'g-none');
+      const scoreCls = pct != null ? U.gradeClass(pct) : (isMissing ? 'g-f' : 'g-none');
       const showRawRatio = a.score != null && Number(a.total) && Number(a.total) !== 100;
       const metaText = [shortCatName(a.category), a.date ? U.fmtDate(a.date) : '', showRawRatio ? `${a.score}/${a.total}` : ''].filter(Boolean).join(' · ');
       return `<div class="card asg-card ${a.hypo ? 'hypo' : ''} ${a.dropped ? 'dropped' : ''}" data-a="sparkAsg" data-pct="${pct ?? ''}">
@@ -1154,15 +1164,15 @@ Views.grades = {
           <b class="asg-card-title">${U.esc(cleanTitle)}</b>
           <div class="asg-card-sub">
             <span class="muted tiny ellipsis">${U.esc(metaText)}</span>
-            ${isLateOrMiss ? `<span class="tag tag-bad">${U.esc(a.status.replace(/^[A-Z]\s*-\s*/i, ''))}</span>` : ''}
-            ${a.hypo ? '<span class="tag tag-warn">Sim</span>' : deltaPill(imp, 'Impact on quarter average')}
+            ${isMissing ? '<span class="tag tag-bad">Missing</span>' : isLate ? '<span class="tag tag-warn">Late</span>' : ''}
+            ${a.hypo ? '<span class="tag tag-warn">Sim</span>' : (this.whatIf ? deltaPill(imp, 'Impact on quarter average') : '')}
           </div>
         </div>
         <div class="asg-card-right">
           ${this.whatIf && !a.hypo
             ? `<div class="asg-edit-pill"><input class="score-in" type="number" step="any" data-a="edit" data-i="${a.i}" data-key="${U.esc(a.key)}" value="${a.score ?? ''}" placeholder="—" aria-label="${U.esc(cleanTitle)} score out of ${a.total}" inputmode="decimal"/><small>/${a.total}</small></div>`
             : `<span class="asg-card-score stock-pill ${scoreCls}">${U.esc(scoreLabel)}</span>`}
-          ${!a.hypo ? `<button type="button" class="icon-btn sm mail-quick-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" data-asg="${a.i}" aria-label="Email teacher about ${U.esc(cleanTitle)}" title="Email teacher">${Ico.mail()}</button>` : ''}
+          ${!a.hypo ? `<button type="button" class="icon-btn sm mail-quick-btn asg-mail-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" data-asg="${a.i}" aria-label="Email teacher about ${U.esc(cleanTitle)}" title="Email teacher">${Ico.mail()}</button>` : ''}
           ${this.whatIf ? (a.hypo ? `<button type="button" class="icon-btn sm" data-a="delHypo" data-i="${a.i}" aria-label="Delete ${U.esc(cleanTitle)}">✕</button>` : `<button type="button" class="icon-btn sm" data-a="drop" data-i="${a.i}" data-key="${U.esc(a.key)}" aria-label="${a.dropped ? 'Restore' : 'Exclude'} ${U.esc(cleanTitle)}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? '↩' : '⊘'}</button>`) : ''}
         </div>
       </div>`;
@@ -1722,8 +1732,8 @@ Views.gpa = {
       </div>
       <div class="cbe-banner">
         ${cbeCourses.length
-          ? `<span class="tag tag-cbe">✓ ${cbeCourses.length} CBE</span><span class="small muted grow"><b>+${U.fix(cbeCreds, 1)} graduation credit${cbeCreds === 1 ? '' : 's'}</b> earned · Excluded from FISD GPA.</span>`
-          : `<span class="tag tag-cbe">CBE Ready</span><span class="small muted grow">Took a Frisco ISD Credit by Exam (Spanish, Algebra I, Health)? Tap <b>Add CBE</b> to log credit with 0 GPA impact.</span>`}
+          ? `<span class="tag tag-cbe">✓ ${cbeCourses.length} CBE</span><span class="small muted grow"><b>+${U.fix(cbeCreds, 1)} cr</b> earned · 0 GPA impact</span>`
+          : `<span class="tag tag-cbe">CBE</span><span class="small muted grow">Credit by Exam (Spanish, Algebra I, Health) — tap <b>Add CBE</b>.</span>`}
       </div>
       ${Object.keys(byGroup).length ? Object.entries(byGroup).sort((a, b) => (a[0].startsWith('CBE') ? -1 : b[0].startsWith('CBE') ? 1 : a[0].localeCompare(b[0]))).map(([y, cs]) => {
         const g = GPA.calc(cs, yr);

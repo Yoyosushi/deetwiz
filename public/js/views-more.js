@@ -91,7 +91,8 @@ Views.service = {
   },
   render() {
     const s = Store.s, level = moreSchoolLevel(s);
-    const maint = this.isUnderMaintenance();
+    // Maintenance sticky note applies ONLY to Middle School & High School Community Service (never Elementary Badges!)
+    const maint = level !== 'elementary' && this.isUnderMaintenance();
     const syncBanner = s.auth?.cloudNeedsRelogin
       ? `<div class="card alert-card" style="padding:12px 16px"><div class="row-between gap"><div><b>Cloud Sync paused on this device</b><small class="muted block">Sign in once so service hours sync between phone &amp; computer.</small></div><button class="btn btn-sm btn-primary" data-a="relogin">Reconnect</button></div></div>`
       : '';
@@ -447,8 +448,8 @@ Views.service = {
   },
 
   bind(root) {
-    const maint = this.isUnderMaintenance();
-    if (maint) {
+    const isMaint = () => moreSchoolLevel() !== 'elementary' && this.isUnderMaintenance();
+    if (isMaint()) {
       root.querySelectorAll('.svc-maint-under button, .svc-maint-under a').forEach(el => {
         if (el.tagName === 'BUTTON') el.disabled = true;
         if (el.tagName === 'A') {
@@ -460,7 +461,7 @@ Views.service = {
       });
     }
     const guard = fn => (...args) => {
-      if (this.isUnderMaintenance()) {
+      if (isMaint()) {
         SFX.tap();
         UI.toast('Service is under maintenance until Jan 6.', 'info', 2400);
         return;

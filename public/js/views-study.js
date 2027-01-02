@@ -1504,8 +1504,9 @@ Views.study = {
   hub() {
     const s = Store.s;
     const recent = [...s.packs].sort((a, b) => (b.lastStudied || b.created) - (a.lastStudied || a.created)).slice(0, 5);
-    const hasPacks = s.packs.length > 0;
-    const shownFolders = (hasPacks && this.folderFilter === 'active')
+    const nonEmptyCount = s.folders.filter(f => packsIn(f.id).length > 0).length;
+    const showFilter = nonEmptyCount >= 2 && nonEmptyCount < s.folders.length;
+    const shownFolders = (showFilter && this.folderFilter === 'active')
       ? s.folders.filter(f => packsIn(f.id).length > 0)
       : s.folders;
 
@@ -1515,7 +1516,7 @@ Views.study = {
     <div class="section-hdr">
       <h3>Subjects</h3>
       <div class="row gap" style="align-items:center">
-        ${hasPacks ? `<div class="segmented sm" role="tablist" aria-label="Filter subject folders">
+        ${showFilter ? `<div class="segmented sm" role="tablist" aria-label="Filter subject folders">
           <button type="button" role="tab" aria-selected="${this.folderFilter === 'all'}" data-a="studyFilter" data-f="all" class="${this.folderFilter === 'all' ? 'active' : ''}">All</button>
           <button type="button" role="tab" aria-selected="${this.folderFilter === 'active'}" data-a="studyFilter" data-f="active" class="${this.folderFilter === 'active' ? 'active' : ''}">With Packs</button>
         </div>` : ''}
@@ -1705,9 +1706,11 @@ function packRow(p, opts = {}) {
   const st = SRS.stats(p.cards || []), f = folderById(p.folderId);
   const qLen = (p.questions || []).length;
   const statusTag = st.due ? `<span class="tag tag-warn">${st.due} due</span>` : st.new ? `<span class="tag tag-blue">${st.new} new</span>` : '<span class="tag tag-good">Mastered</span>';
-  const sub = `${!opts.hideFolderName && f ? `${U.esc(f.name)} · ` : ''}${st.total} cards${qLen ? ` · ${qLen} Qs` : ''} · ${st.pct}% mastered`;
+  const sub = !opts.manage
+    ? `${!opts.hideFolderName && f ? `${U.esc(f.name)} · ` : ''}${st.total} cards${st.pct ? ` · ${st.pct}%` : ''}`
+    : `${!opts.hideFolderName && f ? `${U.esc(f.name)} · ` : ''}${st.total} cards${qLen ? ` · ${qLen} Qs` : ''} · ${st.pct}% mastered`;
   if (!opts.manage) {
-    return `<a class="list-row" href="#/study/pack/${p.id}"><span class="dot" style="background:${f?.color || 'var(--accent)'}"></span><div class="grow"><b class="ellipsis block">${U.esc(p.title)}</b><small class="muted">${sub}</small></div>${statusTag}${Ico.chev()}</a>`;
+    return `<a class="list-row" href="#/study/pack/${p.id}"><span class="dot" style="background:${f?.color || 'var(--accent)'}"></span><div class="grow"><b class="ellipsis block">${U.esc(p.title)}</b><small class="muted ellipsis block">${sub}</small></div>${statusTag}${Ico.chev()}</a>`;
   }
   const canMove = (Store.s.folders || []).length > 1;
   return `<div class="list-row pack-row-wrap" data-title="${U.esc(String(p.title || '').toLowerCase())}">
@@ -2569,7 +2572,10 @@ Views.calendar = {
       </button>`);
     }
     const dayItemsAll = this.eventsFor(sel);
-    const calFilter = this.dayFilter || 'all';
+    const hasSchoolEv = dayItemsAll.some(e => e.kind !== 'personal');
+    const hasPersonalEv = dayItemsAll.some(e => e.kind === 'personal');
+    const showCalFilter = hasSchoolEv && hasPersonalEv;
+    const calFilter = showCalFilter ? (this.dayFilter || 'all') : 'all';
     const dayItems = calFilter === 'school'
       ? dayItemsAll.filter(e => e.kind !== 'personal')
       : calFilter === 'personal'
@@ -2647,7 +2653,7 @@ Views.calendar = {
         <div class="card">
           <div class="card-head"><h3>${U.fmtDate(sel, { weekday: 'long', month: 'short', day: 'numeric' })}</h3><button class="btn btn-sm btn-primary" data-a="add">${Ico.plus()} Add</button></div>
           <form class="inline-add" data-a="quick"><input name="title" placeholder="Add reminder for ${U.fmtDate(sel)}…" aria-label="Add reminder for ${U.fmtDate(sel)}" required/><button class="btn btn-sm btn-secondary">Add</button></form>
-          ${dayItemsAll.length ? `<div class="segmented sm full cal-filter-seg" role="tablist" aria-label="Filter day events">
+          ${showCalFilter ? `<div class="segmented sm full cal-filter-seg" role="tablist" aria-label="Filter day events">
             <button type="button" role="tab" aria-selected="${calFilter === 'all'}" data-a="calFilter" data-f="all" class="${calFilter === 'all' ? 'active' : ''}">All (${dayItemsAll.length})</button>
             <button type="button" role="tab" aria-selected="${calFilter === 'school'}" data-a="calFilter" data-f="school" class="${calFilter === 'school' ? 'active' : ''}">School</button>
             <button type="button" role="tab" aria-selected="${calFilter === 'personal'}" data-a="calFilter" data-f="personal" class="${calFilter === 'personal' ? 'active' : ''}">Personal</button>

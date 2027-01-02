@@ -579,24 +579,25 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.16 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.16');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.16');
+t('v14.17 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.17');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.17');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.16.0');
+  assert.equal(pkg.version, '14.17.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(!idxHtml.includes('id="magicBtn"'), 'Removed useless topbar magic wand button from index.html');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.16'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.16');
+  assert.ok(idxHtml.includes('maximum-scale=1') && idxHtml.includes('user-scalable=no'), 'index.html must lock mobile viewport scale to prevent iOS zoom bugs');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.17'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.17');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.16'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.16 and cache fisd-catalog.js, intro.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.17'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.17 and cache fisd-catalog.js, intro.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -780,7 +781,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.16') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.16, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.17') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.17, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -1905,7 +1906,7 @@ t('v14.8 Bigger Study Creator + no ready-to-study banner + compact 2-col folders
   const calHtml = Views.calendar.render([]);
   assert.ok(calHtml.includes('data-a="castCalSpell"') && calHtml.includes('id="attWizSpell"'), 'Calendar cutout wand must be interactive with castCalSpell action');
 });
-t('v14.16 Decluttered formulas/Q1-Q2/pts, restored Today Hero gradient only, scaled PWA data & RubberBand physics', () => {
+t('v14.17 Pen-only Customize, Elementary exempt from sticky note, prominent What-If, native replaceState & Today Hero gradient only', () => {
   // 1. RubberBand engine provides smooth logarithmic damping
   assert.ok(ctx.window.RubberBand && typeof ctx.window.RubberBand.damp === 'function', 'window.RubberBand.damp must be defined');
   const d1 = ctx.window.RubberBand.damp(40, 60, 165);
@@ -1930,13 +1931,21 @@ t('v14.16 Decluttered formulas/Q1-Q2/pts, restored Today Hero gradient only, sca
     assert.ok(!gpaHtml.includes('class="sem-meta"'), 'GPA Semester rows must not display Q1/Q2/pts sub-line');
     assert.ok(gpaHtml.includes('data-a="semPick"'), 'GPA Semesters must expose interactive Sem 1 / Sem 2 switcher');
 
-    // 3. Grades list renders slim top bar (no sort bar) + visual grade cards & Detail renders compact assignment cards + Goal Slider
+    // 3. Grades list renders slim top bar (no sort bar) + visual grade cards & Detail renders prominent What-If bar + simplified assignment cards
     const gradesHtml = Views.grades.render([]);
     assert.ok(!gradesHtml.includes('data-a="sortGrades"') && gradesHtml.includes('grades-top-bar') && gradesHtml.includes('grade-cards-grid') && gradesHtml.includes('grade-card-score'), 'Grades tab must remove sort bar and render slim top bar + visual grade cards');
+    const homeHtml = Views.home.render();
+    assert.ok(homeHtml.includes('home-edit-btn') && !homeHtml.includes('<span>Customize</span>'), 'Today Customize button must be pen-icon only (no Customize text)');
+    const detNormal = Views.grades.detail('c1', 'q1');
+    assert.ok(detNormal.includes('whatif-cta-bar') && detNormal.includes('What-If Calculator'), 'Class Detail must render prominent What-If Calculator toggle bar');
     Views.grades.whatIf = true;
     const detHtml = Views.grades.detail('c1', 'q1');
     assert.ok(detHtml.includes('id="goalRange"') && detHtml.includes('data-a="applySlider"') && detHtml.includes('asg-cards-grid') && detHtml.includes('asg-card'), 'Grades Detail must render compact visual assignment cards and interactive What-If slider');
     Views.grades.whatIf = false;
+
+    // 3b. Elementary Badges must NEVER show the Service maintenance sticky note (keep ONLY for Middle & High School)
+    const vmSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-more.js'), 'utf8');
+    assert.ok(vmSrc.includes("level !== 'elementary' && this.isUnderMaintenance()"), 'Elementary students must NOT see the Service maintenance sticky note');
   } finally {
     ctx.Store.s.classes = prevClasses;
   }

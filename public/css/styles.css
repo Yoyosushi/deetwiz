@@ -7202,7 +7202,7 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .list-row { padding: 8px 12px; }
 .list-row b { font-size: 16px; letter-spacing: -0.016em; }
 .list-row small { font-size: 13.5px; }
-.page-sub { font-size: 12px; }
+.page-sub { font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
 
 /* Scaled-Up Quarter Selector (Q1-Q4) & Segmented Controls */
 .segmented > button, .segmented > a { font-size: 14.5px; font-weight: 600; }
@@ -7269,8 +7269,8 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 .creator-pick-btn b { font-size: 15.5px; }
 .creator-pick-btn small { font-size: 12.5px; }
 .folder-card { padding: 9px 11px; }
-.folder-card-top b { font-size: 16px; font-weight: 700; }
-.folder-card-sub { font-size: 13px; }
+.folder-card h3 { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin: 0; }
+.folder-card small { font-size: 13px; }
 
 .att-sculpt-top { padding: 12px 15px 8px; }
 .att-stat b { font-size: 25px; font-weight: 800; }
@@ -7408,24 +7408,161 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
     gap: 8px;
   }
   .page-title { font-size: clamp(24px, 7.2vw, 30px); }
-  .topbar-right { gap: 6px; }
+  .topbar-right { gap: 7px; }
   .topbar .icon-btn,
   .topbar .sync-btn,
-  .topbar .avatar-btn { width: 35px; height: 35px; min-width: 35px; min-height: 35px; }
-  .topbar .ico { width: 16.5px; height: 16.5px; }
+  .topbar .avatar-btn { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+  .topbar .ico { width: 20px; height: 20px; stroke-width: 2; }
+  .topbar .avatar-btn { font-size: 15px; font-weight: 800; }
   .grades-top-row { gap: 6px; }
   .grades-top-bar .q-seg > button { height: 34px; padding: 0 11px; font-size: 14.5px; }
   .grades-summary { padding: 4px 9px; gap: 5px; }
   .g-dist-chip { padding: 2px 7px; font-size: 12.5px; }
   .grades-avg { font-size: 16px; }
   .grades-avg-btn .tiny { font-size: 12.5px; }
-  .folder-card-top b { font-size: 14.5px; letter-spacing: -0.028em; }
+  .folder-card h3 { font-size: 13.8px; letter-spacing: -0.025em; }
+  .folder-card small { font-size: 12px; }
 }
 @media (max-width: 375px) {
+  .topbar .icon-btn,
+  .topbar .sync-btn,
+  .topbar .avatar-btn { width: 38px; height: 38px; min-width: 38px; min-height: 38px; }
+  .topbar .ico { width: 19px; height: 19px; }
+  .topbar-right { gap: 5px; }
   .grades-top-bar .q-seg > button { padding: 0 9px; font-size: 13.5px; }
   .grades-summary { padding: 3px 7px; gap: 4px; }
   .g-dist-chip { padding: 2px 6px; font-size: 11.5px; }
   .grades-avg { font-size: 15px; }
+}
+
+/* =========================================================================
+   v14.17 — Apple-Scale Topbar Icons, Pen-Only Customize, Prominent What-If,
+   Simplified Class Assignments & Native-App Anti-Zoom / Multi-Display Lock
+   ========================================================================= */
+/* Strict viewport width & horizontal overscroll lock (prevents iOS zoom-out / zoom-in drift!) */
+html, body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+}
+.app, .main, .view, .card, .modal { max-width: 100%; min-width: 0; }
+.inline-add { min-width: 0; }
+.inline-add input, select, input, textarea { min-width: 0; max-width: 100%; }
+
+/* Apple-Style Bigger Topbar Action Icons (Desktop & Mobile) */
+.topbar .icon-btn,
+.topbar .avatar-btn { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+.topbar .sync-btn { height: 40px; }
+.topbar .ico { width: 20px; height: 20px; stroke-width: 2; }
+.topbar .avatar-btn { font-size: 15px; font-weight: 800; }
+
+/* Pen-Only Circular Customize Button on Today */
+.home-edit-btn {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  color: var(--accent);
+}
+.home-edit-btn .ico { width: 18px; height: 18px; stroke-width: 2.1; color: var(--accent); }
+
+/* Prominent, Scaled-Up What-If Calculator Toggle Bar in Class Detail */
+.whatif-cta-bar {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 12px;
+  padding: 12px 15px !important;
+  cursor: pointer;
+  border: 1.5px solid var(--glass-border);
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease), transform 0.2s var(--spring);
+}
+.whatif-cta-bar:active { transform: scale(0.985); }
+.whatif-cta-bar.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.whatif-cta-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.whatif-cta-bar.is-on .whatif-cta-ico {
+  background: var(--accent);
+  color: #ffffff;
+}
+.whatif-cta-ico .ico { width: 19px; height: 19px; }
+.whatif-cta-copy { min-width: 0; }
+.whatif-cta-copy b { display: block; font-size: 16px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.2; }
+.whatif-cta-copy small { font-size: 13px; line-height: 1.25; margin-top: 1px; }
+.whatif-cta-sw { flex-shrink: 0; }
+.whatif-cta-sw > span { width: 52px; height: 30px; }
+.whatif-cta-sw > span::after { width: 24px; height: 24px; top: 3px; left: 3px; }
+.whatif-cta-sw input:checked + span::after { transform: translateX(22px); }
+
+/* Scaled-Up What-If Next Grade Playground & Subtle Assignment Mail Icon */
+.goal-slider-card b.small { font-size: 15.5px; font-weight: 750; }
+.goal-slider-card .goal-range::-webkit-slider-thumb { width: 28px; height: 28px; }
+.asg-mail-btn { width: 28px !important; height: 28px !important; opacity: 0.6; }
+.asg-mail-btn .ico { width: 15px; height: 15px; }
+@media (hover: hover) and (pointer: fine) {
+  .asg-mail-btn:hover { opacity: 1; }
+}
+
+/* Tablet / iPad & Multi-Display Adaptation */
+@media (max-width: 960px) {
+  .cal-split { grid-template-columns: 1fr; gap: 12px; }
+}
+@media (min-width: 641px) and (max-width: 1024px) {
+  .view { padding: 12px 20px 6px; }
+  .grade-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Anti-Zoom Input Lock across ALL Mobile & Tablet Displays + VisualViewport Keyboard-Safe Modals */
+@media (max-width: 1024px), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+@media (max-width: 640px) {
+  .modal-wrap {
+    top: var(--vv-top, 0px);
+    left: 0;
+    right: 0;
+    bottom: auto;
+    height: var(--vvh, 100dvh);
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - env(safe-area-inset-top, 0px) - 16px);
+    border-radius: 24px 24px 0 0;
+    padding: 12px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+  }
+  body.kb-open .modal {
+    max-height: calc(var(--vvh, 100dvh) - 10px);
+    border-radius: 20px 20px 0 0;
+    padding-bottom: 14px;
+  }
+  .modal h2 { padding-right: 36px; font-size: 20px; }
+  .modal .modal-x { top: 14px; right: 14px; }
 }
 /* Final Standalone iOS/Android PWA Safe-Area Lock (MUST stay last so top title & buttons are NEVER cut off!) */
 @media (display-mode: standalone), (display-mode: fullscreen) {

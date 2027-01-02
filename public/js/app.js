@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.16 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
+   DeetWiz v14.17 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
    Account Switcher, Global Background Study Pill (#bgJobPill), STAAR/EOC
    Sync, Spotlight (⌘K), Pull-to-Sync & Auto-Connect HAC/Canvas
    ========================================================================= */
@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.16';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.17';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -85,7 +85,15 @@ window.App = (() => {
     if (Views.study?.cleanup) Views.study.cleanup();
   }
 
-  /* ---------------- Routing ---------------- */
+  /* ---------------- Native-App Replace-State Routing (Zero Web Back-Swipe Stack!) ---------------- */
+  function navigate(hash) {
+    const clean = String(hash || '#/home').startsWith('#') ? String(hash) : `#/${String(hash).replace(/^\/+/, '')}`;
+    if (location.hash !== clean) {
+      try { history.replaceState(null, '', clean); }
+      catch { location.hash = clean; return; }
+    }
+    route();
+  }
   function route() {
     UI.close();
     let [id, ...rest] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
@@ -119,7 +127,7 @@ window.App = (() => {
       gpa: level === 'elementary' ? 'MY PROGRESS & GOALS' : level === 'middle' ? 'PROGRESS & HS CREDITS' : 'FRISCO ISD',
       study: 'FLASHCARDS & QUIZZES',
       calendar: new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' }).toUpperCase(),
-      service: level === 'elementary' ? 'KINDNESS, READING & BADGES' : level === 'middle' ? 'NJHS & COMMUNITY · 20H GOAL' : 'GRADUATION CORD · 100H',
+      service: level === 'elementary' ? 'STARS & BADGES' : level === 'middle' ? 'NJHS · 20H GOAL' : 'GRADUATION CORD · 100H',
       account: 'PROFILE, THEME & SYNC',
     };
     const subEl = document.getElementById('pageSub');
@@ -1599,11 +1607,58 @@ window.App = (() => {
     };
   }
 
-  function setupMobileAppGuards() {
-    // Only intercept iOS gesture pinch events (never attach blocking non-passive touchstart on document — kills mobile scroll FPS!)
-    ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+  function syncViewport() {
+    if (typeof document === 'undefined') return;
+    const vv = window.visualViewport;
+    const w = Math.round(vv?.width || innerWidth || 390);
+    const h = Math.round(vv?.height || innerHeight || 844);
+    const top = Math.max(0, Math.round(vv?.offsetTop || 0));
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--vvh', `${h}px`);
+    rootStyle.setProperty('--vv-top', `${top}px`);
+    rootStyle.setProperty('--vv-w', `${w}px`);
+    const kbOpen = !!(vv && innerHeight - vv.height > 120);
+    document.body.classList.toggle('kb-open', kbOpen);
+    document.body.classList.toggle('disp-narrow', w <= 375);
+    document.body.classList.toggle('disp-phone', w > 375 && w <= 640);
+    document.body.classList.toggle('disp-tablet', w > 640 && w <= 1024);
+    document.body.classList.toggle('disp-desktop', w > 1024);
+  }
 
-    // Apple-style gentle Pull-to-Sync on mobile when scrolled to top (ignores horizontal swipes & modals)
+  function setupMobileAppGuards() {
+    // 1. Live Adaptive Viewport & iOS Keyboard Sync (prevents modal cutoff & viewport scale drift!)
+    syncViewport();
+    if (window.visualViewport) {
+      let vvRaf = 0;
+      const schedVv = () => { if (!vvRaf) vvRaf = requestAnimationFrame(() => { vvRaf = 0; syncViewport(); }); };
+      window.visualViewport.addEventListener('resize', schedVv, { passive: true });
+      window.visualViewport.addEventListener('scroll', schedVv, { passive: true });
+    }
+    document.addEventListener('focusout', () => {
+      setTimeout(() => {
+        syncViewport();
+        if (!document.body.classList.contains('modal-open') && scrollX !== 0) scrollTo(0, scrollY);
+      }, 90);
+    }, { passive: true });
+
+    // 2. Kill iOS Safari's Native Back/Forward Edge-Swipe Preview ("past swipe") + Pinch Zoom
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+    document.addEventListener('click', e => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      const a = e.target?.closest?.('a[href^="#/"]');
+      if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+      e.preventDefault();
+      navigate(a.getAttribute('href'));
+    });
+    document.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1) return;
+      const x = e.touches[0].clientX;
+      if ((x <= 22 || x >= innerWidth - 22) && !e.target?.closest?.('button, a, input, textarea, select')) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    // 3. Apple-style gentle Pull-to-Sync on mobile when scrolled to top (ignores horizontal swipes & modals)
     let startY = null, startX = null, pulling = false;
     const pill = document.getElementById('pullSync');
     document.addEventListener('touchstart', e => {
@@ -1796,8 +1851,8 @@ window.App = (() => {
     addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; syncInstallBar(); });
     addEventListener('appinstalled', () => { deferredInstall = null; syncInstallBar(); });
     let lastWinW = innerWidth;
-    addEventListener('resize', () => { if (innerWidth !== lastWinW) { lastWinW = innerWidth; syncInstallBar(); } }, { passive: true });
-    addEventListener('orientationchange', () => setTimeout(syncInstallBar, 120), { passive: true });
+    addEventListener('resize', () => { syncViewport(); if (innerWidth !== lastWinW) { lastWinW = innerWidth; syncInstallBar(); } }, { passive: true });
+    addEventListener('orientationchange', () => setTimeout(() => { syncViewport(); syncInstallBar(); }, 120), { passive: true });
     try { matchMedia('(display-mode: standalone)').addEventListener?.('change', syncInstallBar); } catch { }
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); updateChrome(); });
     document.getElementById('themeBtn').onclick = () => {
@@ -1881,7 +1936,7 @@ window.App = (() => {
 
   function replayIntro() { return window.Intro?.play?.({ force: true }) || false; }
 
-  return { init, render, refresh, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, replayIntro, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, navigate, syncViewport, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, replayIntro, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);
