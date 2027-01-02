@@ -113,7 +113,7 @@ function getSchoolLevel() {
 }
 
 /* ---------- Conditional Visual Diagram Renderer (100% XSS-Safe, Data-Driven) ---------- */
-const VIS_PALETTE = ['var(--accent)', 'var(--green)', 'var(--orange)', '#38bdf8', '#5e5ce6', '#ff375f'];
+const VIS_PALETTE = ['var(--accent)', 'var(--accent-2)', 'var(--green)', 'var(--cyan)', 'var(--purple)', 'var(--red)'];
 function svgTrunc(str, max) {
   const s = String(str || '').replace(/\s+/g, ' ').trim();
   return s.length > max ? s.slice(0, max - 1) + '…' : s;
@@ -386,7 +386,7 @@ function renderConceptDiagram(p) {
   const cm = buildConceptMap(p);
   if (!cm) return '';
   const branches = cm.branches.slice(0, 6);
-  const cols = ['#0a84ff', '#30d158', '#ff9f0a', '#38bdf8', '#5e5ce6', '#ff375f'];
+  const cols = ['var(--accent)', 'var(--accent-2)', 'var(--green)', 'var(--cyan)', 'var(--purple)', 'var(--red)'];
   const left = branches.filter((_, i) => i % 2 === 0);
   const right = branches.filter((_, i) => i % 2 === 1);
   const rows = Math.max(left.length, right.length, 1);
@@ -1401,16 +1401,20 @@ Views.study = {
     Creator.bind(root);
     const searchIn = root.querySelector('#folderPackSearch');
     if (searchIn) {
+      let fDeb = null;
       searchIn.oninput = () => {
-        const q = searchIn.value.trim().toLowerCase();
-        let shown = 0;
-        root.querySelectorAll('.pack-row-wrap').forEach(row => {
-          const hit = !q || (row.dataset.title || '').includes(q);
-          row.hidden = !hit;
-          if (hit) shown++;
-        });
-        const empty = root.querySelector('#folderSearchEmpty');
-        if (empty) empty.hidden = shown > 0;
+        clearTimeout(fDeb);
+        fDeb = setTimeout(() => {
+          const q = searchIn.value.trim().toLowerCase();
+          let shown = 0;
+          root.querySelectorAll('.pack-row-wrap').forEach(row => {
+            const hit = !q || (row.dataset.title || '').includes(q);
+            row.hidden = !hit;
+            if (hit) shown++;
+          });
+          const empty = root.querySelector('#folderSearchEmpty');
+          if (empty) empty.hidden = shown > 0;
+        }, 160);
       };
     }
     UI.delegate(root, { click: {
@@ -2612,12 +2616,16 @@ Views.calendar = {
               <path class="att-wiz-tip" d="M51 7 L52.7 11.3 L57 13 L52.7 14.7 L51 19 L49.3 14.7 L45 13 L49.3 11.3 Z" fill="var(--accent)"/>
             </g>
             <path class="att-wiz-arc" d="M58 14 C78 6, 98 30, 122 22 C136 17, 148 11, 162 17" stroke="var(--accent)" stroke-width="1.35" stroke-dasharray="3 4.5" stroke-linecap="round" opacity="0.58"/>
-            <path class="att-wiz-star s1" d="M84 11 L85.3 14.2 L88.5 15.5 L85.3 16.8 L84 20 L82.7 16.8 L79.5 15.5 L82.7 14.2 Z" fill="var(--violet, #7C6CF0)"/>
+            <path class="att-wiz-star s1" d="M84 11 L85.3 14.2 L88.5 15.5 L85.3 16.8 L84 20 L82.7 16.8 L79.5 15.5 L82.7 14.2 Z" fill="var(--accent-2)"/>
             <path class="att-wiz-star s2" d="M119 25 L120.5 28.5 L124 30 L120.5 31.5 L119 35 L117.5 31.5 L114 30 L117.5 28.5 Z" fill="var(--accent)"/>
-            <path class="att-wiz-star s3" d="M150 9 L151.1 11.7 L153.8 12.8 L151.1 13.9 L150 16.6 L148.9 13.9 L146.2 12.8 L148.9 11.7 Z" fill="var(--violet, #7C6CF0)"/>
-            <path class="att-wiz-moon" d="M167 24 A7 7 0 1 0 175 33 A5.3 5.3 0 1 1 167 24 Z" fill="var(--accent)" opacity="0.78"/>
+            <path class="att-wiz-star s3" d="M150 9 L151.1 11.7 L153.8 12.8 L151.1 13.9 L150 16.6 L148.9 13.9 L146.2 12.8 L148.9 11.7 Z" fill="var(--accent-2)"/>
+            <path class="att-wiz-moon" d="M167 24 A7 7 0 1 0 175 33 A5.3 5.3 0 1 1 167 24 Z" fill="var(--accent)" opacity="0.82"/>
+            <g class="att-wiz-sun" aria-hidden="true">
+              <circle cx="171" cy="28" r="4.5" fill="var(--accent-2)"/>
+              <path d="M171 20v2.2M171 33.8V36M163 28h2.2M176.8 28H179M165.4 22.4l1.5 1.5M175.1 32.1l1.5 1.5M176.6 22.4l-1.5 1.5M166.9 32.1l-1.5 1.5" stroke="var(--accent-2)" stroke-width="1.5" stroke-linecap="round"/>
+            </g>
             <circle class="att-wiz-dot d1" cx="70" cy="23" r="1.7" fill="var(--accent)"/>
-            <circle class="att-wiz-dot d2" cx="101" cy="18" r="1.5" fill="var(--violet, #7C6CF0)"/>
+            <circle class="att-wiz-dot d2" cx="101" cy="18" r="1.5" fill="var(--accent-2)"/>
             <circle class="att-wiz-dot d3" cx="136" cy="24" r="1.6" fill="var(--accent)"/>
           </svg>
           <span class="att-wiz-spell" id="attWizSpell" aria-live="polite"></span>

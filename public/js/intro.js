@@ -43,11 +43,11 @@ window.Intro = (() => {
           <span class="in-rank-pill">Top 8%</span>
         </div>
         <svg class="in-rank-spark" viewBox="0 0 220 52" fill="none" aria-hidden="true">
-          <path d="M8 42 C54 38, 86 28, 128 22 C164 17, 190 12, 212 9 L212 50 L8 50 Z" fill="#0A84FF" fill-opacity="0.12"/>
-          <path class="in-spark-line" d="M8 42 C54 38, 86 28, 128 22" stroke="#0A84FF" stroke-width="2.6" stroke-linecap="round"/>
-          <path class="in-spark-proj" d="M128 22 C164 17, 190 12, 212 9" stroke="#7C6CF0" stroke-width="2.4" stroke-dasharray="5 5" stroke-linecap="round"/>
-          <circle cx="128" cy="22" r="4.5" fill="#0A84FF" stroke="#fff" stroke-width="1.8"/>
-          <circle cx="212" cy="9" r="4" fill="#7C6CF0"/>
+          <path d="M8 42 C54 38, 86 28, 128 22 C164 17, 190 12, 212 9 L212 50 L8 50 Z" fill="var(--accent)" fill-opacity="0.12"/>
+          <path class="in-spark-line" d="M8 42 C54 38, 86 28, 128 22" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>
+          <path class="in-spark-proj" d="M128 22 C164 17, 190 12, 212 9" stroke="var(--accent-2)" stroke-width="2.4" stroke-dasharray="5 5" stroke-linecap="round"/>
+          <circle cx="128" cy="22" r="4.5" fill="var(--accent)" stroke="var(--surface-solid)" stroke-width="1.8"/>
+          <circle cx="212" cy="9" r="4" fill="var(--accent-2)"/>
         </svg>
       </div>`,
     },

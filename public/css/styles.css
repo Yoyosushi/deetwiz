@@ -1,132 +1,165 @@
 /* =========================================================================
-   DeetWiz v12.2 — Ultra-Transparent Crystal Liquid Glass, OG DeetWiz Blue
-   Flare & Subtle Corner Stars, Seasonal Harmonies, 120fps Scrubbing & K-12
+   DeetWiz v15 — Dual-Edition Architecture (Daylight Studio Light Mode &
+   Midnight Observatory Dark Mode), 2+1 Color Hierarchy, Concentric Radii,
+   Fibonacci Spacing, Golden Ratio Grids & 14-Reel High-Craft Physics
    ========================================================================= */
 
+/* Zero-CLS Web Font Fallback Metric Matching (Reel 9 #8 — 0px layout shift) */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Segoe UI");
+  size-adjust: 107%;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
 :root {
-  /* Crisp Apple iOS 26 Light Mode — Elevated Porcelain Cards over Airy Grouped Canvas */
-  --bg: #f2f4f9;
-  --surface: rgba(255, 255, 255, 0.94);
-  --surface-solid: #ffffff;
-  --surface-2: #edf1f8;
-  --surface-3: #e1e8f3;
-  --sidebar: rgba(255, 255, 255, 0.84);
-  --glass: rgba(246, 248, 253, 0.84);
-  --glass-dock: rgba(255, 255, 255, 0.88);
-  --glass-modal: rgba(255, 255, 255, 0.96);
-  --glass-pill: rgba(255, 255, 255, 0.94);
+  /* =======================================================================
+     EDITION 1: DAYLIGHT STUDIO (Light Mode)
+     2 Atmospheric Base Tones (Warm Alabaster Paper #F4F1EA + Cobalt Ink #0F1E36)
+     + 1 Opposite-Wheel Focal Accent (Warm Tangerine-Coral #EA580C)
+     ======================================================================= */
+  --bg: #f4f1ea;
+  --surface: rgba(255, 253, 249, 0.96);
+  --surface-solid: #fffdf9;
+  --surface-2: #ebe6dc;
+  --surface-3: #dfd9cc;
+  --sidebar: rgba(255, 253, 249, 0.92);
+  --glass: rgba(244, 241, 234, 0.88);
+  --glass-dock: rgba(255, 253, 249, 0.92);
+  --glass-modal: rgba(255, 253, 249, 0.98);
+  --glass-pill: #fffdf9;
   --glass-lens: #ffffff;
   --glass-rim: rgba(255, 255, 255, 0.98);
-  --glass-border: rgba(15, 23, 42, 0.085);
-  --glass-glint: rgba(0, 122, 255, 0.14);
-  --dw-indigo: rgba(0, 122, 255, 0.08);
-  --dw-indigo-2: rgba(0, 122, 255, 0.14);
-  --dw-indigo-border: rgba(0, 122, 255, 0.24);
-  --text: #0b0f19;
-  --text-2: #2d3648;
-  --muted: #647189;
-  --sep: rgba(15, 23, 42, 0.075);
-  --sep-strong: rgba(15, 23, 42, 0.15);
+  --glass-border: rgba(15, 30, 54, 0.095);
+  --glass-glint: rgba(21, 94, 239, 0.12);
+  --dw-indigo: rgba(21, 94, 239, 0.08);
+  --dw-indigo-2: rgba(21, 94, 239, 0.14);
+  --dw-indigo-border: rgba(21, 94, 239, 0.24);
+  --text: #0f1e36;
+  --text-2: #2b3e5b;
+  --muted: #5d6c83;
+  --sep: rgba(15, 30, 54, 0.085);
+  --sep-strong: rgba(15, 30, 54, 0.16);
 
-  /* Authentic Apple System Blue Core + Luminous Top Rim Flare */
-  --accent: #007aff;
-  --accent-hover: #0066d6;
-  --accent-soft: rgba(0, 122, 255, 0.11);
+  /* 2+1 Daylight Palette: Royal Cobalt Core + Opposite-Wheel Warm Tangerine Accent */
+  --accent: #155eef;
+  --accent-hover: #0f4cd0;
+  --accent-soft: rgba(21, 94, 239, 0.105);
+  --accent-2: #ea580c;
+  --accent-2-soft: rgba(234, 88, 12, 0.12);
   --on-accent: #ffffff;
-  --flare-a: #007aff;
-  --flare-b: #5e5ce6;
-  --flare-c: #b8dcff;
-  --season-glow-1: rgba(0, 122, 255, 0.16);
-  --season-glow-2: rgba(94, 92, 230, 0.11);
-  --season-glow-3: rgba(56, 189, 248, 0.10);
+  --flare-a: #155eef;
+  --flare-b: #ea580c;
+  --flare-c: #f59e0b;
+  --season-glow-1: rgba(21, 94, 239, 0.13);
+  --season-glow-2: rgba(234, 88, 12, 0.095);
+  --season-glow-3: rgba(2, 132, 199, 0.09);
   --ios-blue: var(--accent);
   --ios-blue-soft: var(--accent-soft);
   --apple-rose: var(--accent);
-  --wiz-star: #007aff;
+  --wiz-star: #155eef;
   --blue: var(--accent);
   --blue-hover: var(--accent-hover);
   --blue-soft: var(--accent-soft);
+  --violet: var(--accent-2);
 
-  /* Vibrant Apple Semantic Grade Colors */
-  --green: #24b94c;
-  --green-text: #11782c;
-  --green-soft: rgba(36, 185, 76, 0.14);
-  --orange: #f58a00;
-  --orange-text: #b45309;
-  --orange-soft: rgba(245, 138, 0, 0.15);
-  --red: #ff3b30;
-  --red-text: #cf221d;
-  --red-soft: rgba(255, 59, 48, 0.12);
+  /* Editorial Daylight Semantic Colors (WCAG AA+ on Warm Alabaster & Porcelain) */
+  --green: #16a34a;
+  --green-text: #116932;
+  --green-soft: rgba(22, 163, 74, 0.13);
+  --orange: #ea580c;
+  --orange-text: #b84207;
+  --orange-soft: rgba(234, 88, 12, 0.13);
+  --red: #dc2626;
+  --red-text: #b91c1c;
+  --red-soft: rgba(220, 38, 38, 0.11);
   --cyan: #0284c7;
   --cyan-text: #0369a1;
-  --cyan-soft: rgba(14, 165, 233, 0.13);
-  --purple: #5e5ce6;
-  --purple-text: #4338ca;
-  --purple-soft: rgba(94, 92, 230, 0.13);
-  --gold: #eab308;
-  --gold-text: #9a6b00;
-  --gold-soft: rgba(234, 179, 8, 0.16);
+  --cyan-soft: rgba(2, 132, 199, 0.12);
+  --purple: #4f46e5;
+  --purple-text: #3730a3;
+  --purple-soft: rgba(79, 70, 229, 0.11);
+  --gold: #d97706;
+  --gold-text: #92400e;
+  --gold-soft: rgba(217, 119, 6, 0.14);
 
-  --ring-study: #007aff;
-  --ring-study-bg: rgba(0, 122, 255, 0.16);
-  --ring-goals: #24b94c;
-  --ring-goals-bg: rgba(36, 185, 76, 0.16);
-  --ring-move: #5e5ce6;
-  --ring-move-bg: rgba(94, 92, 230, 0.16);
-  --ring-track: rgba(15, 23, 42, 0.085);
+  /* Daylight Synced Activity Rings (Cobalt Study · Forest Grades · Tangerine Streak) */
+  --ring-study: #155eef;
+  --ring-study-bg: rgba(21, 94, 239, 0.15);
+  --ring-goals: #16a34a;
+  --ring-goals-bg: rgba(22, 163, 74, 0.15);
+  --ring-move: #ea580c;
+  --ring-move-bg: rgba(234, 88, 12, 0.15);
+  --ring-track: rgba(15, 30, 54, 0.085);
 
-  /* Crisp Apple Multi-Layer Elevation Shadow */
-  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.98);
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 2px 8px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  --shadow-lg: 0 4px 12px rgba(15, 23, 42, 0.08), 0 18px 42px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.98);
-  --r-card: 18px;
+  /* Warm Layered Editorial Paper Elevation (Zero Muddy Blur) */
+  --shadow: 0 1px 2px rgba(24, 34, 52, 0.045), 0 8px 22px rgba(24, 34, 52, 0.055), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --shadow-sm: 0 1px 2px rgba(24, 34, 52, 0.05), 0 3px 8px rgba(24, 34, 52, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  --shadow-lg: 0 4px 12px rgba(24, 34, 52, 0.07), 0 18px 40px rgba(24, 34, 52, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+
+  /* Fibonacci Spacing Scale (Reel 6) + Concentric Geometry Radii (Reel 10) */
+  --sp-1: 5px;
+  --sp-2: 8px;
+  --sp-3: 13px;
+  --sp-4: 21px;
+  --sp-5: 34px;
+  --r-card: 21px;
+  --r-inner: max(11px, calc(var(--r-card) - 8px - 1px));
   --r-md: 12px;
   --r-sm: 9px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --spring: cubic-bezier(0.28, 1.38, 0.42, 1);
+  --spring: cubic-bezier(0.24, 1.16, 0.36, 1);
   --liquid: cubic-bezier(0.22, 1.18, 0.36, 1);
-  --sidebar-w: 240px;
+  --sidebar-w: 244px;
   --topbar-h: 58px;
   --tabbar-h: 62px;
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  /* Ultra-Transparent Crystal Liquid Glass over Pure Jet-Black Obsidian + Flavorful Glow */
-  --bg: #040507;
-  --surface: rgba(255, 255, 255, 0.042);
-  --surface-solid: #0f1116;
+  /* =======================================================================
+     EDITION 2: MIDNIGHT OBSERVATORY (Dark Mode)
+     2 Atmospheric Base Tones (Deep Obsidian #060911 + Sapphire Glass #0E1524)
+     + 1 Opposite-Wheel Focal Accent (Luminous Warm Amber #FF8A2B)
+     ======================================================================= */
+  --bg: #060911;
+  --surface: rgba(14, 21, 36, 0.86);
+  --surface-solid: #0e1524;
   --surface-2: rgba(255, 255, 255, 0.068);
-  --surface-3: rgba(255, 255, 255, 0.115);
-  --sidebar: rgba(12, 14, 20, 0.28);
-  --glass: rgba(8, 10, 15, 0.34);
-  --glass-dock: rgba(14, 16, 24, 0.30);
-  --glass-modal: rgba(12, 14, 20, 0.60);
+  --surface-3: rgba(255, 255, 255, 0.118);
+  --sidebar: rgba(10, 16, 28, 0.62);
+  --glass: rgba(8, 12, 22, 0.56);
+  --glass-dock: rgba(12, 18, 32, 0.74);
+  --glass-modal: rgba(13, 19, 34, 0.90);
   --glass-pill: rgba(255, 255, 255, 0.075);
-  --glass-lens: rgba(255, 255, 255, 0.16);
-  --glass-rim: rgba(255, 255, 255, 0.28);
-  --glass-border: rgba(255, 255, 255, 0.135);
-  --glass-glint: rgba(10, 132, 255, 0.18);
-  --dw-indigo: rgba(10, 132, 255, 0.10);
-  --dw-indigo-2: rgba(10, 132, 255, 0.16);
-  --dw-indigo-border: rgba(10, 132, 255, 0.30);
-  --text: #f6f7fa;
-  --text-2: #d6dbe6;
-  --muted: #939cad;
-  --sep: rgba(255, 255, 255, 0.09);
-  --sep-strong: rgba(255, 255, 255, 0.18);
+  --glass-lens: rgba(255, 255, 255, 0.155);
+  --glass-rim: rgba(255, 255, 255, 0.24);
+  --glass-border: rgba(148, 184, 248, 0.145);
+  --glass-glint: rgba(46, 139, 255, 0.18);
+  --dw-indigo: rgba(46, 139, 255, 0.11);
+  --dw-indigo-2: rgba(46, 139, 255, 0.18);
+  --dw-indigo-border: rgba(46, 139, 255, 0.30);
+  --text: #f5f8ff;
+  --text-2: #d2dceb;
+  --muted: #909eb5;
+  --sep: rgba(148, 184, 248, 0.10);
+  --sep-strong: rgba(148, 184, 248, 0.20);
 
-  /* OG DeetWiz Electric Blue Core + Luminous Prism-Silver Rim */
-  --accent: #0a84ff;
-  --accent-hover: #2b9bff;
-  --accent-soft: rgba(10, 132, 255, 0.19);
+  /* 2+1 Midnight Palette: Electric Sapphire Core + Opposite-Wheel Warm Amber Accent */
+  --accent: #2e8bff;
+  --accent-hover: #52a2ff;
+  --accent-soft: rgba(46, 139, 255, 0.19);
+  --accent-2: #ff8a2b;
+  --accent-2-soft: rgba(255, 138, 43, 0.19);
   --on-accent: #ffffff;
-  --flare-a: #0a84ff;
-  --flare-b: #7b61ff;
-  --flare-c: #f5f9ff;
-  --season-glow-1: rgba(10, 132, 255, 0.22);
-  --season-glow-2: rgba(94, 92, 230, 0.16);
-  --season-glow-3: rgba(56, 189, 248, 0.13);
+  --flare-a: #2e8bff;
+  --flare-b: #ff8a2b;
+  --flare-c: #eaf4ff;
+  --season-glow-1: rgba(46, 139, 255, 0.23);
+  --season-glow-2: rgba(255, 138, 43, 0.14);
+  --season-glow-3: rgba(90, 200, 250, 0.13);
   --ios-blue: var(--accent);
   --ios-blue-soft: var(--accent-soft);
   --apple-rose: var(--accent);
@@ -134,75 +167,79 @@
   --blue: var(--accent);
   --blue-hover: var(--accent-hover);
   --blue-soft: var(--accent-soft);
+  --violet: var(--accent-2);
 
-  --green: #30d158;
-  --green-text: #45e870;
-  --green-soft: rgba(48, 209, 88, 0.20);
-  --orange: #ff9f0a;
-  --orange-text: #ffbe42;
-  --orange-soft: rgba(255, 159, 10, 0.20);
+  --green: #32d74b;
+  --green-text: #4be864;
+  --green-soft: rgba(50, 215, 75, 0.19);
+  --orange: #ff8a2b;
+  --orange-text: #ffad60;
+  --orange-soft: rgba(255, 138, 43, 0.20);
   --red: #ff453a;
   --red-text: #ff6961;
   --red-soft: rgba(255, 69, 58, 0.20);
-  --cyan: #38bdf8;
-  --cyan-text: #7dd3fc;
-  --cyan-soft: rgba(56, 189, 248, 0.18);
-  --purple: #647bff;
-  --purple-text: #93b4ff;
-  --purple-soft: rgba(100, 123, 255, 0.20);
-  --gold: #f6c453;
-  --gold-text: #fde08d;
-  --gold-soft: rgba(246, 196, 83, 0.18);
+  --cyan: #5ac8fa;
+  --cyan-text: #8adbfb;
+  --cyan-soft: rgba(90, 200, 250, 0.18);
+  --purple: #7d8dff;
+  --purple-text: #a5b2ff;
+  --purple-soft: rgba(125, 141, 255, 0.20);
+  --gold: #ffd60a;
+  --gold-text: #ffe566;
+  --gold-soft: rgba(255, 214, 10, 0.18);
 
-  --ring-study: #0a84ff;
-  --ring-study-bg: rgba(10, 132, 255, 0.24);
-  --ring-goals: #30d158;
-  --ring-goals-bg: rgba(48, 209, 88, 0.22);
-  --ring-move: #64d2ff;
-  --ring-move-bg: rgba(100, 210, 255, 0.22);
+  /* Midnight Synced Activity Rings (Electric Sapphire Study · Emerald Grades · Warm Amber Streak) */
+  --ring-study: #2e8bff;
+  --ring-study-bg: rgba(46, 139, 255, 0.24);
+  --ring-goals: #32d74b;
+  --ring-goals-bg: rgba(50, 215, 75, 0.22);
+  --ring-move: #ff8a2b;
+  --ring-move-bg: rgba(255, 138, 43, 0.22);
   --ring-track: rgba(255, 255, 255, 0.12);
 
-  /* Sculpted Crystal Glass Refraction Bevel */
-  --shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.20), inset 0 -0.5px 0 rgba(255, 255, 255, 0.06), 0 12px 36px rgba(0, 0, 0, 0.44), 0 1px 2px rgba(0, 0, 0, 0.30);
-  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 12px rgba(0, 0, 0, 0.32);
-  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 22px 58px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.10);
+  /* Sculpted Nocturnal Crystal Glass Refraction Bevel */
+  --shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.17), inset 0 -0.5px 0 rgba(255, 255, 255, 0.05), 0 12px 34px rgba(0, 0, 0, 0.46), 0 1px 2px rgba(0, 0, 0, 0.30);
+  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 3px 12px rgba(0, 0, 0, 0.34);
+  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 22px 54px rgba(0, 0, 0, 0.66), 0 0 0 1px rgba(148, 184, 248, 0.12);
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme="auto"] {
-    --bg: #040507;
-    --surface: rgba(255, 255, 255, 0.042);
-    --surface-solid: #0f1116;
+    --bg: #060911;
+    --surface: rgba(14, 21, 36, 0.86);
+    --surface-solid: #0e1524;
     --surface-2: rgba(255, 255, 255, 0.068);
-    --surface-3: rgba(255, 255, 255, 0.115);
-    --sidebar: rgba(12, 14, 20, 0.28);
-    --glass: rgba(8, 10, 15, 0.34);
-    --glass-dock: rgba(14, 16, 24, 0.30);
-    --glass-modal: rgba(12, 14, 20, 0.60);
+    --surface-3: rgba(255, 255, 255, 0.118);
+    --sidebar: rgba(10, 16, 28, 0.62);
+    --glass: rgba(8, 12, 22, 0.56);
+    --glass-dock: rgba(12, 18, 32, 0.74);
+    --glass-modal: rgba(13, 19, 34, 0.90);
     --glass-pill: rgba(255, 255, 255, 0.075);
-    --glass-lens: rgba(255, 255, 255, 0.16);
-    --glass-rim: rgba(255, 255, 255, 0.28);
-    --glass-border: rgba(255, 255, 255, 0.135);
-    --glass-glint: rgba(10, 132, 255, 0.18);
-    --dw-indigo: rgba(10, 132, 255, 0.10);
-    --dw-indigo-2: rgba(10, 132, 255, 0.16);
-    --dw-indigo-border: rgba(10, 132, 255, 0.30);
-    --text: #f6f7fa;
-    --text-2: #d6dbe6;
-    --muted: #939cad;
-    --sep: rgba(255, 255, 255, 0.09);
-    --sep-strong: rgba(255, 255, 255, 0.18);
-    --accent: #0a84ff;
-    --accent-hover: #2b9bff;
-    --accent-soft: rgba(10, 132, 255, 0.19);
+    --glass-lens: rgba(255, 255, 255, 0.155);
+    --glass-rim: rgba(255, 255, 255, 0.24);
+    --glass-border: rgba(148, 184, 248, 0.145);
+    --glass-glint: rgba(46, 139, 255, 0.18);
+    --dw-indigo: rgba(46, 139, 255, 0.11);
+    --dw-indigo-2: rgba(46, 139, 255, 0.18);
+    --dw-indigo-border: rgba(46, 139, 255, 0.30);
+    --text: #f5f8ff;
+    --text-2: #d2dceb;
+    --muted: #909eb5;
+    --sep: rgba(148, 184, 248, 0.10);
+    --sep-strong: rgba(148, 184, 248, 0.20);
+    --accent: #2e8bff;
+    --accent-hover: #52a2ff;
+    --accent-soft: rgba(46, 139, 255, 0.19);
+    --accent-2: #ff8a2b;
+    --accent-2-soft: rgba(255, 138, 43, 0.19);
     --on-accent: #ffffff;
-    --flare-a: #0a84ff;
-    --flare-b: #7b61ff;
-    --flare-c: #f5f9ff;
-    --season-glow-1: rgba(10, 132, 255, 0.22);
-    --season-glow-2: rgba(94, 92, 230, 0.16);
-    --season-glow-3: rgba(56, 189, 248, 0.13);
+    --flare-a: #2e8bff;
+    --flare-b: #ff8a2b;
+    --flare-c: #eaf4ff;
+    --season-glow-1: rgba(46, 139, 255, 0.23);
+    --season-glow-2: rgba(255, 138, 43, 0.14);
+    --season-glow-3: rgba(90, 200, 250, 0.13);
     --ios-blue: var(--accent);
     --ios-blue-soft: var(--accent-soft);
     --apple-rose: var(--accent);
@@ -210,34 +247,35 @@
     --blue: var(--accent);
     --blue-hover: var(--accent-hover);
     --blue-soft: var(--accent-soft);
-    --green: #30d158;
-    --green-text: #45e870;
-    --green-soft: rgba(48, 209, 88, 0.20);
-    --orange: #ff9f0a;
-    --orange-text: #ffbe42;
-    --orange-soft: rgba(255, 159, 10, 0.20);
+    --violet: var(--accent-2);
+    --green: #32d74b;
+    --green-text: #4be864;
+    --green-soft: rgba(50, 215, 75, 0.19);
+    --orange: #ff8a2b;
+    --orange-text: #ffad60;
+    --orange-soft: rgba(255, 138, 43, 0.20);
     --red: #ff453a;
     --red-text: #ff6961;
     --red-soft: rgba(255, 69, 58, 0.20);
-    --cyan: #38bdf8;
-    --cyan-text: #7dd3fc;
-    --cyan-soft: rgba(56, 189, 248, 0.18);
-    --purple: #647bff;
-    --purple-text: #93b4ff;
-    --purple-soft: rgba(100, 123, 255, 0.20);
-    --gold: #f6c453;
-    --gold-text: #fde08d;
-    --gold-soft: rgba(246, 196, 83, 0.18);
-    --ring-study: #0a84ff;
-    --ring-study-bg: rgba(10, 132, 255, 0.24);
-    --ring-goals: #30d158;
-    --ring-goals-bg: rgba(48, 209, 88, 0.22);
-    --ring-move: #64d2ff;
-    --ring-move-bg: rgba(100, 210, 255, 0.22);
+    --cyan: #5ac8fa;
+    --cyan-text: #8adbfb;
+    --cyan-soft: rgba(90, 200, 250, 0.18);
+    --purple: #7d8dff;
+    --purple-text: #a5b2ff;
+    --purple-soft: rgba(125, 141, 255, 0.20);
+    --gold: #ffd60a;
+    --gold-text: #ffe566;
+    --gold-soft: rgba(255, 214, 10, 0.18);
+    --ring-study: #2e8bff;
+    --ring-study-bg: rgba(46, 139, 255, 0.24);
+    --ring-goals: #32d74b;
+    --ring-goals-bg: rgba(50, 215, 75, 0.22);
+    --ring-move: #ff8a2b;
+    --ring-move-bg: rgba(255, 138, 43, 0.22);
     --ring-track: rgba(255, 255, 255, 0.12);
-    --shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.20), inset 0 -0.5px 0 rgba(255, 255, 255, 0.06), 0 12px 36px rgba(0, 0, 0, 0.44), 0 1px 2px rgba(0, 0, 0, 0.30);
-    --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 12px rgba(0, 0, 0, 0.32);
-    --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 22px 58px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.10);
+    --shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.17), inset 0 -0.5px 0 rgba(255, 255, 255, 0.05), 0 12px 34px rgba(0, 0, 0, 0.46), 0 1px 2px rgba(0, 0, 0, 0.30);
+    --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 3px 12px rgba(0, 0, 0, 0.34);
+    --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 22px 54px rgba(0, 0, 0, 0.66), 0 0 0 1px rgba(148, 184, 248, 0.12);
     color-scheme: dark;
   }
 }
@@ -834,68 +872,70 @@ body.scrolled .page-title {
   to { opacity: 1; transform: none; }
 }
 
-/* Gate (v14 Flat Solid Zero-Gradient Sign-In Page — Scoped Strictly to body.gate!) */
+/* Gate (v15 Dual-Edition Sign-In: Daylight Studio vs Midnight Observatory — Zero Gradients!) */
 body.gate {
-  --bg: #f4f6fa;
-  --surface: rgba(255, 255, 255, 0.86);
-  --surface-solid: #ffffff;
-  --surface-2: rgba(235, 240, 249, 0.86);
-  --glass-card-bg: rgba(255, 255, 255, 0.86);
-  --outline: rgba(15, 23, 42, 0.12);
-  --outline-strong: rgba(15, 23, 42, 0.22);
-  --sep: rgba(15, 23, 42, 0.10);
-  --sep-strong: rgba(15, 23, 42, 0.20);
-  --text: #0f172a;
-  --text-2: #263248;
-  --muted: #4b5568;
-  --accent: #0052bc;
-  --accent-text: #0052bc;
-  --accent-hover: #004299;
-  --accent-soft: rgba(0, 82, 188, 0.11);
-  --btn-primary-bg: #0052bc;
-  --btn-primary-hover: #004299;
-  --btn-primary-border: rgba(0, 56, 132, 0.28);
+  --bg: #f4f1ea;
+  --surface: rgba(255, 253, 249, 0.94);
+  --surface-solid: #fffdf9;
+  --surface-2: #ebe6dc;
+  --glass-card-bg: rgba(255, 253, 249, 0.94);
+  --outline: rgba(15, 30, 54, 0.11);
+  --outline-strong: rgba(15, 30, 54, 0.21);
+  --sep: rgba(15, 30, 54, 0.09);
+  --sep-strong: rgba(15, 30, 54, 0.18);
+  --text: #0f1e36;
+  --text-2: #2b3e5b;
+  --muted: #55657d;
+  --accent: #155eef;
+  --accent-text: #155eef;
+  --accent-hover: #0f4cd0;
+  --accent-soft: rgba(21, 94, 239, 0.105);
+  --accent-2: #ea580c;
+  --btn-primary-bg: #155eef;
+  --btn-primary-hover: #0f4cd0;
+  --btn-primary-border: rgba(15, 66, 178, 0.26);
   --blue: var(--accent-text);
   --blue-hover: var(--accent-hover);
   --blue-soft: var(--accent-soft);
   --ios-blue: var(--accent-text);
-  --shadow-sm: 0 2px 8px rgba(10, 18, 36, 0.05);
-  --shadow: 0 4px 16px rgba(10, 18, 36, 0.06);
-  --r-card: 20px;
+  --shadow-sm: 0 2px 8px rgba(24, 34, 52, 0.05);
+  --shadow: 0 6px 20px rgba(24, 34, 52, 0.07);
+  --r-card: 21px;
   --r-sub: 16px;
   --r-ctrl: 12px;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-family: "Inter", "Inter Fallback", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   font-optical-sizing: auto;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   background: var(--bg);
   color: var(--text);
 }
 [data-theme="dark"] body.gate {
-  --bg: #070a12;
-  --surface: rgba(18, 25, 42, 0.80);
-  --surface-solid: #12192a;
-  --surface-2: rgba(26, 36, 58, 0.82);
-  --glass-card-bg: rgba(18, 25, 42, 0.80);
-  --outline: rgba(186, 206, 240, 0.16);
-  --outline-strong: rgba(186, 206, 240, 0.28);
-  --sep: rgba(186, 206, 240, 0.13);
-  --sep-strong: rgba(186, 206, 240, 0.26);
-  --text: #f5f7fb;
-  --text-2: #d6deec;
-  --muted: #a4aec0;
-  --accent: #2e8cff;
-  --accent-text: #60aaff;
+  --bg: #060911;
+  --surface: rgba(14, 21, 36, 0.86);
+  --surface-solid: #0e1524;
+  --surface-2: rgba(24, 35, 58, 0.84);
+  --glass-card-bg: rgba(14, 21, 36, 0.86);
+  --outline: rgba(148, 184, 248, 0.15);
+  --outline-strong: rgba(148, 184, 248, 0.27);
+  --sep: rgba(148, 184, 248, 0.12);
+  --sep-strong: rgba(148, 184, 248, 0.24);
+  --text: #f5f8ff;
+  --text-2: #d2dceb;
+  --muted: #98a6be;
+  --accent: #2e8bff;
+  --accent-text: #5ca6ff;
   --accent-hover: #52a2ff;
-  --accent-soft: rgba(46, 140, 255, 0.18);
-  --btn-primary-bg: #0055c4;
-  --btn-primary-hover: #0047a6;
+  --accent-soft: rgba(46, 139, 255, 0.18);
+  --accent-2: #ff8a2b;
+  --btn-primary-bg: #1668df;
+  --btn-primary-hover: #0e58c4;
   --btn-primary-border: rgba(140, 194, 255, 0.28);
   --blue: var(--accent-text);
   --blue-hover: var(--accent-hover);
   --blue-soft: var(--accent-soft);
   --ios-blue: var(--accent-text);
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.18);
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.22);
+  --shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
 }
 body.gate .sidebar, body.gate .topbar, body.gate .tabbar, body.gate .app-copyright-bar { display: none !important; }
 body.gate .ambient-bg { background: var(--bg) !important; }
@@ -4474,24 +4514,7 @@ details.card summary::-webkit-details-marker { display: none; }
   .season-edge i { animation: none !important; opacity: 0.5; transform: translateY(6px); }
 }
 
-/* =========================================================================
-   v12.4 — A touch of violet, bigger grades, paper grain, lighter glass,
-   and playful (but cheap: transform/opacity only) motion
-   ========================================================================= */
-:root {
-  --violet: #6a55e0;
-  --violet-soft: rgba(106, 85, 224, 0.12);
-  --ring-move: #6a55e0;
-  --ring-move-bg: rgba(106, 85, 224, 0.16);
-  --season-glow-2: rgba(106, 85, 224, 0.12);
-}
-[data-theme="dark"] {
-  --violet: #a594ff;
-  --violet-soft: rgba(165, 148, 255, 0.16);
-  --ring-move: #9d8cff;
-  --ring-move-bg: rgba(157, 140, 255, 0.22);
-  --season-glow-2: rgba(124, 108, 240, 0.17);
-}
+/* v12.4 legacy --ring-move overrides removed in v15 so opposite-wheel Daylight/Midnight focal accents govern the 3rd ring */
 .hero-flare::before,
 .hero-living::before {
   background: var(--accent);
@@ -4603,118 +4626,8 @@ a.list-row:active { transform: scale(0.985); }
 .metric .m-val { display: inline-block; transition: transform 0.22s var(--spring); }
 
 /* =========================================================================
-   v12.6 — Unified Magical Starlight Theme, Native Apple SF Pro Typography,
-   Twinkling Viewport Starfield (.magic-sky) + Hero Stars, Zero-Lag GPU
-   Motion, Campus-Calibrated Standing Cutoffs & Decluttered Polish
+   Pure-GPU Twinkling Magical Starfield (.magic-sky) — Synced to v15 Editions
    ========================================================================= */
-:root {
-  /* Unified Celestial Sky (Light Mode) — Sapphire Blue <-> Starlight Violet <-> Ice Cyan */
-  --bg: #f2f6fc;
-  --surface: rgba(255, 255, 255, 0.90);
-  --surface-solid: #ffffff;
-  --surface-2: #e9f0fa;
-  --surface-3: #dce7f7;
-  --sidebar: rgba(255, 255, 255, 0.80);
-  --glass: rgba(242, 246, 252, 0.80);
-  --glass-dock: rgba(255, 255, 255, 0.84);
-  --glass-modal: rgba(255, 255, 255, 0.94);
-  --glass-pill: rgba(255, 255, 255, 0.78);
-  --glass-lens: #ffffff;
-  --glass-border: rgba(34, 72, 148, 0.11);
-  --glass-rim: rgba(255, 255, 255, 0.96);
-  --text: #0b1220;
-  --text-2: #2b3850;
-  --muted: #5a6a85;
-  --sep: rgba(26, 56, 120, 0.085);
-  --sep-strong: rgba(26, 56, 120, 0.17);
-
-  --accent: #0062d6;
-  --accent-hover: #0051b4;
-  --accent-soft: rgba(0, 98, 214, 0.12);
-  --blue: var(--accent);
-  --blue-hover: var(--accent-hover);
-  --blue-soft: var(--accent-soft);
-  --violet: #6350e6;
-  --violet-soft: rgba(99, 80, 230, 0.12);
-  --flare-a: #0a84ff;
-  --flare-b: #7b68ff;
-  --flare-c: #5ac8fa;
-  --wiz-star: #5856d6;
-  --season-glow-1: rgba(10, 132, 255, 0.15);
-  --season-glow-2: rgba(114, 92, 255, 0.13);
-  --season-glow-3: rgba(90, 200, 250, 0.11);
-  --ring-study: #0a84ff;
-  --ring-study-bg: rgba(10, 132, 255, 0.18);
-  --ring-goals: #28c750;
-  --ring-goals-bg: rgba(40, 199, 80, 0.17);
-  --ring-move: #6350e6;
-  --ring-move-bg: rgba(99, 80, 230, 0.16);
-  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 4px 18px rgba(18, 44, 96, 0.06), 0 1px 2px rgba(18, 44, 96, 0.05);
-  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px rgba(18, 44, 96, 0.05);
-  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 16px 38px rgba(18, 44, 96, 0.12);
-}
-
-[data-theme="dark"] {
-  /* Unified Starlight Obsidian (Dark Mode) — Deep Midnight Sky + Sapphire/Violet Magic */
-  --bg: #060811;
-  --surface: rgba(15, 21, 37, 0.86);
-  --surface-solid: #0f1525;
-  --surface-2: rgba(23, 32, 54, 0.86);
-  --surface-3: rgba(34, 46, 76, 0.90);
-  --sidebar: rgba(11, 16, 30, 0.82);
-  --glass: rgba(8, 12, 23, 0.80);
-  --glass-dock: rgba(13, 19, 34, 0.82);
-  --glass-modal: rgba(13, 19, 35, 0.94);
-  --glass-pill: rgba(26, 36, 62, 0.82);
-  --glass-lens: rgba(120, 168, 255, 0.18);
-  --glass-border: rgba(138, 178, 255, 0.15);
-  --glass-rim: rgba(186, 214, 255, 0.22);
-  --text: #f3f7ff;
-  --text-2: #cdd8ee;
-  --muted: #8a9bb8;
-  --sep: rgba(138, 178, 255, 0.11);
-  --sep-strong: rgba(138, 178, 255, 0.22);
-
-  --accent: #0a84ff;
-  --accent-hover: #339bff;
-  --accent-soft: rgba(10, 132, 255, 0.20);
-  --blue: var(--accent);
-  --blue-hover: var(--accent-hover);
-  --blue-soft: var(--accent-soft);
-  --violet: #9e8cff;
-  --violet-soft: rgba(158, 140, 255, 0.18);
-  --flare-a: #0a84ff;
-  --flare-b: #8b78ff;
-  --flare-c: #eaf4ff;
-  --wiz-star: #9cc6ff;
-  --season-glow-1: rgba(10, 132, 255, 0.22);
-  --season-glow-2: rgba(139, 120, 255, 0.18);
-  --season-glow-3: rgba(100, 210, 255, 0.12);
-  --ring-study: #0a84ff;
-  --ring-study-bg: rgba(10, 132, 255, 0.24);
-  --ring-goals: #30d158;
-  --ring-goals-bg: rgba(48, 209, 88, 0.22);
-  --ring-move: #9e8cff;
-  --ring-move-bg: rgba(158, 140, 255, 0.24);
-  --shadow: inset 0 1px 0 rgba(186, 214, 255, 0.14), 0 8px 26px rgba(2, 4, 12, 0.42), 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-sm: inset 0 1px 0 rgba(186, 214, 255, 0.12), 0 3px 10px rgba(2, 4, 12, 0.34);
-  --shadow-lg: inset 0 1px 0 rgba(186, 214, 255, 0.18), 0 20px 50px rgba(2, 4, 12, 0.62), 0 0 0 1px rgba(138, 178, 255, 0.14);
-}
-
-/* Native Apple SF Pro Typography (Instant Zero-Latency System Stack) */
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
-}
-h1, h2, h3, h4, .page-title, .big-num, .big-num-sm, .gpa-big {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  letter-spacing: -0.028em;
-}
-.stock-pill, .pts, .traj-finish-pill b, .delta-chip {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Pure-GPU Twinkling Magical Starfield (.magic-sky) — Single Composited Layer, Zero Shadows = Silky 120fps */
 .magic-sky {
   position: fixed;
   top: 0;
@@ -7317,11 +7230,11 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
 }
 [data-theme="light"] .hero-today {
   background:
-    radial-gradient(62% 78% at 92% 0%, rgba(0, 122, 255, 0.17) 0%, transparent 66%),
-    radial-gradient(52% 68% at 6% 100%, rgba(94, 92, 230, 0.11) 0%, transparent 72%),
-    #ffffff !important;
-  border-color: rgba(0, 122, 255, 0.14);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05), 0 14px 36px rgba(0, 92, 200, 0.09), inset 0 1px 0 #ffffff;
+    radial-gradient(62% 78% at 92% 0%, rgba(21, 94, 239, 0.14) 0%, transparent 66%),
+    radial-gradient(54% 70% at 6% 100%, rgba(234, 88, 12, 0.105) 0%, transparent 72%),
+    #fffdf9 !important;
+  border-color: rgba(21, 94, 239, 0.15);
+  box-shadow: 0 2px 8px rgba(24, 34, 52, 0.05), 0 14px 36px rgba(21, 94, 239, 0.08), inset 0 1px 0 #ffffff;
 }
 .hero-today::before {
   content: "";
@@ -7330,7 +7243,7 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
   left: 2%;
   right: 2%;
   height: 2px;
-  background: linear-gradient(90deg, transparent 2%, var(--flare-a) 30%, var(--flare-b) 56%, var(--flare-c) 79%, transparent 98%) !important;
+  background: linear-gradient(90deg, transparent 2%, var(--flare-a) 32%, var(--flare-b) 62%, var(--flare-c) 82%, transparent 98%) !important;
   opacity: 0.92 !important;
   pointer-events: none;
 }
@@ -7586,269 +7499,6 @@ body.kb-open #bgJobPill {
   .modal h2 { padding-right: 36px; font-size: 20px; }
   .modal .modal-x { top: 14px; right: 14px; }
 }
-/* =========================================================================
-   v14.20 — Grades Sort/Re-Order, Centered Study Subjects & Big Pack-Count
-   Folders, Ultra-Simple What-If, Rock-Solid Floating-Ghost Customize Today
-   + All-App Widgets, Elevated Apple Light Mode & Zero Stars Behind Data
-   ========================================================================= */
-/* Clean Frosted Card Opacity (stops background sky stars from bleeding weirdly behind data!) */
-[data-theme="dark"] .card {
-  background: rgba(15, 19, 30, 0.86);
-}
-[data-theme="light"] .card {
-  background: rgba(255, 255, 255, 0.95);
-  border-color: rgba(15, 23, 42, 0.075);
-}
-[data-theme="light"] .btn-secondary {
-  background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.10);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-  color: var(--text);
-}
-[data-theme="light"] .btn-danger {
-  background: rgba(255, 59, 48, 0.12);
-  color: #cf221d;
-  border: 1px solid rgba(255, 59, 48, 0.22);
-}
-[data-theme="light"] .topbar .icon-btn,
-[data-theme="light"] .topbar .sync-btn,
-[data-theme="light"] .topbar .avatar-btn {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-  color: #1c2434;
-}
-[data-theme="light"] .segmented {
-  background: #e5ebf5;
-  border-color: rgba(15, 23, 42, 0.06);
-}
-[data-theme="light"] .segmented > .lg-lens {
-  background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.07);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.09);
-}
-[data-theme="light"] .hero-today > .hero-pen-btn {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: rgba(0, 122, 255, 0.18);
-  box-shadow: 0 3px 10px rgba(0, 122, 255, 0.12);
-}
-[data-theme="light"] .ring-mini-legend {
-  background: #f0f4fb;
-  border-color: rgba(15, 23, 42, 0.08);
-  color: var(--text-2);
-}
-[data-theme="light"] .grades-summary {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: rgba(15, 23, 42, 0.08);
-}
-[data-theme="light"] .magic-sky {
-  opacity: 0.48;
-}
-[data-theme="dark"] .magic-sky {
-  opacity: 0.65;
-}
-
-/* Grades Sort / Re-Order Chip (replaces '8 A' pill cleanly inside .grades-summary) */
-.g-sort-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 99px;
-  background: var(--surface-2);
-  border: 1px solid var(--sep);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-2);
-  cursor: pointer;
-  transition: transform 0.2s var(--spring), background 0.16s var(--ease), color 0.16s var(--ease), border-color 0.16s var(--ease);
-}
-.g-sort-chip:active { transform: scale(0.92); }
-.g-sort-chip .ico { width: 14px; height: 14px; color: var(--accent); }
-.g-sort-chip.is-on {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-/* Centered Study Subjects Header + Big Clean Folder Cards with Pack Count on Right */
-.study-subj-hdr.has-filter {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 8px;
-}
-.study-subj-hdr.has-filter h3 { justify-self: start; }
-.study-subj-hdr.has-filter .study-subj-seg { justify-self: center; }
-.study-subj-hdr.has-filter .study-add-folder { justify-self: end; }
-.folder-card {
-  padding: 14px 14px !important;
-  min-height: 62px;
-  justify-content: center;
-}
-.folder-card .folder-card-top {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-.folder-card .folder-badge .ico { width: 21px; height: 21px; }
-.folder-card h3 {
-  font-size: 16.5px !important;
-  font-weight: 750 !important;
-  letter-spacing: -0.022em !important;
-  line-height: 1.2 !important;
-  white-space: normal !important;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  margin: 0;
-}
-.folder-pack-count {
-  min-width: 28px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 99px;
-  display: inline-grid;
-  place-items: center;
-  font-size: 13.5px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  background: var(--surface-2);
-  color: var(--muted);
-  flex-shrink: 0;
-}
-.folder-pack-count.has-packs {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-@media (max-width: 420px) {
-  .folder-card { padding: 12px 11px !important; min-height: 56px; }
-  .folder-card h3 { font-size: 15.5px !important; }
-  .folder-card .folder-badge .ico { width: 19px; height: 19px; }
-  .folder-pack-count { min-width: 25px; height: 25px; font-size: 12.5px; padding: 0 7px; }
-}
-
-/* Ultra-Simple 1-Row What-If Score Adder */
-.add-asg-simple {
-  display: flex !important;
-  flex-direction: column;
-  gap: 8px;
-}
-.add-asg-simple .add-asg-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-.add-asg-simple .add-asg-row input[name="score"] {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  font-size: 16px !important;
-  font-weight: 700;
-  padding: 0 14px;
-}
-.add-asg-simple .add-asg-row button[type="submit"] {
-  height: 44px;
-  padding: 0 18px;
-  flex-shrink: 0;
-  border-radius: 12px;
-}
-.add-asg-simple .add-asg-cat {
-  width: 100%;
-  height: 40px;
-}
-
-/* Rock-Solid Compact Apple Jiggle Tiles + Floating Ghost Drag + All-App Today Feature Widgets */
-body.home-editing #pullSync { display: none !important; }
-.home-jiggle-stage {
-  gap: 12px;
-  padding: 8px 6px 14px;
-}
-.widget-compact-tile {
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center;
-  gap: 12px;
-  padding: 13px 14px !important;
-  min-height: 70px;
-  border-radius: 18px !important;
-}
-.widget-tile-title {
-  font-size: 16px;
-  font-weight: 750;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-}
-.widget-tile-rings {
-  flex-shrink: 0;
-  border-radius: 99px !important;
-  padding: 0 11px !important;
-  height: 30px !important;
-  font-size: 12px !important;
-  gap: 4px;
-}
-.widget-tile-rings .ico { width: 12px; height: 12px; }
-.widget-tile-grip {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  color: var(--muted);
-  flex-shrink: 0;
-  opacity: 0.72;
-}
-.widget-tile-grip .ico { width: 18px; height: 18px; }
-.home-jiggle-slot.is-placeholder {
-  animation: none !important;
-  border-radius: 18px;
-  border: 2px dashed var(--accent);
-  background: var(--accent-soft);
-}
-.home-jiggle-slot.is-placeholder > * {
-  opacity: 0 !important;
-  pointer-events: none;
-}
-.home-drag-ghost {
-  position: fixed;
-  z-index: 95;
-  pointer-events: none;
-  margin: 0;
-  border-radius: 18px;
-  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.36));
-}
-.home-drag-ghost .widget-compact-tile {
-  border: 1.5px solid var(--accent) !important;
-  background: var(--surface-solid) !important;
-}
-.home-drag-ghost .widget-del-badge { opacity: 0; }
-.home-feat-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  text-decoration: none;
-  color: inherit;
-}
-.home-feat-card .card-head h3 {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.home-feat-split {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.home-email-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-/* Final Standalone iOS/Android PWA Safe-Area Lock (MUST stay last so top title & buttons are NEVER cut off!) */
 /* =========================================================================
    v14.19 — Authentic iOS 26 App Store Liquid Glass Floating Tabbar,
    Apple Home-Screen Jiggle & Drag-to-Reorder Today, Integrated Hero Pen,
@@ -8225,17 +7875,17 @@ body.home-editing #pullSync { display: none !important; }
     color: rgba(15, 23, 42, 0.78);
   }
   .tabbar a.active {
-    color: var(--ios-blue);
+    color: var(--accent);
   }
   .tabbar a.active small { font-weight: 700; }
   .tabbar .ico { width: 22px; height: 22px; }
   .tabbar small { font-size: 10px; font-weight: 600; letter-spacing: -0.01em; }
   .tabbar > .lg-scrub-over {
-    color: var(--ios-blue) !important;
+    color: var(--accent) !important;
     transform: translateY(-2px) scale(1.16);
   }
   .tabbar > .lg-scrub-over .ico {
-    color: var(--ios-blue) !important;
+    color: var(--accent) !important;
     transform: scale(1.06);
   }
 }
@@ -8247,65 +7897,305 @@ body.home-editing #pullSync { display: none !important; }
 .nav a .ico-fill { width: 19px; height: 19px; }
 
 /* =========================================================================
-   v14.20 — Grades Sort/Re-Order, Centered Study Subjects & Big Pack-Count
-   Folders, Ultra-Simple What-If, Rock-Solid Floating-Ghost Customize Today
-   + All-App Widgets, Elevated Apple Light Mode & Zero Stars Behind Data
+   v15 — Dual-Edition Bespoke Polish (Daylight Studio vs Midnight Observatory)
+   + All 14 Instagram Reel Craft & Micro-Interaction Engineering Systems
    ========================================================================= */
-/* Clean Frosted Card Opacity (stops background sky stars from bleeding weirdly behind data!) */
+
+/* --- 1. Dual-Edition Material Separation (Daylight Paper vs Midnight Glass) --- */
 [data-theme="dark"] .card {
-  background: rgba(15, 19, 30, 0.86);
+  background: rgba(14, 21, 36, 0.86);
+  border-color: rgba(148, 184, 248, 0.14);
 }
 [data-theme="light"] .card {
-  background: rgba(255, 255, 255, 0.95);
-  border-color: rgba(15, 23, 42, 0.075);
+  background: #fffdf9;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: rgba(15, 30, 54, 0.088);
+  box-shadow: 0 1px 2px rgba(24, 34, 52, 0.045), 0 8px 22px rgba(24, 34, 52, 0.055), inset 0 1px 0 #ffffff;
+}
+[data-theme="light"] .sidebar {
+  background: rgba(255, 253, 249, 0.94);
+  border-color: rgba(15, 30, 54, 0.09);
+  box-shadow: 0 4px 20px rgba(24, 34, 52, 0.06), inset 0 1px 0 #ffffff;
+}
+[data-theme="light"] .btn-primary {
+  background: #155eef;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 6px rgba(21, 94, 239, 0.22);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="light"] .btn-primary:hover:not(:disabled) { background: #0f4cd0; }
+}
+[data-theme="dark"] .btn-primary {
+  background: #1f74ec;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 8px rgba(0, 0, 0, 0.34);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="dark"] .btn-primary:hover:not(:disabled) { background: #2e8bff; }
 }
 [data-theme="light"] .btn-secondary {
-  background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.10);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  background: #fffdf9;
+  border: 1px solid rgba(15, 30, 54, 0.11);
+  box-shadow: 0 1px 3px rgba(24, 34, 52, 0.055);
   color: var(--text);
 }
 [data-theme="light"] .btn-danger {
-  background: rgba(255, 59, 48, 0.12);
-  color: #cf221d;
-  border: 1px solid rgba(255, 59, 48, 0.22);
+  background: rgba(220, 38, 38, 0.11);
+  color: #b91c1c;
+  border: 1px solid rgba(220, 38, 38, 0.22);
 }
 [data-theme="light"] .topbar .icon-btn,
 [data-theme="light"] .topbar .sync-btn,
 [data-theme="light"] .topbar .avatar-btn {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-  color: #1c2434;
+  background: #fffdf9;
+  border: 1px solid rgba(15, 30, 54, 0.095);
+  box-shadow: 0 2px 8px rgba(24, 34, 52, 0.06);
+  color: #0f1e36;
 }
 [data-theme="light"] .segmented {
-  background: #e5ebf5;
-  border-color: rgba(15, 23, 42, 0.06);
+  background: #e7e1d5;
+  border-color: rgba(15, 30, 54, 0.075);
 }
 [data-theme="light"] .segmented > .lg-lens {
-  background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.07);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.09);
+  background: #fffdf9;
+  border-color: rgba(15, 30, 54, 0.08);
+  box-shadow: 0 2px 8px rgba(24, 34, 52, 0.085);
 }
 [data-theme="light"] .hero-today > .hero-pen-btn {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: rgba(0, 122, 255, 0.18);
-  box-shadow: 0 3px 10px rgba(0, 122, 255, 0.12);
+  background: #fffdf9;
+  border-color: rgba(21, 94, 239, 0.20);
+  box-shadow: 0 3px 10px rgba(21, 94, 239, 0.12);
 }
 [data-theme="light"] .ring-mini-legend {
-  background: #f0f4fb;
-  border-color: rgba(15, 23, 42, 0.08);
+  background: #f1ece2;
+  border-color: rgba(15, 30, 54, 0.09);
   color: var(--text-2);
 }
 [data-theme="light"] .grades-summary {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: rgba(15, 23, 42, 0.08);
+  background: #fffdf9;
+  border-color: rgba(15, 30, 54, 0.09);
+}
+[data-theme="light"] .tabbar::before {
+  background: rgba(255, 253, 249, 0.88);
+  border-color: rgba(15, 30, 54, 0.11);
+  box-shadow: inset 0 1px 0.5px #ffffff, 0 14px 36px rgba(24, 34, 52, 0.14);
+}
+[data-theme="light"] .tabbar > .lg-lens {
+  background: rgba(21, 94, 239, 0.11);
+  border-color: rgba(21, 94, 239, 0.18);
+}
+[data-theme="dark"] .tabbar::before {
+  background: rgba(11, 17, 30, 0.78);
+  border-color: rgba(148, 184, 248, 0.17);
 }
 [data-theme="light"] .magic-sky {
-  opacity: 0.48;
+  opacity: 0.24;
+}
+[data-theme="light"] .magic-sky .ms-s {
+  color: #ea580c;
+}
+[data-theme="light"] .magic-sky .ms-d {
+  background: #155eef;
+}
+[data-theme="light"] .magic-sky .ms-shoot {
+  display: none;
 }
 [data-theme="dark"] .magic-sky {
-  opacity: 0.65;
+  opacity: 0.62;
+}
+/* Synced Daylight Sun vs Midnight Crescent on Calendar Sculpted Wand Alcove & Hero Sparkles */
+[data-theme="light"] .att-wiz-moon,
+[data-theme="light"] .hero-stars i.st-moon { display: none; }
+[data-theme="dark"] .att-wiz-sun { display: none; }
+[data-theme="light"] .hero-stars i.st-lg,
+[data-theme="light"] .hero-stars i.st-xs { color: var(--accent); opacity: 0.62; }
+[data-theme="light"] .hero-stars i.st-md,
+[data-theme="light"] .hero-stars i.st-sm { color: var(--accent-2); opacity: 0.68; }
+@media (min-width: 641px) {
+  .hero-today > .hero-stars { top: 15px; right: 66px; left: auto; }
+}
+@media (min-width: 861px) {
+  .lp-install-pill { display: none !important; }
+}
+[data-theme="light"] .att-sculpt-shape {
+  fill: #fffdf9;
+  stroke: rgba(15, 30, 54, 0.11);
+}
+[data-theme="dark"] .att-sculpt-shape {
+  fill: rgba(14, 21, 36, 0.88);
+  stroke: rgba(148, 184, 248, 0.16);
+}
+.svc-sticky-pin {
+  display: inline-grid;
+  place-items: center;
+  color: #b45309;
+}
+.svc-sticky-pin .ico { width: 15px; height: 15px; }
+
+/* --- 2. Concentric Border Radius Geometry (Reel 10) + Fibonacci Rhythm & Golden Ratio (Reel 6) --- */
+.card { border-radius: var(--r-card); }
+.subcard, .inset-fields { border-radius: var(--r-inner); }
+.modal { border-radius: 24px; }
+.modal .subcard, .modal .inset-list { border-radius: 14px; }
+.segmented { border-radius: 14px; padding: 3px; }
+.segmented > button, .segmented > a, .segmented > .lg-lens { border-radius: 10px; }
+.view { gap: var(--sp-3); }
+@media (min-width: 961px) {
+  /* Golden Ratio (21:13 ≈ 1.618:1) balanced desktop split columns */
+  .grid-home { grid-template-columns: 21fr 13fr; gap: var(--sp-4); }
+  .grid-2-1 { grid-template-columns: 21fr 13fr; gap: var(--sp-4); }
+  .cal-split { grid-template-columns: 21fr 13fr; gap: var(--sp-4); }
+  .lp-stage { grid-template-columns: minmax(0, 21fr) minmax(360px, 13fr); gap: var(--sp-5); }
+}
+
+/* --- 3. 14-Reel High-Craft Micro-Interactions --- */
+/* (A) Toggle Squash & Stretch (Reel 4 #8 + Reel 5 #1) */
+.switch span::after {
+  transition: transform 0.28s var(--spring), width 0.18s var(--ease), margin-left 0.18s var(--ease);
+}
+.switch:active span::after,
+.switch.is-squashing span::after {
+  width: 28px;
+}
+.switch:active input:checked + span::after,
+.switch.is-squashing input:checked + span::after {
+  margin-left: -6px;
+}
+.whatif-cta-sw:active > span::after,
+.whatif-cta-sw.is-squashing > span::after {
+  width: 30px;
+}
+.whatif-cta-sw:active input:checked + span::after,
+.whatif-cta-sw.is-squashing input:checked + span::after {
+  margin-left: -6px;
+}
+
+/* (B) Hold-to-Confirm Destructive Fill Button (Reel 5 #2) */
+.btn-hold {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.btn-hold-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--red);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 0.18s var(--ease);
+  pointer-events: none;
+  z-index: 0;
+}
+.btn-hold.is-holding .btn-hold-fill {
+  transform: scaleX(1);
+  transition: transform var(--hold-ms, 850ms) linear;
+}
+.btn-hold-lbl {
+  position: relative;
+  z-index: 1;
+  transition: color 0.16s var(--ease);
+}
+.btn-hold.is-holding .btn-hold-lbl { color: #ffffff; }
+
+/* (C) Desktop Fine-Pointer Magnetic Hover Pull (Reel 5 #3) */
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:not(.btn-block):hover:not(:disabled),
+  .topbar .icon-btn:hover:not(:disabled),
+  .hero-pen-btn:hover:not(:disabled) {
+    transform: translate3d(var(--mag-x, 0px), calc(var(--mag-y, 0px) - 1.5px), 0) scale(1.02);
+  }
+}
+
+/* (D) Origin-Aware Modals + Background Depth Recede (Reels 1, 4 #5, 5 #7) */
+.app {
+  transition: transform 0.34s var(--ease), opacity 0.28s var(--ease);
+  transform-origin: center top;
+}
+body.modal-open:not(.gate) .app {
+  transform: scale(0.986);
+}
+@media (min-width: 641px) {
+  .modal-wrap .modal {
+    transform-origin: var(--modal-ox, 50%) var(--modal-oy, 50%);
+    transform: scale(0.93) translate3d(0, 10px, 0);
+    transition: transform 0.3s var(--spring), opacity 0.22s var(--ease);
+  }
+  .modal-wrap.show .modal {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+/* (E) Button-to-Progress Morphing (Reel 4 #6 + Reel 5 #6) */
+.btn.is-loading { opacity: 0.92; pointer-events: none; }
+.btn.is-done { background: var(--green) !important; color: #ffffff !important; border-color: transparent !important; }
+.btn-spin {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.32);
+  border-top-color: #ffffff;
+  animation: spSpin 0.72s linear infinite;
+  flex-shrink: 0;
+}
+
+/* (F) Exaggeration Error Shake (Reel 4 #3) + Change Blindness Flash (Reel 4 #16) */
+.fx-shake {
+  animation: errShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+@keyframes errShake {
+  15%, 85% { transform: translate3d(-3px, 0, 0); }
+  30%, 70% { transform: translate3d(5px, 0, 0); }
+  45%, 55% { transform: translate3d(-6px, 0, 0); }
+}
+.fx-flash {
+  animation: changeFlash 0.52s var(--spring) both;
+}
+@keyframes changeFlash {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.13); box-shadow: 0 0 0 5px var(--accent-soft); }
+  100% { transform: scale(1); box-shadow: none; }
+}
+
+/* (G) Layout-Matched Skeleton Shimmer Screens (Reels 4 #13, 5 #5, 9 #1, 11 #6) */
+.skel-wrap { display: flex; flex-direction: column; gap: 10px; padding: 6px 0; }
+.skel-row { display: flex; align-items: center; gap: 12px; }
+.skel-dot { width: 32px; height: 32px; border-radius: 10px; background: var(--surface-3); flex-shrink: 0; animation: skelPulse 1.3s ease-in-out infinite; }
+.skel-line { height: 12px; border-radius: 6px; background: var(--surface-3); animation: skelPulse 1.3s ease-in-out infinite; }
+.skel-line.lg { height: 20px; border-radius: 8px; }
+.skel-line.sm { height: 9px; margin-top: 6px; opacity: 0.72; }
+.skel-box { width: 100%; border-radius: var(--r-inner); background: var(--surface-3); animation: skelPulse 1.3s ease-in-out infinite; }
+@keyframes skelPulse {
+  0%, 100% { opacity: 0.48; }
+  50% { opacity: 0.92; }
+}
+
+/* (H) Scroll Snap Pill Strips (Reel 4 #7) + Spotlight Keyboard Row + Last-Used Pill (Reel 2) */
+.cat-pills-strip, .home-email-chips {
+  scroll-snap-type: x proximity;
+}
+.cat-pills-strip > *, .home-email-chips > * {
+  scroll-snap-align: start;
+}
+.list-row.sp-focus {
+  background: var(--accent-soft);
+}
+.lp-last-used {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  padding: 2px 9px;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  transition: transform 0.18s var(--spring), background 0.15s var(--ease);
+}
+.lp-last-used:active { transform: scale(0.93); }
+@media (prefers-reduced-motion: reduce) {
+  body.modal-open:not(.gate) .app { transform: none !important; }
+  .fx-shake, .fx-flash, .skel-dot, .skel-line, .skel-box { animation: none !important; }
 }
 
 /* Grades Sort / Re-Order Chip (replaces '8 A' pill cleanly inside .grades-summary) */

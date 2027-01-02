@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.20';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -266,10 +266,12 @@ window.App = (() => {
   function applyTheme() {
     const a = Store.s.profile.appearance || 'auto';
     const dark = a === 'dark' || (a === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    const pal = window.Theme?.palette?.(dark);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.edition = pal?.id || (dark ? 'midnight' : 'daylight');
     const hr = new Date().getHours();
     document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
-    const col = dark ? '#060811' : '#f2f6fc';
+    const col = pal?.themeColor || (dark ? '#060911' : '#f4f1ea');
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
     window.Theme?.applySeason?.(Store.s?.settings?.seasonOverride || 'auto');
   }
@@ -302,7 +304,7 @@ window.App = (() => {
     if (isRunning) {
       const pct = Math.max(5, Math.min(99, Math.round(Number(job.progress) || 12)));
       const stage = job.stage || 'Building flashcards & quizzes…';
-      const titleTxt = `✨ Generating Study Pack · ${pct}%`;
+      const titleTxt = `Building Study Pack · ${pct}%`;
       const etaTxt = job.etaSec ? `~${Math.max(1, Math.round(job.etaSec))}s` : 'Live';
       host.classList.remove('is-done');
       if (host.dataset.mode !== 'running') {
@@ -310,7 +312,7 @@ window.App = (() => {
         delete host.dataset.packId;
         host.innerHTML = `<a href="#/study" class="bg-job-link" style="display:flex;flex-direction:column;gap:4px;width:100%;color:inherit">
           <div class="row-between" style="gap:10px">
-            <b class="ellipsis" data-role="title" style="font-size:13px">${titleTxt}</b>
+            <b class="ellipsis row gap" style="font-size:13px;gap:6px">${Ico.wand()}<span data-role="title">${titleTxt}</span></b>
             <small class="muted nowrap" data-role="eta">${etaTxt}</small>
           </div>
           <div class="gen-bar"><div class="gen-bar-fill" data-role="fill" style="width:${pct}%"></div></div>
@@ -328,8 +330,9 @@ window.App = (() => {
         host.dataset.mode = 'done';
         host.dataset.packId = String(lastDone.packId);
         host.innerHTML = `<div class="row gap" style="width:100%;align-items:center">
+          <span class="sp-done" aria-hidden="true">${Ico.check()}</span>
           <a href="#/study/pack/${U.esc(lastDone.packId)}" id="bgJobOpen" class="grow" style="min-width:0;color:inherit">
-            <b class="block ellipsis" style="font-size:13px">🎉 Study Pack Ready</b>
+            <b class="block ellipsis" style="font-size:13px">Study Pack Ready</b>
             <small class="tiny muted block ellipsis">${U.esc(lastDone.title || 'Tap to start studying')}</small>
           </a>
           <button type="button" class="icon-btn sm" id="bgJobDismiss" aria-label="Dismiss study pack notice">✕</button>
@@ -841,7 +844,7 @@ window.App = (() => {
           ${a.accountId === activeId ? '<span class="tag tag-blue">Active</span>' : '<span class="text-link small">Switch</span>'}
         </div>`).join('')}</div>
       <div class="segmented full sm" style="margin-bottom:14px">
-        ${[['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-sw-app="${k}" class="${appear === k ? 'active' : ''}">${l}</button>`).join('')}
+        ${[['auto', 'System'], ['light', 'Daylight'], ['dark', 'Midnight']].map(([k, l]) => `<button type="button" data-sw-app="${k}" class="${appear === k ? 'active' : ''}">${l}</button>`).join('')}
       </div>
       <div class="sheet-actions">
         <button type="button" class="btn btn-primary btn-block" id="swAdd">${Ico.plus()} Add Student</button>
@@ -902,6 +905,11 @@ window.App = (() => {
     const m = UI.modal(`<h2>Quick Search</h2>
       <div class="spotlight-in">${Ico.search()}<input id="spQ" placeholder="Classes, study packs, absences, FISD rules…" autocomplete="off"/></div>
       <div id="spRes" class="inset-list" style="margin-top:10px"></div>`, { wide: true });
+    let spDebT = null, activeIdx = -1;
+    const syncActiveRow = () => {
+      const items = [...m.querySelectorAll('#spRes [data-sp-go]')];
+      items.forEach((a, idx) => a.classList.toggle('sp-focus', idx === activeIdx));
+    };
     const renderRes = q => {
       const term = q.trim().toLowerCase(), rows = [];
       const F = window.FISD_DATA || FISD;
@@ -919,11 +927,25 @@ window.App = (() => {
         for (const f of FISD.FAQ) if ((f.q + f.a).toLowerCase().includes(term))
           rows.push({ title: f.q, sub: f.a.slice(0, 90) + '…', href: '#/account', tag: 'FISD' });
       }
+      activeIdx = rows.length ? 0 : -1;
       m.querySelector('#spRes').innerHTML = rows.slice(0, 8).map(r => `<a class="list-row" href="${U.esc(U.safeHref(r.href))}" data-sp-go><div class="grow"><b class="block ellipsis">${U.esc(r.title)}</b><small class="muted block ellipsis">${U.esc(r.sub)}</small></div><span class="tag">${r.tag}</span>${Ico.chev()}</a>`).join('') || '<p class="muted small center" style="padding:16px">No matching items.</p>';
       m.querySelectorAll('[data-sp-go]').forEach(a => a.onclick = () => UI.close());
+      syncActiveRow();
     };
     renderRes('');
-    m.querySelector('#spQ').oninput = e => renderRes(e.target.value);
+    const spIn = m.querySelector('#spQ');
+    spIn.oninput = e => {
+      clearTimeout(spDebT);
+      const val = e.target.value;
+      spDebT = setTimeout(() => renderRes(val), val ? 180 : 0);
+    };
+    spIn.onkeydown = e => {
+      const items = [...m.querySelectorAll('#spRes [data-sp-go]')];
+      if (!items.length) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); activeIdx = (activeIdx + 1) % items.length; syncActiveRow(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); activeIdx = (activeIdx - 1 + items.length) % items.length; syncActiveRow(); }
+      else if (e.key === 'Enter' && activeIdx >= 0 && items[activeIdx]) { e.preventDefault(); items[activeIdx].click(); }
+    };
   }
 
   function privacyModal() {
@@ -979,6 +1001,7 @@ window.App = (() => {
       message: 'This permanently erases your encrypted DeetWiz cloud account (study packs, service logs, settings, and Canvas token) from our server and removes it from this device. Your real Frisco ISD HAC account is never touched.',
       confirmText: 'Delete Permanently',
       danger: true,
+      holdConfirm: true,
     });
     if (!ok) return;
     try {
@@ -994,6 +1017,11 @@ window.App = (() => {
   }
 
   /* ---------------- Glassmorphic Kinetic Sign-In Screen (Optical Alignment + 2x2 Bento + HAC Sign-In) ---------------- */
+  function normalizeStudentId(raw) {
+    const s = String(raw || '').trim();
+    const m = s.match(/^(\d{4,10})@(?:k12\.)?friscoisd\.org$/i);
+    return m ? m[1] : s.replace(/\s+/g, '');
+  }
   function welcome() {
     document.body.classList.add('gate');
     syncInstallBar();
@@ -1001,6 +1029,8 @@ window.App = (() => {
     const view = document.getElementById('view');
     const ver = appVersion();
     const showMobInstall = isMobile() && !isStandalone() && !U.detectInAppBrowser(navigator.userAgent, isStandalone());
+    let lastUid = '';
+    try { lastUid = localStorage.getItem('deetwiz-last-uid') || ''; } catch { }
 
     view.innerHTML = `
       <div class="lp-wrap">
@@ -1058,7 +1088,10 @@ window.App = (() => {
               <p class="muted small">Same login as Frisco ISD Home Access Center</p>
             </div>
             <div class="gate-field">
-              <label for="hac-u">Student ID</label>
+              <div class="row-between" style="gap:8px">
+                <label for="hac-u">Student ID</label>
+                ${lastUid ? `<button type="button" class="lp-last-used" id="lpLastUid" title="Fill last used ID">Last used · ${U.esc(lastUid)}</button>` : ''}
+              </div>
               <div class="lp-in-wrap">
                 <span class="lp-in-ico" aria-hidden="true">${Ico.idCard()}</span>
                 <input id="hac-u" name="u" placeholder="e.g. 123456" autocomplete="username" inputmode="text" required />
@@ -1093,6 +1126,11 @@ window.App = (() => {
 
     view.querySelector('#lpTop').onclick = e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); };
     view.querySelector('#lpInstallBtn')?.addEventListener('click', () => installGuide({ manual: true, enforceWait: false }));
+    view.querySelector('#lpLastUid')?.addEventListener('click', () => {
+      SFX.tap();
+      const uIn = view.querySelector('#hac-u');
+      if (uIn && lastUid) { uIn.value = lastUid; view.querySelector('#hac-p')?.focus(); }
+    });
     [view.querySelector('#privBtn'), view.querySelector('#lpNavPriv'), view.querySelector('#lpFootPriv')].forEach(b => {
       if (b) b.onclick = () => privacyModal();
     });
@@ -1108,10 +1146,13 @@ window.App = (() => {
     };
     view.querySelector('#hacForm').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target), btn = view.querySelector('#hacGo'), msg = view.querySelector('#hacMsg');
-      const txt = btn.querySelector('.lp-go-txt');
-      btn.disabled = true; msg.hidden = true; msg.textContent = ''; if (txt) txt.textContent = 'Signing in…';
+      const uid = normalizeStudentId(f.get('u'));
+      msg.hidden = true; msg.textContent = '';
+      UI.btnMorph(btn, 'loading', 'Connecting HAC…');
       try {
-        const res = await signIn(f.get('u').trim(), f.get('p'));
+        const res = await signIn(uid, f.get('p'));
+        try { if (uid) localStorage.setItem('deetwiz-last-uid', uid); } catch { }
+        UI.btnMorph(btn, 'done', 'Signed in');
         Game.markActive(); SFX.good();
         UI.toast(`Welcome${res.restored ? ' back' : ''}, ${U.esc(Store.s.profile.firstName)}.`, 'success');
         const shouldShowIntro = (res.isNew || !res.restored) && !!window.Intro?.shouldPlay?.(Store.s.auth.accountId);
@@ -1125,7 +1166,12 @@ window.App = (() => {
         } else if (shouldShowIntro && window.Intro) {
           setTimeout(() => window.Intro.play(), 360);
         }
-      } catch (err) { SFX.bad(); msg.textContent = err.message; msg.hidden = false; btn.disabled = false; if (txt) txt.textContent = 'Continue with HAC'; }
+      } catch (err) {
+        SFX.bad();
+        FX.shake?.(view.querySelector('#hacForm'));
+        msg.textContent = err.message; msg.hidden = false;
+        UI.btnMorph(btn, 'idle', 'Continue with HAC');
+      }
     };
   }
 
@@ -1949,7 +1995,7 @@ window.App = (() => {
 
   function replayIntro() { return window.Intro?.play?.({ force: true }) || false; }
 
-  return { init, render, refresh, navigate, syncViewport, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, replayIntro, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, navigate, syncViewport, normalizeStudentId, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, replayIntro, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

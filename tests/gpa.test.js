@@ -579,16 +579,17 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.20 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.20');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.20');
+t('v15 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v15');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v15');
   assert.equal(typeof ctx.Ico.pen, 'function');
+  assert.equal(typeof ctx.Ico.pin, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
-  assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
+  assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.pin().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   assert.ok(ctx.Ico.home().includes('ico-fill') && ctx.Ico.grades().includes('ico-fill') && ctx.Ico.service().includes('ico-fill'), 'Navigation icons must use solid SF-Symbol-style filled glyphs');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.20.0');
+  assert.equal(pkg.version, '15.0.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
@@ -596,9 +597,9 @@ t('v14.20 version markers match across server, client, package.json & service wo
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(!idxHtml.includes('id="magicBtn"'), 'Removed useless topbar magic wand button from index.html');
   assert.ok(idxHtml.includes('maximum-scale=1') && idxHtml.includes('user-scalable=no'), 'index.html must lock mobile viewport scale to prevent iOS zoom bugs');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.20'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.20');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=15.0'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v15.0');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.20'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.20 and cache fisd-catalog.js, intro.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v15'") && swSrc.includes('/js/fisd-catalog.js?v=15.0') && swSrc.includes('/js/intro.js?v=15.0') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v15 and cache all v15.0 assets');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -782,7 +783,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.20') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.20, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v15') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v15, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -835,7 +836,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   // CSS enforces unified Starlight Magic palette, Apple SF Pro (no Plus Jakarta Sans), ZERO feTurbulence lag filter, .magic-sky & GPA chart/rank rules
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(cssSrc.includes('--accent: #0062d6;') && cssSrc.includes('--accent: #0a84ff;'), 'Unified Starlight Blue accent must be set');
+  assert.ok(cssSrc.includes('--accent: #155eef;') && cssSrc.includes('--accent: #2e8bff;'), 'v15 Dual-Edition Royal Cobalt & Electric Sapphire accents must be set');
   assert.ok(!cssSrc.includes('feTurbulence'), 'Lag-inducing SVG feTurbulence filter must stay removed');
   assert.ok(!cssSrc.includes('Plus Jakarta Sans') && !htmlSrc.includes('Plus+Jakarta+Sans'), 'Reverted to native Apple SF Pro (no Plus Jakarta Sans)');
   assert.ok(htmlSrc.includes('class="magic-sky"') && htmlSrc.includes('aurora-wisp') && htmlSrc.includes('ms-shoot') && cssSrc.includes('.magic-sky') && cssSrc.includes('.aurora-wisp') && cssSrc.includes('.wand-burst') && cssSrc.includes('.wand-dust') && cssSrc.includes('.quick-tile') && cssSrc.includes('.forecast-card') && cssSrc.includes('.wiz-loader'), 'v12.10 aurora wisps, twinkling starfield, shooting stars, magic wand bursts, stardust trail, 1-tap quick grid, Forecast & Study Spell Loader CSS must be present');
@@ -2036,6 +2037,46 @@ t('v14.20 Grades Sort chip, centered Study Subjects + pack-count folders, 1-cat 
   } finally {
     ctx.Store.s.classes = prevClasses;
   }
+});
+t('v15 Dual-Edition (Daylight Studio Light vs Midnight Observatory Dark) synced graphics, 14-reel craft & Postel parsers', () => {
+  // 1. Distinct Light ("daylight") vs Dark ("midnight") palettes dynamically synced for all JS graphics/FX
+  const lightPal = ctx.Theme.palette(false);
+  const darkPal = ctx.Theme.palette(true);
+  assert.equal(lightPal.id, 'daylight');
+  assert.equal(darkPal.id, 'midnight');
+  assert.notEqual(lightPal.themeColor, darkPal.themeColor, 'Light & Dark editions must use distinct PWA theme-colors');
+  assert.notEqual(lightPal.accent, darkPal.accent, 'Light & Dark editions must use calibrated distinct primary accents');
+  assert.notEqual(lightPal.accent2, darkPal.accent2, 'Light & Dark editions must use distinct opposite-wheel focal accents');
+  assert.ok(lightPal.spark.length >= 4 && darkPal.spark.length >= 4 && lightPal.confetti.length >= 5 && darkPal.confetti.length >= 5);
+
+  // 2. Postel's Law What-If score parser handles numbers, decimals, percents, and fractions cleanly
+  assert.deepEqual(Views.grades.parseWhatIfScore('95'), { score: 95, total: 100 });
+  assert.deepEqual(Views.grades.parseWhatIfScore('94.5%'), { score: 94.5, total: 100 });
+  assert.deepEqual(Views.grades.parseWhatIfScore('48/50'), { score: 48, total: 50 });
+  assert.deepEqual(Views.grades.parseWhatIfScore(' 19.5 / 20 '), { score: 19.5, total: 20 });
+  assert.equal(Views.grades.parseWhatIfScore('abc'), null);
+  assert.equal(Views.grades.parseWhatIfScore('50/0'), null);
+
+  // 3. UI & FX v15 high-craft primitives (btnMorph, skeleton, shake, flash) exist and work safely
+  assert.equal(typeof ctx.UI.btnMorph, 'function');
+  assert.equal(typeof ctx.UI.skeleton, 'function');
+  assert.ok(ctx.UI.skeleton('rows', 3).includes('skel-row') && ctx.UI.skeleton('rank').includes('skel-box'));
+  assert.equal(typeof ctx.FX.shake, 'function');
+  assert.equal(typeof ctx.FX.flash, 'function');
+
+  // 4. CSS includes Zero-CLS font fallback, Fibonacci spacing, Concentric radii, Golden Ratio grids & all 14-reel micro-interactions
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
+  assert.ok(cssSrc.includes('font-family: "Inter Fallback"') && cssSrc.includes('size-adjust: 107%'), 'Zero-CLS Inter Fallback font metrics must be defined');
+  assert.ok(cssSrc.includes('--sp-1: 5px') && cssSrc.includes('--sp-5: 34px') && cssSrc.includes('--r-inner: max(11px'), 'Fibonacci spacing & concentric radius floor formula must be defined');
+  assert.ok(cssSrc.includes('21fr 13fr'), 'Golden Ratio desktop split grids must be applied');
+  assert.ok(cssSrc.includes('.switch.is-squashing') && cssSrc.includes('.btn-hold-fill') && cssSrc.includes('--modal-ox') && cssSrc.includes('.fx-shake') && cssSrc.includes('.fx-flash') && cssSrc.includes('.skel-box'), 'All high-craft micro-interaction CSS classes must exist');
+  assert.ok(cssSrc.includes('[data-theme="light"] .att-wiz-moon') && cssSrc.includes('[data-theme="dark"] .att-wiz-sun'), 'Calendar alcove must swap Daylight Sun vs Midnight Crescent dynamically');
+
+  // 5. Intro & Calendar SVGs use CSS theme vars instead of hardcoded dark hex
+  const introSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'intro.js'), 'utf8');
+  assert.ok(introSrc.includes('stroke="var(--accent)"') && introSrc.includes('stroke="var(--accent-2)"'), 'Intro sparkline must sync dynamically to active Light/Dark theme');
+  const vsSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-study.js'), 'utf8');
+  assert.ok(vsSrc.includes('att-wiz-sun') && vsSrc.includes('att-wiz-moon'), 'Calendar alcove SVG must include both Daylight Sun and Midnight Crescent layers');
 });
 (async () => {
   try {

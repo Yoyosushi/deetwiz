@@ -1140,6 +1140,8 @@ Views.home = {
         pointerId: e.pointerId,
         startY: e.clientY,
         startX: e.clientX,
+        lastY: e.clientY,
+        lastT: performance.now(),
         grabOffY: e.clientY - r.top,
         rectLeft: r.left,
         rectW: r.width,
@@ -1172,9 +1174,15 @@ Views.home = {
         SFX.tap();
       }
       e.preventDefault();
+      const nowT = performance.now();
+      const dt = Math.max(1, nowT - (drag.lastT || nowT));
+      const vy = (e.clientY - (drag.lastY ?? e.clientY)) / dt;
+      drag.lastY = e.clientY;
+      drag.lastT = nowT;
       if (drag.ghost) {
         const y = U.clamp(e.clientY - drag.grabOffY, 64, innerHeight - 90);
-        drag.ghost.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) scale(1.03)`;
+        const tilt = U.clamp(vy * 2.8, -3.2, 3.2).toFixed(2);
+        drag.ghost.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) scale(1.03) rotate(${tilt}deg)`;
       }
       // Gentle auto-scroll only near viewport extremes
       if (e.clientY < 96) scrollBy(0, -8);
@@ -1309,7 +1317,7 @@ Views.home = {
             e.done = true; e.updatedAt = Date.now();
             SFX.good(); Game.logCheck(); Game.addXP?.(10);
             triggerCelebrate(t, true);
-            UI.toast('Nice! +10 XP ✨', 'success', 2200);
+            UI.toast('Done · +10 XP', 'success', 2200);
             Store.saveNow(); App.refresh();
           }
         },
@@ -1360,6 +1368,23 @@ Views.home = {
 Views.grades = {
   q: null, tab: 'asg', whatIf: false, sortBy: null, asgFilter: 'all', lastClassId: '',
   emailTeacherModal, suggestTeacherEmail, buildTeacherEmailDraft, EMAIL_TEMPLATES,
+  // Postel's Law (Reel 11 #1): accept "95", "95%", "94.5", or "48/50" cleanly
+  parseWhatIfScore(raw, fallbackTotal = 100) {
+    const s = String(raw ?? '').trim().replace(/%/g, '').trim();
+    if (!s) return null;
+    const frac = s.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+    if (frac) {
+      const score = Number(frac[1]), total = Number(frac[2]);
+      if (Number.isFinite(score) && Number.isFinite(total) && score >= 0 && total > 0 && score <= total * 2.5) {
+        return { score, total };
+      }
+      return null;
+    }
+    const n = Number(s);
+    const tot = Number(fallbackTotal) || 100;
+    if (Number.isFinite(n) && n >= 0 && n <= 200 && tot > 0) return { score: n, total: tot };
+    return null;
+  },
   key(c, q) { return `${c.id}:${q}`; },
   getSort(s = Store.s) {
     return this.sortBy || s?.settings?.gradeSort || 'period';
@@ -1657,7 +1682,7 @@ Views.grades = {
           ? `<select name="category" aria-label="Category" class="add-asg-cat">${addCats.map(k => `<option value="${U.esc(k.name)}">${U.esc(shortCatName(k.name))}${k.weight ? ` (${k.weight}%)` : ''}</option>`).join('')}</select>`
           : `<input type="hidden" name="category" value="${U.esc(addCats[0]?.name || 'Assessment of Learning')}"/>`}
         <div class="add-asg-row">
-          <input name="score" type="number" step="any" min="0" max="200" placeholder="Enter score (e.g. 95)" aria-label="Score" autocomplete="off" required inputmode="decimal"/>
+          <input name="score" type="text" placeholder="Score (e.g. 95 or 48/50)" aria-label="Score" autocomplete="off" required inputmode="decimal"/>
           <button type="submit" class="btn btn-primary">${Ico.plus()} Add</button>
         </div>
       </form>
@@ -1781,7 +1806,7 @@ Views.grades = {
       if (typeof nextAvg === 'number' && nextAvg >= 90 && (prevAvg == null || prevAvg < 90)) {
         SFX.ring();
         triggerCelebrate(el, true);
-        UI.toast('🎉 What-If hit an A average (90+)!', 'success', 3200);
+        UI.toast('What-If hit an A average (90+)', 'success', 3200);
       }
     };
     const updateWhatIfLive = () => {
@@ -1793,7 +1818,12 @@ Views.grades = {
       const realMk = fmtGradeMark(realRaw, Store.s?.profile?.schoolLevel || level);
       const col = c.isWaiver ? 'var(--sep-strong)' : toneColor(shownMk.tone);
       const scEl = root.querySelector('#clsBannerScore');
-      if (scEl) { scEl.textContent = shownMk.display; scEl.className = `class-banner-score stock-pill ${c.isWaiver ? 'g-none' : shownMk.gradeClass}`; }
+      if (scEl) {
+        const prevTxt = scEl.textContent;
+        scEl.textContent = shownMk.display;
+        scEl.className = `class-banner-score stock-pill ${c.isWaiver ? 'g-none' : shownMk.gradeClass}`;
+        if (prevTxt !== shownMk.display) window.FX?.flash?.(scEl);
+      }
       const subEl = root.querySelector('#clsBannerSub');
       if (subEl) {
         const showAct = hasSim && shownMk.numeric != null && realMk.numeric != null;
@@ -1939,16 +1969,17 @@ Views.grades = {
         addAsg: f => {
           const prev = Book.quarterGrade(c, q, App.getWhatIf(k));
           const d = Object.fromEntries(new FormData(f));
-          const sc = Number(d.score);
-          const tot = Number(d.total) || 100;
-          if (d.score === '' || Number.isNaN(sc) || sc < 0 || tot <= 0) {
-            UI.toast('Enter a valid score (0 or higher).', 'error');
+          const parsed = this.parseWhatIfScore(d.score, d.total || 100);
+          if (!parsed) {
+            SFX.bad();
+            window.FX?.shake?.(f);
+            UI.toast('Enter a valid score (e.g. 95, 95%, or 48/50).', 'error');
             return;
           }
           const shortCat = String(d.category || 'Test').replace(/\s+of\s+Learning|\s+for\s+Learning/ig, '').trim() || 'Test';
           const nextNum = (ov().added?.length || 0) + 1;
           const title = String(d.title || d.name || '').trim() || `What-If ${shortCat} #${nextNum}`;
-          ov().added.push({ name: title, category: d.category, score: sc, total: tot });
+          ov().added.push({ name: title, category: d.category, score: parsed.score, total: parsed.total });
           SFX.good();
           maybeCelebrateA(prev, f);
           App.refresh();
@@ -2536,16 +2567,16 @@ Views.gpa = {
         <svg viewBox="0 0 ${W} ${H}" class="traj-svg" role="img" aria-label="Interactive Hypothetical Rank and GPA chart">
           ${ticks}
           ${top10Rule}
-          ${bandPoly ? `<polygon points="${bandPoly}" fill="var(--violet)" fill-opacity="0.09"/>` : ''}
-          ${actArea ? `<path d="${actArea}" fill="var(--accent)" fill-opacity="0.10"/>` : ''}
+          ${bandPoly ? `<polygon points="${bandPoly}" fill="var(--accent-2)" fill-opacity="0.11"/>` : ''}
+          ${actArea ? `<path d="${actArea}" fill="var(--accent)" fill-opacity="0.11"/>` : ''}
           ${actPath ? `<path d="${actPath}" class="gpa-draw-path" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
-          ${projPath ? `<path d="${projPath}" class="gpa-draw-path is-projected" fill="none" stroke="var(--violet)" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
-          <line id="trajGuide" x1="${selCoord.x.toFixed(1)}" y1="${padT}" x2="${selCoord.x.toFixed(1)}" y2="${padT + plotH}" stroke="${selCoord.isProjected ? 'var(--violet)' : 'var(--accent)'}" stroke-width="1.3" stroke-opacity="0.48"/>
+          ${projPath ? `<path d="${projPath}" class="gpa-draw-path is-projected" fill="none" stroke="var(--accent-2)" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+          <line id="trajGuide" x1="${selCoord.x.toFixed(1)}" y1="${padT}" x2="${selCoord.x.toFixed(1)}" y2="${padT + plotH}" stroke="${selCoord.isProjected ? 'var(--accent-2)' : 'var(--accent)'}" stroke-width="1.3" stroke-opacity="0.48"/>
           ${top10Pill}
-          <circle id="trajHalo" class="traj-halo" cx="${selCoord.x.toFixed(1)}" cy="${selCoord.y.toFixed(1)}" r="10.5" fill="${selCoord.isProjected ? 'var(--violet)' : 'var(--accent)'}" fill-opacity="0.24"/>
+          <circle id="trajHalo" class="traj-halo" cx="${selCoord.x.toFixed(1)}" cy="${selCoord.y.toFixed(1)}" r="10.5" fill="${selCoord.isProjected ? 'var(--accent-2)' : 'var(--accent)'}" fill-opacity="0.24"/>
           ${coords.map(c => {
             const isSel = c.id === selCoord.id;
-            const col = c.isProjected ? 'var(--violet)' : 'var(--accent)';
+            const col = c.isProjected ? 'var(--accent-2)' : 'var(--accent)';
             return `<g class="traj-pt ${isSel ? 'is-sel' : ''}" data-pt-id="${c.id}" data-x="${c.x.toFixed(1)}" data-y="${c.y.toFixed(1)}" data-proj="${c.isProjected ? '1' : '0'}" tabindex="0" role="button" aria-label="${U.esc(c.shortLabel)}: ${U.fix(c.cumWeighted, 3)}">
               <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="18" fill="transparent" class="traj-hit"/>
               <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${isSel ? 5.8 : 4.2}" fill="${c.isProjected ? 'var(--surface-solid)' : col}" stroke="${col}" stroke-width="${isSel ? 2.6 : 2.1}" class="traj-dot"/>
@@ -2570,10 +2601,14 @@ Views.gpa = {
     const req = this._lastRankReq;
     if (!req || this.rankCache[req.key] || this.rankFetching === req.key) return;
     const reqKey = req.key, reqCampus = req.schoolName, reqGrade = req.grade;
+    if (this._rankAbort) { try { this._rankAbort.abort(); } catch { } }
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    this._rankAbort = ctrl;
     this.rankFetching = reqKey;
     try {
       const res = await fetch('/api/gpa/rank-estimate', {
         method: 'POST',
+        signal: ctrl?.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           token: Store.s?.auth?.token || null,
@@ -2656,7 +2691,7 @@ Views.gpa = {
           if (dot) { dot.setAttribute('r', on ? '5.8' : '4.2'); dot.setAttribute('stroke-width', on ? '2.6' : '2.1'); }
           if (lbl) { lbl.setAttribute('fill', on ? 'var(--text)' : 'var(--muted)'); lbl.setAttribute('font-size', on ? '10.5' : '9.5'); lbl.setAttribute('font-weight', on ? '700' : '500'); }
           if (on) {
-            const cx = g.dataset.x, cy = g.dataset.y, col = g.dataset.proj === '1' ? 'var(--violet)' : 'var(--accent)';
+            const cx = g.dataset.x, cy = g.dataset.y, col = g.dataset.proj === '1' ? 'var(--accent-2)' : 'var(--accent)';
             if (guide) { guide.setAttribute('x1', cx); guide.setAttribute('x2', cx); guide.setAttribute('stroke', col); }
             if (halo) { halo.setAttribute('cx', cx); halo.setAttribute('cy', cy); halo.setAttribute('fill', col); }
           }

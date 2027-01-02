@@ -79,13 +79,13 @@ Views.service = {
       <span class="svc-sticky-tape tape-l" aria-hidden="true"></span>
       <span class="svc-sticky-tape tape-r" aria-hidden="true"></span>
       <div class="svc-sticky-head">
-        <span class="svc-sticky-pin" aria-hidden="true">📌</span>
+        <span class="svc-sticky-pin" aria-hidden="true">${Ico.pin ? Ico.pin() : '✦'}</span>
         <b>Pardon the Wizardry!</b>
       </div>
       <h3 class="svc-sticky-title">Under maintenance till January 6th</h3>
       <p class="svc-sticky-body">We’re tuning up Community Service logging &amp; Xello sync behind the scenes so every Frisco ISD detail works like magic. Your saved hours are safe — see you back at 100% on <b>Jan 6</b>!</p>
       <div class="svc-sticky-foot">
-        <span class="svc-sticky-stamp">✨ Back Jan 6</span>
+        <span class="svc-sticky-stamp">✦ Back Jan 6</span>
       </div>
     </aside>`;
   },
@@ -556,7 +556,7 @@ Views.account = {
           <div class="list-row">${UI.appIcon('lock', 'green')}<div class="grow"><b>Privacy Policy</b><small class="muted block">How your data is protected</small></div><button class="btn btn-sm btn-secondary" data-a="privacy">Read</button></div>
         </div>
         <div class="segmented full sm">
-          ${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-a="appear" data-v="${k}" class="${app === k ? 'active' : ''}">${l}</button>`).join('')}
+          ${[['auto', 'Auto'], ['light', 'Daylight'], ['dark', 'Midnight']].map(([k, l]) => `<button type="button" data-a="appear" data-v="${k}" class="${app === k ? 'active' : ''}">${l}</button>`).join('')}
         </div>
       </div>
     </div>

@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.20';
+window.DEETWIZ_VERSION = 'v15';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -69,6 +69,7 @@ window.Ico = (() => {
     arrowRight: () => s('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
     cap: () => f('<path d="M11.6 3.1a1 1 0 0 1 .8 0l9.5 4.45a.75.75 0 0 1 0 1.36L12.4 13.36a1 1 0 0 1-.8 0L2.1 8.91a.75.75 0 0 1 0-1.36L11.6 3.1ZM5.5 12.2v4.3c0 1.9 2.9 3.5 6.5 3.5s6.5-1.6 6.5-3.5v-4.3l-5.7 2.67a2 2 0 0 1-1.6 0L5.5 12.2Z"/>'),
     clock: () => s('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    pin: () => f('<path d="M15.2 2.4a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1-.26 1.62l-3.3 1.45-2.15 2.15.72 3.6a1 1 0 0 1-1.69.9l-3.4-3.4-5.4 5.4a.85.85 0 1 1-1.2-1.2l5.4-5.4-3.4-3.4a1 1 0 0 1 .9-1.69l3.6.72 2.15-2.15 1.45-3.3a1 1 0 0 1 .18-.3Z"/>'),
   };
 })();
 
@@ -1927,6 +1928,18 @@ window.UI = (() => {
   }
   const FOCUSABLE_SEL = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
   let modalLocked = false, activeCleanup = null, activeOnClose = null, prevFocusEl = null, activeTrap = null, inertEls = [];
+  let lastOrigin = { x: 50, y: 50, at: 0 };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', e => {
+      if (typeof innerWidth === 'number' && innerWidth > 0 && innerHeight > 0) {
+        lastOrigin = {
+          x: U.clamp(Math.round((e.clientX / innerWidth) * 100), 18, 82),
+          y: U.clamp(Math.round((e.clientY / innerHeight) * 100), 16, 84),
+          at: Date.now(),
+        };
+      }
+    }, { capture: true, passive: true });
+  }
   function runCleanup() {
     const fn = activeCleanup;
     activeCleanup = null;
@@ -1963,6 +1976,10 @@ window.UI = (() => {
       downOnBackdrop = false;
     });
     const el = wrap.querySelector('.modal');
+    if (el && el.style && typeof el.style.setProperty === 'function' && Date.now() - lastOrigin.at < 900) {
+      el.style.setProperty('--modal-ox', `${lastOrigin.x}%`);
+      el.style.setProperty('--modal-oy', `${lastOrigin.y}%`);
+    }
     activeTrap = e => {
       if (e.key !== 'Tab' || !wrap.isConnected) return;
       const items = [...el.querySelectorAll(FOCUSABLE_SEL)].filter(n => n.offsetParent !== null && !n.hidden);
@@ -2021,18 +2038,78 @@ window.UI = (() => {
     if (closeCb) { try { closeCb(); } catch { } }
     return true;
   }
-  function confirmSheet({ title = 'Confirm', message = '', confirmText = 'Confirm', cancelText = 'Cancel', danger = false } = {}) {
+  function confirmSheet({ title = 'Confirm', message = '', confirmText = 'Confirm', cancelText = 'Cancel', danger = false, holdConfirm = false, holdMs = 850 } = {}) {
     return new Promise(resolve => {
-      let settled = false;
-      const done = v => { if (settled) return; settled = true; close(true); resolve(v); };
+      let settled = false, holdT = null;
+      const done = v => { if (settled) return; settled = true; clearTimeout(holdT); close(true); resolve(v); };
+      const btnHtml = holdConfirm
+        ? `<button type="button" class="btn btn-danger btn-hold btn-lg btn-block" id="cfYes" aria-label="${U.esc(confirmText)} — press and hold"><span class="btn-hold-fill" aria-hidden="true"></span><span class="btn-hold-lbl">Hold to ${U.esc(confirmText)}</span></button>`
+        : `<button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'} btn-lg btn-block" id="cfYes">${U.esc(confirmText)}</button>`;
       const m = modal(`<h2>${U.esc(title)}</h2>${message ? `<p class="muted small" style="margin-bottom:16px">${U.esc(message)}</p>` : ''}
         <div class="sheet-actions">
-          <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'} btn-lg btn-block" id="cfYes">${U.esc(confirmText)}</button>
+          ${btnHtml}
           <button type="button" class="btn btn-secondary btn-lg btn-block" id="cfNo">${U.esc(cancelText)}</button>
-        </div>`, { onClose: () => done(false) });
-      m.querySelector('#cfYes').onclick = () => done(true);
+        </div>`, { onClose: () => done(false), onCleanup: () => clearTimeout(holdT) });
+      const yes = m.querySelector('#cfYes');
+      if (holdConfirm && yes) {
+        yes.style.setProperty('--hold-ms', `${holdMs}ms`);
+        const startHold = e => {
+          if (e.type === 'pointerdown' && e.pointerType === 'mouse' && e.button !== 0) return;
+          if (holdT) return;
+          SFX.tap();
+          yes.classList.add('is-holding');
+          holdT = setTimeout(() => { holdT = null; SFX.good(); done(true); }, holdMs);
+        };
+        const cancelHold = () => {
+          if (!holdT) return;
+          clearTimeout(holdT); holdT = null;
+          yes.classList.remove('is-holding');
+        };
+        yes.addEventListener('pointerdown', startHold);
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => yes.addEventListener(ev, cancelHold));
+        yes.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); startHold(e); } });
+        yes.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') cancelHold(); });
+      } else if (yes) {
+        yes.onclick = () => done(true);
+      }
       m.querySelector('#cfNo').onclick = () => done(false);
     });
+  }
+  function btnMorph(btn, state = 'idle', label = '') {
+    if (!btn) return;
+    btn.classList.remove('is-loading', 'is-done');
+    if (state === 'loading') {
+      if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.classList.add('is-loading');
+      const txtEl = btn.querySelector('.lp-go-txt');
+      if (txtEl && label) txtEl.textContent = label;
+      else if (label) btn.innerHTML = `<span class="btn-spin" aria-hidden="true"></span><span>${U.esc(label)}</span>`;
+    } else if (state === 'done') {
+      btn.disabled = false;
+      btn.classList.add('is-done');
+      const txtEl = btn.querySelector('.lp-go-txt');
+      if (txtEl && label) txtEl.textContent = label;
+      else if (label) btn.innerHTML = `${Ico.check()}<span>${U.esc(label)}</span>`;
+    } else {
+      btn.disabled = false;
+      if (label) {
+        const txtEl = btn.querySelector('.lp-go-txt');
+        if (txtEl) txtEl.textContent = label;
+        else if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+        else btn.textContent = label;
+      } else if (btn.dataset.origHtml) {
+        btn.innerHTML = btn.dataset.origHtml;
+      }
+    }
+  }
+  function skeleton(kind = 'rows', count = 3) {
+    if (kind === 'rank') {
+      return `<div class="skel-wrap" aria-hidden="true"><div class="skel-line lg" style="width:42%"></div><div class="skel-line" style="width:68%"></div><div class="skel-box" style="height:128px;margin-top:8px"></div></div>`;
+    }
+    return `<div class="skel-wrap" aria-hidden="true">${Array.from({ length: count }, (_, i) =>
+      `<div class="skel-row"><span class="skel-dot"></span><div class="grow"><div class="skel-line" style="width:${64 - (i % 3) * 11}%"></div><div class="skel-line sm" style="width:${42 + (i % 2) * 14}%"></div></div></div>`
+    ).join('')}</div>`;
   }
   function promptSheet({ title = 'Enter value', message = '', value = '', placeholder = '', confirmText = 'Save' } = {}) {
     return new Promise(resolve => {
@@ -2078,7 +2155,7 @@ window.UI = (() => {
     const min = Math.min(...v) - 0.05, max = Math.max(...v) + 0.05, y = val => h - ((val - min) / (max - min || 1)) * h;
     return `<svg class="spark" viewBox="-2 -4 ${w + 4} ${h + 8}" preserveAspectRatio="none"><polyline points="${v.map((val, i) => `${(i / (v.length - 1)) * w},${y(val)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
   }
-  return { toast, modal, close, isLocked, confirm: confirmSheet, prompt: promptSheet, ring, activityRings, heroStars, appIcon, bar, empty, sparkline };
+  return { toast, modal, close, isLocked, confirm: confirmSheet, prompt: promptSheet, btnMorph, skeleton, ring, activityRings, heroStars, appIcon, bar, empty, sparkline };
 })();
 
 /* ------------------- Apple Activity Rings & Quiet Streaks ------------------- */
@@ -2425,16 +2502,19 @@ window.LiquidGlass = (() => {
     const prevX = s.curX;
     const dx = s.targetX - s.curX;
     s.curX = Math.abs(dx) < 0.25 ? s.targetX : s.curX + dx * (isTab ? 0.46 : 0.42);
-    const vel = Math.abs(s.curX - prevX);
+    const velX = s.curX - prevX;
+    const vel = Math.abs(velX);
     const velStretch = isTab ? Math.min(0.14, vel * 0.0085) : Math.min(0.06, vel * 0.004);
     const overStretch = Math.min(0.12, Math.abs(s.over || 0) / 100);
+    // Velocity tilt (Reel 5 #9): dynamic micro-tilt opposite drag inertia for weighted physical feel
+    const tilt = U.clamp(velX * (isTab ? 0.22 : 0.14), -4.5, 4.5).toFixed(2);
     // Authentic iOS 26 App Store floating crystal magnifying droplet (tall, bulbous overhang on #tabbar!)
     const baseSX = isTab ? 1.15 : 1.05;
     const baseSY = isTab ? 1.28 : 1.05;
     const sx = (baseSX + velStretch + overStretch).toFixed(3);
     const sy = (baseSY - velStretch * 0.42 - overStretch * 0.35).toFixed(3);
     const liftY = isTab ? (s.curY - 1) : s.curY;
-    s.lens.style.transform = `translate3d(${s.curX.toFixed(1)}px, ${liftY}px, 0) scale(${sx}, ${sy})`;
+    s.lens.style.transform = `translate3d(${s.curX.toFixed(1)}px, ${liftY}px, 0) scale(${sx}, ${sy}) rotate(${tilt}deg)`;
     s.lens.dataset.x = String(s.curX);
     s.lens.dataset.scrubbed = '1';
     if (Math.abs(s.targetX - s.curX) >= 0.25 || vel >= 0.25) {
@@ -2632,9 +2712,56 @@ window.LiquidGlass = (() => {
     document.addEventListener('change', e => {
       const t = e.target;
       if (!t || t.disabled) return;
-      if (t.matches?.('input[type="checkbox"], input[type="radio"]')) SFX.toggle(!!t.checked);
-      else if (t.matches?.('select')) SFX.tap();
+      if (t.matches?.('input[type="checkbox"], input[type="radio"]')) {
+        SFX.toggle(!!t.checked);
+        // iOS Toggle Squash & Stretch micro-interaction (Reel 5 #1)
+        const sw = t.closest?.('.switch');
+        if (sw) {
+          sw.classList.remove('is-squashing');
+          void sw.offsetWidth;
+          sw.classList.add('is-squashing');
+          clearTimeout(sw._sqT);
+          sw._sqT = setTimeout(() => sw.classList.remove('is-squashing'), 260);
+        }
+      } else if (t.matches?.('select')) SFX.tap();
     }, { capture: true, passive: true });
+
+    // Desktop Fine-Pointer Magnetic Pull (Reel 5 #3) + Fast Pointerdown Sidebar Nav (Reel 9 #9)
+    if (typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const MAG_SEL = '.btn-primary:not(.btn-block), .topbar .icon-btn, .hero-pen-btn';
+      let magEl = null, magRect = null;
+      document.addEventListener('pointerover', e => {
+        const hit = e.target?.closest?.(MAG_SEL);
+        if (!hit || hit.disabled || hit === magEl) return;
+        magEl = hit;
+        magRect = hit.getBoundingClientRect();
+      }, { passive: true });
+      document.addEventListener('pointermove', e => {
+        if (!magEl || !magRect || !magEl.isConnected) { magEl = null; magRect = null; return; }
+        if (!magEl.matches(':hover')) { magEl.style.removeProperty('--mag-x'); magEl.style.removeProperty('--mag-y'); magEl = null; magRect = null; return; }
+        const dx = U.clamp(((e.clientX - (magRect.left + magRect.width / 2)) / Math.max(1, magRect.width / 2)) * 3.5, -3.5, 3.5);
+        const dy = U.clamp(((e.clientY - (magRect.top + magRect.height / 2)) / Math.max(1, magRect.height / 2)) * 3.5, -3.5, 3.5);
+        magEl.style.setProperty('--mag-x', `${dx.toFixed(1)}px`);
+        magEl.style.setProperty('--mag-y', `${dy.toFixed(1)}px`);
+      }, { passive: true });
+      document.addEventListener('pointerout', e => {
+        if (magEl && !magEl.contains(e.relatedTarget)) {
+          magEl.style.removeProperty('--mag-x');
+          magEl.style.removeProperty('--mag-y');
+          magEl = null; magRect = null;
+        }
+      }, { passive: true });
+      document.addEventListener('pointerdown', e => {
+        if (e.pointerType !== 'mouse' || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const navLink = e.target?.closest?.('#nav a[href^="#/"]');
+        if (!navLink) return;
+        const href = navLink.getAttribute('href');
+        if (href && location.hash !== href && window.App?.navigate) {
+          SFX.nav();
+          window.App.navigate(href);
+        }
+      }, { passive: true });
+    }
 
     window.RubberBand?.init?.();
   }
@@ -2648,7 +2775,7 @@ window.LiquidGlass = (() => {
     const el = document.createElement('i');
     el.className = 'wand-dust';
     el.setAttribute('aria-hidden', 'true');
-    const cols = ['#0a84ff', '#9e8cff', '#64d2ff', '#eaf4ff'];
+    const cols = window.Theme?.palette?.()?.dust || ['#2e8bff', '#ff8a2b', '#64d2ff', '#eaf4ff'];
     el.style.left = `${cx}px`;
     el.style.top = `${cy}px`;
     el.style.color = cols[Math.floor(Math.random() * cols.length)];
@@ -2665,7 +2792,7 @@ window.LiquidGlass = (() => {
     host.setAttribute('aria-hidden', 'true');
     host.style.left = `${cx}px`;
     host.style.top = `${cy}px`;
-    const cols = ['#0a84ff', '#9e8cff', '#64d2ff', '#eaf4ff', '#c4b5fd', '#30d158', '#f6c453'];
+    const cols = window.Theme?.palette?.()?.spark || ['#2e8bff', '#ff8a2b', '#64d2ff', '#32d74b', '#f6c453'];
     const glyphs = ['✦', '✧', '✦', '⋆', '✦', '✧', '✦', '⋆', '✦'];
     let html = '';
     for (let i = 0; i < count; i++) {
@@ -2692,7 +2819,7 @@ window.LiquidGlass = (() => {
     host.setAttribute('aria-hidden', 'true');
     host.style.left = `${cx}px`;
     host.style.top = `${cy}px`;
-    const cols = ['#0a84ff', '#8b78ff', '#64d2ff', '#f5f9ff', '#30d158', '#c4b5fd'];
+    const cols = window.Theme?.palette?.()?.spark || ['#2e8bff', '#ff8a2b', '#64d2ff', '#32d74b', '#f6c453'];
     const dirs = [[-30, -24], [28, -26], [-36, 6], [34, 8], [-18, 28], [22, 26], [0, -36], [-24, -32]];
     host.innerHTML = dirs.map(([dx, dy], i) => `<i style="--dx:${dx}px;--dy:${dy}px;--c:${cols[i % cols.length]};animation-delay:${i * 18}ms">✦</i>`).join('');
     document.body.appendChild(host);
@@ -2769,13 +2896,51 @@ window.LiquidGlass = (() => {
   return { init, snapshotLenses, syncLenses, positionLens, castDust, castSparkle, sparkle, animateEntry };
 })();
 
-/* ------------------- Dynamic Seasonal / Holiday Theme Engine ------------------- */
+/* ------------------- Dual-Edition Theme & Seasonal Engine (v15) -------------------
+   Two distinct bespoke PWA editions synchronized across CSS, SVGs & Canvas FX:
+   - Daylight Studio (Light Mode): Warm Alabaster + Cobalt Ink + Tangerine Focal Accent
+   - Midnight Observatory (Dark Mode): Deep Obsidian + Electric Sapphire + Warm Amber Accent
+   ----------------------------------------------------------------------------------- */
 window.Theme = (() => {
   let renderedSeasonKey = '';
+
+  const EDITIONS = {
+    daylight: {
+      id: 'daylight',
+      name: 'Daylight Studio',
+      isDark: false,
+      themeColor: '#f4f1ea',
+      accent: '#155eef',
+      accent2: '#ea580c',
+      green: '#15803d',
+      cyan: '#0284c7',
+      dust: ['#155eef', '#ea580c', '#0284c7', '#15803d'],
+      spark: ['#155eef', '#ea580c', '#15803d', '#d97706', '#0284c7'],
+      confetti: ['#155eef', '#ea580c', '#15803d', '#0284c7', '#d97706', '#dc2626'],
+    },
+    midnight: {
+      id: 'midnight',
+      name: 'Midnight Observatory',
+      isDark: true,
+      themeColor: '#060911',
+      accent: '#2e8bff',
+      accent2: '#ff8a2b',
+      green: '#32d74b',
+      cyan: '#5ac8fa',
+      dust: ['#2e8bff', '#ff8a2b', '#5ac8fa', '#eaf4ff'],
+      spark: ['#2e8bff', '#ff8a2b', '#5ac8fa', '#32d74b', '#ffd60a', '#eaf4ff'],
+      confetti: ['#2e8bff', '#ff8a2b', '#32d74b', '#5ac8fa', '#ffd60a', '#ff5c8d'],
+    },
+  };
 
   function isDark() {
     if (typeof document === 'undefined') return true;
     return document.documentElement?.dataset?.theme === 'dark';
+  }
+
+  function palette(forceDark) {
+    const dark = typeof forceDark === 'boolean' ? forceDark : isDark();
+    return dark ? EDITIONS.midnight : EDITIONS.daylight;
   }
 
   function getSeason(date = new Date(), overrideId) {
@@ -2784,9 +2949,9 @@ window.Theme = (() => {
     if (typeof window.getActiveSeason === 'function') return window.getActiveSeason(date, ov, bday);
     return {
       id: 'classic', name: 'DeetWiz Signature', shortName: 'Signature', badge: 'Signature', icon: '✦',
-      flareA: '#0A84FF', flareB: '#5E5CE6', flareC: '#F5F9FF',
-      glow1: 'rgba(10, 132, 255, 0.22)', glow2: 'rgba(94, 92, 230, 0.16)',
-      glowLight1: 'rgba(10, 132, 255, 0.16)', glowLight2: 'rgba(94, 92, 230, 0.12)',
+      flareA: '#2E8BFF', flareB: '#FF8A2B', flareC: '#F5F9FF',
+      glow1: 'rgba(46, 139, 255, 0.22)', glow2: 'rgba(255, 138, 43, 0.14)',
+      glowLight1: 'rgba(21, 94, 239, 0.14)', glowLight2: 'rgba(234, 88, 12, 0.10)',
       particleKind: 'none', particleCount: 0,
     };
   }
@@ -2796,11 +2961,12 @@ window.Theme = (() => {
     const a = Store.s?.profile?.appearance || 'auto';
     const sysDark = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)').matches : true;
     const dark = a === 'dark' || (a === 'auto' && sysDark);
+    const pal = palette(dark);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.edition = pal.id;
     const hr = new Date().getHours();
     document.documentElement.dataset.tod = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 17 ? 'afternoon' : hr >= 17 && hr < 21 ? 'evening' : 'night';
-    const col = dark ? '#060811' : '#f2f6fc';
-    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', col));
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', pal.themeColor));
   }
 
   function renderParticles(season) {
@@ -2877,7 +3043,7 @@ window.Theme = (() => {
     return applySeason();
   }
 
-  return { getSeason, applyAppearance, applySeason, applyAll, edgeHtml };
+  return { EDITIONS, isDark, palette, getSeason, applyAppearance, applySeason, applyAll, edgeHtml };
 })();
 
 /* ------------------- Playful Micro-Celebrations (60fps Canvas FX) ------------------- */
@@ -2931,14 +3097,11 @@ window.FX = (() => {
   function confetti(opts = {}) {
     if (typeof document === 'undefined' || !document.body || reducedMotion()) return;
     const season = opts.season || window.Theme?.getSeason?.();
+    const themePal = window.Theme?.palette?.();
     const themeShape = opts.shape || season?.confettiShape || 'classic';
-    const palette = opts.colors || season?.confettiColors || [
-      season?.flareA || '#0A84FF',
-      '#38BDF8',
-      '#30D158',
-      '#5E5CE6',
-      '#FF9F0A',
-      '#FF5C8D',
+    const useSeasonal = season && season.id !== 'classic' && Array.isArray(season.confettiColors);
+    const palette = opts.colors || (useSeasonal ? season.confettiColors : null) || themePal?.confetti || [
+      '#2E8BFF', '#FF8A2B', '#32D74B', '#5AC8FA', '#FFD60A', '#FF5C8D',
     ];
     const count = U.clamp(Number(opts.count || opts.particleCount) || 44, 12, 90);
     const duration = U.clamp(Number(opts.duration) || 1350, 500, 2600);
@@ -3036,7 +3199,23 @@ window.FX = (() => {
     setTimeout(() => { if (el.isConnected) el.classList.remove('fx-pop'); }, 420);
   }
 
-  return { confetti, pop };
+  function shake(el) {
+    if (!el || typeof el.classList === 'undefined' || reducedMotion()) return;
+    el.classList.remove('fx-shake');
+    void el.offsetWidth;
+    el.classList.add('fx-shake');
+    setTimeout(() => { if (el.isConnected) el.classList.remove('fx-shake'); }, 440);
+  }
+
+  function flash(el) {
+    if (!el || typeof el.classList === 'undefined' || reducedMotion()) return;
+    el.classList.remove('fx-flash');
+    void el.offsetWidth;
+    el.classList.add('fx-flash');
+    setTimeout(() => { if (el.isConnected) el.classList.remove('fx-flash'); }, 520);
+  }
+
+  return { confetti, pop, shake, flash };
 })();
 
 /* ------------------- Background PWA Study Job Sync (BgStudy) ------------------- */
@@ -3456,7 +3635,8 @@ window.RubberBand = (() => {
       if (modal && document.body.classList.contains('modal-open')) {
         const sheet = modal.querySelector('.modal');
         if (sheet && sheet.scrollTop <= 0 && !UI.isLocked?.() && !target?.closest?.('input, textarea, select')) {
-          tState = { kind: 'sheet', sheet, modal, startY: e.touches[0].clientY, startX: e.touches[0].clientX, pulled: 0, lockedAxis: false };
+          const y0 = e.touches[0].clientY;
+          tState = { kind: 'sheet', sheet, modal, startY: y0, startX: e.touches[0].clientX, lastY: y0, lastT: performance.now(), vy: 0, pulled: 0, lockedAxis: false };
           return;
         }
         tState = null;
@@ -3486,6 +3666,9 @@ window.RubberBand = (() => {
       }
 
       if (tState.kind === 'sheet') {
+        const curY = e.touches[0].clientY, nowT = performance.now(), dt = Math.max(1, nowT - (tState.lastT || nowT));
+        tState.vy = (curY - (tState.lastY ?? curY)) / dt;
+        tState.lastY = curY; tState.lastT = nowT;
         if (dy > 0 && tState.sheet.scrollTop <= 0) {
           const offset = damp(dy, 130, 175);
           tState.pulled = offset;
@@ -3515,7 +3698,9 @@ window.RubberBand = (() => {
       const st = tState;
       tState = null;
       if (st.kind === 'sheet') {
-        if (st.pulled > 82 && !UI.isLocked?.()) {
+        // Momentum Fling-to-Dismiss (Reel 1 + Reel 4 #19): fast downward flick dismisses smoothly!
+        const flung = (st.vy || 0) > 0.52 && st.pulled > 26;
+        if ((st.pulled > 82 || flung) && !UI.isLocked?.()) {
           SFX.close?.();
           UI.close(false);
         } else if (st.pulled > 0 && st.sheet.isConnected) {
