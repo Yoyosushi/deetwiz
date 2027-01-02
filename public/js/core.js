@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v15.4';
+window.DEETWIZ_VERSION = 'v15.5';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -439,11 +439,16 @@ window.Store = (() => {
     }
     return c;
   }
-  let localT, cloudT, cloudDirty = false, cloudInFlight = false, lastPullAt = 0;
+  let localT, cloudT, cloudDirty = false, cloudInFlight = false, lastPullAt = 0, localRev = 0;
   function cancelTimers() { clearTimeout(localT); clearTimeout(cloudT); cloudDirty = false; }
+  function bumpUpdatedAt() {
+    localRev++;
+    const nextTs = Math.max(Date.now(), Number(state.meta?.updatedAt || 0) + 1);
+    state.meta = { ...(state.meta || {}), updatedAt: nextTs };
+  }
   function save({ bumpMeta = true } = {}) {
     syncMirrors(state);
-    if (bumpMeta) state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
+    if (bumpMeta) bumpUpdatedAt();
     clearTimeout(localT); localT = setTimeout(saveLocal, 100);
     if (bumpMeta && state.auth?.token && state.profile?.onboarded) {
       cloudDirty = true;
@@ -457,13 +462,14 @@ window.Store = (() => {
   }
   function saveNow() {
     syncMirrors(state);
-    state.meta = { ...(state.meta || {}), updatedAt: Date.now() };
+    bumpUpdatedAt();
     cancelTimers(); saveLocal();
     if (state.auth?.token && state.profile?.onboarded) { cloudDirty = true; pushCloud(); }
   }
   async function pushCloud({ keepalive = false } = {}) {
     if (!state?.auth?.token || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
-    const snapId = state.auth.accountId, snapTok = state.auth.token, snapPayload = cloudPayload();
+    if (!keepalive && cloudInFlight) { cloudDirty = true; return false; }
+    const snapId = state.auth.accountId, snapTok = state.auth.token, snapRev = localRev, snapPayload = cloudPayload();
     const body = JSON.stringify({ token: snapTok, state: snapPayload });
     cloudDirty = false;
     if (!keepalive) cloudInFlight = true;
@@ -481,15 +487,25 @@ window.Store = (() => {
         const d = await r.json();
         state.auth.cloudSavedAt = d.savedAt;
         state.auth.cloudNeedsRelogin = false;
-        if (d.account && typeof d.account === 'object') {
+        // Only merge server echo if no newer local edits occurred while this POST was in flight!
+        if (localRev === snapRev && d.account && typeof d.account === 'object') {
           const merged = mergeFromCloud(d.account);
-          if (merged && !keepalive) window.App?.refresh?.();
+          if (merged && !keepalive) (window.App?.refreshWhenIdle || window.App?.refresh)?.();
         }
         saveLocal();
         return true;
       }
     } catch { cloudDirty = true; }
-    finally { clearTimeout(to); if (!keepalive) cloudInFlight = false; }
+    finally {
+      clearTimeout(to);
+      if (!keepalive) {
+        cloudInFlight = false;
+        if (cloudDirty && state?.auth?.token && state?.profile?.onboarded) {
+          clearTimeout(cloudT);
+          cloudT = setTimeout(() => { if (cloudDirty && !cloudInFlight) pushCloud(); }, 60);
+        }
+      }
+    }
     return false;
   }
   function flushCloudOnHide() {
@@ -556,6 +572,7 @@ window.Store = (() => {
       profile: [st.profile?.name, st.profile?.schoolName, st.profile?.schoolEmail, st.profile?.grade, st.profile?.gradeOverride, st.profile?.gradYear, st.profile?.appearance, st.profile?.birthday || ''],
       homeLayout: st.settings?.homeLayout || null,
       ringConfig: st.settings?.ringConfig || null,
+      heroConfig: st.settings?.heroConfig || null,
       seasonOverride: st.settings?.seasonOverride || 'auto',
       schoolLevelOverride: st.settings?.schoolLevelOverride || 'auto',
       includeCurrent: st.settings?.includeCurrent,
@@ -868,8 +885,8 @@ window.Store = (() => {
         if (cloudState.settings.homeLayout) {
           const mergedHidden = { ...(cloudState.settings.homeLayout.hidden || {}) };
           delete mergedHidden.hero;
-          const mergedOrder = Array.isArray(cloudState.settings.homeLayout.order) ? [...cloudState.settings.homeLayout.order] : defaults().settings.homeLayout.order;
-          if (!mergedOrder.includes('hero')) mergedOrder.unshift('hero');
+          const rawOrd = Array.isArray(cloudState.settings.homeLayout.order) ? cloudState.settings.homeLayout.order : defaults().settings.homeLayout.order;
+          const mergedOrder = ['hero', ...rawOrd.filter(k => k !== 'hero')];
           state.settings.homeLayout = { order: mergedOrder, hidden: mergedHidden };
         }
         if (Array.isArray(cloudState.settings.ringConfig) && cloudState.settings.ringConfig.length === 3) {
@@ -901,8 +918,8 @@ window.Store = (() => {
   let pulling = false;
   async function pullCloud({ force = false } = {}) {
     if (pulling || !state?.auth?.token || !state?.profile?.onboarded || (typeof location !== 'undefined' && location.protocol === 'file:')) return false;
-    if (!force && Date.now() - lastPullAt < 18000) return false;
-    const snapId = state.auth.accountId, snapTok = state.auth.token;
+    if (!force && (cloudInFlight || cloudDirty || Date.now() - lastPullAt < 18000)) return false;
+    const snapId = state.auth.accountId, snapTok = state.auth.token, snapRev = localRev;
     pulling = true;
     const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 12000);
     try {
@@ -919,6 +936,11 @@ window.Store = (() => {
       if (!d.exists || !d.account) {
         // Server has no copy yet (e.g. fresh container restart) — immediately re-sync local account up to cloud!
         await pushCloud();
+        return false;
+      }
+      if (localRev !== snapRev) {
+        cloudDirty = true;
+        pushCloud();
         return false;
       }
       const changed = mergeFromCloud(d.account);

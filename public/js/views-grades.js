@@ -539,15 +539,14 @@ Views.home = {
   },
   getLayout(s = Store.s) {
     const raw = s?.settings?.homeLayout;
-    const seen = new Set(), order = [];
+    const seen = new Set(['hero']), order = ['hero'];
     if (Array.isArray(raw?.order)) {
       for (const k of raw.order) if (HOME_SECTIONS[k] && !seen.has(k)) { seen.add(k); order.push(k); }
     }
     for (const k of HOME_DEFAULT_ORDER) if (!seen.has(k)) { seen.add(k); order.push(k); }
-    if (!order.includes('hero')) order.unshift('hero');
     const hidden = {};
     if (raw?.hidden && typeof raw.hidden === 'object') {
-      // Daily Summary & Rings ('hero') is permanently pinned and can NEVER be hidden
+      // Daily Summary & Rings ('hero') is permanently locked at index 0 and can NEVER be hidden or moved
       for (const [k, v] of Object.entries(raw.hidden)) if (HOME_SECTIONS[k] && k !== 'hero' && v) hidden[k] = true;
     }
     return { order, hidden };
@@ -555,8 +554,10 @@ Views.home = {
   saveLayout(layout) {
     const s = Store.s;
     s.settings ||= {};
-    const order = [...(layout.order || HOME_DEFAULT_ORDER)];
-    if (!order.includes('hero')) order.unshift('hero');
+    const seen = new Set(['hero']), order = ['hero'];
+    for (const k of (layout.order || HOME_DEFAULT_ORDER)) {
+      if (HOME_SECTIONS[k] && !seen.has(k)) { seen.add(k); order.push(k); }
+    }
     const hidden = {};
     for (const [k, v] of Object.entries(layout.hidden || {})) if (HOME_SECTIONS[k] && k !== 'hero' && v) hidden[k] = true;
     s.settings.homeLayout = { order, hidden };
@@ -1037,9 +1038,10 @@ Views.home = {
 
     if (this.editing) {
       const allKeys = [...HOME_DEFAULT_ORDER, ...HOME_EXTRA_KEYS];
-      const activeEditKeys = layout.order.filter(k => !layout.hidden[k] && hasContent[k]);
-      const addableCount = allKeys.filter(k => !layout.order.includes(k) || !!layout.hidden[k]).length;
+      const sortableKeys = layout.order.filter(k => k !== 'hero' && !layout.hidden[k] && hasContent[k]);
+      const addableCount = allKeys.filter(k => k !== 'hero' && (!layout.order.includes(k) || !!layout.hidden[k])).length;
       const minusIco = Ico.minus ? Ico.minus() : '−';
+      const pinIco = Ico.pin ? Ico.pin() : '';
       return `
       <div class="home-edit-dock" role="toolbar" aria-label="Edit Today widgets">
         <button type="button" class="btn btn-sm btn-secondary home-add-pill" data-a="addWidgetSheet">
@@ -1050,18 +1052,23 @@ Views.home = {
           <button type="button" class="btn btn-sm btn-primary" data-a="editHome">Done</button>
         </div>
       </div>
-      <p class="home-edit-hint muted tiny center">Hold anywhere on a card to drag · Swipe to scroll · Tap − to remove</p>
+      <p class="home-edit-hint muted tiny center">Daily Summary stays locked on top · Hold any card below to reorder</p>
+      <div class="home-hero-pinned" data-widget="hero">
+        <span class="hero-pinned-pill" aria-label="Pinned at top">${pinIco} Locked Top</span>
+        <button type="button" class="btn btn-sm widget-rings-badge" data-a="editHero">${Ico.spark()} Customize</button>
+        <div class="home-hero-pinned-body">${widgets.hero()}</div>
+      </div>
       <div class="home-jiggle-stage" id="homeWidgetStage">
-        ${activeEditKeys.length ? activeEditKeys.map((k, idx) => {
+        ${sortableKeys.length ? sortableKeys.map((k, idx) => {
           const meta = HOME_SECTIONS[k];
-          const isPinned = k === 'hero';
-          return `<div class="home-jiggle-slot ${idx % 2 === 0 ? 'jiggle-a' : 'jiggle-b'} ${isPinned ? 'has-ring-pill is-pinned' : ''}" data-widget="${k}">
-            ${isPinned ? '' : `<button type="button" class="widget-del-badge" data-a="hideHome" data-k="${k}" aria-label="Remove ${U.esc(meta.label)}" title="Remove widget">${minusIco}</button>`}
-            ${isPinned ? `<button type="button" class="btn btn-sm widget-rings-badge" data-a="editHero">${Ico.spark()} Customize</button>` : ''}
-            <div class="home-jiggle-body">${widgets[k]()}</div>
+          return `<div class="home-jiggle-slot" data-widget="${k}">
+            <div class="home-jiggle-inner ${idx % 2 === 0 ? 'jiggle-a' : 'jiggle-b'}">
+              <button type="button" class="widget-del-badge" data-a="hideHome" data-k="${k}" aria-label="Remove ${U.esc(meta.label)}" title="Remove widget">${minusIco}</button>
+              <div class="home-jiggle-body">${widgets[k]()}</div>
+            </div>
           </div>`;
         }).join('')
-        : `<div class="card">${UI.empty('', 'No widgets on Today', 'Tap + Add above to place your DeetWiz cards back on Today.', `<button type="button" class="btn btn-primary" data-a="addWidgetSheet">${Ico.plus()} Add Widgets</button>`)}</div>`}
+        : `<div class="card">${UI.empty('', 'No extra widgets below', 'Tap + Add above to place more DeetWiz cards under Daily Summary.', `<button type="button" class="btn btn-primary" data-a="addWidgetSheet">${Ico.plus()} Add Widgets</button>`)}</div>`}
       </div>`;
     }
 
@@ -1248,9 +1255,10 @@ Views.home = {
       ${visibleKeys.length ? `<p class="tiny muted" style="margin:12px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">On Your Today Screen</p>
       <div class="inset-list" style="margin-bottom:14px">${visibleKeys.map(k => {
         const meta = HOME_SECTIONS[k];
+        const autoNote = (k === 'absences' || k === 'missing' || k === 'announcements') ? '<small class="tiny muted">Auto-shows when you have items</small>' : '';
         return `<div class="list-row">
           ${UI.appIcon(meta.icon, meta.tone, 'sm')}
-          <div class="grow"><b class="block ellipsis">${U.esc(meta.label)}</b>${k === 'hero' ? '<small class="tiny muted">Always pinned · Fully customizable</small>' : ''}</div>
+          <div class="grow"><b class="block ellipsis">${U.esc(meta.label)}</b>${k === 'hero' ? '<small class="tiny muted">Locked at top · Customize inside</small>' : autoNote}</div>
           ${k === 'hero'
             ? '<button type="button" class="btn btn-sm btn-primary" data-open-hero="1">Customize</button>'
             : `<button type="button" class="btn btn-sm btn-secondary" data-rm-w="${k}">Remove</button>`}
@@ -1260,12 +1268,10 @@ Views.home = {
     m.querySelectorAll('[data-add-w]').forEach(btn => {
       btn.onclick = () => {
         const k = btn.dataset.addW;
+        if (k === 'hero') return;
         const lay = this.getLayout();
         delete lay.hidden[k];
-        if (!lay.order.includes(k)) {
-          const heroIdx = lay.order.indexOf('hero');
-          lay.order.splice(heroIdx >= 0 ? heroIdx + 1 : 0, 0, k);
-        }
+        if (!lay.order.includes(k)) lay.order.splice(1, 0, k);
         SFX.good();
         this.saveLayout(lay);
         UI.close();
@@ -1304,6 +1310,8 @@ Views.home = {
     let drag = null;
     let rafId = 0;
     let glideRaf = 0;
+    let dropTimer = 0;
+    let settling = null;
 
     const stopAutoScroll = () => {
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
@@ -1311,6 +1319,31 @@ Views.home = {
     const stopGlide = () => {
       if (glideRaf) { cancelAnimationFrame(glideRaf); glideRaf = 0; }
     };
+    const flushSettle = () => {
+      if (dropTimer) { clearTimeout(dropTimer); dropTimer = 0; }
+      if (settling) {
+        const { ghost, el } = settling;
+        settling = null;
+        try { ghost?.remove(); } catch { }
+        if (stage.isConnected) stage.classList.remove('is-dragging-any');
+        if (el?.isConnected) {
+          el.classList.remove('is-placeholder');
+          el.style.height = '';
+          el.style.overflow = '';
+        }
+      }
+      document.querySelectorAll('.home-drag-ghost').forEach(g => g.remove());
+    };
+    if (ac) ac.signal.addEventListener('abort', () => {
+      stopAutoScroll();
+      stopGlide();
+      if (drag?.pressTimer) clearTimeout(drag.pressTimer);
+      if (drag?.holdTimer) clearTimeout(drag.holdTimer);
+      drag = null;
+      flushSettle();
+      document.body.classList.remove('home-dragging');
+    });
+
     const scrollDocBy = delta => {
       if (!delta) return false;
       const scEl = document.scrollingElement || document.documentElement;
@@ -1319,19 +1352,21 @@ Views.home = {
       const nextY = U.clamp(prevY + delta, 0, maxY);
       if (Math.abs(nextY - prevY) < 0.25) return false;
       if (scEl) scEl.scrollTop = nextY;
-      try { window.scrollTo(0, nextY); } catch { }
+      else window.scrollTo(0, nextY);
       return true;
     };
 
     const commitOrder = () => {
-      const domOrder = [...stage.querySelectorAll(':scope > .home-jiggle-slot')].map(el => el.dataset.widget).filter(Boolean);
+      const domOrder = [...stage.querySelectorAll(':scope > .home-jiggle-slot')]
+        .map(el => el.dataset.widget)
+        .filter(k => k && k !== 'hero');
       if (!domOrder.length) return;
       const layout = this.getLayout();
       const visibleSet = new Set(domOrder);
       let vi = 0;
-      const nextOrder = layout.order.map(k => (visibleSet.has(k) ? domOrder[vi++] : k));
-      for (const k of domOrder) if (!nextOrder.includes(k)) nextOrder.push(k);
-      layout.order = nextOrder;
+      const restOrder = layout.order.filter(k => k !== 'hero').map(k => (visibleSet.has(k) ? domOrder[vi++] : k));
+      for (const k of domOrder) if (!restOrder.includes(k)) restOrder.push(k);
+      layout.order = ['hero', ...restOrder];
       this.saveLayout(layout);
     };
 
@@ -1344,56 +1379,65 @@ Views.home = {
         const dy = (firstTops.get(el) || 0) - el.getBoundingClientRect().top;
         if (Math.abs(dy) > 1) {
           el.style.transition = 'none';
-          el.style.transform = `translate3d(0, ${dy}px, 0)`;
+          el.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
           void el.offsetWidth;
-          el.style.transition = 'transform 0.24s cubic-bezier(0.22, 1.22, 0.36, 1)';
-          el.style.transform = '';
+          el.style.transition = 'transform 0.24s cubic-bezier(0.22, 1.18, 0.36, 1)';
+          el.style.transform = 'translate3d(0, 0, 0)';
         }
       });
       SFX.tap();
       try { navigator.vibrate?.(8); } catch { }
     };
 
-    const checkSwap = (scrollDir = 0) => {
-      if (!drag || drag.mode !== 'drag' || !drag.el.isConnected) return;
-      const now = performance.now();
-      if (now - drag.lastSwapAt < 85) return;
-      const siblings = [...stage.querySelectorAll(':scope > .home-jiggle-slot')];
-      const myIdx = siblings.indexOf(drag.el);
-      const cy = drag.clientY;
-      if (myIdx > 0 && scrollDir <= 0) {
-        const prev = siblings[myIdx - 1];
-        const pr = prev.getBoundingClientRect();
-        const canSwapUp = prev !== drag.lastSwappedEl || scrollDir < 0 || cy < drag.lastSwapY - 22;
-        if (canSwapUp && cy < pr.top + pr.height * 0.46) {
-          drag.lastSwapAt = now;
-          drag.lastSwappedEl = prev;
-          drag.lastSwapY = cy;
-          flipMovePlaceholder(drag.el, prev, true);
-          return;
-        }
-      }
-      if (myIdx >= 0 && myIdx < siblings.length - 1 && scrollDir >= 0) {
-        const next = siblings[myIdx + 1];
-        const nr = next.getBoundingClientRect();
-        const canSwapDown = next !== drag.lastSwappedEl || scrollDir > 0 || cy > drag.lastSwapY + 22;
-        if (canSwapDown && cy > nr.top + nr.height * 0.54) {
-          drag.lastSwapAt = now;
-          drag.lastSwappedEl = next;
-          drag.lastSwapY = cy;
-          flipMovePlaceholder(drag.el, next, false);
-        }
-      }
+    const getGhostTop = () => {
+      if (!drag) return 60;
+      const dock = root.querySelector('.home-edit-dock');
+      const minY = dock ? Math.max(52, Math.round(dock.getBoundingClientRect().top)) : 56;
+      const maxY = Math.max(minY, innerHeight - Math.min(drag.rectH * 0.65, 110));
+      return U.clamp(drag.clientY - drag.grabOffY, minY, maxY);
     };
 
     const updateGhostPos = (tiltDeg = 0) => {
       if (!drag?.ghost) return;
-      const capH = Math.min(drag.rectH, 184);
-      const minY = 56;
-      const maxY = Math.max(minY, innerHeight - Math.min(capH * 0.55, 96));
-      const y = U.clamp(drag.clientY - drag.grabOffY, minY, maxY);
-      const tilt = U.clamp(tiltDeg, -3, 3).toFixed(2);
-      drag.ghost.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) scale(1.02) rotate(${tilt}deg)`;
+      const y = getGhostTop();
+      const tilt = U.clamp(tiltDeg, -2.5, 2.5).toFixed(2);
+      drag.ghost.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) scale(1.025) rotate(${tilt}deg)`;
+    };
+
+    const checkSwap = (scrollDir = 0) => {
+      if (!drag || drag.mode !== 'drag' || !drag.el.isConnected) return;
+      const now = performance.now();
+      if (now - drag.lastSwapAt < 105) return;
+      const siblings = [...stage.querySelectorAll(':scope > .home-jiggle-slot')];
+      const myIdx = siblings.indexOf(drag.el);
+      if (myIdx < 0) return;
+      const ghostTop = getGhostTop();
+      const ghostCenter = ghostTop + drag.rectH * 0.5;
+      const ghostBot = ghostTop + drag.rectH;
+
+      if (myIdx > 0 && scrollDir <= 0) {
+        const prev = siblings[myIdx - 1];
+        const pr = prev.getBoundingClientRect();
+        const canSwapUp = prev !== drag.lastSwappedEl || scrollDir < 0 || drag.clientY < drag.lastSwapY - 18;
+        if (canSwapUp && ghostCenter < pr.top + pr.height * 0.56 && ghostTop < pr.bottom - 10) {
+          drag.lastSwapAt = now;
+          drag.lastSwappedEl = prev;
+          drag.lastSwapY = drag.clientY;
+          flipMovePlaceholder(drag.el, prev, true);
+          return;
+        }
+      }
+      if (myIdx < siblings.length - 1 && scrollDir >= 0) {
+        const next = siblings[myIdx + 1];
+        const nr = next.getBoundingClientRect();
+        const canSwapDown = next !== drag.lastSwappedEl || scrollDir > 0 || drag.clientY > drag.lastSwapY + 18;
+        if (canSwapDown && ghostCenter > nr.top + nr.height * 0.44 && ghostBot > nr.top + 10) {
+          drag.lastSwapAt = now;
+          drag.lastSwappedEl = next;
+          drag.lastSwapY = drag.clientY;
+          flipMovePlaceholder(drag.el, next, false);
+        }
+      }
     };
 
     const tickAutoScroll = () => {
@@ -1401,26 +1445,27 @@ Views.home = {
       if (!drag || drag.mode !== 'drag' || !stage.isConnected) return;
       const dock = root.querySelector('.home-edit-dock');
       const dockBot = dock ? dock.getBoundingClientRect().bottom : 86;
-      const topZone = U.clamp(dockBot + 62, 130, Math.round(innerHeight * 0.25));
-      const botZone = innerHeight - U.clamp(innerWidth <= 860 ? 185 : 140, 120, Math.round(innerHeight * 0.27));
+      const topZone = U.clamp(dockBot + 54, 126, Math.round(innerHeight * 0.28));
+      const botZone = innerHeight - U.clamp(innerWidth <= 860 ? 170 : 136, 118, Math.round(innerHeight * 0.27));
       let delta = 0;
       if (drag.clientY > botZone) {
         const ratio = U.clamp((drag.clientY - botZone) / Math.max(40, innerHeight - botZone), 0.08, 1);
-        delta = Math.round(5 + 17 * ratio * ratio);
+        delta = Math.round(4 + 16 * ratio * ratio);
       } else if (drag.clientY < topZone) {
-        const ratio = U.clamp((topZone - drag.clientY) / Math.max(40, topZone - 44), 0.08, 1);
-        delta = -Math.round(5 + 17 * ratio * ratio);
+        const ratio = U.clamp((topZone - drag.clientY) / Math.max(40, topZone - 40), 0.08, 1);
+        delta = -Math.round(4 + 16 * ratio * ratio);
       }
       if (delta !== 0 && scrollDocBy(delta)) {
         checkSwap(Math.sign(delta));
       }
-      drag.tilt *= 0.84;
+      drag.tilt *= 0.82;
       updateGhostPos(drag.tilt);
       rafId = requestAnimationFrame(tickAutoScroll);
     };
 
     const activateDrag = () => {
       if (!drag || drag.mode !== 'pending' || !drag.el.isConnected) return;
+      if (drag.pressTimer) { clearTimeout(drag.pressTimer); drag.pressTimer = 0; }
       if (drag.holdTimer) { clearTimeout(drag.holdTimer); drag.holdTimer = 0; }
       drag.mode = 'drag';
       drag.el.classList.remove('is-pressing');
@@ -1428,14 +1473,14 @@ Views.home = {
       drag.rectLeft = r.left;
       drag.rectW = r.width;
       drag.rectH = Math.max(64, r.height);
-      const capH = Math.min(drag.rectH, 184);
-      drag.grabOffY = U.clamp(drag.clientY - r.top, 24, Math.max(28, capH - 24));
+      drag.grabOffY = U.clamp(drag.clientY - r.top, 16, Math.max(20, drag.rectH - 16));
 
       const ghost = drag.el.cloneNode(true);
-      ghost.className = 'home-drag-ghost' + (drag.rectH > 184 ? ' is-tall' : '');
+      ghost.className = 'home-drag-ghost';
       ghost.style.left = `${drag.rectLeft.toFixed(1)}px`;
       ghost.style.top = '0px';
       ghost.style.width = `${drag.rectW.toFixed(1)}px`;
+      ghost.style.height = `${Math.round(drag.rectH)}px`;
       document.body.appendChild(ghost);
       drag.ghost = ghost;
       updateGhostPos(0);
@@ -1446,19 +1491,19 @@ Views.home = {
       stage.classList.add('is-dragging-any');
       document.body.classList.add('home-dragging');
       SFX.tap();
-      try { navigator.vibrate?.(12); } catch { }
+      try { navigator.vibrate?.(14); } catch { }
       if (!rafId) rafId = requestAnimationFrame(tickAutoScroll);
     };
 
     const startScrollGlide = initialVelPxPerFrame => {
-      let v = U.clamp(initialVelPxPerFrame, -48, 48);
-      if (Math.abs(v) < 1.5) return;
+      let v = U.clamp(initialVelPxPerFrame, -46, 46);
+      if (Math.abs(v) < 1.2) return;
       const step = () => {
         glideRaf = 0;
         if (!stage.isConnected || drag) return;
         if (!scrollDocBy(v)) return;
-        v *= 0.92;
-        if (Math.abs(v) >= 0.7) glideRaf = requestAnimationFrame(step);
+        v *= 0.94;
+        if (Math.abs(v) >= 0.6) glideRaf = requestAnimationFrame(step);
       };
       glideRaf = requestAnimationFrame(step);
     };
@@ -1468,6 +1513,7 @@ Views.home = {
       if (e && e.pointerId != null && e.pointerId !== drag.pointerId) return;
       const d = drag;
       drag = null;
+      if (d.pressTimer) { clearTimeout(d.pressTimer); d.pressTimer = 0; }
       if (d.holdTimer) { clearTimeout(d.holdTimer); d.holdTimer = 0; }
       d.el.classList.remove('is-pressing');
       stopAutoScroll();
@@ -1483,18 +1529,11 @@ Views.home = {
       const targetRect = d.el.getBoundingClientRect();
       if (d.ghost) {
         const g = d.ghost;
-        g.style.transition = 'transform 0.2s cubic-bezier(0.22, 1.24, 0.36, 1), opacity 0.16s ease';
+        settling = { ghost: g, el: d.el };
+        g.style.transition = 'transform 0.19s cubic-bezier(0.22, 1.2, 0.36, 1), opacity 0.16s ease';
         g.style.transform = `translate3d(0, ${U.clamp(targetRect.top, 48, innerHeight - 60).toFixed(1)}px, 0) scale(1)`;
-        g.style.opacity = '0.92';
-        setTimeout(() => {
-          g.remove();
-          if (stage.isConnected) stage.classList.remove('is-dragging-any');
-          if (d.el.isConnected) {
-            d.el.classList.remove('is-placeholder');
-            d.el.style.height = '';
-            d.el.style.overflow = '';
-          }
-        }, 195);
+        g.style.opacity = '0.94';
+        dropTimer = setTimeout(() => flushSettle(), 195);
       } else {
         if (stage.isConnected) stage.classList.remove('is-dragging-any');
         if (d.el.isConnected) {
@@ -1506,14 +1545,16 @@ Views.home = {
       window.LiquidGlass?.sparkle?.(d.el);
     };
 
-    // Hold ANYWHERE on ANY widget (130ms on touch, instant 5px on mouse) -> drag & auto-scroll!
-    // Quick vertical swipe on touch (<130ms) -> silky 1:1 scroll + momentum glide!
+    // Single unified Pointer Events state machine (zero touchmove double-firing!):
+    // - Hold ANYWHERE on any sortable card below Daily Summary (200ms touch / 5px mouse) -> drag & auto-scroll!
+    // - Quick vertical touch swipe (<200ms, >9px) -> instant 1:1 scroll + smooth iOS momentum glide!
     stage.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.target.closest('button, a, input, select')) return;
       const slot = e.target.closest('.home-jiggle-slot');
-      if (!slot || slot.parentElement !== stage) return;
+      if (!slot || slot.parentElement !== stage || slot.dataset.widget === 'hero') return;
       stopGlide();
+      flushSettle();
       if (drag) endDrag();
       const isTouch = e.pointerType === 'touch';
       drag = {
@@ -1533,6 +1574,7 @@ Views.home = {
         rectW: 0,
         rectH: 0,
         ghost: null,
+        pressTimer: 0,
         holdTimer: 0,
         lastSwapAt: 0,
         lastSwappedEl: null,
@@ -1540,10 +1582,12 @@ Views.home = {
       };
       try { slot.setPointerCapture?.(e.pointerId); } catch { }
       if (isTouch) {
-        slot.classList.add('is-pressing');
+        drag.pressTimer = setTimeout(() => {
+          if (drag && drag.mode === 'pending' && drag.el.isConnected) drag.el.classList.add('is-pressing');
+        }, 65);
         drag.holdTimer = setTimeout(() => {
           if (drag && drag.mode === 'pending') activateDrag();
-        }, 130);
+        }, 200);
       }
     }, opt);
 
@@ -1558,12 +1602,13 @@ Views.home = {
 
       if (drag.mode === 'pending') {
         if (drag.isTouch) {
-          // Quick vertical swipe before 130ms -> smooth 1:1 page scroll instead of accidental drag!
-          if (Math.abs(totalDy) > 12 || Math.abs(totalDx) > 14) {
+          // Quick swipe before 200ms -> immediate 1:1 scroll applying full accumulated delta (zero dead-zone jump!)
+          if (Math.abs(totalDy) > 9 || Math.abs(totalDx) > 12) {
+            if (drag.pressTimer) { clearTimeout(drag.pressTimer); drag.pressTimer = 0; }
             if (drag.holdTimer) { clearTimeout(drag.holdTimer); drag.holdTimer = 0; }
             drag.el.classList.remove('is-pressing');
             drag.mode = 'scroll';
-            scrollDocBy(-stepY);
+            scrollDocBy(-totalDy);
             drag.scrollVel = (-stepY / dt) * 16;
           }
           drag.lastY = e.clientY;
@@ -1577,7 +1622,7 @@ Views.home = {
       if (drag.mode === 'scroll') {
         if (e.cancelable) e.preventDefault();
         scrollDocBy(-stepY);
-        drag.scrollVel = drag.scrollVel * 0.45 + ((-stepY / dt) * 16) * 0.55;
+        drag.scrollVel = drag.scrollVel * 0.42 + ((-stepY / dt) * 16) * 0.58;
         drag.lastY = e.clientY;
         drag.lastT = nowT;
         return;
@@ -1586,26 +1631,14 @@ Views.home = {
       if (e.cancelable) e.preventDefault();
       drag.lastY = e.clientY;
       drag.lastT = nowT;
-      drag.tilt = U.clamp((stepY / dt) * 2.4, -3, 3);
+      drag.tilt = U.clamp((stepY / dt) * 2.0, -2.5, 2.5);
       updateGhostPos(drag.tilt);
       checkSwap(0);
     }, optNoPass);
 
-    // Non-passive touchmove guard while holding/dragging/scrolling on a card so iOS Safari never hijacks or cancels!
+    // Passive:false touchmove blocker ONLY — never mutates drag coords (avoids iOS double-fire bugs!)
     window.addEventListener('touchmove', e => {
-      if (!drag) return;
-      if (e.cancelable) e.preventDefault();
-      if (drag.mode === 'drag' && e.touches && e.touches[0]) {
-        const y = e.touches[0].clientY;
-        const nowT = performance.now();
-        const dt = Math.max(1, nowT - (drag.lastT || nowT));
-        drag.tilt = U.clamp(((y - (drag.lastY ?? y)) / dt) * 2.4, -3, 3);
-        drag.lastY = y;
-        drag.lastT = nowT;
-        drag.clientY = y;
-        updateGhostPos(drag.tilt);
-        checkSwap(0);
-      }
+      if (drag && e.cancelable) e.preventDefault();
     }, optNoPass);
 
     window.addEventListener('pointerup', endDrag, opt);
@@ -1719,9 +1752,24 @@ Views.home = {
           layout.hidden[k] = true;
           SFX.tap();
           this.saveLayout(layout);
-          if (slot) {
+          if (slot && slot.isConnected) {
+            const h = slot.offsetHeight;
+            slot.style.maxHeight = `${h}px`;
+            slot.style.overflow = 'hidden';
+            void slot.offsetWidth;
             slot.classList.add('is-removing');
-            setTimeout(() => App.refresh(), 200);
+            const allKeys = [...HOME_DEFAULT_ORDER, ...HOME_EXTRA_KEYS];
+            const addableCount = allKeys.filter(x => x !== 'hero' && (!layout.order.includes(x) || !!layout.hidden[x])).length;
+            const addPill = root.querySelector('.home-add-pill');
+            if (addPill) {
+              addPill.innerHTML = `${Ico.plus()} Add${addableCount ? ` <span class="home-add-count">${addableCount}</span>` : ''}`;
+            }
+            setTimeout(() => {
+              if (!slot.isConnected) return;
+              const stageEl = slot.parentElement;
+              slot.remove();
+              if (stageEl && !stageEl.querySelector('.home-jiggle-slot')) App.refresh();
+            }, 220);
           } else {
             App.refresh();
           }
@@ -1745,9 +1793,10 @@ Views.home = {
         },
         moveHome: t => {
           const k = t.dataset.k, dir = Number(t.dataset.dir) || 0;
+          if (k === 'hero') return;
           const layout = this.getLayout();
           const i = layout.order.indexOf(k), j = i + dir;
-          if (i < 0 || j < 0 || j >= layout.order.length) return;
+          if (i <= 0 || j <= 0 || j >= layout.order.length) return;
           [layout.order[i], layout.order[j]] = [layout.order[j], layout.order[i]];
           SFX.tap();
           this.saveLayout(layout);

@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '', lastBaseSub = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15.4';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v15.5';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const ver = appVersion();
@@ -158,6 +158,7 @@ window.App = (() => {
   }
   let deferredRefresh = false, deferredBlurEl = null;
   function isEditingInView() {
+    if (document.body.classList.contains('home-dragging') || (current === 'home' && Views.home?.editing)) return true;
     const el = document.activeElement;
     const view = document.getElementById('view');
     if (!el || !view || !view.contains(el)) return false;
@@ -172,6 +173,7 @@ window.App = (() => {
   }
   function refreshWhenIdle() {
     if (!isEditingInView()) { refresh(); return; }
+    if (document.body.classList.contains('home-dragging') || (current === 'home' && Views.home?.editing)) return;
     const el = document.activeElement;
     if (deferredRefresh && deferredBlurEl === el) return;
     deferredRefresh = true;
@@ -2017,7 +2019,7 @@ window.App = (() => {
       navigate(a.getAttribute('href'));
     });
     document.addEventListener('touchstart', e => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1 || document.body.classList.contains('home-editing')) return;
       const x = e.touches[0].clientX;
       if ((x <= 22 || x >= innerWidth - 22) && !e.target?.closest?.('button, a, input, textarea, select')) {
         e.preventDefault();
@@ -2304,7 +2306,7 @@ window.App = (() => {
 
   function replayIntro() { return window.Intro?.play?.({ force: true }) || false; }
 
-  return { init, render, refresh, navigate, syncViewport, normalizeStudentId, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, isSyncing: () => syncing, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, replayIntro, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
+  return { init, render, refresh, refreshWhenIdle, navigate, syncViewport, normalizeStudentId, welcome, appVersion, studyEtaConfig, schoolLevel, syncBgJobPill, syncInstallBar, refreshTestScores, updateChrome, gpaNow, currentAsCourses, completedCourses, creditSummary, getWhatIf, ensureWhatIf, clearWhatIf, hasAnyWhatIf, get whatIfMap() { return whatIfMap; }, sync, isSyncing: () => syncing, signOut, deleteCloudAccount, reloginModal, switchUser, addAccountModal, accountSwitcher, openNotifications, openSpotlight, privacyModal, termsModal, installGuide, replayIntro, api, ensureFolder, folderClasses, folderKey, SUBJECT_META, applyTheme, COLORS, get params() { return params; } };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

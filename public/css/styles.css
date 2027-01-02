@@ -7976,55 +7976,97 @@ body.kb-open #bgJobPill {
   font-weight: 500;
   text-align: center;
 }
+.home-hero-pinned {
+  position: relative;
+  border-radius: var(--r-card);
+  touch-action: pan-y;
+}
+.home-hero-pinned-body {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.home-hero-pinned-body > .card {
+  margin: 0 !important;
+}
+.hero-pinned-pill {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 99px;
+  background: rgba(6, 21, 57, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  color: #FFFFFF;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  user-select: none;
+}
+.hero-pinned-pill .ico { width: 12px; height: 12px; }
+.home-hero-pinned .hero-today > .hero-stars { opacity: 0 !important; }
 .home-jiggle-stage {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 10px 6px 120px;
+  padding: 8px 8px 128px;
 }
 .home-jiggle-slot {
   position: relative;
-  border-radius: 20px;
+  border-radius: var(--r-card);
   touch-action: none;
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
   cursor: grab;
+  will-change: transform;
+  transition: opacity 0.2s var(--ease), max-height 0.22s var(--ease), margin-top 0.22s var(--ease);
+}
+.home-jiggle-inner {
+  position: relative;
+  border-radius: var(--r-card);
   transform-origin: center center;
-  transition: opacity 0.2s var(--ease), transform 0.24s var(--spring);
+  transition: transform 0.14s var(--ease);
 }
-.home-jiggle-slot.is-pressing {
+.home-jiggle-slot.is-pressing .home-jiggle-inner {
   animation: none !important;
-  transform: scale(0.984);
-  transition: transform 0.11s var(--ease);
+  transform: scale(0.982);
 }
-.home-jiggle-slot.jiggle-a {
-  animation: iosJiggleA 0.31s ease-in-out infinite;
+.home-jiggle-inner.jiggle-a {
+  animation: iosJiggleA 0.32s ease-in-out infinite;
 }
-.home-jiggle-slot.jiggle-b {
-  animation: iosJiggleB 0.34s ease-in-out -0.14s infinite;
+.home-jiggle-inner.jiggle-b {
+  animation: iosJiggleB 0.35s ease-in-out -0.14s infinite;
 }
 @keyframes iosJiggleA {
-  0%, 100% { transform: rotate(-0.48deg) translate3d(0, -0.5px, 0); }
-  50% { transform: rotate(0.48deg) translate3d(0, 0.5px, 0); }
+  0%, 100% { transform: rotate(-0.44deg) translate3d(0, -0.5px, 0); }
+  50% { transform: rotate(0.44deg) translate3d(0, 0.5px, 0); }
 }
 @keyframes iosJiggleB {
-  0%, 100% { transform: rotate(0.45deg) translate3d(0, 0.5px, 0); }
-  50% { transform: rotate(-0.45deg) translate3d(0, -0.5px, 0); }
+  0%, 100% { transform: rotate(0.42deg) translate3d(0, 0.5px, 0); }
+  50% { transform: rotate(-0.42deg) translate3d(0, -0.5px, 0); }
 }
-.home-jiggle-stage.is-dragging-any .home-jiggle-slot:not(.is-dragging) {
-  opacity: 0.86;
-}
-.home-jiggle-slot.is-dragging {
+.home-jiggle-stage.is-dragging-any .home-jiggle-inner {
   animation: none !important;
-  z-index: 40;
-  cursor: grabbing;
+}
+.home-jiggle-stage.is-dragging-any .home-jiggle-slot:not(.is-placeholder) {
+  opacity: 0.90;
 }
 .home-jiggle-slot.is-removing {
-  animation: none !important;
-  opacity: 0;
-  transform: scale(0.74);
+  opacity: 0 !important;
+  max-height: 0 !important;
+  margin-top: -14px;
   pointer-events: none;
+}
+.home-jiggle-slot.is-removing .home-jiggle-inner {
+  animation: none !important;
+  transform: scale(0.84);
 }
 .widget-del-badge {
   position: absolute;
@@ -8045,8 +8087,8 @@ body.kb-open #bgJobPill {
 .widget-del-badge .ico { width: 15px; height: 15px; stroke-width: 2.8; }
 .widget-del-badge:active { transform: scale(0.84); background: var(--pill-f); }
 @media (prefers-reduced-motion: reduce) {
-  .home-jiggle-slot.jiggle-a,
-  .home-jiggle-slot.jiggle-b { animation: none !important; }
+  .home-jiggle-inner.jiggle-a,
+  .home-jiggle-inner.jiggle-b { animation: none !important; }
 }
 
 /* Authentic iOS 26 Floating Liquid Glass Tabbar + Magnifying Droplet (Tokenized Alpine/Midnight) */
@@ -8533,19 +8575,16 @@ body.home-editing .hero-today > .hero-pen-btn { display: none !important; }
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-  max-height: 240px;
+  max-height: 154px;
   overflow: hidden;
   border-radius: var(--r-card);
-}
-.home-jiggle-slot[data-widget="hero"] .home-jiggle-body {
-  max-height: none;
 }
 .hero-today.no-rings {
   gap: 0;
   padding-top: 36px;
 }
 .home-editing .hero-today.no-rings {
-  padding-top: 48px;
+  padding-top: 52px;
 }
 .hero-today.no-rings .hero-copy {
   max-width: 100%;
@@ -8561,23 +8600,28 @@ body.home-editing .hero-today > .hero-pen-btn { display: none !important; }
 }
 .widget-del-badge {
   position: absolute;
-  top: -9px;
-  left: -8px;
+  top: -10px;
+  left: -6px;
   z-index: 22;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   display: inline-grid;
   place-items: center;
-  background: rgba(226, 238, 255, 0.96);
-  border: 1.5px solid rgba(0, 102, 255, 0.34);
+  background: rgba(226, 238, 255, 0.98);
+  border: 1.5px solid rgba(0, 102, 255, 0.36);
   color: #061539;
   box-shadow: 0 4px 12px rgba(4, 12, 36, 0.24);
   transition: transform 0.18s var(--spring), background 0.15s var(--ease), color 0.15s var(--ease);
 }
+.widget-del-badge::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
 [data-theme="dark"] .widget-del-badge {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(255, 255, 255, 0.60);
   color: #061539;
 }
 .widget-del-badge:active { transform: scale(0.84); background: var(--pill-f); color: #FFFFFF; border-color: transparent; }
@@ -8599,7 +8643,6 @@ body.home-editing .hero-today > .hero-pen-btn { display: none !important; }
 }
 .widget-rings-badge .ico { width: 13px; height: 13px; }
 .home-jiggle-slot.is-placeholder {
-  animation: none !important;
   border-radius: var(--r-card);
   border: 2px dashed var(--accent);
   background: var(--accent-soft);
@@ -8615,11 +8658,12 @@ body.home-editing .hero-today > .hero-pen-btn { display: none !important; }
   margin: 0;
   border-radius: var(--r-card);
   will-change: transform;
-  box-shadow: 0 22px 48px rgba(4, 12, 36, 0.44), 0 6px 16px rgba(0, 102, 255, 0.20);
-}
-.home-drag-ghost.is-tall {
-  max-height: 184px;
   overflow: hidden;
+  box-shadow: 0 22px 48px rgba(4, 12, 36, 0.42), 0 6px 16px rgba(0, 102, 255, 0.22);
+}
+.home-drag-ghost .home-jiggle-inner {
+  animation: none !important;
+  transform: none !important;
 }
 .home-drag-ghost .widget-del-badge,
 .home-drag-ghost .widget-rings-badge { opacity: 0; }
@@ -8732,6 +8776,9 @@ body.home-editing .hero-today > .hero-pen-btn { display: none !important; }
   .tabbar {
     bottom: max(12px, env(safe-area-inset-bottom, 0px));
   }
+  .home-edit-dock {
+    top: calc(54px + max(calc(env(safe-area-inset-top, 0px) + 22px), 36px) + 6px) !important;
+  }
   body.gate .view {
     padding-top: max(calc(env(safe-area-inset-top, 0px) + 24px), 36px) !important;
     padding-bottom: max(32px, calc(18px + env(safe-area-inset-bottom, 0px)));
@@ -8756,6 +8803,9 @@ body.is-standalone.scrolled .topbar {
 }
 body.is-standalone.gate .view {
   padding-top: max(calc(env(safe-area-inset-top, 0px) + 24px), 36px) !important;
+}
+body.is-standalone .home-edit-dock {
+  top: calc(54px + max(calc(env(safe-area-inset-top, 0px) + 22px), 36px) + 6px) !important;
 }
 
 

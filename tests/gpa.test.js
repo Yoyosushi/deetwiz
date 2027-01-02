@@ -579,9 +579,9 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v15.4 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v15.4');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v15.4');
+t('v15.5 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v15.5');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v15.5');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.pin, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
@@ -589,7 +589,7 @@ t('v15.4 version markers match across server, client, package.json & service wor
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.pin().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   assert.ok(ctx.Ico.home().includes('ico-fill') && ctx.Ico.grades().includes('ico-fill') && ctx.Ico.service().includes('ico-fill'), 'Navigation icons must use solid SF-Symbol-style filled glyphs');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '15.4.0');
+  assert.equal(pkg.version, '15.5.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
@@ -597,9 +597,9 @@ t('v15.4 version markers match across server, client, package.json & service wor
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(!idxHtml.includes('id="magicBtn"'), 'Removed useless topbar magic wand button from index.html');
   assert.ok(!idxHtml.includes('maximum-scale=1') && !idxHtml.includes('user-scalable=no') && idxHtml.includes('viewport-fit=cover'), 'index.html must keep accessible clean viewport meta (no maximum-scale=1 / user-scalable=no)');
-  assert.ok(idxHtml.includes('data-theme="light"') && idxHtml.includes("||'light'") && idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=15.4') && idxHtml.includes('css/styles.css?v=15.4'), 'Signed-in app must default to Light Mode, show copyright & privacy bar, and load v15.4 assets');
+  assert.ok(idxHtml.includes('data-theme="light"') && idxHtml.includes("||'light'") && idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=15.5') && idxHtml.includes('css/styles.css?v=15.5'), 'Signed-in app must default to Light Mode, show copyright & privacy bar, and load v15.5 assets');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v15.4'") && swSrc.includes('/js/fisd-catalog.js?v=15.4') && swSrc.includes('/js/intro.js?v=15.4') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v15.4 and cache all v15.4 assets');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v15.5'") && swSrc.includes('/js/fisd-catalog.js?v=15.5') && swSrc.includes('/js/intro.js?v=15.5') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v15.5 and cache all v15.5 assets');
   // Every install guide step across Safari (4), Chrome (3), Android (2), and Desktop (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -626,27 +626,29 @@ t('Store.defaults().settings.homeLayout order & visibility persist locally and a
   Store.startFreshForAccount('home-layout-1', '112233', 'tok-hl');
   Store.s.profile.firstName = 'Jordan';
   Store.s.classes = [{ id: 'cls-1', key: 'APCHEM', name: 'AP Chemistry', period: 1, tier: 3, credits: 0.5, teacher: 'Dr. Stone', q: { q2: { avg: 95.4, assignments: [], categories: [] } }, rc: {} }];
-  // Customize order & try to hide hero + metrics -> hero MUST stay permanently pinned, metrics hides cleanly
+  // Customize order & try to move/hide hero + hide metrics -> hero MUST stay hard-locked at index 0 & unhidden; classes becomes index 1
   Views.home.saveLayout({
     order: ['classes', 'metrics', 'hero', 'absences', 'missing', 'upcoming', 'announcements'],
     hidden: { hero: true, metrics: true },
   });
-  assert.equal(Store.s.settings.homeLayout.order[0], 'classes');
+  assert.equal(Store.s.settings.homeLayout.order[0], 'hero', 'Daily Summary & Rings hero must ALWAYS be locked at index 0');
+  assert.equal(Store.s.settings.homeLayout.order[1], 'classes');
   assert.equal(Store.s.settings.homeLayout.hidden.hero, undefined, 'Daily Summary & Rings hero must NEVER be removable/hidden');
   assert.equal(Store.s.settings.homeLayout.hidden.metrics, true);
-  // Reloading from localStorage preserves exact order and hidden map (hero still unhidden)
+  // Reloading from localStorage preserves locked hero at index 0 + custom order below
   Store.load();
   const loaded = Views.home.getLayout();
-  assert.equal(loaded.order[0], 'classes');
+  assert.equal(loaded.order[0], 'hero');
+  assert.equal(loaded.order[1], 'classes');
   assert.equal(loaded.hidden.hero, undefined);
   assert.equal(loaded.hidden.metrics, true);
-  // Rendered Home ALWAYS renders hero while respecting hidden metrics
+  // Rendered Home ALWAYS renders hero first while respecting hidden metrics
   const html = Views.home.render();
   assert.ok(html.includes('data-a="editHome"'), 'Customize Today pen button must remain accessible');
   assert.ok(html.includes('hero-apple'), 'Daily Summary & Rings hero must always stay permanently visible');
   assert.ok(!html.includes('apple-metrics'), 'Hidden metrics widget must not render in normal view');
   assert.ok(html.includes('AP Chemistry'), 'Visible classes widget must render');
-  // Cloud merge with newer timestamp updates homeLayout & STILL strips any stale hidden.hero flag
+  // Cloud merge with newer timestamp updates homeLayout & STILL hard-locks hero at index 0 and strips hidden.hero
   Store.mergeFromCloud({
     meta: { updatedAt: Date.now() + 5000 },
     settings: {
@@ -657,7 +659,8 @@ t('Store.defaults().settings.homeLayout order & visibility persist locally and a
     },
   });
   const afterCloud = Views.home.getLayout();
-  assert.equal(afterCloud.order[0], 'metrics');
+  assert.equal(afterCloud.order[0], 'hero', 'Cloud merge must always keep hero locked at index 0');
+  assert.equal(afterCloud.order[1], 'metrics');
   assert.equal(afterCloud.hidden.hero, undefined, 'Cloud merge must never allow hero to be hidden');
   assert.equal(afterCloud.hidden.metrics, undefined, 'Unhiding a widget on another device must clear hidden flag');
   Store.removeAccount('home-layout-1');
@@ -2083,7 +2086,7 @@ t('v15 Dual-Edition (Daylight Studio Light vs Midnight Observatory Dark) synced 
   const vsSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'views-study.js'), 'utf8');
   assert.ok(vsSrc.includes('att-wiz-sun') && vsSrc.includes('att-wiz-moon'), 'Calendar alcove SVG must include both Daylight Sun and Midnight Crescent layers');
 });
-t('v15.4 Hold-anywhere Today drag (no grabber bar), permanently pinned Hero & full Hero content customization', () => {
+t('v15.5 Hard-locked Hero at top, bug-free separated FLIP/jiggle Today drag & full Hero customization', () => {
   // 1. Every brand-new user starts on Light Mode ("Blue & White")
   assert.equal(Store.defaults().profile.appearance, 'light', 'New users must default to Light Mode (Blue & White)');
   assert.equal(typeof U.fmtDec, 'function', 'U.fmtDec must exist');
@@ -2121,12 +2124,14 @@ t('v15.4 Hold-anywhere Today drag (no grabber bar), permanently pinned Hero & fu
     }
   }
 
-  // 4. Hold-anywhere drag (NO mandatory widget-drag-pill), rAF auto-scroll & full Hero customizer
+  // 4. Hard-locked Hero outside sortable stage, separated FLIP/jiggle wrappers, race-free drag & full Hero customizer
   assert.ok(cssSrc.includes('--tier3-bg: rgba(0, 102, 255, 0.13);') && cssSrc.includes('--violet-soft: rgba(0, 102, 255, 0.13);'), 'Light edition must define valid --tier3-bg & --violet-soft');
   assert.ok(cssSrc.includes('--tier3-bg: rgba(102, 178, 255, 0.20);') && cssSrc.includes('--violet-soft: rgba(102, 178, 255, 0.20);'), 'Dark edition must define valid --tier3-bg & --violet-soft');
   assert.ok(cssSrc.includes('--pill-a: #14D65C;') && cssSrc.includes('--pill-a: #1CE064;'), 'Grades A pills must use vivid popping emerald green in Light & Dark');
-  assert.ok(/\.dec-dim\s*\{\s*opacity:\s*1;/.test(cssSrc) && cssSrc.includes('.wg-grid {') && !cssSrc.includes('.widget-drag-pill') && cssSrc.includes('.courses-head'), 'Full-brightness numbers, Widget Gallery, courses-head styled & mandatory drag grabber pill removed');
-  assert.ok(vgSrc.includes('tickAutoScroll') && vgSrc.includes('requestAnimationFrame(tickAutoScroll)') && !vgSrc.includes('widget-drag-pill') && vgSrc.includes('customizeHeroModal'), 'Today drag must allow hold-anywhere drag with continuous rAF auto-scroll (no mandatory grabber bar) and expose customizeHeroModal');
+  assert.ok(/\.dec-dim\s*\{\s*opacity:\s*1;/.test(cssSrc) && cssSrc.includes('.wg-grid {') && !cssSrc.includes('.widget-drag-pill') && cssSrc.includes('.home-hero-pinned') && cssSrc.includes('.home-jiggle-inner.jiggle-a') && cssSrc.includes('.courses-head'), 'Hero must be locked outside jiggle stage, jiggle separated from FLIP slot, and grabber pill removed');
+  const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'core.js'), 'utf8');
+  assert.ok(vgSrc.includes('tickAutoScroll') && vgSrc.includes('flushSettle') && vgSrc.includes('home-hero-pinned') && !vgSrc.includes('widget-drag-pill') && vgSrc.includes('customizeHeroModal'), 'Today drag must use race-free flushSettle + continuous rAF auto-scroll, lock Hero outside stage, and expose customizeHeroModal');
+  assert.ok(coreSrc.includes('localRev === snapRev') && coreSrc.includes('if (!keepalive && cloudInFlight)'), 'Store.pushCloud must serialize writes and guard against stale echo responses overwriting rapid local edits');
 
   // 5. Hero content customization keeps School/Grade, Greeting & Daily Summary permanently locked while customizing metric, rings, legend & action buttons
   Store.startFreshForAccount('hero-cfg-154', '123456', 'tok-hc');
