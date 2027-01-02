@@ -6748,4 +6748,144 @@ body.is-scrolling .att-wiz-alcove * { animation-play-state: paused !important; }
   }
 }
 
+/* =========================================================================
+   v14.12 — Interactive Segments & iOS Rubber-Banding Spring Physics
+   ========================================================================= */
+.rb-bounce {
+  animation: rbElasticPop 0.44s cubic-bezier(0.22, 1.46, 0.36, 1) both;
+}
+@keyframes rbElasticPop {
+  0% { transform: scale(1); }
+  28% { transform: scale(0.955); }
+  64% { transform: scale(1.022); }
+  84% { transform: scale(0.994); }
+  100% { transform: scale(1); }
+}
+.rb-pop {
+  animation: rbSlidePop 0.38s cubic-bezier(0.22, 1.42, 0.36, 1) both;
+}
+@keyframes rbSlidePop {
+  0% { opacity: 0; transform: translateY(6px) scale(0.94); }
+  68% { opacity: 1; transform: translateY(-1px) scale(1.015); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Elastic Spring Recoil on Segmented Controls & Tabbar Lens */
+.segmented > .lg-lens,
+.tabbar > .lg-lens {
+  transition:
+    transform 0.44s cubic-bezier(0.22, 1.38, 0.36, 1),
+    width 0.34s cubic-bezier(0.22, 1.24, 0.36, 1),
+    height 0.28s var(--ease),
+    opacity 0.18s var(--ease) !important;
+}
+.segmented.lg-scrubbing > .lg-lens,
+.tabbar.lg-scrubbing > .lg-lens {
+  transition: width 0.22s var(--ease), height 0.22s var(--ease), opacity 0.15s var(--ease) !important;
+}
+
+/* Tactile Rubber-Band Press Physics across Interactive Elements */
+.btn:active, .pill-btn:active, .demo-chip:active, .folder-card:active, .quick-tile:active, .creator-launch:active {
+  transition-duration: 0.1s;
+}
+.btn, .pill-btn, .demo-chip, .folder-card, .quick-tile, .creator-launch, .grade-row, .sem-row, .c-day {
+  transition-timing-function: cubic-bezier(0.22, 1.36, 0.36, 1);
+}
+
+/* Today Interactive Ring Insight Pill */
+.ring-insight-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  margin: 4px 0 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: pointer;
+  max-width: 100%;
+  transition: transform 0.22s cubic-bezier(0.22, 1.42, 0.36, 1), background 0.16s var(--ease);
+}
+.ring-insight-pill:active { transform: scale(0.95); }
+.ring-insight-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.ring-insight-pct { font-weight: 700; font-variant-numeric: tabular-nums; margin-left: 2px; }
+
+/* Grades Interactive Sort Bar */
+.grades-sort-bar {
+  margin-bottom: 12px;
+}
+
+/* Interactive Next-Grade Playground Slider inside What-If */
+.goal-slider-card {
+  margin: 10px 0 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+}
+.goal-range-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.goal-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  outline: none;
+  cursor: pointer;
+}
+.goal-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(10, 132, 255, 0.35);
+  cursor: grab;
+  transition: transform 0.22s cubic-bezier(0.22, 1.46, 0.36, 1);
+}
+.goal-range::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.22);
+}
+.goal-range::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(10, 132, 255, 0.35);
+  cursor: grab;
+  transition: transform 0.22s cubic-bezier(0.22, 1.46, 0.36, 1);
+}
+
+/* Calendar Day Filter Segment */
+.cal-filter-seg {
+  margin-bottom: 10px;
+}
+
+/* Rank Pace Segmented Alignment */
+.fc-pace .segmented {
+  flex: 1;
+  max-width: 260px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rb-bounce, .rb-pop { animation: none !important; }
+  .segmented > .lg-lens, .tabbar > .lg-lens { transition: none !important; }
+}
+
+
 

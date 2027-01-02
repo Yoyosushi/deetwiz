@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.11 — core: SF-style icons, utilities, Multi-Account Cloud Store
+   DeetWiz v14.12 — core: SF-style icons, utilities, Multi-Account Cloud Store
    (K-12 Elementary/Middle/High + STAAR/EOC + Study Stats), Seasonal Theme
    Engine, FX Micro-Celebrations, Background PWA Study Sync (BgStudy),
    FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications,
@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.11';
+window.DEETWIZ_VERSION = 'v14.12';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -2327,7 +2327,10 @@ window.LiquidGlass = (() => {
     const s = scrub;
     const dx = s.targetX - s.curX;
     s.curX = Math.abs(dx) < 0.25 ? s.targetX : s.curX + dx * 0.42;
-    s.lens.style.transform = `translate3d(${s.curX.toFixed(1)}px, ${s.curY}px, 0) scale(1.05)`;
+    const stretch = Math.min(0.11, Math.abs(s.over || 0) / 110);
+    const sx = (1.05 + stretch).toFixed(3);
+    const sy = (1.05 - stretch * 0.45).toFixed(3);
+    s.lens.style.transform = `translate3d(${s.curX.toFixed(1)}px, ${s.curY}px, 0) scale(${sx}, ${sy})`;
     s.lens.dataset.x = String(s.curX);
     s.lens.dataset.scrubbed = '1';
     if (Math.abs(s.targetX - s.curX) >= 0.25) {
@@ -2351,7 +2354,11 @@ window.LiquidGlass = (() => {
       s.curY = box.y;
     }
     const maxX = Math.max(geo.minX, geo.maxRight - box.w);
-    s.targetX = U.clamp(localX - box.w / 2, geo.minX, maxX);
+    const rawX = localX - box.w / 2;
+    const clamped = U.clamp(rawX, geo.minX, maxX);
+    const over = rawX < geo.minX ? rawX - geo.minX : rawX > maxX ? rawX - maxX : 0;
+    s.over = over ? Math.sign(over) * 14 * (1 - Math.exp(-Math.abs(over) / 34)) : 0;
+    s.targetX = clamped + s.over;
     if (!s.raf) s.raf = requestAnimationFrame(scrubFrame);
   }
 
@@ -2504,6 +2511,8 @@ window.LiquidGlass = (() => {
       if (t.matches?.('input[type="checkbox"], input[type="radio"]')) SFX.toggle(!!t.checked);
       else if (t.matches?.('select')) SFX.tap();
     }, { capture: true, passive: true });
+
+    window.RubberBand?.init?.();
   }
 
   let lastDustAt = -999;
@@ -3261,6 +3270,171 @@ window.BgStudy = (() => {
   const clearLastCompleted = () => { lastCompleted = null; window.App?.syncBgJobPill?.(); };
 
   return { start, pollOnce, resume, cancel, getJob, setJob, clearJob, isRunning, getLastCompleted, clearLastCompleted, onUpdate };
+})();
+
+/* ------------------- iOS Rubber-Banding Physics Engine (v14.12) -------------------
+   Authentic Apple logarithmic overscroll damping + spring recoil across:
+   - #view page boundaries (touch on iOS/mobile + wheel/trackpad on desktop)
+   - Modal sheet pull-down rubber-band & dismiss
+   - Tactile spring bounce on interactive controls
+   -------------------------------------------------------------------------------- */
+window.RubberBand = (() => {
+  let initialized = false;
+
+  function reducedMotion() {
+    return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function damp(delta, maxPull = 58, resistance = 165) {
+    if (!delta || !Number.isFinite(delta)) return 0;
+    return Math.sign(delta) * maxPull * (1 - Math.exp(-Math.abs(delta) / resistance));
+  }
+
+  function bounce(el) {
+    if (!el || typeof el.classList === 'undefined' || reducedMotion()) return;
+    el.classList.remove('rb-bounce');
+    void el.offsetWidth;
+    el.classList.add('rb-bounce');
+    setTimeout(() => { if (el.isConnected) el.classList.remove('rb-bounce'); }, 440);
+  }
+
+  function init() {
+    if (initialized || typeof document === 'undefined') return;
+    initialized = true;
+
+    let viewClearT = 0, wheelSnapT = 0, wheelPull = 0;
+    const getView = () => document.getElementById('view');
+
+    const applyViewPull = (offset, instant = true) => {
+      const v = getView();
+      if (!v) return;
+      clearTimeout(viewClearT);
+      if (instant) {
+        v.style.transition = 'none';
+        v.style.transform = offset ? `translate3d(0, ${offset.toFixed(1)}px, 0)` : '';
+      } else {
+        v.style.transition = 'transform 0.52s cubic-bezier(0.22, 1.46, 0.36, 1)';
+        v.style.transform = 'translate3d(0, 0, 0)';
+        viewClearT = setTimeout(() => {
+          if (v.isConnected) { v.style.transition = ''; v.style.transform = ''; }
+        }, 540);
+      }
+    };
+
+    // 1. Touch Overscroll Rubber-Banding on #view (top & bottom edges) + Modal Sheet Pull-Down
+    let tState = null;
+    document.addEventListener('touchstart', e => {
+      if (reducedMotion() || e.touches.length !== 1) { tState = null; return; }
+      const target = e.target;
+      if (target?.closest?.('input[type="range"], .segmented, #tabbar, .table-wrap, .flipper, #trajChartBox')) { tState = null; return; }
+
+      const modal = document.getElementById('modal');
+      if (modal && document.body.classList.contains('modal-open')) {
+        const sheet = modal.querySelector('.modal');
+        if (sheet && sheet.scrollTop <= 0 && !UI.isLocked?.() && !target?.closest?.('input, textarea, select')) {
+          tState = { kind: 'sheet', sheet, modal, startY: e.touches[0].clientY, startX: e.touches[0].clientX, pulled: 0, lockedAxis: false };
+          return;
+        }
+        tState = null;
+        return;
+      }
+
+      if (document.body.classList.contains('gate')) { tState = null; return; }
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+      const atTop = scrollY <= 2;
+      const atBottom = scrollY >= maxScroll - 2;
+      if (atTop || atBottom) {
+        tState = { kind: 'view', startY: e.touches[0].clientY, startX: e.touches[0].clientX, atTop, atBottom, pulled: 0, lockedAxis: false };
+      } else {
+        tState = null;
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchmove', e => {
+      if (!tState || e.touches.length !== 1) return;
+      const dy = e.touches[0].clientY - tState.startY;
+      const dx = Math.abs(e.touches[0].clientX - tState.startX);
+      if (!tState.lockedAxis) {
+        if (dx > 16 && dx > Math.abs(dy) * 0.85) { tState = null; return; }
+        if (Math.abs(dy) < 6) return;
+        tState.lockedAxis = true;
+      }
+
+      if (tState.kind === 'sheet') {
+        if (dy > 0 && tState.sheet.scrollTop <= 0) {
+          const offset = damp(dy, 130, 175);
+          tState.pulled = offset;
+          tState.sheet.style.transition = 'none';
+          tState.sheet.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
+        }
+        return;
+      }
+
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+      if (dy > 0 && tState.atTop && scrollY <= 2) {
+        const offset = damp(dy, 60, 165);
+        tState.pulled = offset;
+        applyViewPull(offset, true);
+      } else if (dy < 0 && tState.atBottom && scrollY >= maxScroll - 3) {
+        const offset = damp(dy, 52, 165);
+        tState.pulled = offset;
+        applyViewPull(offset, true);
+      } else if (tState.pulled) {
+        tState.pulled = 0;
+        applyViewPull(0, true);
+      }
+    }, { passive: true });
+
+    const finishTouch = () => {
+      if (!tState) return;
+      const st = tState;
+      tState = null;
+      if (st.kind === 'sheet') {
+        if (st.pulled > 82 && !UI.isLocked?.()) {
+          SFX.close?.();
+          UI.close(false);
+        } else if (st.pulled > 0 && st.sheet.isConnected) {
+          st.sheet.style.transition = 'transform 0.48s cubic-bezier(0.22, 1.44, 0.36, 1)';
+          st.sheet.style.transform = 'translate3d(0, 0, 0)';
+          setTimeout(() => { if (st.sheet.isConnected) { st.sheet.style.transition = ''; st.sheet.style.transform = ''; } }, 500);
+        }
+        return;
+      }
+      if (Math.abs(st.pulled) > 0.5) applyViewPull(0, false);
+    };
+    document.addEventListener('touchend', finishTouch, { passive: true });
+    document.addEventListener('touchcancel', finishTouch, { passive: true });
+
+    // 2. Desktop Trackpad / Wheel Overscroll Rubber-Banding on #view
+    addEventListener('wheel', e => {
+      if (reducedMotion() || document.body.classList.contains('modal-open') || document.body.classList.contains('gate')) return;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY) return;
+      if (e.target?.closest?.('.modal, .table-wrap, textarea, select')) return;
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+      const pullingTop = scrollY <= 0 && e.deltaY < 0;
+      const pullingBot = scrollY >= maxScroll - 1 && e.deltaY > 0;
+      if (!pullingTop && !pullingBot) {
+        if (wheelPull) { wheelPull = 0; applyViewPull(0, false); }
+        return;
+      }
+      wheelPull = U.clamp(wheelPull - e.deltaY * 0.45, -180, 180);
+      applyViewPull(damp(wheelPull, 30, 130), true);
+      clearTimeout(wheelSnapT);
+      wheelSnapT = setTimeout(() => {
+        wheelPull = 0;
+        applyViewPull(0, false);
+      }, 95);
+    }, { passive: true });
+
+    // 3. Subtle Rubber-Band Spring Pop on Interactive Tile/Pill/Folder Taps
+    const RB_TAP_SEL = '.quick-tile, .folder-card, .creator-launch, .creator-pick-btn, .demo-chip, .ring-insight-pill, .c-day:not(.empty), .stat-pop';
+    document.addEventListener('click', e => {
+      const hit = e.target?.closest?.(RB_TAP_SEL);
+      if (hit && !hit.disabled) bounce(hit);
+    }, { capture: true, passive: true });
+  }
+
+  return { init, damp, bounce };
 })();
 
 // Apply active seasonal CSS variables & particles as soon as DOM is ready

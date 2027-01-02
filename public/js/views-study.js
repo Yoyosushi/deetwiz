@@ -1377,6 +1377,7 @@ Views.study = {
   autoMatchFolder,
   renderVisual,
   normalizeTier,
+  folderFilter: 'all',
   cleanup() {
     keys(null);
     if (_matchTimer) { clearInterval(_matchTimer); _matchTimer = null; }
@@ -1413,6 +1414,7 @@ Views.study = {
       };
     }
     UI.delegate(root, { click: {
+      studyFilter: t => { SFX.tap(); this.folderFilter = t.dataset.f || 'all'; App.refresh(); },
       newFolder: async () => {
         const name = await UI.prompt({ title: 'New Subject Folder', placeholder: 'e.g. AP Biology, Band, Debate', confirmText: 'Create Folder' });
         if (!name) return;
@@ -1502,12 +1504,25 @@ Views.study = {
   hub() {
     const s = Store.s;
     const recent = [...s.packs].sort((a, b) => (b.lastStudied || b.created) - (a.lastStudied || a.created)).slice(0, 5);
+    const hasPacks = s.packs.length > 0;
+    const shownFolders = (hasPacks && this.folderFilter === 'active')
+      ? s.folders.filter(f => packsIn(f.id).length > 0)
+      : s.folders;
 
     return `
     ${Creator.html()}
 
-    <div class="section-hdr"><h3>Subjects</h3><button class="text-link" data-a="newFolder">+ Folder</button></div>
-    <div class="folder-grid">${s.folders.map(f => {
+    <div class="section-hdr">
+      <h3>Subjects</h3>
+      <div class="row gap" style="align-items:center">
+        ${hasPacks ? `<div class="segmented sm" role="tablist" aria-label="Filter subject folders">
+          <button type="button" role="tab" aria-selected="${this.folderFilter === 'all'}" data-a="studyFilter" data-f="all" class="${this.folderFilter === 'all' ? 'active' : ''}">All</button>
+          <button type="button" role="tab" aria-selected="${this.folderFilter === 'active'}" data-a="studyFilter" data-f="active" class="${this.folderFilter === 'active' ? 'active' : ''}">With Packs</button>
+        </div>` : ''}
+        <button class="text-link" data-a="newFolder">+ Folder</button>
+      </div>
+    </div>
+    <div class="folder-grid">${shownFolders.map(f => {
       const ps = packsIn(f.id), st = SRS.stats(ps.flatMap(x => x.cards || [])), cls = App.folderClasses(f).map(U.cleanClassName);
       const badge = st.due ? `<span class="tag tag-warn">${st.due}</span>` : st.new ? `<span class="tag tag-blue">${st.new}</span>` : ps.length ? '<span class="tag tag-good">✓</span>' : '';
       return `<a class="folder-card card" href="#/study/folder/${f.id}">
@@ -2517,7 +2532,7 @@ Views.calendar = {
       }),
       ...FISD.CALENDAR.filter(e => k >= e.date && k <= (e.end || e.date)).map(e => ({ title: e.title, sub: 'Frisco ISD', kind: e.type, dot: e.type === 'holiday' ? 'var(--green)' : e.type === 'deadline' ? 'var(--orange)' : 'var(--muted)' })),
       ...FISD.AP_EXAMS.filter(e => e.date === k).map(e => ({ title: `AP ${e.name}`, sub: e.session === 'AM' ? '8:00 AM' : '12:00 PM', kind: 'exam', mine: myAP.some(n => U.normalize(e.name).includes(n) || n.includes(U.normalize(e.name))), dot: 'var(--purple)' })),
-      ...(s.canvas.items || []).filter(i => i.due === k).map(i => ({ title: i.title, sub: `${i.courseName || 'Canvas'}${i.points ? ` · ${i.points} pts` : ''}`, kind: 'canvas', url: i.url, done: i.submitted, dot: 'var(--blue)' })),
+      ...(s.canvas.items || []).filter(i => i.due === k).map(i => ({ title: i.title, sub: i.courseName || 'Canvas', kind: 'canvas', url: i.url, done: i.submitted, dot: 'var(--blue)' })),
       ...s.classes.flatMap(c => (c.upcoming || []).filter(u => !u.done && u.source !== 'canvas' && u.date === k).map(u => ({ title: u.name, sub: `${U.cleanClassName(c.name)} · HAC`, kind: 'hac', href: `#/grades/${c.id}`, dot: 'var(--blue)' }))),
       ...(s.events || []).filter(e => e.date === k).map(e => ({ id: e.id, title: e.title, sub: U.cleanClassName(s.classes.find(c => c.id === e.classId)?.name || '') || 'Personal', kind: 'personal', done: e.done, dot: 'var(--blue)' })),
     ];
@@ -2553,7 +2568,13 @@ Views.calendar = {
         <span class="c-dots">${ev.slice(0, 4).map(e => `<i style="background:${e.dot}"></i>`).join('')}</span>
       </button>`);
     }
-    const dayItems = this.eventsFor(sel);
+    const dayItemsAll = this.eventsFor(sel);
+    const calFilter = this.dayFilter || 'all';
+    const dayItems = calFilter === 'school'
+      ? dayItemsAll.filter(e => e.kind !== 'personal')
+      : calFilter === 'personal'
+        ? dayItemsAll.filter(e => e.kind === 'personal')
+        : dayItemsAll;
     const soon = [];
     for (let i = 0; i < 14; i++) {
       const k = U.dateKey(new Date(Date.now() + i * 864e5));
@@ -2639,6 +2660,11 @@ Views.calendar = {
         <div class="card">
           <div class="card-head"><h3>${U.fmtDate(sel, { weekday: 'long', month: 'short', day: 'numeric' })}</h3><button class="btn btn-sm btn-primary" data-a="add">${Ico.plus()} Add</button></div>
           <form class="inline-add" data-a="quick"><input name="title" placeholder="Add reminder for ${U.fmtDate(sel)}…" aria-label="Add reminder for ${U.fmtDate(sel)}" required/><button class="btn btn-sm btn-secondary">Add</button></form>
+          ${dayItemsAll.length ? `<div class="segmented sm full cal-filter-seg" role="tablist" aria-label="Filter day events">
+            <button type="button" role="tab" aria-selected="${calFilter === 'all'}" data-a="calFilter" data-f="all" class="${calFilter === 'all' ? 'active' : ''}">All (${dayItemsAll.length})</button>
+            <button type="button" role="tab" aria-selected="${calFilter === 'school'}" data-a="calFilter" data-f="school" class="${calFilter === 'school' ? 'active' : ''}">School</button>
+            <button type="button" role="tab" aria-selected="${calFilter === 'personal'}" data-a="calFilter" data-f="personal" class="${calFilter === 'personal' ? 'active' : ''}">Personal</button>
+          </div>` : ''}
           ${dayItems.length ? `<div class="inset-list">${dayItems.map(e => {
             if (e.kind === 'absence') return `<div class="list-row abs-row" data-a="report" data-date="${U.esc(e.rec.date || sel)}" style="cursor:pointer">
               <span class="dot" style="background:${e.dot}"></span>
@@ -2901,6 +2927,7 @@ Views.calendar = {
             (this._pendingTimers ||= []).push(tid);
           }
         },
+        calFilter: t => { SFX.tap(); this.dayFilter = t.dataset.f || 'all'; App.refresh(); },
         report: t => { SFX.tap(); this.reportAbsenceModal(t.dataset.date || this.selected || U.dateKey()); },
         today: () => { SFX.tap(); this.selected = U.dateKey(); this.month = null; App.refresh(); },
         prev: () => { SFX.tap(); this.shiftMonth(-1); App.refresh(); },

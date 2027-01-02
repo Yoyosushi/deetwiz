@@ -579,23 +579,23 @@ t('Self-serve account deletion removes account from storage cleanly', async () =
   assert.equal(await srv.deleteAccount(aid), true);
   assert.equal(await srv.loadAccount(aid), null, 'Account must be permanently deleted');
 });
-t('v14.11 version markers match across server, client, package.json & service worker', () => {
-  assert.equal(srv.APP_VERSION, 'v14.11');
-  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.11');
+t('v14.12 version markers match across server, client, package.json & service worker', () => {
+  assert.equal(srv.APP_VERSION, 'v14.12');
+  assert.equal(ctx.window.DEETWIZ_VERSION, 'v14.12');
   assert.equal(typeof ctx.Ico.pen, 'function');
   assert.equal(typeof ctx.Ico.wand, 'function');
   assert.equal(typeof ctx.Ico.wizard, 'function');
   assert.ok(ctx.Ico.pen().includes('<svg') && ctx.Ico.wand().includes('ico-wand') && ctx.Ico.wizard().includes('ico-wizard'));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '14.11.0');
+  assert.equal(pkg.version, '14.12.0');
   assert.equal(pkg.license, 'UNLICENSED', 'package.json must be UNLICENSED (never MIT open-source)');
   assert.equal(pkg.private, true, 'package.json must be marked private');
   const lic = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
   assert.ok(lic.includes('All Rights Reserved') && lic.includes('DeetWiz™'), 'Proprietary LICENSE must protect DeetWiz™');
   const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.11'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.11');
+  assert.ok(idxHtml.includes('id="appCopyrightBar"') && idxHtml.includes('id="appPrivacyLink"') && idxHtml.includes('© 2026 Tejas') && idxHtml.includes('DeetWiz™') && idxHtml.includes('js/intro.js?v=14.12'), 'Signed-in app must show visible copyright & privacy bar and load intro.js v14.12');
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.11'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.11 and cache fisd-catalog.js, intro.js & privacy.html');
+  assert.ok(swSrc.includes("CACHE = 'deetwiz-v14.12'") && swSrc.includes('/js/fisd-catalog.js') && swSrc.includes('/js/intro.js') && swSrc.includes('/privacy.html'), 'Service worker cache must be bumped to deetwiz-v14.12 and cache fisd-catalog.js, intro.js & privacy.html');
   // Every install guide step across Safari (4), Chrome (3), and Android (2) must include visual image directions (.mock-frame)
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   const instBlock = appSrc.slice(appSrc.indexOf('function installGuide('), appSrc.indexOf('function shouldAutoInstallGuide('));
@@ -779,7 +779,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   assert.ok(lp.includes('id="hacForm"'), 'Landing page must put #hacForm front-and-center');
   assert.ok(lp.includes('id="why"') && lp.includes('id="security"') && lp.includes('id="signin"'), 'Landing page must retain #why, #security, and #signin anchors');
   assert.ok(lp.includes('lp-bento') && lp.includes('lp-kinetic') && lp.includes('lp-emblem-sq'), 'Landing page must render glassmorphic 2x2 Bento cards, kinetic headline, and centered squircle emblem');
-  assert.ok(lp.includes('v14.11') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.11, DeetWiz™, and All Rights Reserved');
+  assert.ok(lp.includes('v14.12') && lp.includes('DeetWiz™') && lp.includes('All Rights Reserved'), 'Landing page footer must display v14.12, DeetWiz™, and All Rights Reserved');
   assert.ok(!lp.includes('github.com/Yoyosushi'), 'Landing page must not expose private GitHub source link');
   assert.ok(!lp.includes('season-pill'), 'Seasonal theme must not appear on the landing page');
   // Seasonal detail lives only as a subtle edge on the Today hero
@@ -853,7 +853,7 @@ t('v12.2 Landing Page restores OG .hero-stars & blue flair, removes Study stat b
   appCtx.App.privacyModal();
   assert.ok(modalHtml.includes('DeetWiz™ Privacy Policy') && modalHtml.includes('AES-256-GCM') && modalHtml.includes('/privacy') && !modalHtml.includes('Demo Mode'), 'privacyModal must render complete Privacy Policy');
   const homeQuickHtml = appCtx.Views.home.render();
-  assert.ok(homeQuickHtml.includes('quick-grid') && homeQuickHtml.includes('quick-tile') && homeQuickHtml.includes('GPA 4.0') && !homeQuickHtml.includes('— cr earned'), 'High school Today renders 1-tap Quick Launch Grid with real earned credits');
+  assert.ok(homeQuickHtml.includes('quick-grid') && homeQuickHtml.includes('quick-tile') && homeQuickHtml.includes('Unweighted') && !homeQuickHtml.includes('— cr earned'), 'High school Today renders 1-tap Quick Launch Grid with real earned credits');
   assert.ok(appCtx.Views.study.Creator.estRange('youtube').includes('22') && appCtx.Views.study.Creator.estRange('text').includes('16'), 'Study Creator shows honest real-world ETA ranges instead of misleadingly short times');
 
   // Regression check: Views.home.editing survives App.refresh() on #/home and resets when navigating away
@@ -1903,6 +1903,42 @@ t('v14.8 Bigger Study Creator + no ready-to-study banner + compact 2-col folders
   // 3. Calendar wizardry cutout is interactive (button with data-a="castCalSpell" & floating spell whisper)
   const calHtml = Views.calendar.render([]);
   assert.ok(calHtml.includes('data-a="castCalSpell"') && calHtml.includes('id="attWizSpell"'), 'Calendar cutout wand must be interactive with castCalSpell action');
+});
+t('v14.12 Decluttered formulas/Q1-Q2/pts, interactive segments & RubberBand physics', () => {
+  // 1. RubberBand engine provides smooth logarithmic damping
+  assert.ok(ctx.window.RubberBand && typeof ctx.window.RubberBand.damp === 'function', 'window.RubberBand.damp must be defined');
+  const d1 = ctx.window.RubberBand.damp(40, 60, 165);
+  const d2 = ctx.window.RubberBand.damp(200, 60, 165);
+  const dNeg = ctx.window.RubberBand.damp(-40, 60, 165);
+  assert.ok(d1 > 0 && d2 > d1 && d2 < 60 && Math.abs(dNeg + d1) < 0.001, 'RubberBand.damp must be odd, monotonic, and asymptotically bounded');
+
+  // 2. GPA Semesters view has ZERO formula/equation/Q1-Q2/pts clutter and includes Sem 1 / Sem 2 interactive switcher
+  const prevClasses = ctx.Store.s.classes;
+  ctx.Store.s.profile.schoolLevel = 'high';
+  ctx.Store.s.profile.grade = 10;
+  ctx.Store.s.profile.gradYear = 2029;
+  ctx.Store.s.classes = [
+    { id: 'c1', name: 'AP Chemistry', period: 1, tier: 3, credits: 0.5, subject: 'science', quarters: { q1: { avg: 95, categories: [{ name: 'Assessment of Learning', weight: 60 }, { name: 'Progress Check for Learning', weight: 40 }], assignments: [{ name: 'Unit 1 Test', category: 'Assessment of Learning', score: 95, total: 100 }] }, q2: { avg: 97, categories: [], assignments: [] } } },
+    { id: 'c2', name: 'Algebra II Adv', period: 2, tier: 2, credits: 0.5, subject: 'math', quarters: { q1: { avg: 88, categories: [], assignments: [] }, q2: { avg: 91, categories: [], assignments: [] } } },
+  ];
+  try {
+    const gpaHtml = Views.gpa.render([]);
+    assert.ok(!gpaHtml.includes('(Q1 + Q2) ÷ 2'), 'GPA Semesters must not display (Q1 + Q2) ÷ 2 equation');
+    assert.ok(!gpaHtml.includes('FISD 6.0 ·'), 'GPA Hero must not display redundant FISD 6.0 · 5-decimal line');
+    assert.ok(!gpaHtml.includes('4.0 Scale ·'), 'GPA Hero must not display redundant 4.0 Scale · credits line');
+    assert.ok(!gpaHtml.includes('class="sem-meta"'), 'GPA Semester rows must not display Q1/Q2/pts sub-line');
+    assert.ok(gpaHtml.includes('data-a="semPick"'), 'GPA Semesters must expose interactive Sem 1 / Sem 2 switcher');
+
+    // 3. Grades list includes interactive sort segmented control & Detail What-If includes Goal Slider
+    const gradesHtml = Views.grades.render([]);
+    assert.ok(gradesHtml.includes('data-a="sortGrades"'), 'Grades list must expose interactive sort segmented control');
+    Views.grades.whatIf = true;
+    const detHtml = Views.grades.detail('c1', 'q1');
+    assert.ok(detHtml.includes('id="goalRange"') && detHtml.includes('data-a="applySlider"'), 'Grades Detail What-If must render interactive Next Grade Playground slider');
+    Views.grades.whatIf = false;
+  } finally {
+    ctx.Store.s.classes = prevClasses;
+  }
 });
 (async () => {
   try {
