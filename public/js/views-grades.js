@@ -908,7 +908,7 @@ Views.home = {
 
 /* ================================ GRADES / CLASSES ================================ */
 Views.grades = {
-  q: null, tab: 'asg', whatIf: false, toneFilter: 'all', asgFilter: 'all', sliderScore: 95, sliderCat: '',
+  q: null, tab: 'asg', whatIf: false, toneFilter: 'all', asgFilter: 'all', lastClassId: '',
   emailTeacherModal, suggestTeacherEmail, buildTeacherEmailDraft, EMAIL_TEMPLATES,
   key(c, q) { return `${c.id}:${q}`; },
   render(params) {
@@ -1009,6 +1009,7 @@ Views.grades = {
   detail(id, qParam) {
     const s = Store.s, level = getSchoolLevel(s), c = s.classes.find(x => x.id === id);
     if (!c) return UI.empty('', 'Class not found', '', '<a class="btn btn-primary" href="#/grades">Back to Classes</a>');
+    if (this.lastClassId !== c.id) { this.lastClassId = c.id; this.asgFilter = 'all'; }
     const cq = Book.currentQuarter(), q = qParam || cq, ov = App.getWhatIf(this.key(c, q));
     const hasOv = Book.hasOverlay(ov);
     const tab = ['asg', 'cfg'].includes(this.tab) ? this.tab : 'asg';
@@ -1021,7 +1022,18 @@ Views.grades = {
     const anyClassSim = b1.simulated || b2.simulated;
     const baseAsgs = Book.qData(c, q)?.assignments || [];
     const baseKeys = Book.asgKeys ? Book.asgKeys(baseAsgs) : null;
-    const list = data.assignments.map((a, i) => ({ ...a, i, key: a.hypo ? '' : (baseKeys?.[i] != null ? String(baseKeys[i]) : (Book.asgKey ? String(Book.asgKey(a)) : String(i))) })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const baseLen = baseAsgs.length;
+    // Show added What-If assignments right at the TOP so users immediately see what they just added!
+    const list = data.assignments.map((a, i) => ({
+      ...a,
+      i,
+      hypoIdx: a.hypo ? (i - baseLen) : -1,
+      key: a.hypo ? '' : (baseKeys?.[i] != null ? String(baseKeys[i]) : (Book.asgKey ? String(Book.asgKey(a)) : String(i))),
+    })).sort((a, b) => {
+      if (!!a.hypo !== !!b.hypo) return a.hypo ? -1 : 1;
+      if (a.hypo && b.hypo) return b.hypoIdx - a.hypoIdx;
+      return (b.date || '').localeCompare(a.date || '');
+    });
     const clsDelta = !hasOv ? Book.visibleDelta(c, q) : null;
     const cname = U.cleanClassName(c.name);
     const optAllowed = isOptOutAllowed(c, s.profile.grade);
@@ -1040,17 +1052,23 @@ Views.grades = {
     const backLbl = level === 'elementary' ? 'Classes' : 'Grades';
     const secondTabLbl = level === 'elementary' ? 'Progress' : level === 'middle' ? 'Quarters' : `Quarters${anyClassSim ? ' · Sim' : ''}`;
 
+    // Identify weighted categories vs 0%-weight / Non-graded categories (e.g. "Outcomes Non-graded")
+    const weightedCats = (data.categories || []).filter(k => Number(k.weight) > 0);
+    const nonGradedSet = new Set((data.categories || []).filter(k => Number(k.weight) === 0).map(k => String(k.name || '').trim().toLowerCase()));
+    const isNonGradedCat = nm => {
+      const low = String(nm || '').trim().toLowerCase();
+      return (weightedCats.length > 0 && nonGradedSet.has(low)) || /non[- ]?grad/i.test(low);
+    };
+    const addCats = weightedCats.length
+      ? weightedCats
+      : (data.categories?.length ? data.categories : [{ name: 'Assessment of Learning', weight: 60 }, { name: 'Progress Check for Learning', weight: 40 }]);
+
     // Next-milestone motivation hook in What-If!
     let whatIfMilestone = '';
     if (this.whatIf && shown != null) {
       if (shown < 90) whatIfMilestone = `<span class="tag tag-blue">${U.fix(90 - shown, 1)} away from an A</span>`;
       else if (hasOv && (real == null || real < 90)) whatIfMilestone = `<span class="tag tag-good">🎉 A Average Unlocked!</span>`;
     }
-    const sliderCats = (data.categories.length ? data.categories : [{ name: 'Assessment of Learning' }, { name: 'Progress Check for Learning' }]);
-    const activeSliderCat = sliderCats.some(k => k.name === this.sliderCat) ? this.sliderCat : sliderCats[0].name;
-    const sliderScore = U.clamp(Number(this.sliderScore ?? 95), 50, 100);
-    const previewData = { ...data, assignments: [...data.assignments, { name: 'Next Score', category: activeSliderCat, score: sliderScore, total: 100, hypo: true }] };
-    const sliderProj = Book.average(previewData).avg;
 
     const safeCanvasUrl = c.canvasUrl ? U.safeHref(c.canvasUrl) : '';
     const shortCatName = nm => String(nm || '').replace(/\s+of\s+Learning|\s+for\s+Learning/ig, '').trim() || 'Classwork';
@@ -1068,26 +1086,27 @@ Views.grades = {
       </div>
     </div>
     <div class="card class-banner is-compact hero-living hero-flare">${UI.heroStars()}
-      <span class="grade-card-stripe" style="background:${barColMain}" aria-hidden="true"></span>
+      <span class="grade-card-stripe" id="clsBannerStripe" style="background:${barColMain}" aria-hidden="true"></span>
       <div class="class-banner-top">
         <div class="grow" style="min-width:0">
           <div class="row gap wrap-row" style="margin-bottom:4px">
             ${hsCourse ? tierTag(c.tier, c.dual, c.isWaiver) : (level === 'middle' ? '<span class="tag">Middle School</span>' : '<span class="tag tag-good">Elementary</span>')}
             ${level === 'middle' && isHsCreditCourse(c) ? '<span class="tag tag-blue">HS Credit</span>' : ''}
-            ${hasOv ? '<span class="tag tag-warn">What-If</span>' : (c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : '')}
+            <span class="tag tag-warn" id="clsSimTag" ${hasOv ? '' : 'hidden'}>What-If</span>
+            ${!hasOv && c.rc?.[q] != null ? '<span class="tag tag-good">Final</span>' : ''}
             ${!hasOv && clsDelta ? deltaPill(clsDelta.delta, clsDelta.label) : ''}
           </div>
           <h2 class="class-banner-title">${U.esc(cname)}</h2>
           <p class="muted tiny" style="margin:2px 0 0">${[c.teacher, c.period ? `P${c.period}` : '', c.room ? `Rm ${c.room}` : ''].filter(Boolean).map(U.esc).join(' · ')}</p>
         </div>
         <div class="class-banner-score-col">
-          <span class="class-banner-score stock-pill ${c.isWaiver ? 'g-none' : shownMk.gradeClass}">${U.esc(shownMk.display)}</span>
-          ${hasOv && shown != null && real != null ? `<small class="tiny warn">Act ${U.fix(real, 1)}</small>` : `<small class="tiny muted">${q.toUpperCase()}</small>`}
+          <span class="class-banner-score stock-pill ${c.isWaiver ? 'g-none' : shownMk.gradeClass}" id="clsBannerScore">${U.esc(shownMk.display)}</span>
+          <small class="tiny ${hasOv && shown != null && real != null ? 'warn' : 'muted'}" id="clsBannerSub">${hasOv && shown != null && real != null ? `Act ${U.fix(real, 1)}` : q.toUpperCase()}</small>
         </div>
       </div>
       <div class="grade-card-meter" style="margin:6px 0 8px">
         <div class="grade-card-track">
-          <i class="grade-card-fill" style="width:${toneMeterPct(shownMk)}%;background:${barColMain}"></i>
+          <i class="grade-card-fill" id="clsBannerFill" style="width:${toneMeterPct(shownMk)}%;background:${barColMain}"></i>
           ${!c.isWaiver && shown != null ? '<span class="grade-card-mark90" aria-hidden="true"></span>' : ''}
         </div>
       </div>
@@ -1111,7 +1130,7 @@ Views.grades = {
       <span class="whatif-cta-ico" aria-hidden="true">${Ico.wand()}</span>
       <span class="whatif-cta-copy grow">
         <b>What-If Calculator</b>
-        <small class="muted block">${this.whatIf ? 'Active — edit any score or slide below' : 'Test scores without changing real grades'}</small>
+        <small class="muted block">${this.whatIf ? 'Active — edit any score or add a test below' : 'Test scores without changing real grades'}</small>
       </span>
       <span class="switch whatif-cta-sw"><input type="checkbox" data-a="whatif" ${this.whatIf ? 'checked' : ''} aria-label="Toggle What-If Calculator"/><span></span></span>
     </label>
@@ -1119,43 +1138,35 @@ Views.grades = {
     ${breakdown.length > 1 ? `<div class="asg-toolbar">
       <div class="cat-pills-strip" role="tablist" aria-label="Filter by category">
         <button type="button" role="tab" aria-selected="${activeAsgCat === 'all'}" class="cat-pill ${activeAsgCat === 'all' ? 'active' : ''}" data-a="asgCat" data-cat="all">All <b>${list.length}</b></button>
-        ${breakdown.map(b => `<button type="button" role="tab" aria-selected="${activeAsgCat === b.name}" class="cat-pill ${activeAsgCat === b.name ? 'active' : ''}" data-a="asgCat" data-cat="${U.esc(b.name)}"><span>${U.esc(shortCatName(b.name))}${b.weight ? ` · ${b.weight}%` : ''}</span><b class="${U.gradeClass(b.pct)}">${U.fix(b.pct, 0)}</b></button>`).join('')}
+        ${breakdown.map(b => `<button type="button" role="tab" aria-selected="${activeAsgCat === b.name}" class="cat-pill ${activeAsgCat === b.name ? 'active' : ''}" data-a="asgCat" data-cat="${U.esc(b.name)}"><span>${U.esc(shortCatName(b.name))}${b.weight ? ` · ${b.weight}%` : ''}</span><b class="${U.gradeClass(b.pct)}" data-cat-avg="${U.esc(b.name)}">${U.fix(b.pct, 0)}</b></button>`).join('')}
       </div>
     </div>` : ''}
 
     ${this.whatIf ? `<div class="card asg-whatif-panel">
-      <div class="whatif-bar" style="margin-bottom:8px"><div class="row gap wrap-row"><span>Edit any score or slide to test your next grade.</span>${whatIfMilestone}</div><div class="btn-row">${hasOv && level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}${hasOv ? '<button type="button" class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}</div></div>
-      ${level !== 'elementary' ? `<div class="goal-slider-card" id="goalSliderCard">
-        <div class="row-between gap wrap-row">
-          <div><b class="small">Next Grade Playground</b><small class="muted tiny block" id="goalCatLbl">${U.esc(activeSliderCat)}</small></div>
-          <div class="row gap" style="align-items:center">
-            <span class="tiny muted">If I score</span>
-            <span class="stock-pill ${U.gradeClass(sliderScore)}" id="goalScoreBadge">${sliderScore}</span>
-            <span class="tiny muted">Avg</span>
-            <span class="stock-pill ${U.gradeClass(sliderProj)}" id="goalProjBadge">${sliderProj != null ? U.fix(sliderProj, 1) : '—'}</span>
-          </div>
-        </div>
-        ${sliderCats.length > 1 ? `<div class="segmented sm full" role="tablist" aria-label="Assignment type" style="margin:8px 0 6px">${sliderCats.slice(0, 3).map(k => `<button type="button" role="tab" aria-selected="${k.name === activeSliderCat}" data-a="sliderCat" data-cat="${U.esc(k.name)}" class="${k.name === activeSliderCat ? 'active' : ''}">${U.esc(shortCatName(k.name))}</button>`).join('')}</div>` : ''}
-        <div class="goal-range-row">
-          <input type="range" class="goal-range" id="goalRange" min="50" max="100" step="1" value="${sliderScore}" aria-label="Test next assignment score"/>
-          <button type="button" class="btn btn-sm btn-primary" data-a="applySlider">+ Add</button>
-        </div>
-      </div>` : ''}
-      <form class="add-asg" data-a="addAsg"><input name="name" placeholder="Assignment name" aria-label="Assignment name" required/>
-        <select name="category" aria-label="Category">${(data.categories.length ? data.categories : [{ name: 'Assessment of Learning' }, { name: 'Progress Check for Learning' }]).map(k => `<option>${U.esc(k.name)}</option>`).join('')}</select>
-        <input name="score" type="number" step="any" placeholder="Score" aria-label="Score" required inputmode="decimal"/><input name="total" type="number" step="any" value="100" aria-label="Total points" required inputmode="decimal"/><button class="btn btn-primary">Add</button></form>
+      <div class="whatif-bar" style="margin-bottom:10px">
+        <div class="row gap wrap-row"><span class="small">Add a hypothetical score or tap any grade below to edit.</span><span id="wiMilestone">${whatIfMilestone}</span></div>
+        <div class="btn-row" id="wiActionBtns">${hasOv && level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}${hasOv ? '<button type="button" class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}</div>
+      </div>
+      <form class="add-asg" data-a="addAsg" autocomplete="off">
+        <input name="title" placeholder="Title (optional, e.g. Unit 4 Test)" aria-label="Assignment title" autocomplete="off" autocorrect="off" spellcheck="false"/>
+        <select name="category" aria-label="Category">${addCats.map(k => `<option value="${U.esc(k.name)}">${U.esc(shortCatName(k.name))}${k.weight ? ` (${k.weight}%)` : ''}</option>`).join('')}</select>
+        <input name="score" type="number" step="any" min="0" max="200" placeholder="Score" aria-label="Score" autocomplete="off" required inputmode="decimal"/>
+        <input name="total" type="number" step="any" min="1" max="1000" value="100" placeholder="Out of" aria-label="Total points" autocomplete="off" required inputmode="decimal"/>
+        <button type="submit" class="btn btn-primary">${Ico.plus()} Add</button>
+      </form>
     </div>` : ''}
 
     ${shownAsgs.length ? `<div class="asg-cards-grid">${shownAsgs.map(a => {
       const pct = a.score != null && a.total ? a.score / a.total * 100 : null;
-      const imp = this.whatIf ? Book.assignmentImpact(data, a.i) : null;
+      const nonGraded = !a.hypo && isNonGradedCat(a.category);
+      const imp = this.whatIf && !nonGraded ? Book.assignmentImpact(data, a.i) : null;
       const rawStatus = String(a.status || '');
       const isMissing = /miss|zero|msg/i.test(rawStatus);
       const isLate = !isMissing && /late|inc/i.test(rawStatus);
-      const toneCol = a.dropped ? 'var(--sep-strong)' : pct != null ? U.gradeColor(pct) : isMissing ? 'var(--red)' : isLate ? 'var(--orange)' : 'var(--sep-strong)';
+      const toneCol = a.dropped || nonGraded ? 'var(--sep-strong)' : pct != null ? U.gradeColor(pct) : isMissing ? 'var(--red)' : isLate ? 'var(--orange)' : 'var(--sep-strong)';
       const cleanTitle = String(a.name || 'Assignment').replace(/\s*\*+$/, '').trim();
       const scoreLabel = pct != null ? `${U.fix(pct, 0)}%` : '—';
-      const scoreCls = pct != null ? U.gradeClass(pct) : (isMissing ? 'g-f' : 'g-none');
+      const scoreCls = nonGraded ? 'g-none' : pct != null ? U.gradeClass(pct) : (isMissing ? 'g-f' : 'g-none');
       const showRawRatio = a.score != null && Number(a.total) && Number(a.total) !== 100;
       const metaText = [shortCatName(a.category), a.date ? U.fmtDate(a.date) : '', showRawRatio ? `${a.score}/${a.total}` : ''].filter(Boolean).join(' · ');
       return `<div class="card asg-card ${a.hypo ? 'hypo' : ''} ${a.dropped ? 'dropped' : ''}" data-a="sparkAsg" data-pct="${pct ?? ''}">
@@ -1164,16 +1175,18 @@ Views.grades = {
           <b class="asg-card-title">${U.esc(cleanTitle)}</b>
           <div class="asg-card-sub">
             <span class="muted tiny ellipsis">${U.esc(metaText)}</span>
-            ${isMissing ? '<span class="tag tag-bad">Missing</span>' : isLate ? '<span class="tag tag-warn">Late</span>' : ''}
-            ${a.hypo ? '<span class="tag tag-warn">Sim</span>' : (this.whatIf ? deltaPill(imp, 'Impact on quarter average') : '')}
+            ${nonGraded ? '<span class="tag">0% Weight</span>' : (isMissing ? '<span class="tag tag-bad">Missing</span>' : isLate ? '<span class="tag tag-warn">Late</span>' : '')}
+            ${a.hypo ? '<span class="tag tag-warn">What-If</span>' : (this.whatIf ? deltaPill(imp, 'Impact on quarter average') : '')}
           </div>
         </div>
         <div class="asg-card-right">
-          ${this.whatIf && !a.hypo
-            ? `<div class="asg-edit-pill"><input class="score-in" type="number" step="any" data-a="edit" data-i="${a.i}" data-key="${U.esc(a.key)}" value="${a.score ?? ''}" placeholder="—" aria-label="${U.esc(cleanTitle)} score out of ${a.total}" inputmode="decimal"/><small>/${a.total}</small></div>`
+          ${this.whatIf && !nonGraded
+            ? (a.hypo
+              ? `<div class="asg-edit-pill"><input class="score-in" type="number" step="any" min="0" max="200" data-a="editHypo" data-hi="${a.hypoIdx}" value="${a.score ?? ''}" placeholder="—" aria-label="${U.esc(cleanTitle)} score out of ${a.total}" autocomplete="off" inputmode="decimal"/><small>/${a.total}</small></div>`
+              : `<div class="asg-edit-pill"><input class="score-in" type="number" step="any" min="0" max="200" data-a="edit" data-i="${a.i}" data-key="${U.esc(a.key)}" value="${a.score ?? ''}" placeholder="—" aria-label="${U.esc(cleanTitle)} score out of ${a.total}" autocomplete="off" inputmode="decimal"/><small>/${a.total}</small></div>`)
             : `<span class="asg-card-score stock-pill ${scoreCls}">${U.esc(scoreLabel)}</span>`}
           ${!a.hypo ? `<button type="button" class="icon-btn sm mail-quick-btn asg-mail-btn" data-a="mailTeacher" data-id="${c.id}" data-q="${q}" data-asg="${a.i}" aria-label="Email teacher about ${U.esc(cleanTitle)}" title="Email teacher">${Ico.mail()}</button>` : ''}
-          ${this.whatIf ? (a.hypo ? `<button type="button" class="icon-btn sm" data-a="delHypo" data-i="${a.i}" aria-label="Delete ${U.esc(cleanTitle)}">✕</button>` : `<button type="button" class="icon-btn sm" data-a="drop" data-i="${a.i}" data-key="${U.esc(a.key)}" aria-label="${a.dropped ? 'Restore' : 'Exclude'} ${U.esc(cleanTitle)}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? '↩' : '⊘'}</button>`) : ''}
+          ${this.whatIf && !nonGraded ? (a.hypo ? `<button type="button" class="icon-btn sm" data-a="delHypo" data-hi="${a.hypoIdx}" aria-label="Delete ${U.esc(cleanTitle)}">✕</button>` : `<button type="button" class="icon-btn sm" data-a="drop" data-i="${a.i}" data-key="${U.esc(a.key)}" aria-label="${a.dropped ? 'Restore' : 'Exclude'} ${U.esc(cleanTitle)}" title="${a.dropped ? 'Restore' : 'Exclude'}">${a.dropped ? '↩' : '⊘'}</button>`) : ''}
         </div>
       </div>`;
     }).join('')}</div>` : `<div class="card"><p class="muted center small" style="padding:14px">${U.esc(emptyAsgMsg)}</p></div>`}` : ''}
@@ -1258,7 +1271,7 @@ Views.grades = {
       return;
     }
     const c = s.classes.find(x => x.id === params[0]); if (!c) return;
-    const q = params[1] || Book.currentQuarter(), k = this.key(c, q);
+    const q = params[1] || Book.currentQuarter(), k = this.key(c, q), level = getSchoolLevel(s);
     const ov = () => App.ensureWhatIf(k);
     const save = () => { c.updatedAt = Date.now(); Store.saveNow(); App.refresh(); };
     const maybeCelebrateA = (prevAvg, el) => {
@@ -1269,28 +1282,90 @@ Views.grades = {
         UI.toast('🎉 What-If hit an A average (90+)!', 'success', 3200);
       }
     };
-    const goalRange = root.querySelector('#goalRange');
-    if (goalRange) {
-      let lastTick = Number(goalRange.value);
-      const liveData = Book.withOverlay(Book.qData(c, q), App.getWhatIf(k));
-      const cats = liveData.categories.length ? liveData.categories : [{ name: 'Assessment of Learning' }, { name: 'Progress Check for Learning' }];
-      const activeCat = cats.some(x => x.name === this.sliderCat) ? this.sliderCat : cats[0].name;
-      goalRange.addEventListener('input', () => {
-        const sc = Number(goalRange.value);
-        this.sliderScore = sc;
-        if (Math.abs(sc - lastTick) >= 2) { SFX.soft?.(); lastTick = sc; }
-        const pAvg = Book.average({ ...liveData, assignments: [...liveData.assignments, { name: 'Next Score', category: activeCat, score: sc, total: 100, hypo: true }] }).avg;
-        const sb = root.querySelector('#goalScoreBadge'), pb = root.querySelector('#goalProjBadge');
-        if (sb) { sb.textContent = String(sc); sb.className = `stock-pill ${U.gradeClass(sc)}`; }
-        if (pb) { pb.textContent = pAvg != null ? U.fix(pAvg, 1) : '—'; pb.className = `stock-pill ${U.gradeClass(pAvg)}`; }
-      });
-    }
+    const updateWhatIfLive = () => {
+      const curOv = App.getWhatIf(k), hasSim = Book.hasOverlay(curOv);
+      const liveData = Book.withOverlay(Book.qData(c, q), curOv);
+      const { breakdown: liveBr } = Book.average(liveData);
+      const shownRaw = classQuarterRaw(c, q, curOv), realRaw = classQuarterRaw(c, q);
+      const shownMk = fmtGradeMark(shownRaw, Store.s?.profile?.schoolLevel || level);
+      const realMk = fmtGradeMark(realRaw, Store.s?.profile?.schoolLevel || level);
+      const col = c.isWaiver ? 'var(--sep-strong)' : toneColor(shownMk.tone);
+      const scEl = root.querySelector('#clsBannerScore');
+      if (scEl) { scEl.textContent = shownMk.display; scEl.className = `class-banner-score stock-pill ${c.isWaiver ? 'g-none' : shownMk.gradeClass}`; }
+      const subEl = root.querySelector('#clsBannerSub');
+      if (subEl) {
+        const showAct = hasSim && shownMk.numeric != null && realMk.numeric != null;
+        subEl.textContent = showAct ? `Act ${U.fix(realMk.numeric, 1)}` : q.toUpperCase();
+        subEl.className = `tiny ${showAct ? 'warn' : 'muted'}`;
+      }
+      const simTag = root.querySelector('#clsSimTag');
+      if (simTag) simTag.hidden = !hasSim;
+      const fillEl = root.querySelector('#clsBannerFill');
+      if (fillEl) { fillEl.style.width = `${toneMeterPct(shownMk)}%`; fillEl.style.background = col; }
+      const stripeEl = root.querySelector('#clsBannerStripe');
+      if (stripeEl) stripeEl.style.background = col;
+      for (const b of liveBr) {
+        root.querySelectorAll('[data-cat-avg]').forEach(el => {
+          if (el.dataset.catAvg === b.name) { el.textContent = U.fix(b.pct, 0); el.className = U.gradeClass(b.pct); }
+        });
+      }
+      const msEl = root.querySelector('#wiMilestone');
+      if (msEl) {
+        if (shownMk.numeric != null && shownMk.numeric < 90) msEl.innerHTML = `<span class="tag tag-blue">${U.fix(90 - shownMk.numeric, 1)} away from an A</span>`;
+        else if (hasSim && shownMk.numeric != null && shownMk.numeric >= 90 && (realMk.numeric == null || realMk.numeric < 90)) msEl.innerHTML = '<span class="tag tag-good">🎉 A Average Unlocked!</span>';
+        else msEl.innerHTML = '';
+      }
+      const actBtns = root.querySelector('#wiActionBtns');
+      if (actBtns) {
+        actBtns.innerHTML = `${hasSim && level === 'high' ? '<a class="btn btn-sm btn-primary" href="#/gpa">What-If GPA</a>' : ''}${hasSim ? '<button type="button" class="btn btn-sm btn-secondary" data-a="clearOv">Reset</button>' : ''}`;
+      }
+    };
+    const applyScoreEdit = (t, commit = false) => {
+      const prev = Book.quarterGrade(c, q, App.getWhatIf(k));
+      const rawStr = String(t.value ?? '').trim();
+      const cardEl = t.closest('.asg-card');
+      const stripe = cardEl?.querySelector('.grade-card-stripe');
+      if (t.dataset.a === 'editHypo') {
+        const hi = Number(t.dataset.hi);
+        const o = ov();
+        if (Number.isInteger(hi) && hi >= 0 && hi < (o.added || []).length) {
+          if (rawStr === '') {
+            o.added[hi].score = null;
+          } else {
+            const val = Number(rawStr);
+            if (!Number.isNaN(val) && val >= 0) o.added[hi].score = val;
+          }
+          const tot = Number(o.added[hi].total) || 100;
+          if (stripe && o.added[hi].score != null) stripe.style.background = U.gradeColor((o.added[hi].score / tot) * 100);
+        }
+      } else {
+        const o = ov(); o.edits ||= {};
+        const baseAsgs = Book.qData(c, q)?.assignments || [];
+        const idxKey = String(t.dataset.i);
+        const idxNum = Number(idxKey);
+        const fpKey = t.dataset.key || (baseAsgs[idxNum] ? String(Book.asgKeys ? Book.asgKeys(baseAsgs)[idxNum] : (Book.asgKey ? Book.asgKey(baseAsgs[idxNum]) : idxKey)) : idxKey);
+        if (rawStr === '') {
+          delete o.edits[fpKey];
+          if (fpKey !== idxKey) delete o.edits[idxKey];
+        } else {
+          const val = Number(rawStr);
+          if (!Number.isNaN(val) && val >= 0) {
+            o.edits[fpKey] = val;
+            if (fpKey !== idxKey) delete o.edits[idxKey];
+            const tot = Number(baseAsgs[idxNum]?.total) || 100;
+            if (stripe) stripe.style.background = U.gradeColor((val / tot) * 100);
+          }
+        }
+      }
+      updateWhatIfLive();
+      if (commit) maybeCelebrateA(prev, t);
+    };
     UI.delegate(root, {
       click: {
         tab: t => { SFX.tap(); this.tab = t.dataset.t; App.refresh(); },
         asgCat: t => { SFX.tap(); this.asgFilter = t.dataset.cat || 'all'; App.refresh(); },
         sparkAsg: (t, e) => {
-          if (e.target.closest('button, input, a')) return;
+          if (e.target.closest('button, input, a, .asg-edit-pill')) return;
           const pct = Number(t.dataset.pct);
           if (!Number.isNaN(pct) && pct >= 90) {
             SFX.good();
@@ -1298,18 +1373,6 @@ Views.grades = {
           } else {
             window.RubberBand?.bounce?.(t);
           }
-        },
-        sliderCat: t => { SFX.tap(); this.sliderCat = t.dataset.cat || ''; App.refresh(); },
-        applySlider: t => {
-          const prev = Book.quarterGrade(c, q, App.getWhatIf(k));
-          const liveData = Book.withOverlay(Book.qData(c, q), App.getWhatIf(k));
-          const cats = liveData.categories.length ? liveData.categories : [{ name: 'Assessment of Learning' }];
-          const catName = cats.some(x => x.name === this.sliderCat) ? this.sliderCat : cats[0].name;
-          const sc = U.clamp(Number(this.sliderScore ?? 95), 50, 100);
-          ov().added.push({ name: `Next ${catName.replace(/\s+of\s+Learning|\s+for\s+Learning/ig, '')}`, category: catName, score: sc, total: 100 });
-          SFX.good();
-          maybeCelebrateA(prev, t);
-          App.refresh();
         },
         clearOv: () => { SFX.tap(); App.clearWhatIf(k); App.refresh(); },
         clearClassOv: () => { SFX.tap(); Book.QUARTERS.forEach(x => App.clearWhatIf(this.key(c, x.key))); App.refresh(); },
@@ -1325,9 +1388,14 @@ Views.grades = {
           if (curDropped) delete o.dropped[fpKey];
           else o.dropped[fpKey] = true;
           if (fpKey !== idxKey) delete o.dropped[idxKey];
+          SFX.tap();
           maybeCelebrateA(prev, t); App.refresh();
         },
-        delHypo: t => { const o = ov(), base = (Book.qData(c, q)?.assignments || []).length, idx = Number(t.dataset.i) - base; if (idx >= 0 && idx < o.added.length) o.added.splice(idx, 1); App.refresh(); },
+        delHypo: t => {
+          const o = ov();
+          const hi = t.dataset.hi != null ? Number(t.dataset.hi) : (Number(t.dataset.i) - (Book.qData(c, q)?.assignments || []).length);
+          if (Number.isInteger(hi) && hi >= 0 && hi < (o.added || []).length) { o.added.splice(hi, 1); SFX.tap(); App.refresh(); }
+        },
         mailTeacher: (t, e) => {
           e.preventDefault(); e.stopPropagation();
           SFX.tap();
@@ -1335,28 +1403,14 @@ Views.grades = {
           this.emailTeacherModal(t.dataset.id || c.id, { assignmentIdx: asg, q: t.dataset.q || q });
         },
       },
+      input: {
+        edit: t => applyScoreEdit(t, false),
+        editHypo: t => applyScoreEdit(t, false),
+      },
       change: {
         whatif: t => { SFX.tap(); this.whatIf = t.checked; App.refresh(); },
-        edit: t => {
-          const prev = Book.quarterGrade(c, q, App.getWhatIf(k));
-          const o = ov(); o.edits ||= {};
-          const baseAsgs = Book.qData(c, q)?.assignments || [];
-          const idxKey = String(t.dataset.i);
-          const idxNum = Number(idxKey);
-          const fpKey = t.dataset.key || (baseAsgs[idxNum] ? String(Book.asgKeys ? Book.asgKeys(baseAsgs)[idxNum] : (Book.asgKey ? Book.asgKey(baseAsgs[idxNum]) : idxKey)) : idxKey);
-          if (t.value === '') {
-            delete o.edits[fpKey];
-            if (fpKey !== idxKey) delete o.edits[idxKey];
-          } else {
-            const val = Number(t.value);
-            if (!Number.isNaN(val)) {
-              o.edits[fpKey] = val;
-              if (fpKey !== idxKey) delete o.edits[idxKey];
-            }
-          }
-          maybeCelebrateA(prev, t);
-          App.refresh();
-        },
+        edit: t => applyScoreEdit(t, true),
+        editHypo: t => applyScoreEdit(t, true),
         set: t => {
           const key = t.dataset.k;
           c[key] = ['tier', 'credits'].includes(key) ? Number(t.value) : t.value;
@@ -1376,8 +1430,16 @@ Views.grades = {
         addAsg: f => {
           const prev = Book.quarterGrade(c, q, App.getWhatIf(k));
           const d = Object.fromEntries(new FormData(f));
-          ov().added.push({ name: d.name, category: d.category, score: Number(d.score), total: Number(d.total) || 100 });
-          SFX.tap();
+          const sc = Number(d.score);
+          const tot = Number(d.total) || 100;
+          if (d.score === '' || Number.isNaN(sc) || sc < 0 || tot <= 0) {
+            UI.toast('Enter a valid score (0 or higher).', 'error');
+            return;
+          }
+          const shortCat = String(d.category || 'Assignment').replace(/\s+of\s+Learning|\s+for\s+Learning/ig, '').trim() || 'Assignment';
+          const title = String(d.title || d.name || '').trim() || `What-If ${shortCat}`;
+          ov().added.push({ name: title, category: d.category, score: sc, total: tot });
+          SFX.good();
           maybeCelebrateA(prev, f);
           App.refresh();
         },
@@ -2148,6 +2210,7 @@ Views.gpa = {
           this.selectedPtId = null;
           const target = t.dataset.t === 'overview' ? '#/gpa' : `#/gpa/${t.dataset.t}`;
           if (location.hash === target) { this.tab = t.dataset.t; App.refresh(); }
+          else if (App.navigate) App.navigate(target);
           else location.hash = target;
         },
         semPick: t => {
@@ -2249,7 +2312,7 @@ Views.gpa = {
           <small class="muted block" style="margin-bottom:6px">Popular Frisco ISD CBEs (tap to fill):</small>
           <div class="cbe-chips">${CBE_PRESETS.map((p, i) => `<button type="button" class="demo-chip cbe-chip" data-cbe-i="${i}">${U.esc(p.name)}</button>`).join('')}</div>
         </div>
-        <label>Course Name<input name="name" id="c-name" list="catalog" value="${U.esc(existing?.name || '')}" placeholder="${kind === 'cbe' ? 'e.g. Spanish II, Algebra I, Health' : 'e.g. Algebra I Advanced'}" required/></label>
+        <label>Course Name<input name="name" id="c-name" list="catalog" autocomplete="off" value="${U.esc(existing?.name || '')}" placeholder="${kind === 'cbe' ? 'e.g. Spanish II, Algebra I, Health' : 'e.g. Algebra I Advanced'}" required/></label>
         <datalist id="catalog">${[...new Set([...(FISD.OFFICIAL_LIST || []).map(x => x.name), ...FISD.CATALOG.map(x => x.name)])].map(nm => `<option value="${U.esc(nm)}">`).join('')}</datalist>
 
         <div id="ck-cbe-fields" ${kind === 'course' ? 'hidden' : ''}>
@@ -2412,7 +2475,7 @@ Views.gpa = {
         };
         if (isEdit) Object.assign(existing, obj); else s.transcript.push(obj);
         SFX.ring(); triggerCelebrate(null, true); Store.saveNow(); UI.close();
-        if (location.hash === '#/gpa/courses') App.refresh(); else location.hash = '#/gpa/courses';
+        if (location.hash === '#/gpa/courses') App.refresh(); else if (App.navigate) App.navigate('#/gpa/courses'); else location.hash = '#/gpa/courses';
         UI.toast(`${U.esc(name)} (+${earnedCr.toFixed(1)} ${U.esc(FISD.SUBJECTS[sub] || 'cr')}) saved — excluded from GPA!`, 'success', 3200);
         return;
       }

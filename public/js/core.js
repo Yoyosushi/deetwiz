@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.17 — core: SF-style icons, utilities, Multi-Account Cloud Store
+   DeetWiz v14.18 — core: SF-style icons, utilities, Multi-Account Cloud Store
    (K-12 Elementary/Middle/High + STAAR/EOC + Study Stats), Seasonal Theme
    Engine, FX Micro-Celebrations, Background PWA Study Sync (BgStudy),
    FISD GPA engine, Gradebook (with one-time unseen deltas), Notifications,
@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* DeetWiz™ — Copyright © 2026 Tejas. All Rights Reserved. Proprietary software. */
-window.DEETWIZ_VERSION = 'v14.17';
+window.DEETWIZ_VERSION = 'v14.18';
 if (typeof console !== 'undefined' && typeof document !== 'undefined' && typeof location !== 'undefined' && location.protocol !== 'file:') {
   try {
     console.log(
@@ -1529,15 +1529,20 @@ window.Book = (() => {
   function average(data) {
     if (!data) return { avg: null, breakdown: [] };
     const cats = (data.categories || []).filter(c => c.weight > 0);
+    const normCat = s => String(s || '').trim().toLowerCase();
     const by = {};
+    const byNorm = {};
     for (const a of data.assignments || []) {
       if (a.dropped || a.score == null || a.score === '' || isNaN(a.score)) continue;
       const wRaw = a.weight === '' ? null : a.weight;
       const tRaw = a.total === '' ? null : a.total;
-      const w = Number(wRaw ?? 1), tot = Number(tRaw ?? 100), k = a.category || 'Other';
-      if (isNaN(w) || isNaN(tot)) continue;
+      const w = Number(wRaw ?? 1), tot = Number(tRaw ?? 100), k = String(a.category || 'Other').trim() || 'Other';
+      if (isNaN(w) || isNaN(tot) || tot <= 0 || w <= 0) continue;
+      const kn = normCat(k);
       (by[k] ||= { earned: 0, total: 0, n: 0 });
       by[k].earned += Number(a.score) * w; by[k].total += tot * w; by[k].n++;
+      (byNorm[kn] ||= { earned: 0, total: 0, n: 0 });
+      byNorm[kn].earned += Number(a.score) * w; byNorm[kn].total += tot * w; byNorm[kn].n++;
     }
     if (!cats.length) {
       const e = U.sum(Object.values(by).map(x => x.earned)), t = U.sum(Object.values(by).map(x => x.total));
@@ -1545,7 +1550,8 @@ window.Book = (() => {
     }
     let num = 0, den = 0; const breakdown = [];
     for (const c of cats) {
-      const d = by[c.name]; const pct = d && d.total > 0 ? d.earned / d.total * 100 : null;
+      const d = by[c.name] || byNorm[normCat(c.name)];
+      const pct = d && d.total > 0 ? d.earned / d.total * 100 : null;
       breakdown.push({ name: c.name, weight: c.weight, pct, n: d?.n || 0 });
       if (pct != null) { num += pct * c.weight; den += c.weight; }
     }
@@ -2381,7 +2387,8 @@ window.LiquidGlass = (() => {
         if (href && location.hash !== href) {
           container.querySelectorAll(':scope > a').forEach(a => a.classList.toggle('active', a === target));
           positionLens(container, false);
-          location.hash = href;
+          if (window.App?.navigate) window.App.navigate(href);
+          else location.hash = href;
         } else {
           positionLens(container, false);
         }

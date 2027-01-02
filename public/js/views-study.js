@@ -1366,7 +1366,7 @@ const Creator = {
     };
     s.packs.push(p); s.game.stats.packs++; Game.markActive(); awardStudyXP(20); SFX.ring(); window.FX?.confetti?.({ count: 44 }); window.LiquidGlass?.sparkle?.(); Store.saveNow();
     UI.toast(`Saved “${U.esc(p.title)}” in ${U.esc(folder.name)} (+20 XP)!`, 'success');
-    location.hash = `#/study/pack/${p.id}`;
+    if (window.App?.navigate) App.navigate(`#/study/pack/${p.id}`); else location.hash = `#/study/pack/${p.id}`;
   },
 };
 
@@ -1436,7 +1436,7 @@ Views.study = {
           for (const pk of packsIn(f.id)) Store.markDeleted('packs', pk.id);
           Store.markDeleted('folders', f.id);
           Store.s.packs = Store.s.packs.filter(x => x.folderId !== f.id); Store.s.folders = Store.s.folders.filter(x => x.id !== f.id);
-          SFX.tap(); Store.saveNow(); location.hash = '#/study';
+          SFX.tap(); Store.saveNow(); if (window.App?.navigate) App.navigate('#/study'); else location.hash = '#/study';
         }
       },
       renamePack: async t => {
@@ -1675,7 +1675,7 @@ Views.study = {
         delPack: async () => {
           const p = getP(); if (!p) return;
           const ok = await UI.confirm({ title: `Delete “${p.title}”?`, message: 'This study pack and its flashcards will be removed.', confirmText: 'Delete Pack', danger: true });
-          if (ok) { Store.markDeleted('packs', p.id); Store.s.packs = Store.s.packs.filter(x => x.id !== p.id); SFX.tap(); Store.saveNow(); location.hash = `#/study/folder/${p.folderId}`; }
+          if (ok) { Store.markDeleted('packs', p.id); Store.s.packs = Store.s.packs.filter(x => x.id !== p.id); SFX.tap(); Store.saveNow(); if (window.App?.navigate) App.navigate(`#/study/folder/${p.folderId}`); else location.hash = `#/study/folder/${p.folderId}`; }
         },
         resetP: async () => {
           const p = getP(); if (!p) return;
@@ -2756,7 +2756,7 @@ Views.calendar = {
       (Store.s.notifications || []).filter(n => n.kind === 'absence' && n.date === dateStr).forEach(n => { n.read = true; Notif.dismiss(n.id); });
       SFX.ring(); window.FX?.confetti?.({ count: 38 }); window.LiquidGlass?.sparkle?.(); Store.saveNow(); UI.close();
       UI.toast('Absence marked as reported.', 'success');
-      if (location.hash.includes('/absence/')) location.hash = '#/calendar'; else App.refresh();
+      if (location.hash.includes('/absence/')) { if (window.App?.navigate) App.navigate('#/calendar'); else location.hash = '#/calendar'; } else App.refresh();
     });
   },
 

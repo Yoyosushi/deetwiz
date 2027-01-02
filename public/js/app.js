@@ -1,5 +1,5 @@
 /* =========================================================================
-   DeetWiz v14.17 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
+   DeetWiz v14.18 — Adaptive K-12 Shell, Seasonal Theme Bridge, Multi-User
    Account Switcher, Global Background Study Pill (#bgJobPill), STAAR/EOC
    Sync, Spotlight (⌘K), Pull-to-Sync & Auto-Connect HAC/Canvas
    ========================================================================= */
@@ -55,7 +55,7 @@ window.App = (() => {
   let current = 'home', params = [], lastKey = '', prevView = null, lastNavLevel = '';
   let deferredInstall = null, syncEpoch = 0;
   let appConfig = { contactEmail: '', version: '', studyEta: null };
-  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.17';
+  const appVersion = () => window.DEETWIZ_VERSION || appConfig.version || 'v14.18';
   const studyEtaConfig = () => appConfig.studyEta || null;
   function syncSidebarLegal() {
     const legalEl = document.querySelector('#sidebar .legal');
@@ -795,8 +795,7 @@ window.App = (() => {
     applyTheme(); UI.close(); SFX.good();
     UI.toast(`Switched to ${U.esc(Store.s.profile.firstName || Store.s.auth.user)}.`, 'success');
     const target = '#/home';
-    if (location.hash === target) route();
-    else location.hash = target;
+    navigate(target);
     updateChrome();
     const switchedEpoch = syncEpoch;
     setTimeout(() => { if (switchedEpoch === syncEpoch) sync({ quiet: true }); }, 450);
@@ -824,7 +823,7 @@ window.App = (() => {
         const res = await signIn(f.get('u').trim(), f.get('p'));
         Game.markActive(); SFX.ring(); UI.close();
         UI.toast(`Signed in as ${U.esc(Store.s.profile.firstName)}.`, 'success');
-        location.hash = '#/home'; route();
+        navigate('#/home');
         if (res.isNew && window.Intro?.shouldPlay?.(Store.s.auth.accountId)) {
           setTimeout(() => window.Intro.play(), 360);
         }
@@ -893,7 +892,7 @@ window.App = (() => {
     });
     m.querySelectorAll('[data-nid]').forEach(b => b.onclick = () => {
       Notif.markRead(b.dataset.nid); UI.close();
-      location.hash = b.dataset.routeTo;
+      navigate(b.dataset.routeTo);
     });
   }
 
@@ -1116,7 +1115,7 @@ window.App = (() => {
         Game.markActive(); SFX.good();
         UI.toast(`Welcome${res.restored ? ' back' : ''}, ${U.esc(Store.s.profile.firstName)}.`, 'success');
         const shouldShowIntro = (res.isNew || !res.restored) && !!window.Intro?.shouldPlay?.(Store.s.auth.accountId);
-        location.hash = '#/home'; route();
+        navigate('#/home');
         if (shouldAutoInstallGuide()) {
           setTimeout(() => installGuide({
             manual: false,
@@ -1607,7 +1606,16 @@ window.App = (() => {
     };
   }
 
-  function syncViewport() {
+  function isTextInputEl(el) {
+    if (!el || !el.tagName) return false;
+    if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+    if (el.tagName === 'INPUT') {
+      const t = String(el.type || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'hidden'].includes(t) && !el.readOnly && !el.disabled;
+    }
+    return false;
+  }
+  function syncViewport(focusedEl = null) {
     if (typeof document === 'undefined') return;
     const vv = window.visualViewport;
     const w = Math.round(vv?.width || innerWidth || 390);
@@ -1617,8 +1625,10 @@ window.App = (() => {
     rootStyle.setProperty('--vvh', `${h}px`);
     rootStyle.setProperty('--vv-top', `${top}px`);
     rootStyle.setProperty('--vv-w', `${w}px`);
-    const kbOpen = !!(vv && innerHeight - vv.height > 120);
-    document.body.classList.toggle('kb-open', kbOpen);
+    const vvKb = !!(vv && innerHeight - vv.height > 110);
+    const activeEl = focusedEl || document.activeElement;
+    const focusKb = !!((isMobile() || w <= 860) && isTextInputEl(activeEl));
+    document.body.classList.toggle('kb-open', vvKb || focusKb);
     document.body.classList.toggle('disp-narrow', w <= 375);
     document.body.classList.toggle('disp-phone', w > 375 && w <= 640);
     document.body.classList.toggle('disp-tablet', w > 640 && w <= 1024);
@@ -1626,7 +1636,7 @@ window.App = (() => {
   }
 
   function setupMobileAppGuards() {
-    // 1. Live Adaptive Viewport & iOS Keyboard Sync (prevents modal cutoff & viewport scale drift!)
+    // 1. Live Adaptive Viewport & iOS Keyboard Sync (prevents modal cutoff, floating tabbar overlap & zoom drift!)
     syncViewport();
     if (window.visualViewport) {
       let vvRaf = 0;
@@ -1634,6 +1644,9 @@ window.App = (() => {
       window.visualViewport.addEventListener('resize', schedVv, { passive: true });
       window.visualViewport.addEventListener('scroll', schedVv, { passive: true });
     }
+    document.addEventListener('focusin', e => {
+      if (isTextInputEl(e.target)) syncViewport(e.target);
+    }, { passive: true });
     document.addEventListener('focusout', () => {
       setTimeout(() => {
         syncViewport();
